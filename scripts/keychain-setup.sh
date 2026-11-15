@@ -7,6 +7,8 @@
 #   bash scripts/keychain-setup.sh lisa        # paste the LISA API key at a hidden prompt
 #   bash scripts/keychain-setup.sh mailflare   # paste the Mailflare MCP key at a hidden prompt
 #   bash scripts/keychain-setup.sh vault       # generate a new age identity for the vault
+#   bash scripts/keychain-setup.sh guard       # generate the leak-check guard key, set it as the
+#                                              # Actions secret COLLECTION_GUARD_KEY, rebuild the guard
 #   bash scripts/keychain-setup.sh status      # show which entries exist (never the values)
 #
 # Pasted keys use `security ... -w` with no value, so macOS prompts (twice) and the
@@ -17,6 +19,7 @@ ACCOUNT="$USER"
 SVC_LISA="job-autopilot.lisa"
 SVC_MAILFLARE="job-autopilot.mailflare"
 SVC_VAULT="job-autopilot.vault"
+SVC_GUARD="job-autopilot.collection-guard"
 
 exists() { security find-generic-password -a "$ACCOUNT" -s "$1" >/dev/null 2>&1; }
 
@@ -57,13 +60,30 @@ case "${1:-}" in
     readback "$SVC_VAULT"
     echo "Public recipient (safe to share): $(security find-generic-password -a "$ACCOUNT" -s "$SVC_VAULT" -w | age-keygen -y)"
     ;;
+  guard)
+    # The key the leak check hashes Harsh's personal terms with (collection-guard.json).
+    # Generated once and kept here; --replace makes a new one. Either way it is set as
+    # the Actions secret and the guard is rebuilt from the profile with it.
+    profile="${PROFILE:-../Resumes/profile/personal_profile.yml}"
+    if ! exists "$SVC_GUARD" || [ "${2:-}" = "--replace" ]; then
+      KEY="$(openssl rand -hex 32)"
+      printf 'add-generic-password -U -a "%s" -s "%s" -l "job-autopilot collection guard key" -w "%s"\n' \
+        "$ACCOUNT" "$SVC_GUARD" "$KEY" | security -i >/dev/null
+      unset KEY
+      readback "$SVC_GUARD"
+    fi
+    security find-generic-password -a "$ACCOUNT" -s "$SVC_GUARD" -w | tr -d '\n' | gh secret set COLLECTION_GUARD_KEY
+    AUTOPILOT_GUARD_KEY="$(security find-generic-password -a "$ACCOUNT" -s "$SVC_GUARD" -w)" \
+      npm run -s collect -- guard --profile "$profile"
+    echo "Commit collection-guard.json; the Collect workflow checks with the same key."
+    ;;
   status)
-    for s in "$SVC_LISA" "$SVC_MAILFLARE" "$SVC_VAULT"; do
+    for s in "$SVC_LISA" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD"; do
       if exists "$s"; then echo "  $s: present"; else echo "  $s: MISSING"; fi
     done
     ;;
   *)
-    sed -n '6,11p' "$0" | sed 's/^# //'
+    sed -n '6,13p' "$0" | sed 's/^# //'
     exit 2
     ;;
 esac

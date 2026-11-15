@@ -122,6 +122,11 @@ export class DiscoveryKit {
     this.#h = undefined;
   }
 
+  /** The AUTOPILOT_*_API variables that point every adapter at its fixture server. */
+  get apiEnv(): Record<string, string> {
+    return { ...this.#apis };
+  }
+
   get h(): PipelineHarness {
     if (!this.#h) throw new Error("Call startServer() first.");
     return this.#h;

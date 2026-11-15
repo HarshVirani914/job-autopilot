@@ -81,3 +81,33 @@ export function boardHost(system: Source, board: string, apis: SourceApis): stri
     }
   }
 }
+
+/**
+ * The source API base URLs, each replaced by its AUTOPILOT_*_API variable when set
+ * (tests point them at fixture servers). AUTOPILOT_LEVER_API sets both Lever regions.
+ */
+export function apisFromEnv(env: NodeJS.ProcessEnv): SourceApis {
+  const d = DEFAULT_APIS;
+  return {
+    greenhouse: env["AUTOPILOT_GREENHOUSE_API"] ?? d.greenhouse,
+    lever: env["AUTOPILOT_LEVER_API"] ? { us: env["AUTOPILOT_LEVER_API"], eu: env["AUTOPILOT_LEVER_API"] } : d.lever,
+    ashby: env["AUTOPILOT_ASHBY_API"] ?? d.ashby,
+    smartrecruiters: env["AUTOPILOT_SMARTRECRUITERS_API"] ?? d.smartrecruiters,
+    workday: env["AUTOPILOT_WORKDAY_API"] ?? d.workday,
+    personio: env["AUTOPILOT_PERSONIO_API"] ?? d.personio,
+    recruitee: env["AUTOPILOT_RECRUITEE_API"] ?? d.recruitee,
+    join: env["AUTOPILOT_JOIN_API"] ?? d.join,
+    workable: env["AUTOPILOT_WORKABLE_API"] ?? d.workable,
+    softgarden: env["AUTOPILOT_SOFTGARDEN_API"] ?? d.softgarden,
+    dvinci: env["AUTOPILOT_DVINCI_API"] ?? d.dvinci,
+    bundesagentur: env["AUTOPILOT_BUNDESAGENTUR_API"] ?? d.bundesagentur,
+  };
+}
+
+/** The clock: AUTOPILOT_NOW fixes it to an ISO timestamp, for tests and replays. */
+export function clockFromEnv(env: NodeJS.ProcessEnv): () => Date {
+  const fixed = env["AUTOPILOT_NOW"];
+  if (fixed === undefined) return () => new Date();
+  if (Number.isNaN(Date.parse(fixed))) throw new Error(`AUTOPILOT_NOW is not an ISO timestamp: ${fixed}`);
+  return () => new Date(fixed);
+}
