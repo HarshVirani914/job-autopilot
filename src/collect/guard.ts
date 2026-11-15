@@ -2,13 +2,15 @@
 // set must hold only normalised public posting data, with no secret and none of
 // Harsh's personal data (spec, "Scheduled collection").
 //
-// Personal data is recognised by hash, so the repository never holds it in clear:
-// collection-guard.json lists SHA-256 hashes of Harsh's email, phone, full name,
-// street and profile handles, built from his profile with `npm run collect -- guard`.
-// The check hashes every email address, phone-like number and run of one to four
-// words in the set the same way and fails on a match.
+// Personal data is recognised by keyed hash, so the repository never holds it in a
+// form anyone can check guesses against: collection-guard.json lists HMAC-SHA256
+// values of Harsh's email, phone, full name, street and profile handles, keyed with
+// AUTOPILOT_GUARD_KEY (the Actions secret COLLECTION_GUARD_KEY, given only to the leak
+// check step) and built from his profile with `npm run collect -- guard`. The check
+// hashes every email address, phone-like number and run of one to four words in the
+// set with the same key and fails on a match.
 
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 import { parse } from "yaml";
@@ -16,15 +18,31 @@ import { z } from "zod";
 
 import { collectedSetSchema } from "./set.ts";
 
-export const GUARD_VERSION = 1;
+export const GUARD_VERSION = 2;
 
 export interface Guard {
   version: typeof GUARD_VERSION;
-  /** Hashes of personal terms, each "kind:normalised term". */
-  sha256: string[];
+  /** Keyed hashes of personal terms, each "kind:normalised term". */
+  hmacSha256: string[];
 }
 
-const guardSchema = z.object({ version: z.literal(GUARD_VERSION), sha256: z.array(z.string().regex(/^[0-9a-f]{64}$/)) }).strict();
+const guardSchema = z
+  .object({ version: z.literal(GUARD_VERSION), hmacSha256: z.array(z.string().regex(/^[0-9a-f]{64}$/)) })
+  .strict();
+
+/** The guard key's shortest length, so the keyed hashes cannot be brute-forced. */
+export const GUARD_KEY_MIN_LENGTH = 32;
+
+export class GuardKeyError extends Error {}
+
+type Hash = (text: string) => string;
+
+function keyedHash(key: string): Hash {
+  if (key.length < GUARD_KEY_MIN_LENGTH) {
+    throw new GuardKeyError(`The guard key must be at least ${GUARD_KEY_MIN_LENGTH} characters long.`);
+  }
+  return (text) => createHmac("sha256", key).update(text).digest("hex");
+}
 
 /** Word runs up to this long are hashed, so a term may have at most this many words. */
 const MAX_WORDS = 4;
@@ -40,10 +58,6 @@ const SECRETS: { name: string; pattern: RegExp }[] = [
   { name: "Google API key", pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { name: "bearer token", pattern: /\bBearer\s+[A-Za-z0-9._~+/-]{30,}=*/ },
 ];
-
-function sha256(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
-}
 
 function words(text: string): string[] {
   return text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -62,8 +76,9 @@ function phones(text: string): string[] {
   return out;
 }
 
-/** The hashes of the personal terms a profile names, to commit as collection-guard.json. */
-export function guardFromProfile(profilePath: string): Guard {
+/** The keyed hashes of the personal terms a profile names, to commit as collection-guard.json. */
+export function guardFromProfile(profilePath: string, key: string): Guard {
+  const sha256 = keyedHash(key);
   const doc = (parse(readFileSync(profilePath, "utf8")) ?? {}) as Record<string, unknown>;
   const at = (...path: string[]): string => {
     let node: unknown = doc;
@@ -88,7 +103,7 @@ export function guardFromProfile(profilePath: string): Guard {
     hashes.add(sha256(`words:${w.join(" ")}`));
   }
   if (hashes.size === 0) throw new Error(`${profilePath} names no email, phone, full name, street or handle to guard.`);
-  return { version: GUARD_VERSION, sha256: [...hashes].sort() };
+  return { version: GUARD_VERSION, hmacSha256: [...hashes].sort() };
 }
 
 export function readGuard(path: string): Guard {
@@ -101,14 +116,16 @@ export function writeGuard(path: string, guard: Guard): void {
 
 /**
  * What is wrong with a parsed set file: fields outside the set's schema, secrets, and
- * personal terms the guard lists. Empty when the set may be uploaded.
+ * personal terms the guard lists (hashed with the key it was built with). Empty when
+ * the set may be uploaded.
  */
-export function checkSet(doc: unknown, guard: Guard): string[] {
+export function checkSet(doc: unknown, guard: Guard, key: string): string[] {
+  const sha256 = keyedHash(key);
   const parsed = collectedSetSchema.safeParse(doc);
   if (!parsed.success) {
     return parsed.error.issues.slice(0, 20).map((i) => `not a collected set: ${i.path.join(".") || "(root)"}: ${i.message}`);
   }
-  const personal = new Set(guard.sha256);
+  const personal = new Set(guard.hmacSha256);
   const problems: string[] = [];
   const scan = (where: string, text: string): void => {
     for (const { name, pattern } of SECRETS) if (pattern.test(text)) problems.push(`${where}: looks like a ${name}`);

@@ -183,12 +183,16 @@ Workday details are reused, and discovered boards are read until one is not foun
 
 Before the upload a leak check (`npm run collect -- check`) fails the job when the set
 holds a field outside its schema, a secret (tokens, keys) or one of Harsh's personal
-terms. Those are recognised by hash: `collection-guard.json` lists SHA-256 hashes of his
-email, phone, full name, street and profile handles, never the terms themselves.
-Rebuild it after changing any of them:
+terms. Those are recognised by keyed hash: `collection-guard.json` lists HMAC-SHA256
+values of his email, phone, full name, street and profile handles, never the terms
+themselves, and without the key they cannot be checked against guesses. The key lives in
+the login Keychain and in the Actions secret `COLLECTION_GUARD_KEY`, which only the leak
+check step receives; without it the check fails and nothing is uploaded. Create the key,
+set the secret and build the guard (again after changing any of those terms; `--replace`
+makes a new key):
 
 ```bash
-npm run collect -- guard --profile ../Resumes/profile/personal_profile.yml
+bash scripts/keychain-setup.sh guard
 ```
 
 Before the nightly run, `scripts/fetch-collection.sh` downloads the newest set to

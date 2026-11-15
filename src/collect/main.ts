@@ -8,8 +8,11 @@
 //       a field outside its schema, a secret, or a personal term the guard lists
 //       (default guard: collection-guard.json).
 //   guard --profile FILE [--out FILE]
-//       Writes the guard: hashes of the personal terms in Harsh's profile
+//       Writes the guard: keyed hashes of the personal terms in Harsh's profile
 //       (default out: collection-guard.json). Run it locally after changing them.
+//
+// check and guard hash with AUTOPILOT_GUARD_KEY (at least 32 characters; the Actions
+// secret COLLECTION_GUARD_KEY), and both fail without it.
 //
 // AUTOPILOT_SEARCH, AUTOPILOT_COMPANIES, the AUTOPILOT_*_API variables and AUTOPILOT_NOW
 // work as for the pipeline server (src/pipeline/main.ts).
@@ -20,7 +23,7 @@ import { gunzipSync } from "node:zlib";
 
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { collect } from "./collect.ts";
-import { checkSet, guardFromProfile, readGuard, writeGuard } from "./guard.ts";
+import { checkSet, GUARD_KEY_MIN_LENGTH, guardFromProfile, readGuard, writeGuard } from "./guard.ts";
 import { readCollectedSet, writeCollectedSet, type CollectedSet } from "./set.ts";
 
 const env = process.env;
@@ -29,6 +32,12 @@ const [command, ...rest] = process.argv.slice(2);
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+function guardKey(): string {
+  const key = env["AUTOPILOT_GUARD_KEY"] ?? "";
+  if (key.length < GUARD_KEY_MIN_LENGTH) fail(`AUTOPILOT_GUARD_KEY must be set to the guard key (at least ${GUARD_KEY_MIN_LENGTH} characters).`);
+  return key;
 }
 
 switch (command) {
@@ -73,7 +82,7 @@ switch (command) {
     } catch (error) {
       fail(`${file} is not a gzip-compressed JSON file: ${error instanceof Error ? error.message : String(error)}`);
     }
-    const problems = checkSet(doc, readGuard(guardPath));
+    const problems = checkSet(doc, readGuard(guardPath), guardKey());
     if (problems.length > 0) {
       for (const p of problems.slice(0, 50)) console.error(p);
       fail(`${file} failed the leak check with ${problems.length} problems; it must not be uploaded.`);
@@ -85,9 +94,9 @@ switch (command) {
     const { values } = parseArgs({ args: rest, options: { profile: { type: "string" }, out: { type: "string" } } });
     if (values.profile === undefined) fail("guard needs --profile FILE");
     const out = values.out ?? "collection-guard.json";
-    const guard = guardFromProfile(values.profile);
+    const guard = guardFromProfile(values.profile, guardKey());
     writeGuard(out, guard);
-    console.log(`Wrote ${guard.sha256.length} hashed personal terms to ${out}.`);
+    console.log(`Wrote ${guard.hmacSha256.length} hashed personal terms to ${out}.`);
     break;
   }
   default:

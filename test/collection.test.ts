@@ -20,6 +20,7 @@ after(() => kit.after());
 afterEach(() => kit.afterEach());
 
 const CLI = new URL("../src/collect/main.ts", import.meta.url).pathname;
+const GUARD_KEY = "test-guard-key-0123456789abcdef0123456789";
 const run = promisify(execFile);
 
 interface CollectedPosting {
@@ -193,20 +194,20 @@ describe("leak check", () => {
       ].join("\n"),
     );
     const out = join(dir, "guard.json");
-    const res = await cli(["guard", "--profile", profile, "--out", out]);
+    const res = await cli(["guard", "--profile", profile, "--out", out], { AUTOPILOT_GUARD_KEY: GUARD_KEY });
     assert.equal(res.code, 0, res.stderr);
     return out;
   }
 
-  async function check(path: string, guardPath: string): Promise<{ code: number; stderr: string }> {
-    return cli(["check", path, "--guard", guardPath]);
+  async function check(path: string, guardPath: string, key = GUARD_KEY): Promise<{ code: number; stderr: string }> {
+    return cli(["check", path, "--guard", guardPath], { AUTOPILOT_GUARD_KEY: key });
   }
 
   test("the guard holds hashes only, never the personal terms", async (t) => {
     const dir = tempDir(t);
     const text = readFileSync(await guard(dir), "utf8").toLowerCase();
-    const parsed = JSON.parse(text) as { sha256: string[] };
-    assert.equal(parsed.sha256.length, 5);
+    const parsed = JSON.parse(text) as { hmacsha256: string[] };
+    assert.equal(parsed.hmacsha256.length, 5);
     for (const term of ["test candidate", "candidate", "example.org", "23456789", "musterweg", "testcandidate42"]) {
       assert.ok(!text.includes(term), `the guard names ${term}`);
     }
@@ -244,6 +245,25 @@ describe("leak check", () => {
       assert.match(res.stderr, /must not be uploaded/);
     });
   }
+
+  test("finds nothing with another key, and fails without a key", async (t) => {
+    const dir = tempDir(t);
+    const path = join(dir, "set.json.gz");
+    const set = await collect(path, NOW);
+    const posting = set.boards[0]?.postings[0];
+    assert.ok(posting);
+    posting.description += ` Contact ${PERSONAL.email}.`;
+    writeSet(path, set);
+    const guardPath = await guard(dir);
+
+    // The hashes are useless without the key they were made with.
+    assert.equal((await check(path, guardPath, "another-key-0123456789abcdef0123456789")).code, 0);
+    const keyless = await check(path, guardPath, "");
+    assert.equal(keyless.code, 1);
+    assert.match(keyless.stderr, /AUTOPILOT_GUARD_KEY must be set/);
+    const short = await check(path, guardPath, "short");
+    assert.equal(short.code, 1);
+  });
 
   test("fails without a guard", async (t) => {
     const dir = tempDir(t);

@@ -4,8 +4,8 @@
 # search.yml and companies.yml, the boards earlier collections discovered, and the
 # Bundesagentur searches) headless: no secrets, no logins, no job boards, and none of
 # Harsh's files (profile, tracker). The normalised set is checked for secrets and
-# personal data, then kept as a workflow artefact for 3 days; it is never committed.
-# The nightly run downloads the newest one with scripts/fetch-collection.sh.
+# personal data (only the check gets a secret, the guard key), then kept as a workflow
+# artefact for 3 days; it is never committed. The nightly run downloads the newest one with scripts/fetch-collection.sh.
 #
 # The adapter tests run here before each collection and, with the rest of the suite,
 # on every push in ci.yml.
@@ -59,7 +59,11 @@ jobs:
       - name: Collect
         run: npm run collect -- collect --out out/collected.json.gz --previous previous/collected.json.gz
 
+      # The only step that gets a secret: the key collection-guard.json's hashes were
+      # made with. Without it the check fails and nothing is uploaded.
       - name: Leak check
+        env:
+          AUTOPILOT_GUARD_KEY: ${{ secrets.COLLECTION_GUARD_KEY }}
         run: npm run collect -- check out/collected.json.gz --guard collection-guard.json
 
       - uses: actions/upload-artifact@v7
