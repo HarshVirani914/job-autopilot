@@ -312,7 +312,7 @@ describe("run_cv", () => {
     const build = await cv("agent-1", job.id, "build");
     assert.deepEqual(
       build.files.filter((f) => f.written).map((f) => f.path),
-      [`${job.folder}/cover-letter.pdf`, `${job.folder}/cv.pdf`],
+      [`${job.folder}/cover-letter.html`, `${job.folder}/cover-letter.pdf`, `${job.folder}/cv.pdf`],
     );
     assert.equal((await cv("agent-1", job.id, "ats-check")).ok, true);
   });

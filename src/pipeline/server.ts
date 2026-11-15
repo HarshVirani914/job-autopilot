@@ -22,6 +22,8 @@ import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
+import { DocumentsError, LANGUAGES } from "../documents/config.ts";
+import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../documents/staging.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
@@ -270,10 +272,42 @@ const draftShape = z.object({
   ),
 });
 
+const stagingOutput = {
+  jobId: z.string(),
+  folder: z.string(),
+  language: z.enum(LANGUAGES),
+  roleType: z.string(),
+  documents: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      path: z.string(),
+      from: z.enum(["documents", "application"]),
+      source: z.string(),
+      language: z.enum(LANGUAGES).nullable(),
+      pages: z.number().int(),
+      bytes: z.number().int(),
+    }),
+  ),
+  skipped: z.array(z.object({ id: z.string(), reason: z.string() })),
+  anlagen: z.object({ name: z.string(), path: z.string(), pages: z.number().int(), order: z.array(z.string()) }),
+  letter: z
+    .object({
+      language: z.string(),
+      salutation: z.string(),
+      paragraphs: z.array(z.string()),
+      closing: z.string(),
+      signature: z.string(),
+      text: z.string(),
+    })
+    .nullable(),
+};
+
 export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
+  staging: StagingConfig = defaultStagingConfig,
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   const limiters = new RunLimiters();
@@ -634,6 +668,19 @@ export function createPipelineServer(
     () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
   );
 
+  server.registerTool(
+    "stage_documents",
+    {
+      title: "Stage documents",
+      description:
+        "For a released job (or one being applied to): copy its uploads into the job's own staging folder, the only files the browser gets. documents.yml decides which go with the job by its role type and CV language: the CV and cover letter the build wrote into its application folder, and curated copies from the documents folder (for example the transcript, the enrollment certificate for Werkstudent and internship roles, the dean's list certificate and the TechStaunch experience letter). Also writes one merged Anlagen PDF of every staged document in documents.yml's order, for a portal with a single upload slot, and returns the approved letter text for a portal with a text field (null when the job takes no letter). A path outside those two folders, through .. or a link, is refused and nothing is staged. Staging again replaces the job's folder.",
+      inputSchema: { job_id: z.string().min(1) },
+      outputSchema: stagingOutput,
+    },
+    ({ job_id }) =>
+      guardedAsync(async () => result({ ...(await stageDocuments(store, { ...staging, resumesDir: tailoring.resumesDir }, job_id)) })),
+  );
+
   return server;
 }
 
@@ -682,7 +729,8 @@ function refusal(error: unknown): CallToolResult {
     error instanceof TrackerError ||
     error instanceof RegistryError ||
     error instanceof FitError ||
-    error instanceof ProvisionalError
+    error instanceof ProvisionalError ||
+    error instanceof DocumentsError
   ) {
     return { content: [{ type: "text", text: error.message }], isError: true };
   }

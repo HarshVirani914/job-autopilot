@@ -19,12 +19,16 @@
 // AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
 //   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: documents.yml),
+//   AUTOPILOT_DOCUMENTS the curated documents folder (default: documents) and
+//   AUTOPILOT_STAGING the folder each job's uploads are staged in (default: runs/staging).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { defaultStagingConfig } from "../documents/staging.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -49,6 +53,10 @@ const server = createPipelineServer(store, {
   resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
+}, {
+  configPath: env["AUTOPILOT_DOCUMENTS_CONFIG"] ?? defaultStagingConfig.configPath,
+  documentsDir: env["AUTOPILOT_DOCUMENTS"] ?? defaultStagingConfig.documentsDir,
+  stagingDir: env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir,
 });
 
 const shutdown = async (): Promise<void> => {
