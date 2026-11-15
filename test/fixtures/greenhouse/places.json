@@ -1,0 +1,163 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9301",
+      "location": {
+        "name": "Tampere"
+      },
+      "id": 9301,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9302",
+      "location": {
+        "name": "Eindhoven"
+      },
+      "id": 9302,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9303",
+      "location": {
+        "name": "IT - Roma - Via Tiburtina 1020"
+      },
+      "id": 9303,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9304",
+      "location": {
+        "name": "IND-Pune-Smartworks (Hybrid)"
+      },
+      "id": 9304,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9305",
+      "location": {
+        "name": "FR - Valbonne"
+      },
+      "id": 9305,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9306",
+      "location": {
+        "name": "Warszawa"
+      },
+      "id": 9306,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9307",
+      "location": {
+        "name": "Ditzingen"
+      },
+      "id": 9307,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9308",
+      "location": {
+        "name": "Oberkochen | Shanghai"
+      },
+      "id": 9308,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9309",
+      "location": {
+        "name": "Neuenburg"
+      },
+      "id": 9309,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9310",
+      "location": {
+        "name": "Restricted Posting"
+      },
+      "id": 9310,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9311",
+      "location": {
+        "name": "Bergen, Norway"
+      },
+      "id": 9311,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9312",
+      "location": {
+        "name": "Ditzingen | Fort Worth, TX"
+      },
+      "id": 9312,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Backend Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9313",
+      "location": {
+        "name": "Fort Worth, TX"
+      },
+      "id": 9313,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 13
+  }
+}
