@@ -838,6 +838,14 @@ scoring:
 dedupe:
   title_similarity: 0.75
 
+# --- Company registry ----------------------------------------------------------------
+# A registry board not found (404) on prune_after separate days in a row is pruned:
+# kept, but no longer read. validate_registry reads validate_limit boards per call
+# when it is given no limit. Both are optional; these are the defaults.
+registry:
+  prune_after: 3
+  validate_limit: 50
+
 # --- Selection -----------------------------------------------------------------------
 # How many jobs select_jobs keeps when it is called without a limit.
 batch_size: 15

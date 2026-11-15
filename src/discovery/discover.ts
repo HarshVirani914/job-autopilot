@@ -2,13 +2,30 @@
 // duplicates, skip what the tracker already has, filter and score the rest as jobs of
 // the open run, then keep the top N by score.
 
-import type { RunStore } from "../pipeline/store.ts";
+import type { RegistryEntry, RegistryFilter, RunStore } from "../pipeline/store.ts";
 import { mergeKey } from "./dedupe.ts";
 import { hardFilterReason, titlePasses } from "./filters.ts";
 import { boardHost, DEFAULT_APIS, fetchBoard } from "./adapters.ts";
-import type { RunLimiters } from "./limiter.ts";
+import { HostLimiter, type RunLimiters } from "./limiter.ts";
 import { loadLogistics, type Logistics } from "./logistics.ts";
-import { contentHash, type BoardResult, type Posting, type Source, type SourceApis } from "./posting.ts";
+import {
+  contentHash,
+  type AdapterContext,
+  type BoardResult,
+  type Posting,
+  type Source,
+  type SourceApis,
+} from "./posting.ts";
+import {
+  boardFromUrl,
+  boardKey,
+  isBoardNotFound,
+  isBoardSystem,
+  loadManual,
+  loadSeeds,
+  type BoardSystem,
+  type RegistrySource,
+} from "./registry.ts";
 import { loadSkills, scorePosting } from "./scoring.ts";
 import { loadSearch, type SearchConfig } from "./search.ts";
 import { loadTracker, trackedApplication, type TrackerRow } from "./tracker.ts";
@@ -20,6 +37,10 @@ export interface DiscoveryConfig {
   searchPath: string;
   /** Harsh's application tracker (Resumes/applications/tracker.yml), read-only. */
   trackerPath: string;
+  /** The vendored registry seed lists (registry/seeds). */
+  seedsDir: string;
+  /** companies.yml: the companies Harsh adds to the registry by hand. */
+  companiesPath: string;
   /** API base URLs per source. */
   apis: SourceApis;
   now: () => Date;
@@ -29,6 +50,8 @@ export const defaultDiscoveryConfig: DiscoveryConfig = {
   profilePath: "../Resumes/profile/personal_profile.yml",
   searchPath: "search.yml",
   trackerPath: "../Resumes/applications/tracker.yml",
+  seedsDir: "registry/seeds",
+  companiesPath: "companies.yml",
   apis: DEFAULT_APIS,
   now: () => new Date(),
 };
@@ -59,6 +82,8 @@ export interface BoardReport {
   filtered: number;
   /** Postings gone from the board since the last read; their jobs in this run are skipped. */
   removed: string[];
+  /** Boards named by the apply URLs of the board's postings that the registry gained as discovered. */
+  discovered: { system: BoardSystem; board: string }[];
   rejected: { entry: string; reason: string }[];
   error: string | null;
 }
@@ -72,12 +97,29 @@ interface Context {
 }
 
 /**
- * Reads search.yml for the sources run_discovery uses when it is given none: the
- * boards, then the Bundesagentur searches.
+ * The sources run_discovery uses when it is given none: the boards in search.yml, the
+ * registry's boards listed by hand (companies.yml, read again first) or discovered
+ * from postings that are not pruned, then the Bundesagentur searches. Boards only the
+ * seed lists name are candidates and are not read.
  */
-export function configuredSources(config: DiscoveryConfig): SourceRef[] {
+export function configuredSources(config: DiscoveryConfig, store: RunStore): SourceRef[] {
   const search = loadSearch(config.searchPath);
-  return [...search.sources, ...search.bundesagenturSearches.map((board) => ({ system: "bundesagentur" as const, board }))];
+  store.syncRegistrySource("manual", loadManual(config.companiesPath).entries);
+  const seen = new Set(search.sources.flatMap((s) => (isBoardSystem(s.system) ? [boardKey(s.system, s.board)] : [])));
+  const registry: SourceRef[] = [];
+  for (const source of ["manual", "discovered"] as const) {
+    for (const e of store.registryEntries({ source })) {
+      const key = boardKey(e.system, e.board);
+      if (e.status === "pruned" || seen.has(key)) continue;
+      seen.add(key);
+      registry.push({ system: e.system, board: e.board, ...(e.company === null ? {} : { company: e.company }) });
+    }
+  }
+  return [
+    ...search.sources,
+    ...registry,
+    ...search.bundesagenturSearches.map((board) => ({ system: "bundesagentur" as const, board })),
+  ];
 }
 
 /** The batch size select_jobs uses when it is given no limit. */
@@ -108,19 +150,7 @@ export async function runDiscovery(
     now: config.now(),
   };
 
-  const adapter = {
-    limiter: limiters.for(run.id, ctx.search.limits),
-    apis: config.apis,
-    now: ctx.now,
-    stored: (id: string) => store.posting(id),
-    detailMaxAgeDays: ctx.search.detailMaxAgeDays,
-    search: {
-      relevant: (title: string) => titlePasses(title, ctx.search),
-      // The Bundesagentur takes 0 to 100 days.
-      publishedWithinDays: Math.min(100, ctx.search.freshnessDays),
-      maxPages: ctx.search.bundesagenturMaxPages,
-    },
-  };
+  const adapter = adapterContext(store, ctx.search, config, limiters.for(run.id, ctx.search.limits), ctx.now);
   const fetched = fetchInParallel(sources, ctx.search.parallelBoards, (s) => boardHost(s.system, s.board, config.apis), (s) =>
     fetchBoard(s.system, s.board, adapter),
   );
@@ -131,12 +161,135 @@ export async function runDiscovery(
       const read = await (fetched.results[i] as Promise<BoardResult>);
       // Checked again after the fetch: a stop that arrived meanwhile wins.
       store.runningRunIn("discovery");
-      reports.push(storeBoard(store, source, withCompany(read, source.company), ctx));
+      const report = storeBoard(store, source, withCompany(read, source.company), ctx);
+      report.discovered = noteInRegistry(store, source, read, ctx.search.pruneAfter);
+      reports.push(report);
     }
   } finally {
     fetched.halt();
   }
   return reports;
+}
+
+function adapterContext(store: RunStore, search: SearchConfig, config: DiscoveryConfig, limiter: HostLimiter, now: Date): AdapterContext {
+  return {
+    limiter,
+    apis: config.apis,
+    now,
+    stored: (id: string) => store.posting(id),
+    detailMaxAgeDays: search.detailMaxAgeDays,
+    search: {
+      relevant: (title: string) => titlePasses(title, search),
+      // The Bundesagentur takes 0 to 100 days.
+      publishedWithinDays: Math.min(100, search.freshnessDays),
+      maxPages: search.bundesagenturMaxPages,
+    },
+  };
+}
+
+/**
+ * What a board read tells the registry: whether the board answers (when the registry
+ * has it), and which other boards its postings' apply URLs name, which the registry
+ * gains as discovered.
+ */
+function noteInRegistry(store: RunStore, source: SourceRef, read: BoardResult, pruneAfter: number): BoardReport["discovered"] {
+  if (isBoardSystem(source.system)) store.recordBoardCheck(source.system, source.board, checkOf(read), pruneAfter);
+  const own = isBoardSystem(source.system) ? boardKey(source.system, source.board) : null;
+  const discovered: BoardReport["discovered"] = [];
+  for (const posting of read.postings) {
+    const found = boardFromUrl(posting.applyUrl);
+    if (found === null || boardKey(found.system, found.board) === own) continue;
+    if (store.addDiscoveredBoard({ ...found, company: posting.company.trim() || null }, posting.id)) discovered.push(found);
+  }
+  return discovered;
+}
+
+function checkOf(read: BoardResult): Parameters<RunStore["recordBoardCheck"]>[2] {
+  if (read.error === null) return { kind: "live" };
+  return isBoardNotFound(read.error) ? { kind: "not-found", error: read.error } : { kind: "failed", error: read.error };
+}
+
+export interface ImportReport {
+  source: RegistrySource;
+  /** Boards the list names (each once). */
+  entries: number;
+  /** Boards that gained this source. */
+  added: number;
+  /** Boards that lost this source because the list no longer names them. */
+  dropped: number;
+  /** Entries naming no board an adapter can read: how many, and the first few. */
+  rejected: number;
+  rejectedSample: { entry: string; reason: string }[];
+}
+
+/** Reads the vendored seed lists and companies.yml into the registry, each with its source. */
+export function importRegistry(store: RunStore, config: DiscoveryConfig): ImportReport[] {
+  return [...loadSeeds(config.seedsDir), loadManual(config.companiesPath)].map((list) => ({
+    source: list.source,
+    ...store.syncRegistrySource(list.source, list.entries),
+    rejected: list.rejected.length,
+    rejectedSample: list.rejected.slice(0, 10),
+  }));
+}
+
+export interface ValidationOptions {
+  /** Boards to read; at most validate_limit in search.yml when not given. */
+  limit?: number;
+  filter: RegistryFilter;
+  includePruned: boolean;
+  /** Read exactly these registry boards instead of the ones due. */
+  boards?: { system: BoardSystem; board: string }[];
+}
+
+export interface ValidationReport {
+  checked: (RegistryEntry & { error: string | null })[];
+  /** Boards asked for that the registry does not have. */
+  unknown: { system: BoardSystem; board: string }[];
+}
+
+/**
+ * Reads registry boards to see whether they answer: never read ones first, then the
+ * longest unread. A board that answers is live; one not found is dead, and pruned
+ * after prune_after separate days in a row. Requests go through the open run's
+ * limiter while a run is running, else through a limiter of this call's own.
+ * SmartRecruiters and Workday boards are read one listing page deep, without details.
+ */
+export async function validateRegistry(
+  store: RunStore,
+  config: DiscoveryConfig,
+  limiters: RunLimiters,
+  options: ValidationOptions,
+): Promise<ValidationReport> {
+  const search = loadSearch(config.searchPath);
+  const report: ValidationReport = { checked: [], unknown: [] };
+  let entries: RegistryEntry[];
+  if (options.boards !== undefined) {
+    entries = [];
+    for (const b of options.boards) {
+      const entry = store.registryEntry(b.system, b.board);
+      if (entry) entries.push(entry);
+      else report.unknown.push(b);
+    }
+  } else {
+    entries = store.registryDue(options.limit ?? search.validateLimit, options.filter, options.includePruned);
+  }
+  const run = store.latestRun();
+  const limiter = run?.status === "running" ? limiters.for(run.id, search.limits) : new HostLimiter(search.limits);
+  const now = config.now();
+  const adapter = { ...adapterContext(store, search, config, limiter, now), probe: true };
+  const fetched = fetchInParallel(entries, search.parallelBoards, (e) => boardHost(e.system, e.board, config.apis), (e) =>
+    fetchBoard(e.system, e.board, adapter),
+  );
+  try {
+    for (const [i, entry] of entries.entries()) {
+      const read = await (fetched.results[i] as Promise<BoardResult>);
+      const updated = store.recordBoardCheck(entry.system, entry.board, checkOf(read), search.pruneAfter) ?? entry;
+      report.checked.push({ ...updated, error: read.error });
+    }
+  } finally {
+    fetched.halt();
+  }
+  return report;
 }
 
 /** Overrides the company the source gave with the one search.yml names for the board. */
@@ -202,6 +355,7 @@ function storeBoard(store: RunStore, source: SourceRef, board: BoardResult, ctx:
     tracked: 0,
     filtered: 0,
     removed: [],
+    discovered: [],
     rejected: board.rejected,
     error: board.error,
   };

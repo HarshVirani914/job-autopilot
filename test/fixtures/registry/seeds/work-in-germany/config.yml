@@ -1,0 +1,18 @@
+# Shaped like ashishtiwari03/work-in-germany's config.yml.
+settings:
+  max_age_days: 60
+greenhouse:
+  - name: Acme
+    board: acme
+    company_type: startup
+personio:
+  - name: Acme Personio
+    slug: acme
+workday:
+  - name: Big Corp
+    base_url: https://jobs.bigcorp.example
+    tenant: bigcorp
+    site: Careers
+arbeitsagentur:
+  searches:
+    - keywords: KI
