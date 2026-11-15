@@ -160,8 +160,15 @@ describe("Workday CXS adapter", () => {
     const backend = await kit.job("acme.wd3.myworkdayjobs.com/job/Berlin/Software-Engineer-Backend_R0002", "workday");
     assert.deepEqual([backend.company, backend.location, backend.postedAt], ["acme", "Berlin | Hamburg", "2026-11-14T00:00:00.000Z"]);
     assert.match(backend.reason ?? "", /^german: requires C1/);
-    // No detail: the listing alone, dated from "Posted 30+ Days Ago".
+    // A title the title filters drop: no detail request, the listing alone, dated from
+    // "Posted 30+ Days Ago", and filtered on the title as it would be with a detail.
+    const details = kit.servers.workday.log.filter((r) => r.method === "GET").map((r) => r.path);
+    assert.deepEqual(details.sort(), [
+      "/wday/cxs/acme/External/job/Berlin/Software-Engineer-Backend_R0002",
+      "/wday/cxs/acme/External/job/Munich/Working-Student-AI-Engineering_R0001",
+    ]);
     const hof = await kit.job("acme.wd3.myworkdayjobs.com/job/Hof/Data-Analyst_R0003", "workday");
+    assert.deepEqual([hof.state, hof.reason], ["filtered", "title: names none of the search topics"]);
     assert.deepEqual([hof.location, hof.postedAt, hof.sources[0]?.applyUrl], [
       "Hof",
       "2026-10-16T00:00:00.000Z",
@@ -259,8 +266,9 @@ describe("source settings", () => {
     await kit.startServer();
     await kit.startInDiscovery();
     await read();
-    // Three details each; one SmartRecruiters and one Workday answer 404.
-    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [3, 3]);
+    // Three SmartRecruiters details, one answering 404. Two Workday details: the third
+    // posting's title (Data Analyst) fails the title filter, so its detail is not read.
+    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [3, 2]);
 
     // Six days later: only the details that had none (404) are asked for again.
     await kit.finishRun();
@@ -268,7 +276,7 @@ describe("source settings", () => {
     await kit.startInDiscovery();
     const [sr, wd] = await read();
     assert.deepEqual([sr?.found, sr?.changed, wd?.found, wd?.changed], [3, 0, 3, 0]);
-    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [4, 4]);
+    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [4, 2]);
     assert.match((await kit.job("744000001", "smartrecruiters")).reason ?? "", /^german: requires C1/, "the reused description still filters");
 
     // Eight days after the first read the details are read again.
@@ -276,7 +284,7 @@ describe("source settings", () => {
     await kit.restartAt("2026-11-23T20:00:00.000Z");
     await kit.startInDiscovery();
     await read();
-    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [7, 7]);
+    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [7, 4]);
   });
 });
 

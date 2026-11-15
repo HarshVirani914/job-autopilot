@@ -18,7 +18,10 @@ through its tools:
 | `stop_run` | Halt the open run; its phase and jobs are kept |
 | `resume_run` | Continue the open run from its saved phase |
 | `complete_phase` | Mark the current phase done and move to the next; after `reporting` the run is finished |
-| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml`) through the per-host limiter, store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest |
+| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml` plus the registry's manual and discovered boards) through the per-host limiter, store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest; add boards named in apply URLs to the registry |
+| `import_registry` | Read the vendored seed lists and `companies.yml` into the company registry, each board with the lists that name it |
+| `validate_registry` | Read registry boards to mark them live or dead; prune a board not found on `prune_after` separate days |
+| `get_registry` | Counts per status and source, and the registry entries matching a filter |
 | `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
@@ -129,13 +132,48 @@ and first-seen and last-seen dates persist across runs. A changed posting is
 evaluated again; a posting gone from a board that was read completely is marked
 removed and its job skipped.
 
+### Company registry
+
+The registry holds companies with their application system and board, each with the
+lists that name it:
+
+- `work-in-germany` and `ats-scrapers`: the seed lists, vendored under
+  [`registry/seeds/`](registry/seeds/README.md) with their provenance and licences
+  (about 69,000 boards). `import_registry` reads them; a board a list no longer names
+  loses that source, and one left with no source is removed.
+- `manual`: the companies Harsh adds by hand in [`companies.yml`](companies.yml)
+  (`AUTOPILOT_COMPANIES`), for example regional Mittelstand the seed lists miss. The
+  file is read again on every default `run_discovery`.
+- `discovered`: boards named by the apply URLs of the postings discovery reads, such
+  as a Bundesagentur posting that links to the employer's Personio page. Greenhouse,
+  Lever (both regions), Ashby, SmartRecruiters, Workday, Personio, Recruitee, Join,
+  Workable, softgarden and d.vinci URLs are recognised; a posting's link to its own
+  board adds nothing. Job-board postings will add boards the same way.
+
+A default `run_discovery` reads `search.yml`'s sources, then the registry's `manual`
+and `discovered` boards that are not pruned. Boards only the seed lists name are
+candidates: they are validated and kept, but not read each night, since they are far
+too many.
+
+Each read of a registry board, by `validate_registry` or by discovery, updates its
+status: `live` when it answers, `dead` when it is not found (404, or softgarden's
+400 for an unknown account), and `pruned` once it was not found on `prune_after`
+(`registry` in `search.yml`, default 3) separate days in a row. Several misses on one
+day count once. A pruned board is kept, is no longer read or validated unless asked
+for, and is live again when a read answers. A failed read of another kind (bot wall,
+timeout) leaves the status as it was. `validate_registry` reads never-read boards
+first, then the longest unread, `validate_limit` per call (default 50), and reads
+SmartRecruiters and Workday boards one listing page deep without details. A d.vinci
+account that does not exist has no host, so its failed read is not counted as a 404.
+
 Other settings: `AUTOPILOT_GREENHOUSE_API`, `AUTOPILOT_LEVER_API` (both regions),
 `AUTOPILOT_ASHBY_API`, `AUTOPILOT_SMARTRECRUITERS_API`, `AUTOPILOT_WORKDAY_API` (in
 place of each tenant's own origin), `AUTOPILOT_JOIN_API`, `AUTOPILOT_WORKABLE_API` and
 `AUTOPILOT_PERSONIO_API`, `AUTOPILOT_RECRUITEE_API`, `AUTOPILOT_SOFTGARDEN_API`,
 `AUTOPILOT_DVINCI_API` (each a template whose `{board}` is the account name, as in
 `https://{board}.recruitee.com`) and `AUTOPILOT_BUNDESAGENTUR_API` (the Jobsuche
-service base) override the source API base URLs, and
+service base) override the source API base URLs, `AUTOPILOT_REGISTRY_SEEDS` (default
+`registry/seeds`) sets the seed folder, and
 `AUTOPILOT_NOW` fixes the clock to an ISO timestamp (tests use them).
 
 Requires Node 26 (LTS) or later; `nvm use` picks the version from `.nvmrc`. TypeScript
@@ -173,6 +211,14 @@ npm test              # node --test, driving the server as an MCP client
 - The titles, exclusions and Greenhouse boards in `search.yml` were seeded from the
   `portals.yml` of [career-ops](https://github.com/santifer/career-ops), MIT License,
   Copyright (c) 2026 Santiago Fernández de Valderrama.
+- The registry seed lists in `registry/seeds/` are copies of the `ats-companies` CSVs
+  of [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers) (MIT License,
+  Copyright (c) 2026 Kalil Bouzigues; its lists draw on
+  [latmay/ats-career-page-urls](https://huggingface.co/datasets/latmay/ats-career-page-urls),
+  CC BY 4.0) and the `config.yml` of
+  [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
+  (MIT License, Copyright (c) 2026 Ashish Tiwari). `registry/seeds/README.md` records
+  the commits and provenance.
 - Further Greenhouse boards in `search.yml` were found by scanning the board lists of
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`) and [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers)

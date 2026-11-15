@@ -103,6 +103,12 @@ export interface AdapterContext {
   stored: (id: string) => Posting | undefined;
   /** How long a stored detail is reused before it is read again; 0 reads every time. */
   detailMaxAgeDays: number;
+  /**
+   * Only check that the board answers (registry validation): adapters that read a
+   * detail per posting (SmartRecruiters, Workday) stop after the first listing page
+   * and return no postings.
+   */
+  probe?: boolean;
   /** For sources that are searches rather than boards (Bundesagentur). */
   search: {
     /** Whether a title passes the search titles and exclusions, so its detail is worth a request. */

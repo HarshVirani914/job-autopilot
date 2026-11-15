@@ -11,7 +11,9 @@
 // cap and marks a capped site incomplete; the upstream scraper's split of large sites by facet is not ported.
 // The search carries no description, so each posting's detail,
 // GET .../wday/cxs/{company}/{site}{externalPath}, is read for the description, the
-// locations behind "2 Locations" and the posting date. The company is the tenant name
+// locations behind "2 Locations" and the posting date. Only postings whose title passes
+// the search titles and exclusions are read: on large tenants nearly all titles fail
+// them, and the title filter would drop those postings whatever their detail says. The company is the tenant name
 // from the URL: the detail's hiringOrganization is often a legal entity code
 // ("2100 NVIDIA USA") that would keep the job from matching the tracker.
 //
@@ -51,6 +53,25 @@ export async function fetchWorkdayBoard(board: string, ctx: AdapterContext): Pro
   const careers = `https://${host}/${site}`;
   const cxs = `${ctx.apis.workday ?? `https://${host}`}/wday/cxs/${company}/${site}`;
 
+  /** The posting from its listing, completed by its detail when there is one. */
+  const toPosting = (item: Listed, detail: Record<string, unknown> | null): NormalisedPosting => {
+    const info = detail !== null && isRecord(detail["jobPostingInfo"]) ? detail["jobPostingInfo"] : {};
+    const remote = workMode(text(info["remoteType"]) ?? item.remoteType);
+    return normalised(
+      "workday",
+      item.sourceId,
+      board,
+      {
+        company,
+        title: item.title,
+        location: withWorkMode(location(item.location, info), remote),
+        description: htmlToText(text(info["jobDescription"]) ?? text(info["externalJobDescription"]) ?? ""),
+      },
+      isoDate(info["startDate"]) ?? postedOn(item.postedOn, ctx.now),
+      text(info["externalUrl"]) ?? `${careers}${item.externalPath}`,
+    );
+  };
+
   const listed: Listed[] = [];
   const seen = new Set<string>();
   let total = 0;
@@ -67,6 +88,7 @@ export async function fetchWorkdayBoard(board: string, ctx: AdapterContext): Pro
       result.error = "response has no jobPostings list";
       return result;
     }
+    if (ctx.probe) return result;
     // Later pages may report a total of 0; the first page's total counts.
     if (offset === 0 && typeof res.body["total"] === "number") total = res.body["total"];
     const postings: unknown[] = res.body["jobPostings"];
@@ -82,30 +104,21 @@ export async function fetchWorkdayBoard(board: string, ctx: AdapterContext): Pro
     if (postings.length < PAGE || offset + PAGE >= total) break;
   }
 
+  // Details only for titles discovery would keep: the title filters read the listing's
+  // title alone, so a posting they drop is stored from its listing without a request.
   const ready = new Map<string, NormalisedPosting>();
   const toRead = listed.filter((item) => {
+    if (!ctx.search.relevant(item.title)) {
+      ready.set(item.sourceId, toPosting(item, null));
+      return false;
+    }
     const reused = reusableDetail(ctx, stableId("workday", item.sourceId), board, item.title);
     if (reused) ready.set(item.sourceId, reused);
     return !reused;
   });
   const details = await fetchDetails(ctx.limiter, toRead, (item) => `${cxs}${item.externalPath}`);
   for (const { item, detail } of details.read) {
-    const body = isRecord(detail) ? detail : {};
-    const info = isRecord(body["jobPostingInfo"]) ? body["jobPostingInfo"] : {};
-    const remote = workMode(text(info["remoteType"]) ?? item.remoteType);
-    const posting = normalised(
-      "workday",
-      item.sourceId,
-      board,
-      {
-        company,
-        title: item.title,
-        location: withWorkMode(location(item.location, info), remote),
-        description: htmlToText(text(info["jobDescription"]) ?? text(info["externalJobDescription"]) ?? ""),
-      },
-      isoDate(info["startDate"]) ?? postedOn(item.postedOn, ctx.now),
-      text(info["externalUrl"]) ?? `${careers}${item.externalPath}`,
-    );
+    const posting = toPosting(item, isRecord(detail) ? detail : null);
     ready.set(item.sourceId, isRecord(detail) ? { ...posting, detailReadAt: ctx.now.toISOString() } : posting);
   }
   result.postings = listed.flatMap((item) => ready.get(item.sourceId) ?? []);
