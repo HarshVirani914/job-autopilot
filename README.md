@@ -30,9 +30,10 @@ through its tools:
 | `propose_provisional` | Add a sentence for this one application to `library/provisional.yml`, classed critical or not |
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
+| `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
-Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `gated`,
+Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `released`,
 `queued`, `applying`, `needs-you`, `submitted`, `failed`, `skipped`.
 
 State lives in SQLite (`node:sqlite`) at `AUTOPILOT_STATE_DB` (default
@@ -268,6 +269,23 @@ it has a number or a profile skill no approved library item has, makes a company
 (a `letter-company` or `letter-custom` line, or the company's name), is a letter
 opening, carries German text, or the agent marks it critical. Item ids must be new to
 the library.
+
+### Overnight gate
+
+`gate_jobs` decides, for every drafted job of the run, whether it may be submitted
+unattended. A job is `released` for the applying phase only when its fit verdict is
+`apply` with no must-have left `missing` (a `partially` row does not hold it), its
+latest `check-truth` and `ats-check` passed, and no critical provisional item was
+proposed for it or used in its CV. Every other job is `queued` for Harsh with all the
+reasons it failed, which `get_status` shows. Whether every screening question has an
+approved answer is checked later, while applying.
+
+A queued job is written to the tracker through the Resumes tracker script, never by
+hand: `node cv/tracker.mjs add … --status Queued --verdict {verdict} --channel autopilot`,
+then `note` with the reasons. A dry run queues the job but leaves the tracker alone, so a
+test night does not mark postings as already handled. If the script fails, the job stays
+`drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
+in its own transaction, so several server processes never gate a job twice.
 
 ## Credits
 

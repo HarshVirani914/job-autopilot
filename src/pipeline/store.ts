@@ -38,7 +38,7 @@ export interface Job {
   id: string;
   state: JobState;
   updatedAt: string;
-  /** Why the job was filtered or skipped; null otherwise. */
+  /** Why the job was filtered, skipped, failed or queued for Harsh; null otherwise. */
   reason: string | null;
   /** From the job's posting; null for a job without a stored posting. */
   title: string | null;
@@ -397,14 +397,14 @@ export class RunStore {
   }
 
   /**
-   * The open run, if it is running and in `phase`. Tools that do the work of one
+   * The open run, if it is running and in one of `phases`. Tools that do the work of one
    * phase call this first, so they cannot run out of order or while stopped.
    */
-  runningRunIn(phase: Phase): Run {
+  runningRunIn(...phases: Phase[]): Run {
     const run = this.#openRun();
     if (run.status !== "running") throw new StateError(`Run ${run.id} is ${run.status}; resume it first.`);
-    if (run.phase !== phase) {
-      throw new StateError(`Run ${run.id} is in phase ${run.phase}; this tool works in phase ${phase}.`);
+    if (!phases.includes(run.phase)) {
+      throw new StateError(`Run ${run.id} is in phase ${run.phase}; this tool works in phase ${phases.join(" or ")}.`);
     }
     return run;
   }
