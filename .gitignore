@@ -4,3 +4,4 @@ __pycache__/
 .env.*
 runs/
 vault/
+node_modules/
