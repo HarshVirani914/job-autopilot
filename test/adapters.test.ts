@@ -1,0 +1,235 @@
+// The Lever, Ashby, SmartRecruiters and Workday adapters, driven through run_discovery
+// against recorded fixture responses (test/fixtures/{system}/).
+
+import assert from "node:assert/strict";
+import { after, afterEach, before, describe, test } from "node:test";
+
+import { DiscoveryKit, idIn, type BoardView, type JobView, type System } from "./discovery-kit.ts";
+
+const kit = new DiscoveryKit();
+before(() => kit.before());
+after(() => kit.after());
+afterEach(() => kit.afterEach());
+
+async function discoverIn(system: System, ...boards: string[]): Promise<BoardView[]> {
+  await kit.startServer();
+  await kit.startInDiscovery();
+  return kit.discoverFrom(...boards.map((board) => ({ system, board })));
+}
+
+/** The fields an adapter normalises, as get_status shows them. */
+function shape(job: JobView): Record<string, unknown> {
+  const [source] = job.sources;
+  return {
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    postedAt: job.postedAt,
+    applyUrl: source?.applyUrl,
+    sourceId: source?.sourceId,
+  };
+}
+
+describe("Lever adapter", () => {
+  test("normalises postings, assembles the description from its lists and skips malformed entries", async () => {
+    const [acme] = await discoverIn("lever", "acme");
+    assert.deepEqual([acme?.found, acme?.error], [3, null]);
+    assert.deepEqual(acme?.rejected, [
+      { entry: "lv-1004", reason: "missing title" },
+      { entry: '"oops"', reason: "entry is not an object" },
+    ]);
+
+    assert.deepEqual(shape(await kit.job("lv-1001", "lever")), {
+      title: "Werkstudent Machine Learning (m/w/d)",
+      company: "acme",
+      location: "Berlin, Germany (Hybrid)",
+      postedAt: "2026-11-10T08:00:00.000Z",
+      applyUrl: "https://jobs.lever.co/acme/lv-1001",
+      sourceId: "lv-1001",
+    });
+    assert.equal((await kit.job("lv-1003", "lever")).location, "Germany (Remote)");
+    // The C1 requirement sits in a `lists` section, not in the intro.
+    const platform = await kit.job("lv-1002", "lever");
+    assert.equal(platform.state, "filtered");
+    assert.match(platform.reason ?? "", /^german: requires C1/);
+  });
+
+  test("pages with skip and limit until a page comes back short", async () => {
+    const [paged] = await discoverIn("lever", "paged");
+    assert.equal(paged?.found, 105);
+    assert.deepEqual(kit.servers.lever.requests, [
+      "/v0/postings/paged?mode=json&skip=0&limit=100",
+      "/v0/postings/paged?mode=json&skip=100&limit=100",
+    ]);
+  });
+
+  test("reads an EU board given as its board URL from the same API path", async () => {
+    const [eu] = await discoverIn("lever", "https://jobs.eu.lever.co/acme");
+    assert.deepEqual([eu?.board, eu?.found, eu?.error], ["https://jobs.eu.lever.co/acme", 3, null]);
+    assert.deepEqual(kit.servers.lever.requests, ["/v0/postings/acme?mode=json&skip=0&limit=100"]);
+  });
+});
+
+describe("Ashby adapter", () => {
+  test("normalises listed postings with every location and skips malformed entries", async () => {
+    const [acme] = await discoverIn("ashby", "acme");
+    assert.deepEqual([acme?.found, acme?.error], [2, null]);
+    assert.deepEqual(acme?.rejected, [
+      { entry: "ab-0004", reason: "missing jobUrl" },
+      { entry: "42", reason: "entry is not an object" },
+    ]);
+    assert.deepEqual(kit.servers.ashby.requests, ["/posting-api/job-board/acme?includeCompensation=true"]);
+
+    assert.deepEqual(shape(await kit.job("ab-0001", "ashby")), {
+      title: "AI Engineer (LLM Agents)",
+      company: "acme",
+      location: "Berlin; Hamburg (Hybrid)",
+      postedAt: "2026-11-09T10:00:00.000Z",
+      applyUrl: "https://jobs.ashbyhq.com/acme/ab-0001",
+      sourceId: "ab-0001",
+    });
+    const london = await kit.job("ab-0003", "ashby");
+    assert.equal(london.location, "London, United Kingdom (Remote)");
+    assert.equal(london.reason, "location: remote role limited to London, United Kingdom (Remote), outside Germany");
+    assert.equal((await kit.jobs()).has(idIn("ashby", "ab-0002")), false, "an unlisted posting is not a job");
+  });
+});
+
+describe("SmartRecruiters adapter", () => {
+  test("normalises postings with descriptions from the detail API and skips malformed entries", async () => {
+    const [acme] = await discoverIn("smartrecruiters", "acme");
+    assert.deepEqual([acme?.found, acme?.error], [3, null]);
+    assert.deepEqual(acme?.rejected, [
+      { entry: "744000004", reason: "missing name" },
+      { entry: "null", reason: "entry is not an object" },
+    ]);
+
+    assert.deepEqual(shape(await kit.job("744000002", "smartrecruiters")), {
+      title: "Machine Learning Engineer",
+      company: "Acme GmbH",
+      location: "Berlin, Germany (Remote)",
+      postedAt: "2026-11-08T09:00:00.000Z",
+      applyUrl: "https://jobs.smartrecruiters.com/AcmeGmbH/744000002-machine-learning-engineer",
+      sourceId: "744000002",
+    });
+    // The C1 requirement is only in the detail's qualifications section.
+    const werkstudent = await kit.job("744000001", "smartrecruiters");
+    assert.equal(werkstudent.location, "Hamburg, Germany");
+    assert.match(werkstudent.reason ?? "", /^german: requires C1/);
+    // No detail (404): the listing alone, with the public posting page as apply URL.
+    const munich = await kit.job("744000003", "smartrecruiters");
+    assert.deepEqual([munich.location, munich.sources[0]?.applyUrl], [
+      "Munich, Bavaria, Germany (Hybrid)",
+      "https://jobs.smartrecruiters.com/acme/744000003",
+    ]);
+  });
+
+  test("pages with offset and limit until totalFound is reached", async () => {
+    const [paged] = await discoverIn("smartrecruiters", "paged");
+    assert.equal(paged?.found, 105);
+    const listing = kit.servers.smartrecruiters.requests.filter((r) => r.includes("?"));
+    assert.deepEqual(listing, [
+      "/v1/companies/paged/postings?limit=100&offset=0",
+      "/v1/companies/paged/postings?limit=100&offset=100",
+    ]);
+  });
+});
+
+describe("Workday CXS adapter", () => {
+  const ACME = "https://acme.wd3.myworkdayjobs.com/External";
+
+  test("normalises postings with details, merges reposted requisitions and skips malformed entries", async () => {
+    // The detail's hiringOrganization ("Acme SE") is not used: live tenants put legal entity codes there.
+    const [acme] = await discoverIn("workday", ACME);
+    assert.deepEqual([acme?.found, acme?.error], [3, null]);
+    assert.deepEqual(acme?.rejected, [
+      { entry: "/job/Berlin/No-Title_R0004", reason: "missing title" },
+      { entry: '{"title":"No path","locationsText":"Berlin","postedOn":"Posted Today"}', reason: "missing externalPath" },
+    ]);
+
+    const id = "acme.wd3.myworkdayjobs.com/job/Munich/Working-Student-AI-Engineering_R0001";
+    assert.deepEqual(shape(await kit.job(id, "workday")), {
+      title: "Working Student AI Engineering (f/m/d)",
+      company: "acme",
+      location: "Munich (Hybrid)",
+      postedAt: "2026-11-12T00:00:00.000Z",
+      applyUrl: "https://acme.wd3.myworkdayjobs.com/External/job/Munich/Working-Student-AI-Engineering_R0001",
+      sourceId: id,
+    });
+    // "2 Locations" is resolved from the detail; "Posted Yesterday" dates it.
+    const backend = await kit.job("acme.wd3.myworkdayjobs.com/job/Berlin/Software-Engineer-Backend_R0002", "workday");
+    assert.deepEqual([backend.company, backend.location, backend.postedAt], ["acme", "Berlin | Hamburg", "2026-11-14T00:00:00.000Z"]);
+    assert.match(backend.reason ?? "", /^german: requires C1/);
+    // No detail: the listing alone, dated from "Posted 30+ Days Ago".
+    const hof = await kit.job("acme.wd3.myworkdayjobs.com/job/Hof/Data-Analyst_R0003", "workday");
+    assert.deepEqual([hof.location, hof.postedAt, hof.sources[0]?.applyUrl], [
+      "Hof",
+      "2026-10-16T00:00:00.000Z",
+      "https://acme.wd3.myworkdayjobs.com/External/job/Hof/Data-Analyst_R0003",
+    ]);
+  });
+
+  test("posts the search 20 at a time until the total is reached", async () => {
+    const [paged] = await discoverIn("workday", "https://paged.wd1.myworkdayjobs.com/Careers");
+    assert.equal(paged?.found, 25);
+    const searches = kit.servers.workday.log.filter((r) => r.method === "POST");
+    assert.deepEqual(
+      searches.map((r) => [r.path, JSON.parse(r.body)]),
+      [0, 20].map((offset) => ["/wday/cxs/paged/Careers/jobs", { appliedFacets: {}, limit: 20, offset, searchText: "" }]),
+    );
+  });
+
+  test("reports a board that is not a Workday careers URL", async () => {
+    const [bad] = await discoverIn("workday", "acme");
+    assert.deepEqual([bad?.found, bad?.error], [0, "board must be a careers URL like https://{company}.wdN.myworkdayjobs.com/{site}"]);
+    assert.equal(kit.servers.workday.requests.length, 0);
+  });
+});
+
+// The failure cases every adapter shares, run against each system's fixture host.
+const BOARD: Record<Exclude<System, "greenhouse">, (name: string) => string> = {
+  lever: (name) => name,
+  ashby: (name) => name,
+  smartrecruiters: (name) => name,
+  workday: (name) => `https://${name}.wd3.myworkdayjobs.com/External`,
+};
+const FOUND = { lever: 3, ashby: 2, smartrecruiters: 3, workday: 3 };
+
+for (const system of ["lever", "ashby", "smartrecruiters", "workday"] as const) {
+  const board = BOARD[system];
+
+  describe(`${system} adapter failures`, () => {
+    test("a missing board is reported as not found", async () => {
+      const [missing, acme] = await discoverIn(system, board("missing"), board("acme"));
+      assert.deepEqual([missing?.found, missing?.error], [0, "board not found (HTTP 404)"]);
+      assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
+    });
+
+    test("429 and 403 are retried with backoff", async () => {
+      kit.servers[system].script("acme", { status: 429 }, { status: 403 });
+      const [acme] = await discoverIn(system, board("acme"));
+      assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
+      const [first, second, third] = kit.servers[system].log;
+      assert.ok(first && second && third);
+      // Base delay 40 ms, doubled on each attempt.
+      assert.ok(second.at - first.at >= 35, `waited ${second.at - first.at} ms after the 429`);
+      assert.ok(third.at - second.at >= 75, `waited ${third.at - second.at} ms after the 403`);
+    });
+
+    test("a board still refused after the last attempt is reported, and the host stays open", async () => {
+      kit.servers[system].script("missing", { status: 429 }, { status: 429 }, { status: 429 });
+      const [refused, acme] = await discoverIn(system, board("missing"), board("acme"));
+      assert.deepEqual([refused?.found, refused?.error], [0, "HTTP 429 after 3 attempts"]);
+      assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
+    });
+
+    test("a bot wall stops the host for the run", async () => {
+      const [wall, acme] = await discoverIn(system, board("wall"), board("acme"));
+      assert.equal(wall?.found, 0);
+      assert.match(wall?.error ?? "", /^bot wall at 127\.0\.0\.1:\d+: /);
+      assert.equal(acme?.found, 0);
+      assert.match(acme?.error ?? "", /^host 127\.0\.0\.1:\d+ stopped for this run after a bot wall$/);
+      assert.equal(kit.servers[system].requests.length, 1, "no request after the wall");
+    });
+  });
+}

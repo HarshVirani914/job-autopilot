@@ -1,0 +1,126 @@
+{
+  "content": [
+    {
+      "id": "744000001",
+      "name": "Werkstudent Software Engineering (m/w/d)",
+      "uuid": "uuid-744000001",
+      "refNumber": "REF001",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Hamburg",
+        "region": "Hamburg",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "intern",
+        "label": "Werkstudent"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/744000001"
+    },
+    {
+      "id": "744000002",
+      "name": "Machine Learning Engineer",
+      "uuid": "uuid-744000002",
+      "refNumber": "REF002",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": true
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/744000002"
+    },
+    {
+      "id": "744000003",
+      "name": "Data Engineer",
+      "uuid": "uuid-744000003",
+      "refNumber": "REF003",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Munich",
+        "region": "Bavaria",
+        "country": "de",
+        "remote": false,
+        "hybrid": true
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/744000003"
+    },
+    {
+      "id": "744000004",
+      "company": {
+        "name": "Acme GmbH"
+      },
+      "location": {
+        "city": "Berlin",
+        "country": "de"
+      }
+    },
+    null
+  ],
+  "details": {
+    "744000001": {
+      "id": "744000001",
+      "name": "Werkstudent Software Engineering (m/w/d)",
+      "applyUrl": "https://jobs.smartrecruiters.com/AcmeGmbH/744000001-werkstudent-software-engineering?oga=true",
+      "postingUrl": "https://jobs.smartrecruiters.com/AcmeGmbH/744000001-werkstudent-software-engineering",
+      "jobAd": {
+        "sections": {
+          "companyDescription": {
+            "title": "Company",
+            "text": "<p>Acme builds robots.</p>"
+          },
+          "jobDescription": {
+            "title": "Job",
+            "text": "<p>Build services in TypeScript for 20 hours a week.</p>"
+          },
+          "qualifications": {
+            "title": "Qualifications",
+            "text": "<ul><li>Flie\u00dfende Deutschkenntnisse (C1)</li></ul>"
+          },
+          "additionalInformation": {
+            "title": "More",
+            "text": "<p>Flexible hours.</p>"
+          }
+        }
+      }
+    },
+    "744000002": {
+      "id": "744000002",
+      "name": "Machine Learning Engineer",
+      "postingUrl": "https://jobs.smartrecruiters.com/AcmeGmbH/744000002-machine-learning-engineer",
+      "jobAd": {
+        "sections": {
+          "jobDescription": {
+            "title": "Job",
+            "text": "<p>Train models with Python and PyTorch.</p>"
+          },
+          "qualifications": {
+            "title": "Qualifications",
+            "text": "<ul><li>English</li></ul>"
+          }
+        }
+      }
+    }
+  }
+}

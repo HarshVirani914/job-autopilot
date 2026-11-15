@@ -1,0 +1,83 @@
+{
+  "jobPostings": [
+    {
+      "title": "Working Student AI Engineering (f/m/d)",
+      "externalPath": "/job/Munich/Working-Student-AI-Engineering_R0001",
+      "locationsText": "Munich",
+      "postedOn": "Posted 3 Days Ago",
+      "remoteType": "Hybrid",
+      "bulletFields": [
+        "R0001"
+      ]
+    },
+    {
+      "title": "Working Student AI Engineering (f/m/d)",
+      "externalPath": "/job/Munich/Working-Student-AI-Engineering_R0001-1",
+      "locationsText": "Munich",
+      "postedOn": "Posted 3 Days Ago",
+      "bulletFields": [
+        "R0001"
+      ]
+    },
+    {
+      "title": "Software Engineer Backend",
+      "externalPath": "/job/Berlin/Software-Engineer-Backend_R0002",
+      "locationsText": "2 Locations",
+      "postedOn": "Posted Yesterday",
+      "bulletFields": [
+        "Acme Digital",
+        "R0002"
+      ]
+    },
+    {
+      "title": "Data Analyst",
+      "externalPath": "/job/Hof/Data-Analyst_R0003",
+      "locationsText": "Hof",
+      "postedOn": "Posted 30+ Days Ago",
+      "bulletFields": [
+        "R0003"
+      ]
+    },
+    {
+      "externalPath": "/job/Berlin/No-Title_R0004",
+      "locationsText": "Berlin",
+      "postedOn": "Posted Today"
+    },
+    {
+      "title": "No path",
+      "locationsText": "Berlin",
+      "postedOn": "Posted Today"
+    }
+  ],
+  "details": {
+    "/job/Munich/Working-Student-AI-Engineering_R0001": {
+      "jobPostingInfo": {
+        "id": "a1b2c3",
+        "title": "Working Student AI Engineering (f/m/d)",
+        "jobDescription": "<p>Build LLM agents in Python for 20 hours per week.</p>",
+        "location": "Munich",
+        "startDate": "2026-11-12",
+        "timeType": "Part time",
+        "remoteType": "Hybrid",
+        "jobReqId": "R0001",
+        "externalUrl": "https://acme.wd3.myworkdayjobs.com/External/job/Munich/Working-Student-AI-Engineering_R0001"
+      },
+      "hiringOrganization": {
+        "name": "Acme SE",
+        "url": ""
+      }
+    },
+    "/job/Berlin/Software-Engineer-Backend_R0002": {
+      "jobPostingInfo": {
+        "id": "d4e5f6",
+        "title": "Software Engineer Backend",
+        "jobDescription": "<p>Build APIs.</p><ul><li>Fließende Deutschkenntnisse (C1)</li></ul>",
+        "location": "Berlin",
+        "additionalLocations": [
+          "Hamburg"
+        ],
+        "jobReqId": "R0002"
+      }
+    }
+  }
+}

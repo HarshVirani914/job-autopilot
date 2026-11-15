@@ -5,9 +5,10 @@
 import type { RunStore } from "../pipeline/store.ts";
 import { mergeKey } from "./dedupe.ts";
 import { hardFilterReason } from "./filters.ts";
-import { fetchGreenhouseBoard, GREENHOUSE_API } from "./greenhouse.ts";
+import { DEFAULT_APIS, fetchBoard } from "./adapters.ts";
+import type { RunLimiters } from "./limiter.ts";
 import { loadLogistics, type Logistics } from "./logistics.ts";
-import type { Posting, Source } from "./posting.ts";
+import type { Posting, Source, SourceApis } from "./posting.ts";
 import { loadSkills, scorePosting } from "./scoring.ts";
 import { loadSearch, type SearchConfig } from "./search.ts";
 import { loadTracker, trackedApplication, type TrackerRow } from "./tracker.ts";
@@ -19,7 +20,8 @@ export interface DiscoveryConfig {
   searchPath: string;
   /** Harsh's application tracker (Resumes/applications/tracker.yml), read-only. */
   trackerPath: string;
-  greenhouseApi: string;
+  /** API base URLs per source. */
+  apis: SourceApis;
   now: () => Date;
 }
 
@@ -27,7 +29,7 @@ export const defaultDiscoveryConfig: DiscoveryConfig = {
   profilePath: "../Resumes/profile/personal_profile.yml",
   searchPath: "search.yml",
   trackerPath: "../Resumes/applications/tracker.yml",
-  greenhouseApi: GREENHOUSE_API,
+  apis: DEFAULT_APIS,
   now: () => new Date(),
 };
 
@@ -74,8 +76,17 @@ export function configuredBatchSize(config: DiscoveryConfig): number {
   return loadSearch(config.searchPath).batchSize;
 }
 
-export async function runDiscovery(store: RunStore, sources: SourceRef[], config: DiscoveryConfig): Promise<BoardReport[]> {
-  store.runningRunIn("discovery");
+/**
+ * Reads each board through the run's limiter (from `limiters`), so a host stopped
+ * after a bot wall stays stopped for later calls in the same run.
+ */
+export async function runDiscovery(
+  store: RunStore,
+  sources: SourceRef[],
+  config: DiscoveryConfig,
+  limiters: RunLimiters,
+): Promise<BoardReport[]> {
+  const run = store.runningRunIn("discovery");
   const ctx: Context = {
     logistics: loadLogistics(config.profilePath),
     search: loadSearch(config.searchPath),
@@ -84,9 +95,11 @@ export async function runDiscovery(store: RunStore, sources: SourceRef[], config
     now: config.now(),
   };
 
+  const adapter = { limiter: limiters.for(run.id, ctx.search.limits), apis: config.apis, now: ctx.now };
+
   const reports: BoardReport[] = [];
   for (const source of sources) {
-    const board = await fetchGreenhouseBoard(source.board, config.greenhouseApi);
+    const board = await fetchBoard(source.system, source.board, adapter);
     // Checked again after the fetch: a stop that arrived meanwhile wins.
     store.runningRunIn("discovery");
     const report: BoardReport = {

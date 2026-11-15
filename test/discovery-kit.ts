@@ -26,6 +26,7 @@ export interface JobView {
     angle: { score: number; weight: number; angle: string | null; keywords: string[] };
     german: { level: string | null; confidence: number; required: boolean; evidence: string | null };
   } | null;
+  postedAt: string | null;
   sources: { id: string; source: string; board: string; sourceId: string; applyUrl: string; removed: boolean }[];
 }
 
@@ -50,26 +51,49 @@ export const TRACKER = new URL("./fixtures/tracker.yml", import.meta.url).pathna
 // before the cutoff day 21), and enrolment ends 31 May 2027.
 export const NOW = "2026-11-15T20:00:00.000Z";
 
-/** The id the spec defines: a hash of the source and the source's own posting id. */
+export const SYSTEMS = ["greenhouse", "lever", "ashby", "smartrecruiters", "workday"] as const;
+export type System = (typeof SYSTEMS)[number];
+
+/** The id the spec defines: a hash of the source and the source's own posting id (Greenhouse). */
 export function expectedId(sourceId: string): string {
-  return `job-${createHash("sha256").update(`greenhouse:${sourceId}`).digest("hex").slice(0, 20)}`;
+  return idIn("greenhouse", sourceId);
 }
 
+/** The id the spec defines for a posting of any system. */
+export function idIn(system: System, sourceId: string): string {
+  return `job-${createHash("sha256").update(`${system}:${sourceId}`).digest("hex").slice(0, 20)}`;
+}
+
+/** The environment variable that points each system's adapter at its fixture server. */
+const API_ENV: Record<System, [string, string]> = {
+  greenhouse: ["AUTOPILOT_GREENHOUSE_API", "/v1"],
+  lever: ["AUTOPILOT_LEVER_API", ""],
+  ashby: ["AUTOPILOT_ASHBY_API", ""],
+  smartrecruiters: ["AUTOPILOT_SMARTRECRUITERS_API", ""],
+  workday: ["AUTOPILOT_WORKDAY_API", ""],
+};
+
 export class DiscoveryKit {
-  readonly fixtures = new FixtureServer();
-  #api = "";
+  /** One fixture server per system, so each system has a host of its own. */
+  readonly servers = Object.fromEntries(SYSTEMS.map((s) => [s, new FixtureServer()])) as Record<System, FixtureServer>;
+  /** The Greenhouse fixture server. */
+  readonly fixtures = this.servers.greenhouse;
+  readonly #apis: Record<string, string> = {};
   #h: PipelineHarness | undefined;
 
   async before(): Promise<void> {
-    this.#api = await this.fixtures.start();
+    for (const system of SYSTEMS) {
+      const [name, path] = API_ENV[system];
+      this.#apis[name] = `${await this.servers[system].start()}${path}`;
+    }
   }
 
   async after(): Promise<void> {
-    await this.fixtures.stop();
+    for (const server of Object.values(this.servers)) await server.stop();
   }
 
   async afterEach(): Promise<void> {
-    this.fixtures.reset();
+    for (const server of Object.values(this.servers)) server.reset();
     await this.#h?.dispose();
     this.#h = undefined;
   }
@@ -84,7 +108,7 @@ export class DiscoveryKit {
       AUTOPILOT_PROFILE: PROFILE,
       AUTOPILOT_SEARCH: SEARCH,
       AUTOPILOT_TRACKER: TRACKER,
-      AUTOPILOT_GREENHOUSE_API: this.#api,
+      ...this.#apis,
       AUTOPILOT_NOW: NOW,
       ...env,
     });
@@ -116,7 +140,11 @@ export class DiscoveryKit {
   }
 
   async discover(...boards: string[]): Promise<BoardView[]> {
-    const data = await this.ok("run_discovery", { sources: boards.map((board) => ({ system: "greenhouse", board })) });
+    return this.discoverFrom(...boards.map((board) => ({ system: "greenhouse" as const, board })));
+  }
+
+  async discoverFrom(...sources: { system: System; board: string }[]): Promise<BoardView[]> {
+    const data = await this.ok("run_discovery", { sources });
     return data["boards"] as BoardView[];
   }
 
@@ -125,8 +153,8 @@ export class DiscoveryKit {
     return new Map((data["jobs"] as JobView[]).map((j) => [j.id, j]));
   }
 
-  async job(sourceId: string): Promise<JobView> {
-    const job = (await this.jobs()).get(expectedId(sourceId));
+  async job(sourceId: string, system: System = "greenhouse"): Promise<JobView> {
+    const job = (await this.jobs()).get(idIn(system, sourceId));
     assert.ok(job, `job for posting ${sourceId} is not in the run`);
     return job;
   }

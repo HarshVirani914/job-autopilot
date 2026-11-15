@@ -1,0 +1,2210 @@
+{
+  "content": [
+    {
+      "id": "745000000",
+      "name": "Software Engineer 1",
+      "uuid": "uuid-745000000",
+      "refNumber": "REF000",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000000"
+    },
+    {
+      "id": "745000001",
+      "name": "Software Engineer 2",
+      "uuid": "uuid-745000001",
+      "refNumber": "REF001",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000001"
+    },
+    {
+      "id": "745000002",
+      "name": "Software Engineer 3",
+      "uuid": "uuid-745000002",
+      "refNumber": "REF002",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000002"
+    },
+    {
+      "id": "745000003",
+      "name": "Software Engineer 4",
+      "uuid": "uuid-745000003",
+      "refNumber": "REF003",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000003"
+    },
+    {
+      "id": "745000004",
+      "name": "Software Engineer 5",
+      "uuid": "uuid-745000004",
+      "refNumber": "REF004",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000004"
+    },
+    {
+      "id": "745000005",
+      "name": "Software Engineer 6",
+      "uuid": "uuid-745000005",
+      "refNumber": "REF005",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000005"
+    },
+    {
+      "id": "745000006",
+      "name": "Software Engineer 7",
+      "uuid": "uuid-745000006",
+      "refNumber": "REF006",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000006"
+    },
+    {
+      "id": "745000007",
+      "name": "Software Engineer 8",
+      "uuid": "uuid-745000007",
+      "refNumber": "REF007",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000007"
+    },
+    {
+      "id": "745000008",
+      "name": "Software Engineer 9",
+      "uuid": "uuid-745000008",
+      "refNumber": "REF008",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000008"
+    },
+    {
+      "id": "745000009",
+      "name": "Software Engineer 10",
+      "uuid": "uuid-745000009",
+      "refNumber": "REF009",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000009"
+    },
+    {
+      "id": "745000010",
+      "name": "Software Engineer 11",
+      "uuid": "uuid-745000010",
+      "refNumber": "REF010",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000010"
+    },
+    {
+      "id": "745000011",
+      "name": "Software Engineer 12",
+      "uuid": "uuid-745000011",
+      "refNumber": "REF011",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000011"
+    },
+    {
+      "id": "745000012",
+      "name": "Software Engineer 13",
+      "uuid": "uuid-745000012",
+      "refNumber": "REF012",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000012"
+    },
+    {
+      "id": "745000013",
+      "name": "Software Engineer 14",
+      "uuid": "uuid-745000013",
+      "refNumber": "REF013",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000013"
+    },
+    {
+      "id": "745000014",
+      "name": "Software Engineer 15",
+      "uuid": "uuid-745000014",
+      "refNumber": "REF014",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000014"
+    },
+    {
+      "id": "745000015",
+      "name": "Software Engineer 16",
+      "uuid": "uuid-745000015",
+      "refNumber": "REF015",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000015"
+    },
+    {
+      "id": "745000016",
+      "name": "Software Engineer 17",
+      "uuid": "uuid-745000016",
+      "refNumber": "REF016",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000016"
+    },
+    {
+      "id": "745000017",
+      "name": "Software Engineer 18",
+      "uuid": "uuid-745000017",
+      "refNumber": "REF017",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000017"
+    },
+    {
+      "id": "745000018",
+      "name": "Software Engineer 19",
+      "uuid": "uuid-745000018",
+      "refNumber": "REF018",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000018"
+    },
+    {
+      "id": "745000019",
+      "name": "Software Engineer 20",
+      "uuid": "uuid-745000019",
+      "refNumber": "REF019",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000019"
+    },
+    {
+      "id": "745000020",
+      "name": "Software Engineer 21",
+      "uuid": "uuid-745000020",
+      "refNumber": "REF020",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000020"
+    },
+    {
+      "id": "745000021",
+      "name": "Software Engineer 22",
+      "uuid": "uuid-745000021",
+      "refNumber": "REF021",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000021"
+    },
+    {
+      "id": "745000022",
+      "name": "Software Engineer 23",
+      "uuid": "uuid-745000022",
+      "refNumber": "REF022",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000022"
+    },
+    {
+      "id": "745000023",
+      "name": "Software Engineer 24",
+      "uuid": "uuid-745000023",
+      "refNumber": "REF023",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000023"
+    },
+    {
+      "id": "745000024",
+      "name": "Software Engineer 25",
+      "uuid": "uuid-745000024",
+      "refNumber": "REF024",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000024"
+    },
+    {
+      "id": "745000025",
+      "name": "Software Engineer 26",
+      "uuid": "uuid-745000025",
+      "refNumber": "REF025",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000025"
+    },
+    {
+      "id": "745000026",
+      "name": "Software Engineer 27",
+      "uuid": "uuid-745000026",
+      "refNumber": "REF026",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000026"
+    },
+    {
+      "id": "745000027",
+      "name": "Software Engineer 28",
+      "uuid": "uuid-745000027",
+      "refNumber": "REF027",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000027"
+    },
+    {
+      "id": "745000028",
+      "name": "Software Engineer 29",
+      "uuid": "uuid-745000028",
+      "refNumber": "REF028",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000028"
+    },
+    {
+      "id": "745000029",
+      "name": "Software Engineer 30",
+      "uuid": "uuid-745000029",
+      "refNumber": "REF029",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000029"
+    },
+    {
+      "id": "745000030",
+      "name": "Software Engineer 31",
+      "uuid": "uuid-745000030",
+      "refNumber": "REF030",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000030"
+    },
+    {
+      "id": "745000031",
+      "name": "Software Engineer 32",
+      "uuid": "uuid-745000031",
+      "refNumber": "REF031",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000031"
+    },
+    {
+      "id": "745000032",
+      "name": "Software Engineer 33",
+      "uuid": "uuid-745000032",
+      "refNumber": "REF032",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000032"
+    },
+    {
+      "id": "745000033",
+      "name": "Software Engineer 34",
+      "uuid": "uuid-745000033",
+      "refNumber": "REF033",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000033"
+    },
+    {
+      "id": "745000034",
+      "name": "Software Engineer 35",
+      "uuid": "uuid-745000034",
+      "refNumber": "REF034",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000034"
+    },
+    {
+      "id": "745000035",
+      "name": "Software Engineer 36",
+      "uuid": "uuid-745000035",
+      "refNumber": "REF035",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000035"
+    },
+    {
+      "id": "745000036",
+      "name": "Software Engineer 37",
+      "uuid": "uuid-745000036",
+      "refNumber": "REF036",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000036"
+    },
+    {
+      "id": "745000037",
+      "name": "Software Engineer 38",
+      "uuid": "uuid-745000037",
+      "refNumber": "REF037",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000037"
+    },
+    {
+      "id": "745000038",
+      "name": "Software Engineer 39",
+      "uuid": "uuid-745000038",
+      "refNumber": "REF038",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000038"
+    },
+    {
+      "id": "745000039",
+      "name": "Software Engineer 40",
+      "uuid": "uuid-745000039",
+      "refNumber": "REF039",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000039"
+    },
+    {
+      "id": "745000040",
+      "name": "Software Engineer 41",
+      "uuid": "uuid-745000040",
+      "refNumber": "REF040",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000040"
+    },
+    {
+      "id": "745000041",
+      "name": "Software Engineer 42",
+      "uuid": "uuid-745000041",
+      "refNumber": "REF041",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000041"
+    },
+    {
+      "id": "745000042",
+      "name": "Software Engineer 43",
+      "uuid": "uuid-745000042",
+      "refNumber": "REF042",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000042"
+    },
+    {
+      "id": "745000043",
+      "name": "Software Engineer 44",
+      "uuid": "uuid-745000043",
+      "refNumber": "REF043",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000043"
+    },
+    {
+      "id": "745000044",
+      "name": "Software Engineer 45",
+      "uuid": "uuid-745000044",
+      "refNumber": "REF044",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000044"
+    },
+    {
+      "id": "745000045",
+      "name": "Software Engineer 46",
+      "uuid": "uuid-745000045",
+      "refNumber": "REF045",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000045"
+    },
+    {
+      "id": "745000046",
+      "name": "Software Engineer 47",
+      "uuid": "uuid-745000046",
+      "refNumber": "REF046",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000046"
+    },
+    {
+      "id": "745000047",
+      "name": "Software Engineer 48",
+      "uuid": "uuid-745000047",
+      "refNumber": "REF047",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000047"
+    },
+    {
+      "id": "745000048",
+      "name": "Software Engineer 49",
+      "uuid": "uuid-745000048",
+      "refNumber": "REF048",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000048"
+    },
+    {
+      "id": "745000049",
+      "name": "Software Engineer 50",
+      "uuid": "uuid-745000049",
+      "refNumber": "REF049",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000049"
+    },
+    {
+      "id": "745000050",
+      "name": "Software Engineer 51",
+      "uuid": "uuid-745000050",
+      "refNumber": "REF050",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000050"
+    },
+    {
+      "id": "745000051",
+      "name": "Software Engineer 52",
+      "uuid": "uuid-745000051",
+      "refNumber": "REF051",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000051"
+    },
+    {
+      "id": "745000052",
+      "name": "Software Engineer 53",
+      "uuid": "uuid-745000052",
+      "refNumber": "REF052",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000052"
+    },
+    {
+      "id": "745000053",
+      "name": "Software Engineer 54",
+      "uuid": "uuid-745000053",
+      "refNumber": "REF053",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000053"
+    },
+    {
+      "id": "745000054",
+      "name": "Software Engineer 55",
+      "uuid": "uuid-745000054",
+      "refNumber": "REF054",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000054"
+    },
+    {
+      "id": "745000055",
+      "name": "Software Engineer 56",
+      "uuid": "uuid-745000055",
+      "refNumber": "REF055",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000055"
+    },
+    {
+      "id": "745000056",
+      "name": "Software Engineer 57",
+      "uuid": "uuid-745000056",
+      "refNumber": "REF056",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000056"
+    },
+    {
+      "id": "745000057",
+      "name": "Software Engineer 58",
+      "uuid": "uuid-745000057",
+      "refNumber": "REF057",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000057"
+    },
+    {
+      "id": "745000058",
+      "name": "Software Engineer 59",
+      "uuid": "uuid-745000058",
+      "refNumber": "REF058",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000058"
+    },
+    {
+      "id": "745000059",
+      "name": "Software Engineer 60",
+      "uuid": "uuid-745000059",
+      "refNumber": "REF059",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000059"
+    },
+    {
+      "id": "745000060",
+      "name": "Software Engineer 61",
+      "uuid": "uuid-745000060",
+      "refNumber": "REF060",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000060"
+    },
+    {
+      "id": "745000061",
+      "name": "Software Engineer 62",
+      "uuid": "uuid-745000061",
+      "refNumber": "REF061",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000061"
+    },
+    {
+      "id": "745000062",
+      "name": "Software Engineer 63",
+      "uuid": "uuid-745000062",
+      "refNumber": "REF062",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000062"
+    },
+    {
+      "id": "745000063",
+      "name": "Software Engineer 64",
+      "uuid": "uuid-745000063",
+      "refNumber": "REF063",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000063"
+    },
+    {
+      "id": "745000064",
+      "name": "Software Engineer 65",
+      "uuid": "uuid-745000064",
+      "refNumber": "REF064",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000064"
+    },
+    {
+      "id": "745000065",
+      "name": "Software Engineer 66",
+      "uuid": "uuid-745000065",
+      "refNumber": "REF065",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000065"
+    },
+    {
+      "id": "745000066",
+      "name": "Software Engineer 67",
+      "uuid": "uuid-745000066",
+      "refNumber": "REF066",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000066"
+    },
+    {
+      "id": "745000067",
+      "name": "Software Engineer 68",
+      "uuid": "uuid-745000067",
+      "refNumber": "REF067",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000067"
+    },
+    {
+      "id": "745000068",
+      "name": "Software Engineer 69",
+      "uuid": "uuid-745000068",
+      "refNumber": "REF068",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000068"
+    },
+    {
+      "id": "745000069",
+      "name": "Software Engineer 70",
+      "uuid": "uuid-745000069",
+      "refNumber": "REF069",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000069"
+    },
+    {
+      "id": "745000070",
+      "name": "Software Engineer 71",
+      "uuid": "uuid-745000070",
+      "refNumber": "REF070",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000070"
+    },
+    {
+      "id": "745000071",
+      "name": "Software Engineer 72",
+      "uuid": "uuid-745000071",
+      "refNumber": "REF071",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000071"
+    },
+    {
+      "id": "745000072",
+      "name": "Software Engineer 73",
+      "uuid": "uuid-745000072",
+      "refNumber": "REF072",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000072"
+    },
+    {
+      "id": "745000073",
+      "name": "Software Engineer 74",
+      "uuid": "uuid-745000073",
+      "refNumber": "REF073",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000073"
+    },
+    {
+      "id": "745000074",
+      "name": "Software Engineer 75",
+      "uuid": "uuid-745000074",
+      "refNumber": "REF074",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000074"
+    },
+    {
+      "id": "745000075",
+      "name": "Software Engineer 76",
+      "uuid": "uuid-745000075",
+      "refNumber": "REF075",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000075"
+    },
+    {
+      "id": "745000076",
+      "name": "Software Engineer 77",
+      "uuid": "uuid-745000076",
+      "refNumber": "REF076",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000076"
+    },
+    {
+      "id": "745000077",
+      "name": "Software Engineer 78",
+      "uuid": "uuid-745000077",
+      "refNumber": "REF077",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000077"
+    },
+    {
+      "id": "745000078",
+      "name": "Software Engineer 79",
+      "uuid": "uuid-745000078",
+      "refNumber": "REF078",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000078"
+    },
+    {
+      "id": "745000079",
+      "name": "Software Engineer 80",
+      "uuid": "uuid-745000079",
+      "refNumber": "REF079",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000079"
+    },
+    {
+      "id": "745000080",
+      "name": "Software Engineer 81",
+      "uuid": "uuid-745000080",
+      "refNumber": "REF080",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000080"
+    },
+    {
+      "id": "745000081",
+      "name": "Software Engineer 82",
+      "uuid": "uuid-745000081",
+      "refNumber": "REF081",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000081"
+    },
+    {
+      "id": "745000082",
+      "name": "Software Engineer 83",
+      "uuid": "uuid-745000082",
+      "refNumber": "REF082",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000082"
+    },
+    {
+      "id": "745000083",
+      "name": "Software Engineer 84",
+      "uuid": "uuid-745000083",
+      "refNumber": "REF083",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000083"
+    },
+    {
+      "id": "745000084",
+      "name": "Software Engineer 85",
+      "uuid": "uuid-745000084",
+      "refNumber": "REF084",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000084"
+    },
+    {
+      "id": "745000085",
+      "name": "Software Engineer 86",
+      "uuid": "uuid-745000085",
+      "refNumber": "REF085",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000085"
+    },
+    {
+      "id": "745000086",
+      "name": "Software Engineer 87",
+      "uuid": "uuid-745000086",
+      "refNumber": "REF086",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000086"
+    },
+    {
+      "id": "745000087",
+      "name": "Software Engineer 88",
+      "uuid": "uuid-745000087",
+      "refNumber": "REF087",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000087"
+    },
+    {
+      "id": "745000088",
+      "name": "Software Engineer 89",
+      "uuid": "uuid-745000088",
+      "refNumber": "REF088",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000088"
+    },
+    {
+      "id": "745000089",
+      "name": "Software Engineer 90",
+      "uuid": "uuid-745000089",
+      "refNumber": "REF089",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000089"
+    },
+    {
+      "id": "745000090",
+      "name": "Software Engineer 91",
+      "uuid": "uuid-745000090",
+      "refNumber": "REF090",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000090"
+    },
+    {
+      "id": "745000091",
+      "name": "Software Engineer 92",
+      "uuid": "uuid-745000091",
+      "refNumber": "REF091",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000091"
+    },
+    {
+      "id": "745000092",
+      "name": "Software Engineer 93",
+      "uuid": "uuid-745000092",
+      "refNumber": "REF092",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000092"
+    },
+    {
+      "id": "745000093",
+      "name": "Software Engineer 94",
+      "uuid": "uuid-745000093",
+      "refNumber": "REF093",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000093"
+    },
+    {
+      "id": "745000094",
+      "name": "Software Engineer 95",
+      "uuid": "uuid-745000094",
+      "refNumber": "REF094",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000094"
+    },
+    {
+      "id": "745000095",
+      "name": "Software Engineer 96",
+      "uuid": "uuid-745000095",
+      "refNumber": "REF095",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000095"
+    },
+    {
+      "id": "745000096",
+      "name": "Software Engineer 97",
+      "uuid": "uuid-745000096",
+      "refNumber": "REF096",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000096"
+    },
+    {
+      "id": "745000097",
+      "name": "Software Engineer 98",
+      "uuid": "uuid-745000097",
+      "refNumber": "REF097",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000097"
+    },
+    {
+      "id": "745000098",
+      "name": "Software Engineer 99",
+      "uuid": "uuid-745000098",
+      "refNumber": "REF098",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000098"
+    },
+    {
+      "id": "745000099",
+      "name": "Software Engineer 100",
+      "uuid": "uuid-745000099",
+      "refNumber": "REF099",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000099"
+    },
+    {
+      "id": "745000100",
+      "name": "Software Engineer 101",
+      "uuid": "uuid-745000100",
+      "refNumber": "REF100",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000100"
+    },
+    {
+      "id": "745000101",
+      "name": "Software Engineer 102",
+      "uuid": "uuid-745000101",
+      "refNumber": "REF101",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000101"
+    },
+    {
+      "id": "745000102",
+      "name": "Software Engineer 103",
+      "uuid": "uuid-745000102",
+      "refNumber": "REF102",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000102"
+    },
+    {
+      "id": "745000103",
+      "name": "Software Engineer 104",
+      "uuid": "uuid-745000103",
+      "refNumber": "REF103",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000103"
+    },
+    {
+      "id": "745000104",
+      "name": "Software Engineer 105",
+      "uuid": "uuid-745000104",
+      "refNumber": "REF104",
+      "company": {
+        "identifier": "AcmeGmbH",
+        "name": "Acme GmbH"
+      },
+      "releasedDate": "2026-11-08T09:00:00.000Z",
+      "location": {
+        "city": "Berlin",
+        "country": "de",
+        "remote": false
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "ref": "https://api.smartrecruiters.com/v1/companies/acme/postings/745000104"
+    }
+  ],
+  "details": {}
+}

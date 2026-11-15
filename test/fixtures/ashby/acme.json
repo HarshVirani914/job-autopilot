@@ -1,0 +1,58 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "ab-0001",
+      "title": "AI Engineer (LLM Agents)",
+      "department": "Engineering",
+      "team": "Applied AI",
+      "employmentType": "FullTime",
+      "location": "Berlin",
+      "secondaryLocations": [
+        {
+          "location": "Hamburg",
+          "address": {
+            "postalAddress": {
+              "addressCountry": "Germany"
+            }
+          }
+        }
+      ],
+      "workplaceType": "Hybrid",
+      "isRemote": false,
+      "isListed": true,
+      "publishedAt": "2026-11-09T10:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ab-0001",
+      "applyUrl": "https://jobs.ashbyhq.com/acme/ab-0001/application",
+      "descriptionHtml": "<p>Build LLM agents with Python and RAG.</p><ul><li>English is our working language</li></ul>",
+      "descriptionPlain": "Build LLM agents with Python and RAG."
+    },
+    {
+      "id": "ab-0002",
+      "title": "Internal Recruiter",
+      "location": "Berlin",
+      "isListed": false,
+      "publishedAt": "2026-11-09T10:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ab-0002",
+      "descriptionHtml": "<p>Hidden.</p>"
+    },
+    {
+      "id": "ab-0003",
+      "title": "Machine Learning Scientist",
+      "location": "London, United Kingdom",
+      "workplaceType": "Remote",
+      "isRemote": true,
+      "isListed": true,
+      "publishedAt": "2026-11-08T10:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/ab-0003",
+      "descriptionPlain": "Model churn in Python."
+    },
+    {
+      "id": "ab-0004",
+      "title": "Engineer without a link",
+      "location": "Berlin",
+      "isListed": true
+    },
+    42
+  ]
+}

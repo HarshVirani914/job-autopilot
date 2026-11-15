@@ -474,3 +474,17 @@ dedupe:
 # --- Selection -----------------------------------------------------------------------
 # How many jobs select_jobs keeps when it is called without a limit.
 batch_size: 15
+
+# --- Rate limiting -------------------------------------------------------------------
+# Per-host limits for every adapter's requests. A 403 or 429 is retried after a
+# backoff (Retry-After when sent, else base_delay_ms doubled per attempt, capped at
+# max_delay_ms) up to max_attempts in all. A bot wall (a challenge page, or HTML where
+# the API answers JSON) stops that host for the rest of the run. Every field is
+# optional; these are the defaults.
+rate_limit:
+  concurrency: 2
+  requests_per_second: 2
+  max_attempts: 3
+  base_delay_ms: 2000
+  max_delay_ms: 30000
+  timeout_ms: 30000
