@@ -1,0 +1,135 @@
+// Reads pipeline.yml: the run window, the per-site daily caps and pacing (spec user
+// stories 2, 47, 48 and 49; "Configuration files"). A missing file or key takes the
+// spec's value; an invalid file stops the tool with an error naming the problem.
+
+import { existsSync, readFileSync } from "node:fs";
+
+import { parse } from "yaml";
+import { z } from "zod";
+
+/** The job boards the logged-in browser works on, each under its own daily caps. */
+export const SITES = ["linkedin", "xing", "stepstone", "indeed"] as const;
+export type Site = (typeof SITES)[number];
+
+/** What an agent does on a site: open a job page, or submit an application there. */
+export const SITE_ACTIONS = ["view", "apply"] as const;
+export type SiteAction = (typeof SITE_ACTIONS)[number];
+
+/** What a site showed that stops it for the rest of the night. */
+export const WARNING_KINDS = ["warning", "checkpoint", "verification"] as const;
+export type WarningKind = (typeof WARNING_KINDS)[number];
+
+/** Daily caps per action; null means no cap. */
+export interface SiteCaps {
+  view: number | null;
+  apply: number | null;
+}
+
+export interface PipelineConfig {
+  /** The time zone the window and nights are reckoned in. */
+  timezone: string;
+  runWindow: {
+    /** false lets every tool work at any hour (acceptance runs, tests). */
+    enabled: boolean;
+    /** Minutes after local midnight. */
+    start: number;
+    end: number;
+  };
+  caps: Record<Site, SiteCaps>;
+  /** The least time between two actions on one site. */
+  minGapSeconds: number;
+}
+
+/** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 each. */
+export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
+  timezone: "Europe/Berlin",
+  runWindow: { enabled: true, start: 22 * 60, end: 7 * 60 },
+  caps: {
+    linkedin: { view: 40, apply: 0 },
+    xing: { view: null, apply: 5 },
+    stepstone: { view: null, apply: 10 },
+    indeed: { view: null, apply: 10 },
+  },
+  minGapSeconds: 20,
+};
+
+export class PipelineConfigError extends Error {}
+
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be "HH:MM"');
+const cap = z.number().int().min(0).nullable();
+
+const schema = z.object({
+  timezone: z
+    .string()
+    .refine((tz) => {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }, "is not a known time zone")
+    .optional(),
+  run_window: z
+    .object({ enabled: z.boolean().optional(), start: clock.optional(), end: clock.optional() })
+    .optional(),
+  caps: z
+    .object(Object.fromEntries(SITES.map((s) => [s, z.object({ views: cap.optional(), applications: cap.optional() }).optional()])))
+    .optional(),
+  pacing: z.object({ min_gap_seconds: z.number().min(0).optional() }).optional(),
+});
+
+/** Reads the config at `path`; a file that does not exist gives the defaults. */
+export function loadPipelineConfig(path: string): PipelineConfig {
+  if (!existsSync(path)) return DEFAULT_PIPELINE_CONFIG;
+  let doc: unknown;
+  try {
+    doc = parse(readFileSync(path, "utf8")) ?? {};
+  } catch (error) {
+    throw new PipelineConfigError(
+      `Cannot read the pipeline config ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const parsed = schema.safeParse(doc);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    throw new PipelineConfigError(`The pipeline config ${path} is invalid: ${issues}`);
+  }
+  const raw = parsed.data;
+  const d = DEFAULT_PIPELINE_CONFIG;
+  const runWindow = {
+    enabled: raw.run_window?.enabled ?? d.runWindow.enabled,
+    start: raw.run_window?.start === undefined ? d.runWindow.start : minutes(raw.run_window.start),
+    end: raw.run_window?.end === undefined ? d.runWindow.end : minutes(raw.run_window.end),
+  };
+  if (runWindow.start === runWindow.end) {
+    throw new PipelineConfigError(`The pipeline config ${path} is invalid: run_window: start and end must differ`);
+  }
+  const caps = Object.fromEntries(
+    SITES.map((site) => {
+      const given = raw.caps?.[site];
+      return [
+        site,
+        {
+          view: given?.views === undefined ? d.caps[site].view : given.views,
+          apply: given?.applications === undefined ? d.caps[site].apply : given.applications,
+        },
+      ];
+    }),
+  ) as Record<Site, SiteCaps>;
+  return {
+    timezone: raw.timezone ?? d.timezone,
+    runWindow,
+    caps,
+    minGapSeconds: raw.pacing?.min_gap_seconds ?? d.minGapSeconds,
+  };
+}
+
+function minutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+export function formatMinutes(total: number): string {
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
