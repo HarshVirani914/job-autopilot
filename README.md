@@ -115,8 +115,11 @@ For each posting, `run_discovery`:
    with the same apply URL, or the same or a near-duplicate role, is `skipped`. A
    different team at the same company is kept.
 3. **Applies the hard filters**, each with its reason: search titles and exclusions,
-   freshness, location (roles tied to a place outside Germany), on-site rules
-   (remote preference, relocation), start date, study end, and German above B2. The
+   freshness, location (roles tied to a place outside Germany; places search.yml does
+   not name are looked up in a GeoNames place list in `data/geonames/`, so a small
+   German town passes and a foreign city, country or country code such as "IT - Roma"
+   is filtered), on-site rules (remote preference, relocation), start date, study end,
+   and German above B2. The
    German parser reads CEFR levels and German or English phrasing ("verhandlungssicher",
    "fließend", "gute Deutschkenntnisse", "native", "fluent") into a level and a
    confidence; only a clear requirement (confidence 0.7 or more) filters, and German
@@ -208,6 +211,11 @@ npm test              # node --test, driving the server as an MCP client
 - The Germany location signals in `search.yml` (`locations.inside`) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.
+- The place list and country codes in `data/geonames/` are built by
+  `scripts/build-places.ts` from [GeoNames](https://www.geonames.org) `cities500.txt`
+  and `countryInfo.txt`, licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `data/geonames/README.md`
+  records the download.
 - The titles, exclusions and Greenhouse boards in `search.yml` were seeded from the
   `portals.yml` of [career-ops](https://github.com/santifer/career-ops), MIT License,
   Copyright (c) 2026 Santiago Fernández de Valderrama.
