@@ -1,7 +1,8 @@
 // Hard filters from profile logistics (spec user story 14): location, on-site rules,
-// hours, start date and study end. A posting is filtered only on clear evidence in
-// its own text; anything the filters cannot read passes on to scoring and the fit
-// gate. The Germany location signals are taken from ashishtiwari03/work-in-germany
+// start date and study end. Weekly hours are deliberately not a hard filter: Harsh
+// is open to more than the semester hours and settles them with the company.
+// A posting is filtered only on clear evidence in its own text; anything the
+// filters cannot read passes on to scoring and the fit gate. The Germany location signals are taken from ashishtiwari03/work-in-germany
 // (MIT, config.yml `germany_signals`) and extended.
 //
 // The search area is Germany: Harsh's residence permit covers work in Germany, so a
@@ -20,7 +21,6 @@ export function hardFilterReason(p: NormalisedPosting, l: Logistics, now: Date):
   return (
     locationReason(p) ??
     onsiteReason(p, l) ??
-    hoursReason(p, l) ??
     startDateReason(p, l, now) ??
     studyEndReason(p, l, now)
   );
@@ -124,7 +124,7 @@ function expandPlace(place: string): string[] {
   return key ? (AREAS[key] ?? [name]) : [name];
 }
 
-// --- hours ----------------------------------------------------------------------
+// --- role type ------------------------------------------------------------------
 
 /** Read from the title only: descriptions mention student programmes in boilerplate. */
 export function roleType(p: NormalisedPosting): RoleType {
@@ -132,29 +132,6 @@ export function roleType(p: NormalisedPosting): RoleType {
   if (/\bintern(ship)?\b|praktik/i.test(p.title)) return "internship";
   if (/part[- ]time|teilzeit/i.test(p.title)) return "part-time";
   return "full-time";
-}
-
-const HOURS_UNIT = String.raw`(?:hours|hrs|h|std\.?|stunden|wochenstunden)`;
-
-/** The smallest weekly hours the posting asks for, or null when it states none. */
-export function minimumWeeklyHours(text: string): number | null {
-  const found: number[] = [];
-  const patterns = [
-    new RegExp(String.raw`(\d{1,2})\s*(?:-|–|to|bis)\s*\d{1,2}\s*${HOURS_UNIT}(?![\p{L}])`, "giu"),
-    new RegExp(String.raw`(?:at least|mindestens|minimum(?: of)?|min\.)\s*(\d{1,2})\s*${HOURS_UNIT}(?![\p{L}])`, "giu"),
-    new RegExp(String.raw`(\d{1,2})\s*${HOURS_UNIT}\s*(?:per|pro|a|/|in the|in der)\s*(?:week|woche)`, "giu"),
-  ];
-  for (const re of patterns) for (const m of text.matchAll(re)) found.push(Number(m[1]));
-  const plausible = found.filter((h) => h > 0 && h <= 60);
-  return plausible.length ? Math.min(...plausible) : null;
-}
-
-function hoursReason(p: NormalisedPosting, l: Logistics): string | null {
-  const type = roleType(p);
-  if (type !== "working-student" && type !== "part-time") return null;
-  const hours = minimumWeeklyHours(`${p.title}\n${p.description}`);
-  if (hours === null || hours <= l.semesterWeeklyHours) return null;
-  return `hours: asks for at least ${hours} hours a week, above the ${l.semesterWeeklyHours} allowed during the semester`;
 }
 
 // --- start date and study end -----------------------------------------------------

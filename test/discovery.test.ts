@@ -115,17 +115,13 @@ describe("discovery from a Greenhouse board", () => {
     await startServer();
     await startInDiscovery();
     const [acme] = await discover("acme");
-    assert.equal(acme?.filtered, 5);
+    assert.equal(acme?.filtered, 4);
 
     const all = await jobs();
     const state = (id: string): [string, string | null] | undefined => {
       const j = all.get(expectedId(id));
       return j && [j.state, j.reason];
     };
-    assert.deepEqual(state("7001002"), [
-      "filtered",
-      "hours: asks for at least 25 hours a week, above the 20 allowed during the semester",
-    ]);
     assert.deepEqual(state("7001003"), [
       "filtered",
       "location: remote role limited to Remote, United States, outside Germany",
@@ -142,10 +138,10 @@ describe("discovery from a Greenhouse board", () => {
       "filtered",
       "location: onsite in Dubai, United Arab Emirates, outside Germany",
     ]);
-    // 16–20 hours, a remote role in Germany and full-time roles pass; "founded in
+    // Hours never filter (25–30 h passes), a remote role in Germany and full-time roles pass; "founded in
     // March 2015" is not read as a start date, and a director role whose description
     // mentions a working student programme is not a working student role.
-    for (const id of ["7001001", "7001006", "7001007", "7001009"]) assert.deepEqual(state(id), ["discovered", null], id);
+    for (const id of ["7001001", "7001002", "7001006", "7001007", "7001009"]) assert.deepEqual(state(id), ["discovered", null], id);
   });
 
   test("on-site rules filter roles that need relocation when the profile does not relocate", async (t) => {
@@ -236,21 +232,21 @@ describe("selection", () => {
   test("keeps the top N by newest posting and skips the rest", async () => {
     await discoveredAcme();
     const sel = await ok("select_jobs", { limit: 2 });
-    assert.deepEqual(sel["selected"], [expectedId("7001001"), expectedId("7001006")]);
-    assert.deepEqual(sel["skipped"], [expectedId("7001007"), expectedId("7001009")]);
+    assert.deepEqual(sel["selected"], [expectedId("7001001"), expectedId("7001002")]);
+    assert.deepEqual(sel["skipped"], ["7001006", "7001007", "7001009"].map(expectedId));
 
     const all = await jobs();
     const byState = (state: string): string[] =>
       [...all.values()].filter((j) => j.state === state).map((j) => j.id).sort();
-    assert.deepEqual(byState("selected"), [expectedId("7001001"), expectedId("7001006")].sort());
-    assert.equal(byState("filtered").length, 5);
-    assert.deepEqual(all.get(expectedId("7001007"))?.reason, "selection: ranked 3, below the top 2");
+    assert.deepEqual(byState("selected"), [expectedId("7001001"), expectedId("7001002")].sort());
+    assert.equal(byState("filtered").length, 4);
+    assert.deepEqual(all.get(expectedId("7001006"))?.reason, "selection: ranked 3, below the top 2");
     const status = await ok("get_status");
     assert.deepEqual(status["jobCounts"], {
       ...Object.fromEntries(Object.keys(status["jobCounts"] as object).map((k) => [k, 0])),
       selected: 2,
-      filtered: 5,
-      skipped: 2,
+      filtered: 4,
+      skipped: 3,
     });
   });
 
@@ -258,10 +254,10 @@ describe("selection", () => {
     await discoveredAcme();
     const sel = await ok("select_jobs");
     assert.equal(sel["limit"], 15);
-    assert.equal((sel["selected"] as string[]).length, 4);
+    assert.equal((sel["selected"] as string[]).length, 5);
     const again = await ok("select_jobs");
     assert.deepEqual([again["selected"], again["skipped"]], [[], []]);
-    assert.equal([...(await jobs()).values()].filter((j) => j.state === "selected").length, 4);
+    assert.equal([...(await jobs()).values()].filter((j) => j.state === "selected").length, 5);
   });
 
   test("is refused outside the selection phase", async () => {
