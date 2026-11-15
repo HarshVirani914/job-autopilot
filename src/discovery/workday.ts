@@ -67,6 +67,7 @@ export async function fetchWorkdayBoard(board: string, ctx: AdapterContext): Pro
       result.error = "response has no jobPostings list";
       return result;
     }
+    if (ctx.probe) return result;
     // Later pages may report a total of 0; the first page's total counts.
     if (offset === 0 && typeof res.body["total"] === "number") total = res.body["total"];
     const postings: unknown[] = res.body["jobPostings"];
