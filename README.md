@@ -18,7 +18,7 @@ through its tools:
 | `stop_run` | Halt the open run; its phase and jobs are kept |
 | `resume_run` | Continue the open run from its saved phase |
 | `complete_phase` | Mark the current phase done and move to the next; after `reporting` the run is finished |
-| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml`), store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest |
+| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml`) through the per-host limiter, store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest |
 | `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
@@ -33,7 +33,41 @@ State lives in SQLite (`node:sqlite`) at `AUTOPILOT_STATE_DB` (default
 Each adapter normalises postings into one job shape: stable id (a hash of the source
 and the source's own posting id), source, board, company, title, location,
 description, posted date, apply URL, first seen, last seen and content hash.
-Greenhouse is the first adapter.
+
+| System | Board | Read from |
+| --- | --- | --- |
+| `greenhouse` | board token (`celonis`) | `GET /v1/boards/{board}/jobs?content=true`, following `page` |
+| `lever` | slug (`acme`), or `https://jobs.eu.lever.co/{slug}` for the EU region | `GET /v0/postings/{slug}?mode=json`, 100 at a time by `skip` |
+| `ashby` | job board name | `GET /posting-api/job-board/{name}`, one response; unlisted postings skipped |
+| `smartrecruiters` | company identifier | `GET /v1/companies/{id}/postings`, 100 at a time by `offset`, plus one detail per posting for the description |
+| `workday` | careers URL `https://{company}.wdN.myworkdayjobs.com/{site}` | `POST /wday/cxs/{company}/{site}/jobs`, 20 at a time, plus one detail per posting; reposts of one requisition are one posting |
+
+Lever, Ashby and Workday give no company name, only the board slug; a source in
+`search.yml` (or `run_discovery`) can add `company: "Name"`, which replaces what the
+source says, so the tracker and cross-source merging match.
+
+An entry that cannot be normalised is reported in the board's `rejected` list with
+the reason. A board that cannot be read completely reports an `error`; postings read
+before it are kept, but nothing is marked removed. Where a description needs a
+detail request (SmartRecruiters, Workday), a detail that answers 404 leaves the
+listing's fields, and any other failed detail leaves the posting out, so no job is
+evaluated on half its text.
+
+**Rate limiting.** Every request goes through a per-host limiter, set by `rate_limit`
+in `search.yml`: at most `concurrency` requests at once and `requests_per_second`
+per host. A 403 or 429 is retried after a backoff (`Retry-After` when the host sends
+one, else the base delay doubled per attempt, capped) that holds back every request
+to that host. A bot wall (a challenge page, or HTML where the API answers JSON) stops
+the host for the rest of the run: later boards on it report the stop without a
+request. The next run starts with every host open. The stop is kept in the server's
+memory, so a server restart in the middle of a run opens the hosts again.
+
+Up to `parallel_boards` boards on different hosts are read at once; boards on one
+host are read in the order given, and results are stored in that order whatever
+order the fetches finish in. A SmartRecruiters or Workday detail is reused for
+`details_max_age_days` (default 7) while the posting is still listed with the same
+title, so a nightly run spends one detail request per new or due posting rather
+than one per posting.
 
 What is searched and how it is scored lives in [`search.yml`](search.yml)
 (`AUTOPILOT_SEARCH`, default `search.yml`): titles in English and German, title
@@ -68,8 +102,10 @@ and first-seen and last-seen dates persist across runs. A changed posting is
 evaluated again; a posting gone from a board that was read completely is marked
 removed and its job skipped.
 
-Other settings: `AUTOPILOT_GREENHOUSE_API` overrides the Greenhouse API base URL, and
-`AUTOPILOT_NOW` fixes the clock to an ISO timestamp (tests use both).
+Other settings: `AUTOPILOT_GREENHOUSE_API`, `AUTOPILOT_LEVER_API` (both regions),
+`AUTOPILOT_ASHBY_API`, `AUTOPILOT_SMARTRECRUITERS_API` and `AUTOPILOT_WORKDAY_API` (in
+place of each tenant's own origin) override the source API base URLs, and
+`AUTOPILOT_NOW` fixes the clock to an ISO timestamp (tests use them).
 
 Requires Node 26 (LTS) or later; `nvm use` picks the version from `.nvmrc`. TypeScript
 runs directly through Node's type stripping, with no build step.
@@ -84,9 +120,13 @@ npm test              # node --test, driving the server as an MCP client
 
 ## Credits
 
-- The Greenhouse adapter (`src/discovery/greenhouse.ts`) is ported from the Greenhouse
-  scraper in [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers),
-  MIT License, Copyright (c) 2026 Kalil Bouzigues.
+- The Greenhouse, Lever, Ashby, SmartRecruiters and Workday CXS adapters
+  (`src/discovery/greenhouse.ts`, `lever.ts`, `ashby.ts`, `smartrecruiters.ts`,
+  `workday.ts`) are ported from the scrapers of the same names in
+  [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers)
+  (`src/ats_scrapers/scrapers/`), and the 403/429 backoff with `Retry-After` in
+  `src/discovery/limiter.ts` follows its `fetch.py`. MIT License, Copyright (c) 2026
+  Kalil Bouzigues.
 - The Germany location signals in `search.yml` (`locations.inside`) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.

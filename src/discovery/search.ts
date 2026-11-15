@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { z } from "zod";
 
+import { DEFAULT_LIMITS, type HostLimits } from "./limiter.ts";
 import { SOURCES } from "./posting.ts";
 
 export const GERMAN_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2", "native"] as const;
@@ -21,7 +22,7 @@ const schema = z.object({
   locations: z.object({ inside: terms.min(1), remote_open_to: terms }),
   freshness_days: z.number().int().min(1),
   german: z.object({ max_level: z.enum(GERMAN_LEVELS) }),
-  sources: z.array(z.object({ system: z.enum(SOURCES), board: z.string().min(1) })),
+  sources: z.array(z.object({ system: z.enum(SOURCES), board: z.string().min(1), company: z.string().min(1).optional() })),
   scoring: z.object({
     weights: z
       .object({ must_haves: unit, role_type: unit, freshness: unit, angle: unit })
@@ -32,6 +33,19 @@ const schema = z.object({
   }),
   dedupe: z.object({ title_similarity: unit }),
   batch_size: z.number().int().min(1),
+  rate_limit: z
+    .object({
+      concurrency: z.number().int().min(1),
+      requests_per_second: z.number().positive(),
+      max_attempts: z.number().int().min(1),
+      base_delay_ms: z.number().int().min(0),
+      max_delay_ms: z.number().int().min(0),
+      timeout_ms: z.number().int().min(1),
+      parallel_boards: z.number().int().min(1),
+      details_max_age_days: z.number().min(0),
+    })
+    .partial()
+    .optional(),
 });
 
 type Raw = z.infer<typeof schema>;
@@ -52,6 +66,12 @@ export interface SearchConfig {
   angleKeywords: Record<string, string[]>;
   titleSimilarity: number;
   batchSize: number;
+  /** Per-host limits for every adapter's requests (rate_limit, each field defaulted). */
+  limits: HostLimits;
+  /** Boards on different hosts read at once; boards sharing a host are read in turn. */
+  parallelBoards: number;
+  /** How long a SmartRecruiters or Workday detail is reused before it is read again. */
+  detailMaxAgeDays: number;
 }
 
 export class SearchConfigError extends Error {}
@@ -87,5 +107,15 @@ export function loadSearch(path: string): SearchConfig {
     angleKeywords: s.scoring.angles.keywords,
     titleSimilarity: s.dedupe.title_similarity,
     batchSize: s.batch_size,
+    limits: {
+      concurrency: s.rate_limit?.concurrency ?? DEFAULT_LIMITS.concurrency,
+      requestsPerSecond: s.rate_limit?.requests_per_second ?? DEFAULT_LIMITS.requestsPerSecond,
+      maxAttempts: s.rate_limit?.max_attempts ?? DEFAULT_LIMITS.maxAttempts,
+      baseDelayMs: s.rate_limit?.base_delay_ms ?? DEFAULT_LIMITS.baseDelayMs,
+      maxDelayMs: s.rate_limit?.max_delay_ms ?? DEFAULT_LIMITS.maxDelayMs,
+      timeoutMs: s.rate_limit?.timeout_ms ?? DEFAULT_LIMITS.timeoutMs,
+    },
+    parallelBoards: s.rate_limit?.parallel_boards ?? 4,
+    detailMaxAgeDays: s.rate_limit?.details_max_age_days ?? 7,
   };
 }
