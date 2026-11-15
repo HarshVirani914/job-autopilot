@@ -43,15 +43,18 @@ async function runOf(name: string, args: Record<string, unknown> = {}): Promise<
 }
 
 describe("run control tools", () => {
-  test("exposes run control, discovery and selection tools", async () => {
+  test("exposes run control, discovery, registry and selection tools", async () => {
     assert.deepEqual(await h.listTools(), [
       "complete_phase",
+      "get_registry",
       "get_status",
+      "import_registry",
       "resume_run",
       "run_discovery",
       "select_jobs",
       "start_run",
       "stop_run",
+      "validate_registry",
     ]);
   });
 

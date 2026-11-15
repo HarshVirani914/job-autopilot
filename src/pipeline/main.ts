@@ -5,6 +5,9 @@
 // AUTOPILOT_SEARCH sets the search config (default: search.yml).
 // AUTOPILOT_TRACKER sets Harsh's application tracker, read-only
 //   (default: ../Resumes/applications/tracker.yml).
+// AUTOPILOT_REGISTRY_SEEDS sets the folder of vendored registry seed lists
+//   (default: registry/seeds); AUTOPILOT_COMPANIES the hand-edited company list
+//   (default: companies.yml).
 // AUTOPILOT_GREENHOUSE_API, AUTOPILOT_LEVER_API (both Lever regions), AUTOPILOT_ASHBY_API,
 //   AUTOPILOT_SMARTRECRUITERS_API, AUTOPILOT_WORKDAY_API (in place of each tenant's
 //   own origin), AUTOPILOT_JOIN_API, AUTOPILOT_WORKABLE_API and AUTOPILOT_PERSONIO_API,
@@ -32,6 +35,8 @@ const server = createPipelineServer(store, {
   profilePath: env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
   trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
+  seedsDir: env["AUTOPILOT_REGISTRY_SEEDS"] ?? defaultDiscoveryConfig.seedsDir,
+  companiesPath: env["AUTOPILOT_COMPANIES"] ?? defaultDiscoveryConfig.companiesPath,
   apis: {
     greenhouse: env["AUTOPILOT_GREENHOUSE_API"] ?? apis.greenhouse,
     lever: env["AUTOPILOT_LEVER_API"] ? { us: env["AUTOPILOT_LEVER_API"], eu: env["AUTOPILOT_LEVER_API"] } : apis.lever,

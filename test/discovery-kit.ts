@@ -40,6 +40,7 @@ export interface BoardView {
   tracked: number;
   filtered: number;
   removed: string[];
+  discovered: { system: string; board: string }[];
   rejected: { entry: string; reason: string }[];
   error: string | null;
 }
@@ -47,6 +48,8 @@ export interface BoardView {
 export const PROFILE = new URL("./fixtures/profile.yml", import.meta.url).pathname;
 export const SEARCH = new URL("./fixtures/search.yml", import.meta.url).pathname;
 export const TRACKER = new URL("./fixtures/tracker.yml", import.meta.url).pathname;
+export const SEEDS = new URL("./fixtures/registry/seeds/", import.meta.url).pathname;
+export const COMPANIES = new URL("./fixtures/registry/companies.yml", import.meta.url).pathname;
 // Sunday 15 November 2026: the earliest start is 29 November (14 days' notice,
 // before the cutoff day 21), and enrolment ends 31 May 2027.
 export const NOW = "2026-11-15T20:00:00.000Z";
@@ -129,6 +132,8 @@ export class DiscoveryKit {
       AUTOPILOT_PROFILE: PROFILE,
       AUTOPILOT_SEARCH: SEARCH,
       AUTOPILOT_TRACKER: TRACKER,
+      AUTOPILOT_REGISTRY_SEEDS: SEEDS,
+      AUTOPILOT_COMPANIES: COMPANIES,
       ...this.#apis,
       AUTOPILOT_NOW: NOW,
       ...env,
