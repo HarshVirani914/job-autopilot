@@ -21,7 +21,7 @@ export const JOB_STATES = [
   "selected",
   "drafting",
   "drafted",
-  "gated",
+  "released",
   "queued",
   "applying",
   "needs-you",
@@ -33,21 +33,23 @@ export type JobState = (typeof JOB_STATES)[number];
 
 /**
  * Allowed job state changes. `filtered`, `submitted` and `skipped` are final.
- * A job in `applying` goes back to `queued` only when an attempt is abandoned
- * before anything was submitted (for example after a crash).
+ * The overnight gate moves a drafted job to `released` (it may be applied to
+ * unattended) or `queued` (held for Harsh, with the reasons). A queued job Harsh
+ * approves is released. A job in `applying` goes back to `released` only when an
+ * attempt is abandoned before anything was submitted (for example after a crash).
  */
 export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = {
   discovered: ["filtered", "selected", "skipped"],
   filtered: [],
   selected: ["drafting", "skipped"],
   drafting: ["drafted", "failed", "skipped"],
-  drafted: ["gated", "queued", "skipped"],
-  gated: ["queued", "skipped"],
-  queued: ["applying", "skipped"],
-  applying: ["submitted", "needs-you", "failed", "queued"],
-  "needs-you": ["queued", "submitted", "skipped"],
+  drafted: ["released", "queued", "skipped"],
+  released: ["applying", "skipped"],
+  queued: ["released", "skipped"],
+  applying: ["submitted", "needs-you", "failed", "released"],
+  "needs-you": ["released", "submitted", "skipped"],
   submitted: [],
-  failed: ["queued", "skipped"],
+  failed: ["released", "queued", "skipped"],
   skipped: [],
 };
 

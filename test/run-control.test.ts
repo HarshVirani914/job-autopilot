@@ -43,10 +43,11 @@ async function runOf(name: string, args: Record<string, unknown> = {}): Promise<
 }
 
 describe("run control tools", () => {
-  test("exposes run control, discovery, registry, selection and tailoring tools", async () => {
+  test("exposes run control, discovery, registry, selection, tailoring and gate tools", async () => {
     assert.deepEqual(await h.listTools(), [
       "complete_phase",
       "finish_draft",
+      "gate_jobs",
       "get_draft",
       "get_registry",
       "get_status",
@@ -210,11 +211,11 @@ describe("persistence across restarts", () => {
       selected: ["selected"],
       drafting: ["selected", "drafting"],
       drafted: ["selected", "drafting", "drafted"],
-      gated: ["selected", "drafting", "drafted", "gated"],
+      released: ["selected", "drafting", "drafted", "released"],
       queued: ["selected", "drafting", "drafted", "queued"],
-      applying: ["selected", "drafting", "drafted", "queued", "applying"],
-      "needs-you": ["selected", "drafting", "drafted", "queued", "applying", "needs-you"],
-      submitted: ["selected", "drafting", "drafted", "queued", "applying", "submitted"],
+      applying: ["selected", "drafting", "drafted", "released", "applying"],
+      "needs-you": ["selected", "drafting", "drafted", "released", "applying", "needs-you"],
+      submitted: ["selected", "drafting", "drafted", "released", "applying", "submitted"],
       failed: ["selected", "drafting", "failed"],
       skipped: ["skipped"],
     };

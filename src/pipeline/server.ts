@@ -22,6 +22,7 @@ import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
+import { gateJobs } from "../gate/gate.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, VERDICTS } from "../tailoring/fit.ts";
@@ -610,6 +611,27 @@ export function createPipelineServer(
       annotations: { readOnlyHint: true },
     },
     ({ job_id }) => guarded(() => result({ draft: store.draft(job_id) ?? null })),
+  );
+
+  server.registerTool(
+    "gate_jobs",
+    {
+      title: "Gate drafted jobs",
+      description:
+        "In phase tailoring or applying: apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, and no critical new text was proposed for it or used in it; it is released, and the applying phase may submit it unattended. Every other job is queued for Harsh with the reasons, and written to the tracker through the Resumes tracker script as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
+      outputSchema: {
+        jobs: z.array(
+          z.object({
+            id: z.string(),
+            state: z.enum(["released", "queued", "drafted"]),
+            reasons: z.array(z.string()),
+            tracker: z.enum(["written", "dry-run"]).nullable(),
+            error: z.string().nullable(),
+          }),
+        ),
+      },
+    },
+    () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
   );
 
   return server;
