@@ -1,0 +1,16 @@
+# Test answer bank, shaped like answers.yml at the repository root.
+answers:
+  - id: visa-sponsorship
+    questions:
+      - "Do you require visa sponsorship?"
+      - "Benötigen Sie ein Visum für die Arbeit in Deutschland?"
+    answer: "No"
+  - id: notice-period
+    questions:
+      - "What is your notice period?"
+    answer: "Two weeks"
+  - id: gender-on-file
+    # Covers a gender question a form requires; an optional one is still not answered.
+    questions:
+      - "Gender"
+    answer: "Male"

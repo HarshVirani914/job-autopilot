@@ -1,0 +1,509 @@
+// Issue #15: the answer bank, personal fields and answer provenance. Screening questions
+// are answered only from answers.yml (exact or normalised match), personal form fields
+// only from the profile's application_details, optional diversity and disability
+// questions with "prefer not to say"; every value written into a form is recorded with
+// its source and confidence.
+
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, before, describe, test, type TestContext } from "node:test";
+
+import { parse, stringify } from "yaml";
+
+import { RunStore } from "../src/pipeline/store.ts";
+import { DiscoveryKit, PROFILE } from "./discovery-kit.ts";
+import type { ToolResult } from "./harness.ts";
+
+const ANSWERS = new URL("./fixtures/answers.yml", import.meta.url).pathname;
+const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
+const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
+
+const kit = new DiscoveryKit();
+before(() => kit.before());
+after(() => kit.after());
+afterEach(() => kit.afterEach());
+
+interface Lookup {
+  status: string;
+  answer: string | null;
+  source: string | null;
+  ref: string | null;
+  match: string | null;
+  confidence: number | null;
+  reason: string | null;
+}
+
+interface Personal {
+  status: string;
+  value: string | null;
+  source: string;
+  ref: string;
+  confidence: number | null;
+  reason: string | null;
+}
+
+interface FormValue {
+  jobId: string;
+  field: string;
+  value: string;
+  required: boolean;
+  source: string;
+  ref: string;
+  match: string | null;
+  confidence: number;
+  resolved: string | null;
+  matchesResolved: boolean | null;
+  at: string;
+}
+
+function scratch(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), "autopilot-answers-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** A copy of the test profile with its application_details changed by `edit`. */
+function profileWith(t: TestContext, edit: (details: Record<string, unknown>, doc: Record<string, unknown>) => void): string {
+  const doc = parse(readFileSync(PROFILE, "utf8")) as Record<string, unknown>;
+  edit(doc["application_details"] as Record<string, unknown>, doc);
+  const path = join(scratch(t), "profile.yml");
+  writeFileSync(path, stringify(doc));
+  return path;
+}
+
+function refused(res: ToolResult, pattern: RegExp): void {
+  assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
+  assert.match(res.text, pattern);
+}
+
+async function lookup(question: string, required: boolean): Promise<Lookup> {
+  return (await kit.ok("lookup_answer", { question, required })) as unknown as Lookup;
+}
+
+async function personal(args: Record<string, unknown>): Promise<Personal> {
+  return (await kit.ok("get_personal_field", args)) as unknown as Personal;
+}
+
+describe("lookup_answer", () => {
+  test("an exact question returns the approved answer with its entry", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    assert.deepEqual(await lookup("Do you require visa sponsorship?", true), {
+      status: "answered",
+      answer: "No",
+      source: "answers",
+      ref: "visa-sponsorship",
+      match: "exact",
+      confidence: 1,
+      reason: null,
+    });
+    // Works without a run; any variant of the entry counts.
+    const de = await lookup("Benötigen Sie ein Visum für die Arbeit in Deutschland?", false);
+    assert.equal(de.answer, "No");
+    assert.equal(de.match, "exact");
+  });
+
+  test("a question that differs only in case, punctuation, spacing, accents or a required marker is a normalised match", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    for (const question of [
+      "do you require VISA sponsorship",
+      "  Do you require visa-sponsorship? *",
+      "Do you require visa sponsorship? (required)",
+      "Benotigen Sie ein Visum fur die Arbeit in Deutschland",
+    ]) {
+      const res = await lookup(question, true);
+      assert.deepEqual(
+        { status: res.status, answer: res.answer, ref: res.ref, match: res.match, confidence: res.confidence },
+        { status: "answered", answer: "No", ref: "visa-sponsorship", match: "normalised", confidence: 0.9 },
+        question,
+      );
+    }
+  });
+
+  test("anything else is unknown, never a near guess", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    for (const question of [
+      "Do you require visa sponsorship now or in the future?",
+      "Will you require sponsorship?",
+      "What are your salary expectations?",
+    ]) {
+      assert.deepEqual(
+        await lookup(question, true),
+        {
+          status: "unknown",
+          answer: null,
+          source: null,
+          ref: null,
+          match: null,
+          confidence: null,
+          reason: "No approved answer in answers.yml; leave the question for Harsh.",
+        },
+        question,
+      );
+    }
+  });
+
+  test("optional diversity and disability questions are answered prefer not to say", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    for (const question of [
+      "Gender (optional)",
+      "What is your gender identity?",
+      "Race/Ethnicity",
+      "Do you have a disability?",
+      "Veteran status",
+      "Sexual orientation",
+      "Geschlecht",
+      "Liegt eine Schwerbehinderung vor?",
+    ]) {
+      assert.deepEqual(
+        await lookup(question, false),
+        {
+          status: "answered",
+          answer: "Prefer not to say",
+          source: "rule",
+          ref: "optional-diversity",
+          match: null,
+          confidence: 1,
+          reason: null,
+        },
+        question,
+      );
+    }
+  });
+
+  test("a required diversity question is answered only from the bank", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    assert.equal((await lookup("Do you have a disability?", true)).status, "unknown");
+    const gender = await lookup("Gender", true);
+    assert.equal(gender.answer, "Male");
+    assert.equal(gender.ref, "gender-on-file");
+  });
+
+  test("answers saved to answers.yml are used without a restart", async (t) => {
+    const path = join(scratch(t), "answers.yml");
+    writeFileSync(path, "answers: []\n");
+    await kit.startServer({ AUTOPILOT_ANSWERS: path });
+    assert.equal((await lookup("What is your notice period?", true)).status, "unknown");
+
+    writeFileSync(path, stringify({ answers: [{ id: "notice", questions: ["What is your notice period?"], answer: "Two weeks" }] }));
+    assert.equal((await lookup("What is your notice period?", true)).answer, "Two weeks");
+  });
+
+  test("refuses an answers.yml that is missing, malformed or ambiguous", async (t) => {
+    const dir = scratch(t);
+    const path = join(dir, "answers.yml");
+    await kit.startServer({ AUTOPILOT_ANSWERS: path });
+    refused(await kit.h.call("lookup_answer", { question: "Gender", required: true }), /Cannot read answers from .*answers\.yml/);
+
+    writeFileSync(path, stringify({ answers: [{ id: "a", questions: [], answer: "x" }] }));
+    refused(await kit.h.call("lookup_answer", { question: "Gender", required: true }), /answers\[0\] \(a\) needs at least one question/);
+
+    writeFileSync(path, stringify({ answers: [{ id: "a", questions: ["Q"], answer: "" }] }));
+    refused(await kit.h.call("lookup_answer", { question: "Gender", required: true }), /answers\[0\] \(a\) needs an answer/);
+
+    writeFileSync(
+      path,
+      stringify({
+        answers: [
+          { id: "start", questions: ["When can you start?"], answer: "In two weeks" },
+          { id: "start-date", questions: ["When can you START"], answer: "1 December" },
+        ],
+      }),
+    );
+    refused(
+      await kit.h.call("lookup_answer", { question: "Gender", required: true }),
+      /"When can you START" in start-date matches "When can you start\?" in start/,
+    );
+
+    writeFileSync(path, stringify({ answers: [{ id: "a", questions: ["Q"], answer: "x" }, { id: "a", questions: ["R"], answer: "y" }] }));
+    refused(await kit.h.call("lookup_answer", { question: "Gender", required: true }), /id a is used twice/);
+  });
+});
+
+describe("get_personal_field", () => {
+  test("address parts and nationality come from application_details", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    assert.deepEqual(await personal({ field: "street", required: true }), {
+      status: "answered",
+      value: "Teststraße 1",
+      source: "profile",
+      ref: "application_details.address.street",
+      confidence: 1,
+      reason: null,
+    });
+    const postal = await personal({ field: "postal_code", required: true });
+    assert.equal(postal.value, "95028", "a number in the profile is returned as text");
+    assert.equal((await personal({ field: "city", required: false })).value, "Hof");
+    assert.equal((await personal({ field: "country", required: true })).value, "Germany");
+    const nationality = await personal({ field: "nationality", required: true });
+    assert.deepEqual([nationality.value, nationality.ref], ["Exampleland", "application_details.nationality"]);
+  });
+
+  test("the salutation follows the form's language", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const de = await personal({ field: "salutation", required: true, lang: "de" });
+    assert.deepEqual([de.value, de.ref], ["Herr", "application_details.salutation.de"]);
+    assert.equal((await personal({ field: "salutation", required: true, lang: "en" })).value, "Mr");
+    refused(await kit.h.call("get_personal_field", { field: "salutation", required: true }), /salutation needs lang/);
+  });
+
+  test("the salary expectation follows the role type", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const ws = await personal({ field: "salary_expectation", required: true, role_type: "werkstudent" });
+    assert.deepEqual([ws.value, ws.ref], ["15 €/h", "application_details.salary_expectation.werkstudent"]);
+    assert.equal((await personal({ field: "salary_expectation", required: true, role_type: "internship" })).value, "2800 €/month");
+
+    // Filled in as "", so the job is left for Harsh.
+    const ft = await personal({ field: "salary_expectation", required: true, role_type: "full-time" });
+    assert.deepEqual(
+      { status: ft.status, value: ft.value, ref: ft.ref, confidence: ft.confidence, reason: ft.reason },
+      {
+        status: "unknown",
+        value: null,
+        ref: "application_details.salary_expectation.full_time",
+        confidence: null,
+        reason: "application_details.salary_expectation.full_time is not filled in the profile; leave the field for Harsh.",
+      },
+    );
+    const thesis = await personal({ field: "salary_expectation", required: true, role_type: "thesis" });
+    assert.equal(thesis.status, "unknown");
+    assert.equal(thesis.reason, "The profile has no salary expectation for role type thesis; leave the field for Harsh.");
+    refused(await kit.h.call("get_personal_field", { field: "salary_expectation", required: true }), /salary_expectation needs role_type/);
+  });
+
+  test("the date of birth is given only when the form requires it", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    assert.deepEqual(await personal({ field: "date_of_birth", required: false }), {
+      status: "withheld",
+      value: null,
+      source: "profile",
+      ref: "application_details.date_of_birth",
+      confidence: null,
+      reason: "The date of birth is entered only when the form requires it; leave the field empty.",
+    });
+    assert.equal((await personal({ field: "date_of_birth", required: true })).value, "2000-01-31");
+  });
+
+  test("an unfilled field is unknown, and a profile without application_details is refused", async (t) => {
+    const unfilled = profileWith(t, (d) => {
+      d["nationality"] = "";
+      (d["address"] as Record<string, unknown>)["street"] = null;
+    });
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS, AUTOPILOT_PROFILE: unfilled });
+    assert.equal((await personal({ field: "nationality", required: true })).status, "unknown");
+    assert.equal((await personal({ field: "street", required: true })).status, "unknown");
+    await kit.h.dispose();
+
+    const without = profileWith(t, (_d, doc) => delete doc["application_details"]);
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS, AUTOPILOT_PROFILE: without });
+    refused(await kit.h.call("get_personal_field", { field: "city", required: true }), /has no application_details block/);
+  });
+});
+
+// Provenance needs a job in state applying. Every state up to released is reached through
+// the tools (tailoring and the gate); no tool hands a released job to the browser agent
+// yet (issue #21), so the test moves it from released to applying through the store.
+
+function resumesCopy(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), "autopilot-resumes-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(RESUMES, dir, { recursive: true });
+  symlinkSync(NODE_MODULES, join(dir, "node_modules"));
+  return dir;
+}
+
+/** Brings one acme job through tailoring and the gate to released, in phase applying. */
+async function released(t: TestContext): Promise<string> {
+  await kit.startServer({ AUTOPILOT_RESUMES: resumesCopy(t), AUTOPILOT_ANSWERS: ANSWERS });
+  await kit.ok("start_run");
+  await kit.ok("complete_phase", { phase: "warm-up" });
+  await kit.discover("acme");
+  await kit.ok("complete_phase", { phase: "discovery" });
+  await kit.ok("select_jobs", { limit: 1 });
+  await kit.ok("complete_phase", { phase: "selection" });
+
+  const agent = "agent-1";
+  const job = (await kit.ok("next_job", { agent }))["job"] as { id: string };
+  await kit.ok("record_job_posting", {
+    agent,
+    job_id: job.id,
+    front_matter: {
+      city: "Nuremberg",
+      work_mode: "hybrid",
+      role_type: "werkstudent",
+      hours_per_week: 20,
+      start: "asap",
+      duration_months: null,
+      german_required: "B2",
+      english_required: "C1",
+      posting_language: "en",
+      must_haves: ["Python experience", "Works well in a team"],
+      nice_to_haves: [],
+      responsibilities: ["Build ML pipelines"],
+      screener: { who: "Tech lead", worries: ["Python on day one?"] },
+      contact: null,
+    },
+  });
+  await kit.ok("run_cv", { agent, job_id: job.id, command: "fit" });
+  await kit.ok("record_fit", {
+    agent,
+    job_id: job.id,
+    judgements: [{ must: "Works well in a team", status: "have", evidence: "stories/techstaunch.yml#what_i_did" }],
+    verdict: "apply",
+    reason: "Python and team work covered.",
+  });
+  for (const command of ["select", "check-truth", "build", "ats-check"]) await kit.ok("run_cv", { agent, job_id: job.id, command });
+  await kit.ok("finish_draft", { agent, job_id: job.id, outcome: "drafted" });
+  const gated = (await kit.ok("gate_jobs"))["jobs"] as { id: string; state: string }[];
+  assert.deepEqual(gated.map((g) => g.state), ["released"]);
+  await kit.ok("complete_phase", { phase: "tailoring" });
+  return job.id;
+}
+
+/** Seeded through the store: no tool moves a job from released to applying yet (#21). */
+function startApplying(jobId: string): void {
+  const store = new RunStore(kit.h.dbPath);
+  try {
+    store.moveJob(jobId, "applying");
+  } finally {
+    store.close();
+  }
+}
+
+async function record(args: Record<string, unknown>): Promise<FormValue> {
+  return (await kit.ok("record_form_value", args))["value"] as FormValue;
+}
+
+async function formValues(jobId: string): Promise<FormValue[]> {
+  return (await kit.ok("get_form_values", { job_id: jobId }))["values"] as FormValue[];
+}
+
+describe("record_form_value and get_form_values", () => {
+  test("record each written value with its source and confidence, readable after a restart", async (t) => {
+    const jobId = await released(t);
+    startApplying(jobId);
+
+    const bank = await record({
+      job_id: jobId,
+      field: "do you require visa sponsorship",
+      value: "No",
+      required: true,
+      source: "answers",
+    });
+    assert.deepEqual(
+      { ...bank, at: undefined },
+      {
+        jobId,
+        field: "do you require visa sponsorship",
+        value: "No",
+        required: true,
+        source: "answers",
+        ref: "visa-sponsorship",
+        match: "normalised",
+        confidence: 0.9,
+        resolved: "No",
+        matchesResolved: true,
+        at: undefined,
+      },
+    );
+    await record({ job_id: jobId, field: "Anrede", value: "Herr", required: true, source: "profile", profile_field: "salutation", lang: "de" });
+    // A value written differently from what was resolved is kept, and marked for review.
+    await record({
+      job_id: jobId,
+      field: "Expected salary",
+      value: "16 €/h",
+      required: false,
+      source: "profile",
+      profile_field: "salary_expectation",
+      role_type: "werkstudent",
+    });
+    await record({ job_id: jobId, field: "Gender (optional)", value: "Decline to self-identify", required: false, source: "rule" });
+    await record({
+      job_id: jobId,
+      field: "Describe a project you are proud of",
+      value: "Built a RAG assistant for support tickets.",
+      required: false,
+      source: "story",
+      ref: "stories/techstaunch.yml#what_i_did",
+      confidence: 0.7,
+    });
+    await record({ job_id: jobId, field: "Resume", value: "cv.pdf", required: true, source: "document", ref: "applications/Acme/cv.pdf", confidence: 1 });
+
+    await kit.h.restart();
+    const values = await formValues(jobId);
+    assert.deepEqual(
+      values.map((v) => [v.field, v.source, v.ref, v.match, v.confidence, v.resolved, v.matchesResolved]),
+      [
+        ["do you require visa sponsorship", "answers", "visa-sponsorship", "normalised", 0.9, "No", true],
+        ["Anrede", "profile", "application_details.salutation.de", null, 1, "Herr", true],
+        ["Expected salary", "profile", "application_details.salary_expectation.werkstudent", null, 1, "15 €/h", false],
+        ["Gender (optional)", "rule", "optional-diversity", null, 1, "Prefer not to say", false],
+        ["Describe a project you are proud of", "story", "stories/techstaunch.yml#what_i_did", null, 0.7, null, null],
+        ["Resume", "document", "applications/Acme/cv.pdf", null, 1, null, null],
+      ],
+    );
+    assert.ok(values.every((v) => v.jobId === jobId && typeof v.at === "string"));
+    assert.deepEqual(await formValues("job-nothing-recorded"), []);
+  });
+
+  test("an unknown question or unfilled profile field cannot be recorded: it is left for Harsh", async (t) => {
+    const jobId = await released(t);
+    startApplying(jobId);
+
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "Will you require sponsorship?", value: "No", required: true, source: "answers" }),
+      /No approved answer in answers\.yml; leave the question for Harsh/,
+    );
+    refused(
+      await kit.h.call("record_form_value", {
+        job_id: jobId,
+        field: "Salary",
+        value: "50000",
+        required: true,
+        source: "profile",
+        profile_field: "salary_expectation",
+        role_type: "full-time",
+      }),
+      /salary_expectation\.full_time is not filled/,
+    );
+    refused(
+      await kit.h.call("record_form_value", {
+        job_id: jobId,
+        field: "Date of birth",
+        value: "2000-01-31",
+        required: false,
+        source: "profile",
+        profile_field: "date_of_birth",
+      }),
+      /only when the form requires it/,
+    );
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "Do you have a disability?", value: "Prefer not to say", required: true, source: "rule" }),
+      /not an optional diversity or disability question/,
+    );
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "City", value: "Hof", required: true, source: "profile" }),
+      /source profile needs profile_field/,
+    );
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "Why us?", value: "Because.", required: true, source: "story" }),
+      /source story needs ref and confidence/,
+    );
+    assert.deepEqual(await formValues(jobId), []);
+  });
+
+  test("values are recorded only for a job being applied to, in phase applying", async (t) => {
+    const jobId = await released(t);
+    const args = { job_id: jobId, field: "What is your notice period?", value: "Two weeks", required: true, source: "answers" };
+
+    refused(await kit.h.call("record_form_value", args), new RegExp(`Job ${jobId} is released, not applying`));
+    refused(await kit.h.call("record_form_value", { ...args, job_id: "job-unknown" }), /Job job-unknown is not part of run/);
+
+    startApplying(jobId);
+    await kit.ok("stop_run");
+    refused(await kit.h.call("record_form_value", args), /stopped/);
+    await kit.ok("resume_run");
+    assert.equal((await record(args)).ref, "notice-period");
+  });
+});

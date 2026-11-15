@@ -1,5 +1,5 @@
-# Test profile: only the logistics and skills blocks discovery reads, shaped like
-# Resumes/profile/personal_profile.yml.
+# Test profile: only the blocks the pipeline reads (logistics and skills for discovery,
+# application_details for the answer tools), shaped like Resumes/profile/personal_profile.yml.
 name: "Test Candidate"
 logistics:
   current_location: "Hof, Bavaria"
@@ -28,3 +28,20 @@ skills:
   backend: ["Python", "FastAPI"]
   web: ["React", "TypeScript"]
   cloud: ["Docker", "AWS (S3, Lambda)"]
+# Personal form fields the answer tools read, shaped like the real profile's block.
+# "" means not filled yet.
+application_details:
+  address:
+    street: "Teststraße 1"
+    postal_code: 95028
+    city: "Hof"
+    country: "Germany"
+  nationality: "Exampleland"
+  salutation:
+    en: "Mr"
+    de: "Herr"
+  salary_expectation:
+    werkstudent: "15 €/h"
+    internship: "2800 €/month"
+    full_time: ""
+  date_of_birth: "2000-01-31"

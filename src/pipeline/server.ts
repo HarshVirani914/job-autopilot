@@ -22,6 +22,8 @@ import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
+import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
+import { registerAnswerTools } from "../answers/tools.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
@@ -274,6 +276,7 @@ export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
+  answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   const limiters = new RunLimiters();
@@ -633,6 +636,8 @@ export function createPipelineServer(
     },
     () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
   );
+
+  registerAnswerTools(server, store, answers);
 
   return server;
 }
