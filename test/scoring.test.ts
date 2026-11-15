@@ -90,6 +90,34 @@ describe("search.yml filters", () => {
     assert.deepEqual(await state("9208"), ["filtered", "location: onsite in Mountain View, California, outside Germany"]);
   });
 
+  test("a place list tells foreign cities from small German towns", async () => {
+    await kit.startServer();
+    await kit.startInDiscovery();
+    await kit.discover("places");
+    const state = async (id: string): Promise<[string, string | null]> => {
+      const job = await kit.job(id);
+      return [job.state, job.reason];
+    };
+    // A foreign city alone, by its own or its local name, or after a country code.
+    assert.deepEqual(await state("9301"), ["filtered", "location: onsite in Tampere, outside Germany"]);
+    assert.deepEqual(await state("9302"), ["filtered", "location: onsite in Eindhoven, outside Germany"]);
+    assert.deepEqual(await state("9303"), ["filtered", "location: onsite in IT - Roma - Via Tiburtina 1020, outside Germany"]);
+    assert.deepEqual(await state("9304"), ["filtered", "location: hybrid in IND-Pune-Smartworks (Hybrid), outside Germany"]);
+    assert.deepEqual(await state("9305"), ["filtered", "location: onsite in FR - Valbonne, outside Germany"]);
+    assert.deepEqual(await state("9306"), ["filtered", "location: onsite in Warszawa, outside Germany"]);
+    // Bergen is a German town too, but the country named makes it the Norwegian one.
+    assert.deepEqual(await state("9311"), ["filtered", "location: onsite in Bergen, Norway, outside Germany"]);
+    // Worth is a German town; "Fort Worth, TX" is not, but Ditzingen next to it is.
+    assert.deepEqual(await state("9313"), ["filtered", "location: onsite in Fort Worth, TX, outside Germany"]);
+    assert.deepEqual(await state("9312"), ["discovered", null]);
+    // Munster is a German town too; the three-letter code before it names Ireland.
+    assert.deepEqual(await state("9314"), ["filtered", "location: remote role limited to IRL-Munster-Remote (Hybrid), outside Germany"]);
+    // A German town not in search.yml, a German place next to a foreign one, a name
+    // that is German and foreign (Neuenburg am Rhein, Neuchâtel), and a location
+    // naming no place at all all pass.
+    for (const id of ["9307", "9308", "9309", "9310"]) assert.deepEqual(await state(id), ["discovered", null], id);
+  });
+
   test("run_discovery reads the sources in search.yml when given none", async () => {
     await kit.startServer();
     await kit.startInDiscovery();
