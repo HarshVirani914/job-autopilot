@@ -23,13 +23,17 @@ export class PipelineHarness {
   #client: Client | undefined;
   #transport: StdioClientTransport | undefined;
 
-  constructor() {
+  /** Extra environment for the server, for example AUTOPILOT_PROFILE or AUTOPILOT_NOW. */
+  env: Record<string, string>;
+
+  constructor(env: Record<string, string> = {}) {
     this.dir = mkdtempSync(join(tmpdir(), "autopilot-test-"));
     this.dbPath = join(this.dir, "state.db");
+    this.env = env;
   }
 
   async start(): Promise<void> {
-    const env: Record<string, string> = { AUTOPILOT_STATE_DB: this.dbPath };
+    const env: Record<string, string> = { ...this.env, AUTOPILOT_STATE_DB: this.dbPath };
     if (process.env["PATH"]) env["PATH"] = process.env["PATH"];
     this.#transport = new StdioClientTransport({
       command: process.execPath,

@@ -1,0 +1,51 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/paged/jobs/8001003",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 8000003,
+      "location": {
+        "name": "Hamburg, Germany"
+      },
+      "metadata": null,
+      "id": 8001003,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1003",
+      "title": "ML Ops Engineer",
+      "company_name": "Paged GmbH",
+      "first_published": "2026-11-03T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Full-time.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Hamburg, Germany",
+          "location": "Hamburg, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "total": 3
+  }
+}

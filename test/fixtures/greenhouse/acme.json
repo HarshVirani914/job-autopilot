@@ -1,0 +1,412 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001001",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000001,
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "metadata": null,
+      "id": 7001001,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1001",
+      "title": "Werkstudent Machine Learning (m/w/d)",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-10T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Support our perception team for 16&amp;ndash;20 hours per week during the semester.&lt;br&gt;Start: ab sofort.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Nuremberg, Germany",
+          "location": "Nuremberg, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000002,
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "metadata": null,
+      "id": 7001002,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1002",
+      "title": "Working Student AI Engineering",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-09T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;You work 25-30 hours per week on LLM tooling. Für deutsche Kunden ist gute Kommunikation wichtig.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Munich, Germany",
+          "location": "Munich, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001003",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000003,
+      "location": {
+        "name": "Remote, United States"
+      },
+      "metadata": null,
+      "id": 7001003,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1003",
+      "title": "Senior Machine Learning Engineer",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-11T08:00:00-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Remote within the US only. Full-time.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Remote, United States",
+          "location": "Remote, United States",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001004",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000004,
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "metadata": null,
+      "id": 7001004,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1004",
+      "title": "AI Intern (Computer Vision)",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-08T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;ul&gt;&lt;li&gt;Start date: 16.11.2026&lt;/li&gt;&lt;li&gt;Full-time internship&lt;/li&gt;&lt;/ul&gt;&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Berlin, Germany",
+          "location": "Berlin, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001005",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000005,
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "metadata": null,
+      "id": 7001005,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1005",
+      "title": "Internship Robotics Software",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-07T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;We offer an internship for 12 months, starting as soon as possible.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Munich, Germany",
+          "location": "Munich, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001006",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000006,
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "metadata": null,
+      "id": 7001006,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1006",
+      "title": "Machine Learning Engineer",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-06T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Full-time role building our ML platform. Our startup was founded in March 2015.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Berlin, Germany",
+          "location": "Berlin, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001007",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000007,
+      "location": {
+        "name": "Remote - Germany"
+      },
+      "metadata": null,
+      "id": 7001007,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1007",
+      "title": "Werkstudent Data Science",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-05T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Flexible, up to 20 hours a week.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Remote - Germany",
+          "location": "Remote - Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001009",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000009,
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "metadata": null,
+      "id": 7001009,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1006",
+      "title": "Director, Value Engineering (DACH)",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-04T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;Lead our team. We also run a working student programme with 25-30 hours per week.&lt;/p&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Munich, Germany",
+          "location": "Munich, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001010",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 7000010,
+      "location": {
+        "name": "Dubai, United Arab Emirates"
+      },
+      "metadata": null,
+      "id": 7001010,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1006",
+      "title": "AI Solutions Engineer",
+      "company_name": "Acme Robotics",
+      "first_published": "2026-11-03T08:00:00+04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;On-site in Dubai.&lt;/p&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Dubai, United Arab Emirates",
+          "location": "Dubai, United Arab Emirates",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "id": 7001008,
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/7001008",
+      "location": {
+        "name": "Berlin"
+      },
+      "content": ""
+    },
+    "not a job"
+  ],
+  "meta": {
+    "total": 11
+  }
+}

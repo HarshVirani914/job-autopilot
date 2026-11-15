@@ -1,13 +1,29 @@
 // Starts the pipeline MCP server on stdio.
 // AUTOPILOT_STATE_DB sets the state database path (default: runs/state.db).
+// AUTOPILOT_PROFILE sets Harsh's profile, read for its logistics
+//   (default: ../Resumes/profile/personal_profile.yml).
+// AUTOPILOT_GREENHOUSE_API sets the Greenhouse board API base URL (tests point it at fixtures).
+// AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
+import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
 
-const store = new RunStore(process.env["AUTOPILOT_STATE_DB"] ?? "runs/state.db");
-const server = createPipelineServer(store);
+const env = process.env;
+const fixedNow = env["AUTOPILOT_NOW"];
+if (fixedNow !== undefined && Number.isNaN(Date.parse(fixedNow))) {
+  throw new Error(`AUTOPILOT_NOW is not an ISO timestamp: ${fixedNow}`);
+}
+const now = fixedNow === undefined ? () => new Date() : () => new Date(fixedNow);
+
+const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
+const server = createPipelineServer(store, {
+  profilePath: env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath,
+  greenhouseApi: env["AUTOPILOT_GREENHOUSE_API"] ?? defaultDiscoveryConfig.greenhouseApi,
+  now,
+});
 
 const shutdown = async (): Promise<void> => {
   await server.close();

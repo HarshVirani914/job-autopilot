@@ -4,6 +4,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import {
+  DEFAULT_SELECTION_SIZE,
+  defaultDiscoveryConfig,
+  runDiscovery,
+  selectJobs,
+  type DiscoveryConfig,
+} from "../discovery/discover.ts";
+import { LogisticsError } from "../discovery/logistics.ts";
+import { SOURCES } from "../discovery/posting.ts";
 import { JOB_STATES, PHASES, RUN_STATUSES, type JobState } from "./states.ts";
 import { StateError, type Run, type RunStore } from "./store.ts";
 
@@ -22,10 +31,44 @@ const runOutput = { run: z.object(runShape) };
 const statusOutput = {
   run: z.object(runShape).nullable(),
   jobCounts: z.record(z.enum(JOB_STATES), z.number().int()),
-  jobs: z.array(z.object({ id: z.string(), state: z.enum(JOB_STATES), updatedAt: z.string() })),
+  jobs: z.array(
+    z.object({
+      id: z.string(),
+      state: z.enum(JOB_STATES),
+      updatedAt: z.string(),
+      reason: z.string().nullable(),
+      title: z.string().nullable(),
+      company: z.string().nullable(),
+      location: z.string().nullable(),
+      postedAt: z.string().nullable(),
+    }),
+  ),
 };
 
-export function createPipelineServer(store: RunStore): McpServer {
+const discoveryOutput = {
+  boards: z.array(
+    z.object({
+      system: z.enum(SOURCES),
+      board: z.string(),
+      found: z.number().int(),
+      added: z.number().int(),
+      filtered: z.number().int(),
+      rejected: z.array(z.object({ entry: z.string(), reason: z.string() })),
+      error: z.string().nullable(),
+    }),
+  ),
+};
+
+const selectionOutput = {
+  limit: z.number().int(),
+  selected: z.array(z.string()),
+  skipped: z.array(z.string()),
+};
+
+export function createPipelineServer(
+  store: RunStore,
+  discovery: DiscoveryConfig = defaultDiscoveryConfig,
+): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
 
   server.registerTool(
@@ -87,6 +130,34 @@ export function createPipelineServer(store: RunStore): McpServer {
     ({ phase }) => guarded(() => runResult(store.completePhase(phase))),
   );
 
+  server.registerTool(
+    "run_discovery",
+    {
+      title: "Run discovery",
+      description:
+        "In phase discovery: fetch the given job boards, store each posting, add the new ones to the run as discovered jobs, and mark those that fail a hard filter from profile logistics (location, on-site rules, hours, start date, study end) as filtered with the reason. Calling it again adds only postings the run does not have yet. A board that cannot be read is reported with its error and does not fail the call.",
+      inputSchema: {
+        sources: z
+          .array(z.object({ system: z.enum(SOURCES), board: z.string().min(1) }))
+          .min(1)
+          .describe("Boards to read, for example { system: 'greenhouse', board: 'celonis' }."),
+      },
+      outputSchema: discoveryOutput,
+    },
+    async ({ sources }) => guardedAsync(async () => result({ boards: await runDiscovery(store, sources, discovery) })),
+  );
+
+  server.registerTool(
+    "select_jobs",
+    {
+      title: "Select jobs",
+      description: `In phase selection: keep the top limit discovered jobs (default ${DEFAULT_SELECTION_SIZE}) as selected and skip the rest with their rank. Ranked by newest posting first until weighted scoring exists. Calling it again changes nothing.`,
+      inputSchema: { limit: z.number().int().min(1).default(DEFAULT_SELECTION_SIZE) },
+      outputSchema: selectionOutput,
+    },
+    ({ limit }) => guarded(() => result({ ...selectJobs(store, limit) })),
+  );
+
   return server;
 }
 
@@ -114,9 +185,21 @@ function guarded(fn: () => CallToolResult): CallToolResult {
   try {
     return fn();
   } catch (error) {
-    if (error instanceof StateError) {
-      return { content: [{ type: "text", text: error.message }], isError: true };
-    }
-    throw error;
+    return refusal(error);
   }
+}
+
+async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
+  try {
+    return await fn();
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+function refusal(error: unknown): CallToolResult {
+  if (error instanceof StateError || error instanceof LogisticsError) {
+    return { content: [{ type: "text", text: error.message }], isError: true };
+  }
+  throw error;
 }
