@@ -7,10 +7,14 @@
 //
 // The search area is Germany (search.yml `locations.inside`): Harsh's residence
 // permit covers work in Germany, so a role tied to another country is filtered, while
-// remote roles open to a region in `locations.remote_open_to` pass.
+// remote roles open to a region in `locations.remote_open_to` pass. Places search.yml
+// does not name are looked up in a GeoNames place list (places.ts): a German town
+// passes, a foreign city or country is filtered, and a location naming no known place
+// passes on to scoring.
 
 import { exceedsLevel, germanRequirement } from "./german.ts";
 import { earliestStart, startOfDay, type Logistics } from "./logistics.ts";
+import { placesIn } from "./places.ts";
 import type { NormalisedPosting, Posting } from "./posting.ts";
 import type { SearchConfig } from "./search.ts";
 
@@ -116,12 +120,32 @@ function startsWord(text: string, term: string): boolean {
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escape(term)}`, "iu").test(text);
 }
 
+/**
+ * Where a location is. Each part ("Berlin | London", "Ditzingen; Shanghai") is placed on
+ * its own and the location takes the best: inside, then open, then foreign. A part is
+ * inside when it names a search.yml place, or a German place and nothing foreign
+ * ("Bergen, Norway" is the Norwegian Bergen, "Fort Worth, TX" is not Worth).
+ */
 function region(location: string, s: SearchConfig): Region {
   if (location.trim() === "") return "unknown";
-  if (s.insidePlaces.some((p) => mentions(location, p))) return "inside";
-  if (s.remoteOpenTo.some((p) => mentions(location, p))) return "open";
-  // "City, ST" is the US state format.
-  if (FOREIGN_PLACES.some((p) => mentions(location, p)) || /,\s*[A-Z]{2}\s*$/.test(location)) return "foreign";
+  const parts = location.split(/[|;/\n]/).filter((p) => p.trim() !== "");
+  const regions = parts.map((part) => partRegion(part, s));
+  for (const r of ["inside", "open", "foreign"] as const) if (regions.includes(r)) return r;
+  return "unknown";
+}
+
+function partRegion(part: string, s: SearchConfig): Region {
+  if (s.insidePlaces.some((p) => mentions(part, p))) return "inside";
+  const named = placesIn(part);
+  // A foreign country named outright, a place from the foreign list, or "City, ST" (the
+  // US state format) outweighs a German town of the same name ("Fort Worth, TX").
+  const foreignNamed =
+    [...named.countries].some((c) => c !== "DE") ||
+    FOREIGN_PLACES.some((p) => mentions(part, p)) ||
+    /,\s*[A-Z]{2}\s*$/.test(part);
+  if (named.german && !foreignNamed) return "inside";
+  if (s.remoteOpenTo.some((p) => mentions(part, p))) return "open";
+  if (foreignNamed || named.foreign.size > 0) return "foreign";
   return "unknown";
 }
 
