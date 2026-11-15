@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { loadCollection } from "../collect/set.ts";
 import {
   configuredBatchSize,
   configuredSources,
@@ -83,10 +84,16 @@ const statusOutput = {
 };
 
 const discoveryOutput = {
+  collection: z.object({
+    status: z.enum(["fresh", "missing", "invalid", "stale", "not-used"]),
+    collectedAt: z.string().nullable(),
+    detail: z.string().nullable(),
+  }),
   boards: z.array(
     z.object({
       system: z.enum(SOURCES),
       board: z.string(),
+      origin: z.enum(["collected", "local"]),
       found: z.number().int(),
       added: z.number().int(),
       changed: z.number().int(),
@@ -222,7 +229,7 @@ export function createPipelineServer(
     {
       title: "Run discovery",
       description:
-        "In phase discovery: fetch job boards and Bundesagentur searches (the given ones, or by default the sources and bundesagentur searches in search.yml plus the registry boards with source manual or discovered that are not pruned), store each posting and add it to the run as a discovered job. The same posting on several sources becomes one job. A job the tracker already has (same or near-duplicate role at the same company) is skipped. A job that fails a hard filter (search titles and exclusions, freshness, location, on-site rules, start date, study end, German above the allowed level) is filtered with the reason. The rest get a weighted score with a breakdown, shown by get_status. Calling it again adds postings the run does not have yet, evaluates changed postings again and skips jobs whose posting is gone from its board. Every request goes through a per-host limiter (rate_limit in search.yml): 403 and 429 are retried with backoff, and a bot wall stops that host for the rest of the run. Each read of a registry board counts as its validation, and a posting whose apply URL names another board the registry can read adds that board to the registry as discovered (listed per board under discovered), so the next default call reads it. A board that cannot be read, or only partly, is reported with its error and does not fail the call; the Bundesagentur API is unofficial and is read at low volume (v6 search, v4 when v6 fails).",
+        "In phase discovery: fetch job boards and Bundesagentur searches (the given ones, or by default the sources and bundesagentur searches in search.yml plus the registry boards with source manual or discovered that are not pruned), store each posting and add it to the run as a discovered job. The same posting on several sources becomes one job. A job the tracker already has (same or near-duplicate role at the same company) is skipped. A job that fails a hard filter (search titles and exclusions, freshness, location, on-site rules, start date, study end, German above the allowed level) is filtered with the reason. The rest get a weighted score with a breakdown, shown by get_status. Calling it again adds postings the run does not have yet, evaluates changed postings again and skips jobs whose posting is gone from its board. Every request goes through a per-host limiter (rate_limit in search.yml): 403 and 429 are retried with backoff, and a bot wall stops that host for the rest of the run. Each read of a registry board counts as its validation, and a posting whose apply URL names another board the registry can read adds that board to the registry as discovered (listed per board under discovered), so the next default call reads it. A board that cannot be read, or only partly, is reported with its error and does not fail the call; the Bundesagentur API is unofficial and is read at low volume (v6 search, v4 when v6 fails). Without sources, the collected set the scheduled collection made (downloaded before the run) is used when it is at most 12 hours old: each source it read completely is stored from it (origin collected), and only the others are read now (origin local). collection says whether the set was fresh, missing, invalid or stale; when it is not fresh every source is read now. Given sources are always read now.",
       inputSchema: {
         sources: z
           .array(z.object({ system: z.enum(SOURCES), board: z.string().min(1), company: z.string().min(1).optional() }))
@@ -235,9 +242,16 @@ export function createPipelineServer(
       outputSchema: discoveryOutput,
     },
     async ({ sources }) =>
-      guardedAsync(async () =>
-        result({ boards: await runDiscovery(store, sources ?? configuredSources(discovery, store), discovery, limiters) }),
-      ),
+      guardedAsync(async () => {
+        if (sources !== undefined) {
+          const boards = await runDiscovery(store, sources, discovery, limiters);
+          return result({ collection: { status: "not-used", collectedAt: null, detail: "sources were given" }, boards });
+        }
+        store.runningRunIn("discovery");
+        const { set, ...collection } = loadCollection(discovery.collectedPath, discovery.now());
+        const boards = await runDiscovery(store, configuredSources(discovery, store), discovery, limiters, set);
+        return result({ collection, boards });
+      }),
   );
 
   server.registerTool(
