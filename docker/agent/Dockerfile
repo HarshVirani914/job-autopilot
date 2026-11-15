@@ -6,12 +6,14 @@ FROM nousresearch/hermes-agent:v0.23.1
 
 # The cv build renders HTML to PDF with Playwright's Chromium and reads PDFs with
 # poppler (pdfinfo, pdftotext). The browser revision must match the playwright package
-# in Resumes/cv/node_modules; the launcher passes its version.
+# in Resumes/cv/node_modules; the launcher passes its version. It goes next to the
+# image's own pinned Chromium; skipping Playwright's browser GC keeps that one (and
+# ffmpeg) in place.
 ARG CV_PLAYWRIGHT_VERSION=1.63.0
 USER root
 RUN apt-get -o Acquire::Retries=3 update \
  && apt-get install -y --no-install-recommends poppler-utils \
- && npx -y "playwright@${CV_PLAYWRIGHT_VERSION}" install --with-deps chromium \
+ && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx -y "playwright@${CV_PLAYWRIGHT_VERSION}" install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/* /root/.npm
 
 WORKDIR /opt/autopilot
