@@ -1,10 +1,16 @@
 // One adapter per source system, each reading a board through the run's limiter.
 
 import { ASHBY_API, fetchAshbyBoard } from "./ashby.ts";
+import { DVINCI_API, fetchDvinciBoard } from "./dvinci.ts";
 import { fetchGreenhouseBoard, GREENHOUSE_API } from "./greenhouse.ts";
+import { fetchJoinBoard, JOIN_API } from "./join.ts";
 import { fetchLeverBoard, LEVER_API } from "./lever.ts";
-import type { AdapterContext, BoardResult, Source, SourceApis } from "./posting.ts";
+import { fetchPersonioBoard, PERSONIO_API } from "./personio.ts";
+import { accountBase, type AdapterContext, type BoardResult, type Source, type SourceApis } from "./posting.ts";
+import { fetchRecruiteeBoard, RECRUITEE_API } from "./recruitee.ts";
 import { fetchSmartRecruitersBoard, SMARTRECRUITERS_API } from "./smartrecruiters.ts";
+import { fetchSoftgardenBoard, SOFTGARDEN_API } from "./softgarden.ts";
+import { fetchWorkableBoard, WORKABLE_API } from "./workable.ts";
 import { fetchWorkdayBoard } from "./workday.ts";
 
 const ADAPTERS: Record<Source, (board: string, ctx: AdapterContext) => Promise<BoardResult>> = {
@@ -13,6 +19,12 @@ const ADAPTERS: Record<Source, (board: string, ctx: AdapterContext) => Promise<B
   ashby: fetchAshbyBoard,
   smartrecruiters: fetchSmartRecruitersBoard,
   workday: fetchWorkdayBoard,
+  personio: fetchPersonioBoard,
+  recruitee: fetchRecruiteeBoard,
+  join: fetchJoinBoard,
+  workable: fetchWorkableBoard,
+  softgarden: fetchSoftgardenBoard,
+  dvinci: fetchDvinciBoard,
 };
 
 export const DEFAULT_APIS: SourceApis = {
@@ -21,6 +33,12 @@ export const DEFAULT_APIS: SourceApis = {
   ashby: ASHBY_API,
   smartrecruiters: SMARTRECRUITERS_API,
   workday: null,
+  personio: PERSONIO_API,
+  recruitee: RECRUITEE_API,
+  join: JOIN_API,
+  workable: WORKABLE_API,
+  softgarden: SOFTGARDEN_API,
+  dvinci: DVINCI_API,
 };
 
 export function fetchBoard(system: Source, board: string, ctx: AdapterContext): Promise<BoardResult> {
@@ -46,6 +64,16 @@ export function boardHost(system: Source, board: string, apis: SourceApis): stri
     case "workday": {
       if (apis.workday !== null) return host(apis.workday);
       return URL.canParse(board.trim()) ? new URL(board.trim()).host.toLowerCase() : `workday:${board}`;
+    }
+    case "join":
+    case "workable":
+      return host(apis[system]);
+    case "personio":
+    case "recruitee":
+    case "softgarden":
+    case "dvinci": {
+      const base = accountBase(apis[system], board);
+      return base === null ? `${system}:${board}` : host(base);
     }
   }
 }

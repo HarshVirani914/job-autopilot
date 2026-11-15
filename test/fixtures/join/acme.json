@@ -1,0 +1,67 @@
+{
+  "company": { "id": 4242, "name": "Acme GmbH", "domain": "acme" },
+  "items": [
+    {
+      "id": 15000001,
+      "idParam": "16900001-working-student-ai-engineering",
+      "title": "Working Student AI Engineering (m/f/d)",
+      "createdAt": "2026-11-10T08:00:00.000Z",
+      "closedAt": null,
+      "status": "ONLINE",
+      "descriptionHtml": "<p><strong>Why this role matters</strong></p><p>Build LLM agents with LangChain.</p><ul><li>Good German (B2)</li></ul>",
+      "workplaceType": "HYBRID",
+      "remoteType": null,
+      "city": { "cityName": "Berlin", "countryName": "Germany" },
+      "country": { "name": "Germany" },
+      "employmentType": { "name": "Working student" }
+    },
+    {
+      "id": 15000002,
+      "idParam": "16900002-software-engineer-python",
+      "title": "Software Engineer (Python)",
+      "createdAt": "2026-11-11T09:00:00.000Z",
+      "closedAt": null,
+      "status": "ONLINE",
+      "descriptionHtml": "<p>Build our platform.</p><ul><li>Verhandlungssichere Deutschkenntnisse (C1)</li></ul>",
+      "workplaceType": "ONSITE",
+      "remoteType": null,
+      "city": { "cityName": "Munich", "countryName": "Germany" },
+      "country": { "name": "Germany" },
+      "employmentType": { "name": "Employee" }
+    },
+    null,
+    {
+      "id": 15000003,
+      "idParam": "16900003-ml-engineer",
+      "title": "ML Engineer",
+      "createdAt": "2026-11-09T10:00:00.000Z",
+      "closedAt": null,
+      "status": "ONLINE",
+      "descriptionHtml": "<p>Ship models to production.</p>",
+      "workplaceType": "REMOTE",
+      "remoteType": "COUNTRY",
+      "city": null,
+      "country": { "name": "Germany" },
+      "employmentType": { "name": "Employee" }
+    },
+    {
+      "id": 15000004,
+      "idParam": "16900004-data-scientist",
+      "title": "Data Scientist",
+      "createdAt": "2026-10-20T10:00:00.000Z",
+      "closedAt": "2026-11-05T10:00:00.000Z",
+      "status": "ARCHIVED",
+      "descriptionHtml": "<p>This job is archived.</p>",
+      "workplaceType": "ONSITE",
+      "city": { "cityName": "Berlin", "countryName": "Germany" }
+    },
+    {
+      "id": 15000005,
+      "idParam": "16900005-no-title",
+      "createdAt": "2026-11-09T10:00:00.000Z",
+      "status": "ONLINE",
+      "descriptionHtml": "<p>No title.</p>",
+      "city": { "cityName": "Berlin", "countryName": "Germany" }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "id": 2,
+    "language": "de",
+    "position": "Werkstudent KI-Entwicklung (m/w/d)",
+    "pageTitle": "Werkstudent KI-Entwicklung (m/w/d) Schwerpunkt LLM",
+    "subtitle": "Schwerpunkt LLM",
+    "jobPublicationURL": "https://acme.dvinci-hr.com/de/jobs/2/werkstudent-ki-entwicklung-mwd",
+    "applicationFormURL": "https://acme.dvinci-hr.com/de/jobs/2/apply",
+    "startDate": "2026-11-10T00:00:00.000Z",
+    "endDate": null,
+    "introduction": "<p>Komm an Bord und werde Teil unserer Crew!</p>",
+    "tasks": "<p>Du entwickelst LLM-Anwendungen f&uuml;r unsere Kunden.</p>",
+    "profile": "<ul><li>Python</li><li>Gute Deutschkenntnisse (B2)</li></ul>",
+    "weOffer": null,
+    "closingText": "<p>Wir freuen uns auf dich.</p>",
+    "jobOpening": {
+      "id": 2,
+      "name": "Werkstudent KI",
+      "reference": "2026-0002",
+      "location": "Berlin, Hamburg",
+      "locations": [
+        { "id": "BERLIN", "name": "Berlin", "country": { "name": "Germany", "isoA2": "DE" } },
+        { "id": "HAMBURG", "name": "Hamburg", "country": { "name": "Germany", "isoA2": "DE" } }
+      ],
+      "workingTimes": [{ "id": 2, "internalName": "PART_TIME", "name": "Part-time" }],
+      "createdDate": "2026-11-02T08:57:17.639Z",
+      "company": { "id": 6, "internalName": "ACME_SOFTWARE_GMBH", "name": "Acme Software GmbH" }
+    }
+  },
+  {
+    "id": 3,
+    "language": "de",
+    "position": "Software Engineer Backend (m/w/d)",
+    "subtitle": null,
+    "jobPublicationURL": "https://acme.dvinci-hr.com/de/jobs/3/software-engineer-backend-mwd",
+    "startDate": null,
+    "endDate": "2026-12-31T00:00:00.000Z",
+    "introduction": "<p>Wir suchen Verst&auml;rkung.</p>",
+    "tasks": "<p>Du baust unsere Plattform in Python.</p>",
+    "profile": "<ul><li>Verhandlungssichere Deutschkenntnisse (C1)</li></ul>",
+    "jobOpening": {
+      "id": 3,
+      "location": "München",
+      "locations": [{ "id": "MUENCHEN", "name": "München", "country": { "name": "Germany", "isoA2": "DE" } }],
+      "createdDate": "2026-11-11T09:00:00.000Z",
+      "company": { "id": 6, "internalName": "ACME_SOFTWARE_GMBH", "name": "Acme Software GmbH" }
+    }
+  },
+  {
+    "id": 5,
+    "language": "en",
+    "position": "Data Engineer",
+    "jobPublicationURL": "https://acme.dvinci-hr.com/en/jobs/5/data-engineer",
+    "startDate": null,
+    "endDate": null,
+    "tasks": "<p>Build data pipelines.</p>",
+    "jobOpening": { "id": 5, "location": "Hof", "locations": [], "createdDate": "2026-11-09T09:00:00.000Z", "company": null }
+  },
+  {
+    "id": 7,
+    "language": "de",
+    "position": "KI Entwickler (m/w/d)",
+    "jobPublicationURL": "https://acme.dvinci-hr.com/de/jobs/7/ki-entwickler-mwd",
+    "startDate": "2026-10-01T00:00:00.000Z",
+    "endDate": "2026-11-01T00:00:00.000Z",
+    "tasks": "<p>Die Ausschreibung ist beendet.</p>",
+    "jobOpening": { "id": 7, "location": "Berlin", "createdDate": "2026-10-01T09:00:00.000Z" }
+  },
+  {
+    "id": 9,
+    "language": "de",
+    "jobPublicationURL": "https://acme.dvinci-hr.com/de/jobs/9/ohne-titel",
+    "tasks": "<p>Ohne Titel.</p>"
+  },
+  null
+]

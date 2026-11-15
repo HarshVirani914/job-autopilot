@@ -1,0 +1,1479 @@
+{
+ "company": {
+  "id": 4343,
+  "name": "Paged GmbH",
+  "domain": "paged"
+ },
+ "items": [
+  {
+   "id": 15100000,
+   "idParam": "16910000-ai-engineer-1",
+   "title": "AI Engineer 1",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100001,
+   "idParam": "16910001-ai-engineer-2",
+   "title": "AI Engineer 2",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100002,
+   "idParam": "16910002-ai-engineer-3",
+   "title": "AI Engineer 3",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100003,
+   "idParam": "16910003-ai-engineer-4",
+   "title": "AI Engineer 4",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100004,
+   "idParam": "16910004-ai-engineer-5",
+   "title": "AI Engineer 5",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100005,
+   "idParam": "16910005-ai-engineer-6",
+   "title": "AI Engineer 6",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100006,
+   "idParam": "16910006-ai-engineer-7",
+   "title": "AI Engineer 7",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100007,
+   "idParam": "16910007-ai-engineer-8",
+   "title": "AI Engineer 8",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100008,
+   "idParam": "16910008-ai-engineer-9",
+   "title": "AI Engineer 9",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100009,
+   "idParam": "16910009-ai-engineer-10",
+   "title": "AI Engineer 10",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100010,
+   "idParam": "16910010-ai-engineer-11",
+   "title": "AI Engineer 11",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100011,
+   "idParam": "16910011-ai-engineer-12",
+   "title": "AI Engineer 12",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100012,
+   "idParam": "16910012-ai-engineer-13",
+   "title": "AI Engineer 13",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100013,
+   "idParam": "16910013-ai-engineer-14",
+   "title": "AI Engineer 14",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100014,
+   "idParam": "16910014-ai-engineer-15",
+   "title": "AI Engineer 15",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100015,
+   "idParam": "16910015-ai-engineer-16",
+   "title": "AI Engineer 16",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100016,
+   "idParam": "16910016-ai-engineer-17",
+   "title": "AI Engineer 17",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100017,
+   "idParam": "16910017-ai-engineer-18",
+   "title": "AI Engineer 18",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100018,
+   "idParam": "16910018-ai-engineer-19",
+   "title": "AI Engineer 19",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100019,
+   "idParam": "16910019-ai-engineer-20",
+   "title": "AI Engineer 20",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100020,
+   "idParam": "16910020-ai-engineer-21",
+   "title": "AI Engineer 21",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100021,
+   "idParam": "16910021-ai-engineer-22",
+   "title": "AI Engineer 22",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100022,
+   "idParam": "16910022-ai-engineer-23",
+   "title": "AI Engineer 23",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100023,
+   "idParam": "16910023-ai-engineer-24",
+   "title": "AI Engineer 24",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100024,
+   "idParam": "16910024-ai-engineer-25",
+   "title": "AI Engineer 25",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100025,
+   "idParam": "16910025-ai-engineer-26",
+   "title": "AI Engineer 26",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100026,
+   "idParam": "16910026-ai-engineer-27",
+   "title": "AI Engineer 27",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100027,
+   "idParam": "16910027-ai-engineer-28",
+   "title": "AI Engineer 28",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100028,
+   "idParam": "16910028-ai-engineer-29",
+   "title": "AI Engineer 29",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100029,
+   "idParam": "16910029-ai-engineer-30",
+   "title": "AI Engineer 30",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100030,
+   "idParam": "16910030-ai-engineer-31",
+   "title": "AI Engineer 31",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100031,
+   "idParam": "16910031-ai-engineer-32",
+   "title": "AI Engineer 32",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100032,
+   "idParam": "16910032-ai-engineer-33",
+   "title": "AI Engineer 33",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100033,
+   "idParam": "16910033-ai-engineer-34",
+   "title": "AI Engineer 34",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100034,
+   "idParam": "16910034-ai-engineer-35",
+   "title": "AI Engineer 35",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100035,
+   "idParam": "16910035-ai-engineer-36",
+   "title": "AI Engineer 36",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100036,
+   "idParam": "16910036-ai-engineer-37",
+   "title": "AI Engineer 37",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100037,
+   "idParam": "16910037-ai-engineer-38",
+   "title": "AI Engineer 38",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100038,
+   "idParam": "16910038-ai-engineer-39",
+   "title": "AI Engineer 39",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100039,
+   "idParam": "16910039-ai-engineer-40",
+   "title": "AI Engineer 40",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100040,
+   "idParam": "16910040-ai-engineer-41",
+   "title": "AI Engineer 41",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100041,
+   "idParam": "16910041-ai-engineer-42",
+   "title": "AI Engineer 42",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100042,
+   "idParam": "16910042-ai-engineer-43",
+   "title": "AI Engineer 43",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100043,
+   "idParam": "16910043-ai-engineer-44",
+   "title": "AI Engineer 44",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100044,
+   "idParam": "16910044-ai-engineer-45",
+   "title": "AI Engineer 45",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100045,
+   "idParam": "16910045-ai-engineer-46",
+   "title": "AI Engineer 46",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100046,
+   "idParam": "16910046-ai-engineer-47",
+   "title": "AI Engineer 47",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100047,
+   "idParam": "16910047-ai-engineer-48",
+   "title": "AI Engineer 48",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100048,
+   "idParam": "16910048-ai-engineer-49",
+   "title": "AI Engineer 49",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100049,
+   "idParam": "16910049-ai-engineer-50",
+   "title": "AI Engineer 50",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100050,
+   "idParam": "16910050-ai-engineer-51",
+   "title": "AI Engineer 51",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100051,
+   "idParam": "16910051-ai-engineer-52",
+   "title": "AI Engineer 52",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100052,
+   "idParam": "16910052-ai-engineer-53",
+   "title": "AI Engineer 53",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100053,
+   "idParam": "16910053-ai-engineer-54",
+   "title": "AI Engineer 54",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100054,
+   "idParam": "16910054-ai-engineer-55",
+   "title": "AI Engineer 55",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100055,
+   "idParam": "16910055-ai-engineer-56",
+   "title": "AI Engineer 56",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100056,
+   "idParam": "16910056-ai-engineer-57",
+   "title": "AI Engineer 57",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100057,
+   "idParam": "16910057-ai-engineer-58",
+   "title": "AI Engineer 58",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100058,
+   "idParam": "16910058-ai-engineer-59",
+   "title": "AI Engineer 59",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100059,
+   "idParam": "16910059-ai-engineer-60",
+   "title": "AI Engineer 60",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100060,
+   "idParam": "16910060-ai-engineer-61",
+   "title": "AI Engineer 61",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100061,
+   "idParam": "16910061-ai-engineer-62",
+   "title": "AI Engineer 62",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100062,
+   "idParam": "16910062-ai-engineer-63",
+   "title": "AI Engineer 63",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100063,
+   "idParam": "16910063-ai-engineer-64",
+   "title": "AI Engineer 64",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100064,
+   "idParam": "16910064-ai-engineer-65",
+   "title": "AI Engineer 65",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100065,
+   "idParam": "16910065-ai-engineer-66",
+   "title": "AI Engineer 66",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100066,
+   "idParam": "16910066-ai-engineer-67",
+   "title": "AI Engineer 67",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100067,
+   "idParam": "16910067-ai-engineer-68",
+   "title": "AI Engineer 68",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100068,
+   "idParam": "16910068-ai-engineer-69",
+   "title": "AI Engineer 69",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100069,
+   "idParam": "16910069-ai-engineer-70",
+   "title": "AI Engineer 70",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100070,
+   "idParam": "16910070-ai-engineer-71",
+   "title": "AI Engineer 71",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100071,
+   "idParam": "16910071-ai-engineer-72",
+   "title": "AI Engineer 72",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100072,
+   "idParam": "16910072-ai-engineer-73",
+   "title": "AI Engineer 73",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100073,
+   "idParam": "16910073-ai-engineer-74",
+   "title": "AI Engineer 74",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100074,
+   "idParam": "16910074-ai-engineer-75",
+   "title": "AI Engineer 75",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100075,
+   "idParam": "16910075-ai-engineer-76",
+   "title": "AI Engineer 76",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100076,
+   "idParam": "16910076-ai-engineer-77",
+   "title": "AI Engineer 77",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100077,
+   "idParam": "16910077-ai-engineer-78",
+   "title": "AI Engineer 78",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100078,
+   "idParam": "16910078-ai-engineer-79",
+   "title": "AI Engineer 79",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100079,
+   "idParam": "16910079-ai-engineer-80",
+   "title": "AI Engineer 80",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100080,
+   "idParam": "16910080-ai-engineer-81",
+   "title": "AI Engineer 81",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100081,
+   "idParam": "16910081-ai-engineer-82",
+   "title": "AI Engineer 82",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100082,
+   "idParam": "16910082-ai-engineer-83",
+   "title": "AI Engineer 83",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100083,
+   "idParam": "16910083-ai-engineer-84",
+   "title": "AI Engineer 84",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100084,
+   "idParam": "16910084-ai-engineer-85",
+   "title": "AI Engineer 85",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100085,
+   "idParam": "16910085-ai-engineer-86",
+   "title": "AI Engineer 86",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100086,
+   "idParam": "16910086-ai-engineer-87",
+   "title": "AI Engineer 87",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100087,
+   "idParam": "16910087-ai-engineer-88",
+   "title": "AI Engineer 88",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100088,
+   "idParam": "16910088-ai-engineer-89",
+   "title": "AI Engineer 89",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100089,
+   "idParam": "16910089-ai-engineer-90",
+   "title": "AI Engineer 90",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100090,
+   "idParam": "16910090-ai-engineer-91",
+   "title": "AI Engineer 91",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100091,
+   "idParam": "16910091-ai-engineer-92",
+   "title": "AI Engineer 92",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100092,
+   "idParam": "16910092-ai-engineer-93",
+   "title": "AI Engineer 93",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100093,
+   "idParam": "16910093-ai-engineer-94",
+   "title": "AI Engineer 94",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100094,
+   "idParam": "16910094-ai-engineer-95",
+   "title": "AI Engineer 95",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100095,
+   "idParam": "16910095-ai-engineer-96",
+   "title": "AI Engineer 96",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100096,
+   "idParam": "16910096-ai-engineer-97",
+   "title": "AI Engineer 97",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100097,
+   "idParam": "16910097-ai-engineer-98",
+   "title": "AI Engineer 98",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100098,
+   "idParam": "16910098-ai-engineer-99",
+   "title": "AI Engineer 99",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100099,
+   "idParam": "16910099-ai-engineer-100",
+   "title": "AI Engineer 100",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100100,
+   "idParam": "16910100-ai-engineer-101",
+   "title": "AI Engineer 101",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100101,
+   "idParam": "16910101-ai-engineer-102",
+   "title": "AI Engineer 102",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100102,
+   "idParam": "16910102-ai-engineer-103",
+   "title": "AI Engineer 103",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100103,
+   "idParam": "16910103-ai-engineer-104",
+   "title": "AI Engineer 104",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  },
+  {
+   "id": 15100104,
+   "idParam": "16910104-ai-engineer-105",
+   "title": "AI Engineer 105",
+   "createdAt": "2026-11-10T08:00:00.000Z",
+   "closedAt": null,
+   "status": "ONLINE",
+   "descriptionHtml": "<p>Build agents.</p>",
+   "workplaceType": "ONSITE",
+   "city": {
+    "cityName": "Berlin",
+    "countryName": "Germany"
+   }
+  }
+ ]
+}

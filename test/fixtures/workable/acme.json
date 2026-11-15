@@ -1,0 +1,82 @@
+{
+  "name": "Acme GmbH",
+  "description": "<p>Acme builds logistics software.</p>",
+  "jobs": [
+    {
+      "title": "Working Student Machine Learning (m/f/d)",
+      "shortcode": "WK00000001",
+      "code": "",
+      "employment_type": "Part-time",
+      "telecommuting": false,
+      "department": "Tech",
+      "url": "https://apply.workable.com/j/WK00000001",
+      "shortlink": "https://apply.workable.com/j/WK00000001",
+      "application_url": "https://apply.workable.com/j/WK00000001/apply",
+      "published_on": "2026-11-10",
+      "created_at": "2026-11-03",
+      "country": "Germany",
+      "city": "Berlin",
+      "state": "Berlin",
+      "locations": [{ "country": "Germany", "countryCode": "DE", "city": "Berlin", "region": "Berlin", "hidden": false }],
+      "description": "<p><strong>Role description</strong></p><p>Train models with PyTorch.</p><ul><li>Good German (B2)</li></ul>"
+    },
+    {
+      "title": "Software Engineer, Platform",
+      "shortcode": "WK00000002",
+      "telecommuting": false,
+      "url": "https://apply.workable.com/j/WK00000002",
+      "published_on": "2026-11-11",
+      "country": "Germany",
+      "city": "Munich",
+      "state": "Bavaria",
+      "locations": [
+        { "country": "Germany", "countryCode": "DE", "city": "Munich", "region": "Bavaria", "hidden": false },
+        { "country": "Germany", "countryCode": "DE", "city": "Nuremberg", "region": "Bavaria", "hidden": false },
+        { "country": "Austria", "countryCode": "AT", "city": "Vienna", "region": null, "hidden": true }
+      ],
+      "description": "<p>Build our platform in Python.</p><ul><li>Verhandlungssichere Deutschkenntnisse (C1)</li></ul>"
+    },
+    {
+      "title": "ML Engineer",
+      "shortcode": "WK00000003",
+      "telecommuting": true,
+      "created_at": "2026-11-09",
+      "country": "Germany",
+      "city": "",
+      "state": "",
+      "locations": [{ "country": "Germany", "countryCode": "DE", "city": "", "region": null, "hidden": false }],
+      "description": "<p>Ship models to production.</p>"
+    },
+    {
+      "title": "AI Engineer (Remote/Onsite)",
+      "shortcode": "WK00000005",
+      "telecommuting": true,
+      "url": "https://apply.workable.com/j/WK00000005",
+      "published_on": "2026-11-12",
+      "country": "Spain",
+      "city": "",
+      "state": "",
+      "locations": [{ "country": "Spain", "countryCode": "ES", "city": "", "region": null, "hidden": false }],
+      "description": "<p>Build agents.</p>"
+    },
+    {
+      "title": "AI Engineer (Remote/Onsite)",
+      "shortcode": "WK00000005",
+      "telecommuting": true,
+      "url": "https://apply.workable.com/j/WK00000005",
+      "published_on": "2026-11-12",
+      "country": "Germany",
+      "city": "Berlin",
+      "state": "Berlin",
+      "locations": [{ "country": "Germany", "countryCode": "DE", "city": "Berlin", "region": "Berlin", "hidden": false }],
+      "description": "<p>Build agents.</p>"
+    },
+    {
+      "shortcode": "WK00000004",
+      "url": "https://apply.workable.com/j/WK00000004",
+      "country": "Germany",
+      "description": "<p>No title.</p>"
+    },
+    7
+  ]
+}
