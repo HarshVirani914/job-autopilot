@@ -37,9 +37,9 @@ first adapter.
 
 Hard filters read the `logistics` block of the profile at `AUTOPILOT_PROFILE`
 (default `../Resumes/profile/personal_profile.yml`): location (roles tied to a country
-other than Germany), on-site rules (remote preference, relocation), hours (student and
-part-time roles above the semester hours), start date (before the earliest start) and
-study end (student roles that start or run past the end of enrolment). A job is
+other than Germany), on-site rules (remote preference, relocation), start date (before
+the earliest start) and study end (student roles that start or run past the end of
+enrolment). Weekly hours are not filtered; they are settled with the company. A job is
 filtered only on clear evidence in its posting. Until weighted scoring exists,
 selection ranks by newest posting.
 

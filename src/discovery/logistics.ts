@@ -20,8 +20,6 @@ export interface Logistics {
   noticeDays: number;
   /** Day of the month from which the earliest start moves to the 1st of the next month. */
   monthEndCutoffDay: number;
-  semesterWeeklyHours: number;
-  breakWeeklyHours: number;
   /** Last day Harsh can work as a student (end of the month in available_as_student_until). */
   studentUntil: Date;
 }
@@ -52,8 +50,6 @@ export function loadLogistics(profilePath: string): Logistics {
     remotePreference: remote as RemotePreference,
     noticeDays: num(l, "earliest_start", "notice_days"),
     monthEndCutoffDay: num(l, "earliest_start", "month_end_cutoff_day"),
-    semesterWeeklyHours: num(l, "weekly_hours", "semester"),
-    breakWeeklyHours: num(l, "weekly_hours", "breaks"),
     // Day 0 of the following month is the last day of the named month.
     studentUntil: new Date(Date.UTC(Number(month[1]), Number(month[2]), 0)),
   };
