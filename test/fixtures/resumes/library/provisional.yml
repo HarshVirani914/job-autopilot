@@ -1,0 +1,5 @@
+# Provisional library items — proposed for ONE application each, not yet approved.
+# check-truth accepts an item only in the application named by for_app, and only with
+# sources.
+
+items: []

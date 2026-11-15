@@ -93,6 +93,67 @@ export interface RegistryFilter {
   status?: BoardStatus;
 }
 
+/** A selected job handed to one agent for tailoring, and what the agent recorded for it. */
+export interface Draft {
+  jobId: string;
+  /** The agent the job was handed to; only it may work on the draft. */
+  agent: string;
+  /** The application folder's name under Resumes/applications ({Company}_{Role}). */
+  app: string;
+  claimedAt: string;
+  /** The front matter written to job_posting.md, intake answers included. */
+  frontMatter: Record<string, unknown> | null;
+  intake: Record<string, unknown> | null;
+  /** The fit rows and verdict written to fit.md. */
+  fit: Record<string, unknown> | null;
+  /** The latest run of each Resumes/cv command, oldest first. */
+  commands: CvRun[];
+  proposals: Proposal[];
+}
+
+export interface CvRun {
+  /** Increases with every command run, so the order of runs is known even with a fixed clock. */
+  seq: number;
+  command: string;
+  exitCode: number;
+  at: string;
+  result: Record<string, unknown>;
+}
+
+export interface Proposal {
+  id: string;
+  kind: string;
+  critical: boolean;
+  reasons: string[];
+  at: string;
+}
+
+interface DraftRow {
+  job_id: string;
+  agent: string;
+  app: string;
+  claimed_at: string;
+  front_matter: string | null;
+  intake: string | null;
+  fit: string | null;
+}
+
+interface CvRunRow {
+  seq: number;
+  command: string;
+  exit_code: number;
+  result: string;
+  at: string;
+}
+
+interface ProposalRow {
+  item_id: string;
+  kind: string;
+  critical: number;
+  reasons: string;
+  at: string;
+}
+
 /** A request the current state does not allow; reported to the agent as a tool error. */
 export class StateError extends Error {}
 
@@ -187,6 +248,36 @@ CREATE TABLE IF NOT EXISTS postings (
   removed_at TEXT,
   detail_read_at TEXT
 );
+CREATE TABLE IF NOT EXISTS drafts (
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  job_id TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  app TEXT NOT NULL,
+  claimed_at TEXT NOT NULL,
+  front_matter TEXT,
+  intake TEXT,
+  fit TEXT,
+  PRIMARY KEY (run_id, job_id)
+);
+CREATE TABLE IF NOT EXISTS cv_runs (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  command TEXT NOT NULL,
+  exit_code INTEGER NOT NULL,
+  result TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS proposals (
+  run_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  critical INTEGER NOT NULL,
+  reasons TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (run_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS registry (
   key TEXT PRIMARY KEY,
   system TEXT NOT NULL,
@@ -227,7 +318,9 @@ export class RunStore {
   constructor(path: string, now: () => Date = () => new Date()) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.#db = new DatabaseSync(path);
-    this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
+    // Several server processes (one per agent harness) may share the database: a writer
+    // waits for another's transaction instead of failing with "database is locked".
+    this.#db.exec("PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
     this.#db.exec(SCHEMA);
     this.#migrate();
     this.#now = now;
@@ -589,6 +682,99 @@ export class RunStore {
     return rows.map((r) => this.#toRegistryEntry(r));
   }
 
+  /**
+   * Hands `agent` a job to draft in the running run's tailoring phase: the job it
+   * already holds (resumed), or else the best-ranked selected job, which moves to
+   * drafting and is held by `agent` from then on. `folderFor` names the job's
+   * application folder; it runs inside the claim, so two claims never pick the same
+   * job or folder, even from two server processes. Undefined when no job is left.
+   */
+  claimJob(agent: string, folderFor: (job: Job, taken: Set<string>) => string): { job: Job; draft: Draft; resumed: boolean } | undefined {
+    return this.transaction(() => {
+      const run = this.runningRunIn("tailoring");
+      const held = this.#db
+        .prepare(
+          `SELECT d.job_id FROM drafts d JOIN jobs j ON j.run_id = d.run_id AND j.job_id = d.job_id
+           WHERE d.run_id = ? AND d.agent = ? AND j.state = 'drafting' ORDER BY d.claimed_at, d.job_id LIMIT 1`,
+        )
+        .get(run.id, agent) as { job_id: string } | undefined;
+      if (held) {
+        return { job: this.#mustGetJob(run.id, held.job_id), draft: this.#mustGetDraft(run.id, held.job_id), resumed: true };
+      }
+      const next = this.#db
+        .prepare(
+          `${JOB_SELECT} WHERE j.run_id = ? AND j.state = 'selected'
+           ORDER BY j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id LIMIT 1`,
+        )
+        .get(run.id) as JobRow | undefined;
+      if (!next) return undefined;
+      const taken = new Set(
+        (this.#db.prepare("SELECT app FROM drafts").all() as unknown as { app: string }[]).map((r) => r.app),
+      );
+      const app = folderFor(this.#toJob(next), taken);
+      const job = this.moveJob(next.job_id, "drafting");
+      this.#db
+        .prepare("INSERT INTO drafts (run_id, job_id, agent, app, claimed_at) VALUES (?, ?, ?, ?, ?)")
+        .run(run.id, next.job_id, agent, app, this.#timestamp());
+      return { job, draft: this.#mustGetDraft(run.id, next.job_id), resumed: false };
+    });
+  }
+
+  /**
+   * The draft of a job the running run is tailoring, when `agent` holds it. Tools that
+   * work on one draft call this first, so only the agent the job was handed to can.
+   */
+  heldDraft(jobId: string, agent: string): { job: Job; draft: Draft } {
+    const run = this.runningRunIn("tailoring");
+    const draft = this.#getDraft(run.id, jobId);
+    if (!draft) throw new StateError(`Job ${jobId} was not handed to an agent in run ${run.id}; ask next_job for one.`);
+    if (draft.agent !== agent) throw new StateError(`Job ${jobId} is held by agent ${draft.agent}, not ${agent}.`);
+    const job = this.#mustGetJob(run.id, jobId);
+    if (job.state !== "drafting") throw new StateError(`Job ${jobId} is ${job.state}, no longer drafting.`);
+    return { job, draft };
+  }
+
+  /** The draft of a job in the latest run, or undefined when the job was never handed out. */
+  draft(jobId: string): Draft | undefined {
+    const run = this.latestRun();
+    return run && this.#getDraft(run.id, jobId);
+  }
+
+  /** Records the front matter written to the job's job_posting.md and the intake answers in it. */
+  setDraftPosting(jobId: string, frontMatter: object, intake: object): Draft {
+    const run = this.#openRun();
+    this.#db
+      .prepare("UPDATE drafts SET front_matter = ?, intake = ? WHERE run_id = ? AND job_id = ?")
+      .run(JSON.stringify(frontMatter), JSON.stringify(intake), run.id, jobId);
+    return this.#mustGetDraft(run.id, jobId);
+  }
+
+  /** Records the fit rows and verdict the agent wrote into fit.md. */
+  setDraftFit(jobId: string, fit: object): Draft {
+    const run = this.#openRun();
+    this.#db.prepare("UPDATE drafts SET fit = ? WHERE run_id = ? AND job_id = ?").run(JSON.stringify(fit), run.id, jobId);
+    return this.#mustGetDraft(run.id, jobId);
+  }
+
+  /** Records one run of a Resumes/cv command for a job of the open run. */
+  addCvRun(jobId: string, command: string, exitCode: number, result: object): CvRun {
+    const run = this.#openRun();
+    const res = this.#db
+      .prepare("INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(run.id, jobId, command, exitCode, JSON.stringify(result), this.#timestamp());
+    return this.#cvRun(Number(res.lastInsertRowid));
+  }
+
+  /** Records a provisional item proposed for a job of the open run, with its class. */
+  addProposal(jobId: string, p: { id: string; kind: string; critical: boolean; reasons: string[] }): Proposal {
+    const run = this.#openRun();
+    const at = this.#timestamp();
+    this.#db
+      .prepare("INSERT INTO proposals (run_id, job_id, item_id, kind, critical, reasons, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(run.id, jobId, p.id, p.kind, p.critical ? 1 : 0, JSON.stringify(p.reasons), at);
+    return { ...p, at };
+  }
+
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
   transaction<T>(fn: () => T): T {
     this.#db.exec("BEGIN IMMEDIATE");
@@ -676,6 +862,55 @@ export class RunStore {
         applyUrl: p.apply_url,
         removed: p.removed_at !== null,
       })),
+    };
+  }
+
+  #getDraft(runId: string, jobId: string): Draft | undefined {
+    const row = this.#db.prepare("SELECT * FROM drafts WHERE run_id = ? AND job_id = ?").get(runId, jobId) as
+      | DraftRow
+      | undefined;
+    if (!row) return undefined;
+    const seqs = this.#db
+      .prepare("SELECT max(seq) AS seq FROM cv_runs WHERE run_id = ? AND job_id = ? GROUP BY command ORDER BY seq")
+      .all(runId, jobId) as unknown as { seq: number }[];
+    const proposals = this.#db
+      .prepare("SELECT * FROM proposals WHERE run_id = ? AND job_id = ? ORDER BY at, rowid")
+      .all(runId, jobId) as unknown as ProposalRow[];
+    const json = (v: string | null): Record<string, unknown> | null => (v === null ? null : (JSON.parse(v) as Record<string, unknown>));
+    return {
+      jobId: row.job_id,
+      agent: row.agent,
+      app: row.app,
+      claimedAt: row.claimed_at,
+      frontMatter: json(row.front_matter),
+      intake: json(row.intake),
+      fit: json(row.fit),
+      commands: seqs.map((s) => this.#cvRun(Number(s.seq))),
+      proposals: proposals.map((p) => ({
+        id: p.item_id,
+        kind: p.kind,
+        critical: p.critical === 1,
+        reasons: JSON.parse(p.reasons) as string[],
+        at: p.at,
+      })),
+    };
+  }
+
+  #mustGetDraft(runId: string, jobId: string): Draft {
+    const draft = this.#getDraft(runId, jobId);
+    if (!draft) throw new Error(`Draft of job ${jobId} vanished from the store.`);
+    return draft;
+  }
+
+  #cvRun(seq: number): CvRun {
+    const row = this.#db.prepare("SELECT * FROM cv_runs WHERE seq = ?").get(seq) as CvRunRow | undefined;
+    if (!row) throw new Error(`cv run ${seq} vanished from the store.`);
+    return {
+      seq: Number(row.seq),
+      command: row.command,
+      exitCode: Number(row.exit_code),
+      at: row.at,
+      result: JSON.parse(row.result) as Record<string, unknown>,
     };
   }
 
