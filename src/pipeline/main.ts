@@ -19,10 +19,13 @@
 // AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
 //   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_ANSWERS sets Harsh's approved screening answers (default: answers.yml); the
+//   profile at AUTOPILOT_PROFILE is also read for its application_details.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
+import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
@@ -49,6 +52,9 @@ const server = createPipelineServer(store, {
   resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
+}, {
+  answersPath: env["AUTOPILOT_ANSWERS"] ?? defaultAnswersConfig.answersPath,
+  profilePath,
 });
 
 const shutdown = async (): Promise<void> => {

@@ -1,0 +1,23 @@
+# Harsh's approved answers to screening questions (spec user stories 35 and 36). The
+# pipeline server reads this file at AUTOPILOT_ANSWERS (default answers.yml in the working
+# directory) on every lookup, so a saved answer takes effect without a restart.
+#
+# A question is answered only when it equals one of an entry's question variants, either
+# exactly or once case, accents and umlauts, ß, punctuation, spacing and markers such as
+# "*" or "(optional)" are ignored. Anything else is unknown: the job is flagged for Harsh,
+# never guessed. Add each wording a form uses as its own variant; two entries may not
+# share a variant.
+#
+# Optional diversity and disability questions are answered "Prefer not to say" by rule and
+# need no entry here. Personal fields (address, nationality, salutation, salary, date of
+# birth) come from application_details in the Resumes profile, not from this file.
+#
+# Format:
+#   - id: visa-sponsorship            # unique; recorded as the source of every value
+#     questions:
+#       - "Do you require visa sponsorship?"
+#       - "Benötigen Sie ein Visum?"
+#     answer: "No"
+#
+# Only Harsh adds answers (directly or from the morning review); nothing is pre-filled.
+answers: []
