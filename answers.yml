@@ -8,9 +8,11 @@
 # never guessed. Add each wording a form uses as its own variant; two entries may not
 # share a variant.
 #
-# Optional diversity and disability questions are answered "Prefer not to say" by rule and
-# need no entry here. Personal fields (address, nationality, salutation, salary, date of
-# birth) come from application_details in the Resumes profile, not from this file.
+# An entry here is used whether the form requires the question or not, diversity and
+# disability questions included. An optional diversity or disability question with no
+# entry is answered "Prefer not to say" by rule; a required one with no entry is left for
+# Harsh. Personal fields (address, nationality, salutation, salary, date of birth) come
+# from application_details in the Resumes profile, not from this file.
 #
 # Format:
 #   - id: visa-sponsorship            # unique; recorded as the source of every value
@@ -19,5 +21,27 @@
 #       - "Benötigen Sie ein Visum?"
 #     answer: "No"
 #
-# Only Harsh adds answers (directly or from the morning review); nothing is pre-filled.
-answers: []
+# Only Harsh adds answers (directly or from the morning review).
+answers:
+  - id: gender
+    questions:
+      - "Gender"
+      - "Geschlecht"
+      - "What is your gender?"
+      - "Sex"
+    answer: "Male"
+  - id: disability
+    questions:
+      - "Do you have a disability?"
+      - "Schwerbehinderung"
+      - "Are you severely disabled?"
+      - "Liegt eine Schwerbehinderung vor?"
+      - "Do you have a disability or chronic condition?"
+    answer: "No"
+  - id: ethnicity
+    questions:
+      - "Ethnicity"
+      - "Race"
+      - "What is your race/ethnicity?"
+      - "Race/Ethnicity"
+    answer: "Asian"

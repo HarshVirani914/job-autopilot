@@ -73,16 +73,21 @@ interface Resolved {
 
 function resolve(config: AnswersConfig, w: WrittenValue): Resolved {
   switch (w.source) {
-    case "rule":
+    case "rule": {
       if (w.required || !isDiversityQuestion(w.field)) {
         throw new AnswersError(`"${w.field}" is not an optional diversity or disability question; look it up in the answer bank.`);
       }
+      const found = lookupAnswer(loadAnswers(config.answersPath), w.field, w.required);
+      if (found.source === "answers") {
+        throw new AnswersError(`"${w.field}" has Harsh's answer in answers.yml (${found.ref}); record it with source answers.`);
+      }
       return { ref: DIVERSITY_RULE, match: null, confidence: CONFIDENCE.rule, resolved: PREFER_NOT_TO_SAY };
+    }
     case "answers": {
       const found = lookupAnswer(loadAnswers(config.answersPath), w.field, w.required);
       if (found.status === "unknown") throw new AnswersError(`"${w.field}": ${found.reason}`);
       if (found.source !== "answers") {
-        throw new AnswersError(`"${w.field}" is an optional diversity or disability question; record it with source rule.`);
+        throw new AnswersError(`"${w.field}" has no answer in answers.yml; as an optional diversity question record it with source rule.`);
       }
       return { ref: found.ref, match: found.match, confidence: found.confidence, resolved: found.answer };
     }

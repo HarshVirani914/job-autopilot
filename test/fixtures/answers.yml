@@ -10,7 +10,7 @@ answers:
       - "What is your notice period?"
     answer: "Two weeks"
   - id: gender-on-file
-    # Covers a gender question a form requires; an optional one is still not answered.
+    # Harsh's own answer, used whether the form requires the question or not.
     questions:
       - "Gender"
     answer: "Male"
