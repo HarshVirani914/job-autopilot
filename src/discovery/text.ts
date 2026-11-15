@@ -33,7 +33,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   szlig: "ß",
 };
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
     if (code[0] === "#") {
       const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
@@ -74,4 +74,15 @@ export function withWorkMode(location: string, mode: "remote" | "hybrid" | null)
   if (mode === null || new RegExp(`\\b${mode}\\b`, "i").test(location)) return location;
   const label = mode === "remote" ? "Remote" : "Hybrid";
   return location === "" ? label : `${location} (${label})`;
+}
+
+/** Whether `value` is a date before `now`: a closing date that has passed. */
+export function isPast(value: unknown, now: Date): boolean {
+  const iso = isoDate(value);
+  return iso !== null && Date.parse(iso) < now.getTime();
+}
+
+/** The non-empty parts, without repeats, joined: "Berlin, Germany" from city, region and country. */
+export function joined(parts: (string | null)[], separator = ", "): string {
+  return [...new Set(parts.filter((p): p is string => p !== null && p !== ""))].join(separator);
 }
