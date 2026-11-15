@@ -19,12 +19,15 @@
 // AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
 //   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
+//   (default: pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { SiteLimits } from "../pacing/limits.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -32,7 +35,9 @@ import { RunStore } from "./store.ts";
 const env = process.env;
 const now = clockFromEnv(env);
 
-const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
+const statePath = env["AUTOPILOT_STATE_DB"] ?? "runs/state.db";
+const store = new RunStore(statePath, now);
+const limits = new SiteLimits(statePath, now);
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const server = createPipelineServer(store, {
@@ -49,11 +54,16 @@ const server = createPipelineServer(store, {
   resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
+}, {
+  configPath: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",
+  limits,
+  now,
 });
 
 const shutdown = async (): Promise<void> => {
   await server.close();
   store.close();
+  limits.close();
   process.exit(0);
 };
 process.on("SIGINT", () => void shutdown());

@@ -23,6 +23,8 @@ import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
 import { gateJobs } from "../gate/gate.ts";
+import { SiteLimits } from "../pacing/limits.ts";
+import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, VERDICTS } from "../tailoring/fit.ts";
@@ -274,8 +276,12 @@ export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
+  // main.ts passes counters kept in the state database; this default keeps them in memory.
+  pacing: PacingOptions = { configPath: "pipeline.yml", limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
+  // Before any tool is registered: outside the run window every tool but a few is refused.
+  gateByRunWindow(server, store, pacing);
   const limiters = new RunLimiters();
 
   server.registerTool(
@@ -633,6 +639,8 @@ export function createPipelineServer(
     },
     () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
   );
+
+  registerSiteTools(server, store, pacing);
 
   return server;
 }
