@@ -1,0 +1,24 @@
+# Test profile: only the logistics block discovery reads, shaped like
+# Resumes/profile/personal_profile.yml.
+name: "Test Candidate"
+logistics:
+  current_location: "Hof, Bavaria"
+  onsite_without_relocation: ["Hof", "Nuremberg area"]
+  reachable_for_occasional_office_days: ["Nuremberg area", "Munich area"]
+  onsite_requires_relocation: ["Munich", "anywhere else"]
+  relocation:
+    willing: true
+    when: "When the role requires on-site work"
+  remote_preference: "any"
+  earliest_start:
+    rule: "About two weeks after the application date; 1st of next month from the 21st."
+    notice_days: 14
+    month_end_cutoff_day: 21
+  weekly_hours:
+    semester: 20
+    breaks: 40
+  study_end:
+    lectures_end: "2027-03"
+    available_as_student_until: "about 2027-05 (end of enrolment)"
+    extendable: false
+  open_to_fulltime_after_graduation: true
