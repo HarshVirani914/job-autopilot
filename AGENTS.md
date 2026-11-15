@@ -18,3 +18,17 @@ Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-f
 ### Domain docs
 
 Single-context: one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Code conventions
+
+Every ticket implementation follows the setup from issue #2:
+
+- TypeScript in strict mode (`tsconfig.json`), run directly by Node 24 type stripping. Use
+  only erasable syntax (no `enum`, `namespace` or parameter properties) and import local
+  files with their `.ts` extension.
+- `npm run typecheck` (`tsc --noEmit`) and `npm test` must pass; CI runs both on every push.
+- Tests use `node --test` and drive a public seam. For the pipeline server that means
+  `test/harness.ts`, which starts the real server and calls its tools as an MCP client.
+  Assert only on tool results and resulting state. Seed state through the store only when
+  no tool can create it yet, and say so in the test.
+- When porting code from another project, credit it in the README with its licence.
