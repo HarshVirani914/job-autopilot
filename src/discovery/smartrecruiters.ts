@@ -54,6 +54,7 @@ export async function fetchSmartRecruitersBoard(board: string, ctx: AdapterConte
         listed.push(item);
       }
     }
+    if (ctx.probe) return result;
     const total = typeof res.body["totalFound"] === "number" ? res.body["totalFound"] : null;
     const received = (page + 1) * PAGE;
     if (content.length < PAGE || (total !== null && received >= total)) break;
