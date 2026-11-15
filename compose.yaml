@@ -103,6 +103,10 @@ services:
       TZ: Europe/Berlin
       LANG: de_DE.UTF-8
       LANGUAGE: de_DE:de:en
+      # noVNC accepts WebSocket upgrades only from its own page on the Mac.
+      NOVNC_ORIGINS: http://127.0.0.1:${NOVNC_PORT:-6080} http://localhost:${NOVNC_PORT:-6080}
+      # Secret: the VNC password, passed through from the launcher (browser only).
+      VNC_PASSWORD:
     ports:
       - "127.0.0.1:${NOVNC_PORT:-6080}:6080"
     volumes:

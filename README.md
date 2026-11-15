@@ -294,6 +294,7 @@ started on the Mac by the launcher:
 
 ```bash
 bash scripts/keychain-setup.sh gateway   # once: Hermes.app's sign-in to the gateway
+bash scripts/keychain-setup.sh vnc       # once: the noVNC password
 scripts/autopilot.sh up                  # build, start, keep the Mac awake until 07:00
 scripts/autopilot.sh check               # egress rules, from inside the agent container
 scripts/autopilot.sh down                # stop; volumes are kept
@@ -303,14 +304,15 @@ scripts/autopilot.sh down                # stop; volumes are kept
 | --- | --- | --- | --- |
 | `agent` | `hermes serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
 | `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
-| `browser` | Google Chrome headed on Xvfb, Playwright MCP at `http://browser:8931/mcp`, noVNC at `http://127.0.0.1:6080/vnc.html` | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
+| `browser` | Google Chrome headed on Xvfb, Playwright MCP at `http://browser:8931/mcp`, noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
 | `ingress` | forwards `127.0.0.1:9119` on the Mac to the gateway | internal and a published bridge | none |
 
 Docker volumes hold Hermes data (`/opt/data`), the run state, logs and outage summaries
 (`/data/state`), the vault (`/data/vault`), the staged uploads (`/staging`, shared with the
 browser) and the Chrome profile. The launcher reads the LISA, Mailflare, vault and gateway
 secrets from the login Keychain (`security find-generic-password`) and passes them to
-`docker compose` as environment variables, which hand them to the agent container only.
+`docker compose` as environment variables, which hand them to the agent container only;
+the noVNC password goes to the browser container only.
 `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one).
 
 ## Credits

@@ -20,6 +20,7 @@ const SECRETS: Record<string, string> = {
   "job-autopilot.vault": "AUTOPILOT_VAULT_KEY",
   "job-autopilot.gateway": "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
   "job-autopilot.gateway-session": "HERMES_DASHBOARD_BASIC_AUTH_SECRET",
+  "job-autopilot.vnc": "VNC_PASSWORD",
 };
 const fakeSecret = (service: string): string => `s3cret-${service.replace(/\W/g, "-")}-value`;
 

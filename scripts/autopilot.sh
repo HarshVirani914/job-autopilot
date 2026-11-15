@@ -39,6 +39,7 @@ SECRETS=(
   "job-autopilot.vault:AUTOPILOT_VAULT_KEY"
   "job-autopilot.gateway:HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
   "job-autopilot.gateway-session:HERMES_DASHBOARD_BASIC_AUTH_SECRET"
+  "job-autopilot.vnc:VNC_PASSWORD"
 )
 
 read_secrets() {
@@ -55,7 +56,7 @@ read_secrets() {
   unset value
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
-    echo "  Store them with scripts/keychain-setup.sh (lisa, mailflare, vault, gateway)." >&2
+    echo "  Store them with scripts/keychain-setup.sh (lisa, mailflare, vault, gateway, vnc)." >&2
     exit 1
   fi
 }
@@ -156,6 +157,7 @@ Stack is up.
   Gateway for Hermes.app (Settings → Gateways → Remote gateway): http://127.0.0.1:${GATEWAY_PORT:-9119}
     user: harsh, password: security find-generic-password -a "\$USER" -s job-autopilot.gateway -w | pbcopy
   Browser (noVNC): http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
+    password: security find-generic-password -a "\$USER" -s job-autopilot.vnc -w | pbcopy
 EOF
 }
 

@@ -37,13 +37,16 @@ const service = (name: string): Service => {
 const networksOf = (s: Service): string[] =>
   (Array.isArray(s.networks) ? s.networks : Object.keys(s.networks ?? {})).slice().sort();
 
-const SECRETS = [
-  "AUTOPILOT_LISA_KEY",
-  "MAILFLARE_MCP_KEY",
-  "AUTOPILOT_VAULT_KEY",
-  "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
-  "HERMES_DASHBOARD_BASIC_AUTH_SECRET",
-];
+// Each secret and the one service that may receive it.
+const SECRET_OWNER: Record<string, string> = {
+  AUTOPILOT_LISA_KEY: "agent",
+  MAILFLARE_MCP_KEY: "agent",
+  AUTOPILOT_VAULT_KEY: "agent",
+  HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: "agent",
+  HERMES_DASHBOARD_BASIC_AUTH_SECRET: "agent",
+  VNC_PASSWORD: "browser",
+};
+const SECRETS = Object.keys(SECRET_OWNER);
 
 // The spec's mount list: Resumes profile, stories, library, config and cv read-only;
 // applications and library/provisional.yml read-write; documents read-only.
@@ -131,12 +134,12 @@ test("the egress proxy tunnels TLS to LISA and Mailflare only", () => {
   assert.ok(conf.includes('acl allowed_sni ssl::server_name "/etc/squid/allowlist.txt"'));
 });
 
-test("secrets reach the agent container only, passed through from the launcher", () => {
+test("each secret reaches only the container that needs it, passed through from the launcher", () => {
   for (const [name, s] of Object.entries(compose.services)) {
     const env = s.environment ?? {};
     for (const secret of SECRETS) {
-      if (name === "agent") {
-        assert.ok(secret in env, `agent receives ${secret}`);
+      if (SECRET_OWNER[secret] === name) {
+        assert.ok(secret in env, `${name} receives ${secret}`);
         assert.equal(env[secret], null, `${secret} has no value in compose.yaml`);
       } else {
         assert.ok(!(secret in env), `${name} must not receive ${secret}`);
@@ -152,6 +155,19 @@ test("published ports listen on the Mac's loopback only", () => {
     assert.equal(typeof p, "string");
     assert.match(String(p), /^127\.0\.0\.1:/, `${name} publishes ${String(p)}`);
   }
+});
+
+test("noVNC needs a password and accepts WebSockets only from its own page", () => {
+  const script = readFileSync(join(root, "docker/browser/start.sh"), "utf8")
+    .split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+  assert.doesNotMatch(script, /-nopw/);
+  assert.match(script, /x11vnc [^\n]*-localhost [^\n]*-passwdfile "rm:\$pwfile"/);
+  assert.match(script, /unset VNC_PASSWORD/);
+  assert.match(script, /--auth-plugin websockify\.auth_plugins\.ExpectOrigin --auth-source "\$NOVNC_ORIGINS"/);
+  assert.match(script, /\[ -n "\$\{VNC_PASSWORD:-\}" \] \|\| \{/, "refuses to start without a password");
+  const env = service("browser").environment ?? {};
+  assert.equal(env["NOVNC_ORIGINS"], "http://127.0.0.1:${NOVNC_PORT:-6080} http://localhost:${NOVNC_PORT:-6080}");
+  assert.deepEqual(service("browser").ports, ["127.0.0.1:${NOVNC_PORT:-6080}:6080"]);
 });
 
 const dockerCompose = spawnSync("docker", ["compose", "version"], { encoding: "utf8" });
@@ -184,7 +200,7 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
     ].sort());
     for (const [name, s] of Object.entries(config.services)) {
       for (const secret of SECRETS) {
-        if (name === "agent") assert.equal(s.environment?.[secret], `fake-${secret}`);
+        if (SECRET_OWNER[secret] === name) assert.equal(s.environment?.[secret], `fake-${secret}`);
         else assert.equal(s.environment?.[secret], undefined, `${name} must not receive ${secret}`);
       }
     }
