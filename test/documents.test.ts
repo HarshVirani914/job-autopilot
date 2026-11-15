@@ -420,7 +420,7 @@ describe("stage_documents", () => {
       }
       const staged = await stage(await released());
 
-      assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "transcript", "enrollment", "deans-list", "techstaunch-letter"]);
+      assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "techstaunch-letter", "transcript", "enrollment", "deans-list"]);
       assert.equal(staged.documents.length, 6);
       assert.doesNotMatch(filesIn(staged.folder).join(" "), /oracle|anthropic/i);
     });

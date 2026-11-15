@@ -12,6 +12,8 @@
 #   when   role_types: staged only for these role types
 #          cover_letter: true: staged only when the job takes a cover letter
 #
+# Each curated document is one file, bilingual or English only, so every language gets
+# the same file; only the upload names differ by language.
 # The Oracle and Anthropic certificates are left out on purpose: they are on the CV.
 # Only files inside documents/ (or the job's own application folder) can be staged.
 
@@ -39,8 +41,8 @@ documents:
     file: techstaunch-experience-letter.pdf
     name: { en: Harsh_Virani_TechStaunch_Experience_Letter.pdf, de: Harsh_Virani_Arbeitszeugnis_TechStaunch.pdf }
 
-# The merged PDF for a portal with one upload slot. order must list every document;
-# a document the job does not take is left out of the merge.
+# The merged PDF for a portal with one upload slot, work before academic records.
+# order must list every document; a document the job does not take is left out of the merge.
 anlagen:
   name: { en: Harsh_Virani_Attachments.pdf, de: Harsh_Virani_Anlagen.pdf }
-  order: [cover-letter, cv, transcript, enrollment, deans-list, techstaunch-letter]
+  order: [cover-letter, cv, techstaunch-letter, transcript, enrollment, deans-list]

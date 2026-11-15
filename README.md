@@ -297,9 +297,11 @@ letter come from the job's application folder (the letter only when the job take
 the rest are curated copies in [`documents/`](documents/README.md) (`AUTOPILOT_DOCUMENTS`):
 the transcript, the enrollment certificate for Werkstudent and internship roles, the
 dean's list certificate and the TechStaunch experience letter. The Oracle and Anthropic
-certificates are not listed, since they are on the CV. A file or name given per language
-follows the job's CV language, which follows the posting; when there is no variant in that
-language, the first one listed is used.
+certificates are not listed, since they are on the CV. Each curated document is one
+file (bilingual or English only), sent whatever the posting's language; the upload names
+follow the job's CV language, which follows the posting. (`documents.yml` also takes a
+file per language, `{ en: …, de: … }`; when the job's language has none, the first one
+listed is used.)
 
 The documents are copied under their upload names into `{AUTOPILOT_STAGING}/{job id}/`
 (default `runs/staging`), with `staging.json` recording what was staged. A path that leaves
