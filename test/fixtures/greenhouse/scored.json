@@ -1,0 +1,103 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9201",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9201,
+      "updated_at": "2026-11-15T08:00:00Z",
+      "title": "Werkstudent AI Engineering",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-15T08:00:00Z",
+      "content": "&lt;p&gt;Your tasks&lt;/p&gt;&lt;p&gt;Build agents with our team.&lt;/p&gt;&lt;p&gt;What you bring&lt;/p&gt;&lt;p&gt;Python and PyTorch&lt;/p&gt;&lt;p&gt;Experience with LangChain and RAG&lt;/p&gt;&lt;p&gt;Ideally Kubernetes&lt;/p&gt;&lt;p&gt;What we offer&lt;/p&gt;&lt;p&gt;Java lunch every Friday&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9202",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9202,
+      "updated_at": "2026-11-05T08:00:00Z",
+      "title": "Machine Learning Engineer",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-05T08:00:00Z",
+      "content": "&lt;p&gt;Start: 01.07.2027&lt;/p&gt;&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Python, Java, Scala and Spark&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9203",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9203,
+      "updated_at": "2026-11-05T08:00:00Z",
+      "title": "Data Engineer",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-05T08:00:00Z",
+      "content": "&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Python and Kubernetes&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9204",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9204,
+      "updated_at": "2026-10-01T08:00:00Z",
+      "title": "Werkstudent Python",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-10-01T08:00:00Z",
+      "content": "&lt;p&gt;Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9205",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9205,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Sales",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Sell things.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9206",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9206,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Office Assistant",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Keep the office running.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9207",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "id": 9207,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Marketing (m/w/d)",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Plan our campaigns.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/scored/jobs/9208",
+      "location": {
+        "name": "Mountain View, California"
+      },
+      "id": 9208,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Software Engineer, Infrastructure",
+      "company_name": "Scored GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build infrastructure.&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 8
+  }
+}

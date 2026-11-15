@@ -1,0 +1,476 @@
+# What discovery searches for and how it scores what it finds (spec user stories 8, 9,
+# 15 and 16). The pipeline server reads this file at AUTOPILOT_SEARCH (default
+# search.yml in the working directory) on every run_discovery and select_jobs call, so
+# an edit takes effect without a restart.
+#
+# Seeded on 2026-11-15 from job-search/career-ops/portals.yml (title_filter, narrowed
+# to topics, and the Greenhouse boards of tracked_companies) and from the logistics
+# block of Resumes/profile/personal_profile.yml (search area: Germany, plus remote roles open
+# to the EU, Europe, EMEA or DACH; relocation anywhere in Germany is fine).
+
+# --- Titles --------------------------------------------------------------------------
+# The topics a job must be about. A posting is kept only when its title names one of
+# them, the way a LinkedIn search for "werkstudent ai" needs the topic and not just
+# the role. Role words (Werkstudent, Intern, Praktikum, Junior) are deliberately not
+# listed: on their own they let "Werkstudent Sales Operations" through, and the role
+# type is scored separately (scoring.role_type).
+#
+# Each entry must start a word ("Automation" matches "Automation Engineer", "Agentic"
+# matches "Agentic AI"); entries of three letters or fewer ("AI", "KI", "ML") must be
+# the whole word. A German compound needs its own entry ("Prozessautomatisierung").
+titles:
+  en:
+    - AI
+    - ML
+    - Machine Learning
+    - Deep Learning
+    - LLM
+    - AI Agent
+    - Agentic
+    - GenAI
+    - Generative AI
+    - NLP
+    - LLMOps
+    - MLOps
+    - RAG
+    - Applied AI
+    - Data Science
+    - Data Scientist
+    - Data Engineer
+    - Data Pipeline
+    - Backend
+    - Frontend
+    - Full-Stack
+    - Full Stack
+    - Fullstack
+    - Software Engineer
+    - Software Developer
+    - Software Development
+    - Python
+    - API Engineer
+    - Automation
+  de:
+    - KI
+    - Künstliche Intelligenz
+    - Maschinelles Lernen
+    - Softwareentwickl
+    - Automatisierung
+    - Prozessautomatisierung
+    - Datenwissenschaft
+
+# --- Exclusions ----------------------------------------------------------------------
+# A posting whose title contains one of these as a whole word is filtered.
+exclusions:
+  - Senior
+  - Staff
+  - Principal
+  - Lead
+  - Manager
+  - Director
+  - Head of
+  - VP
+  - .NET
+  - Java
+  - iOS
+  - Android
+  - PHP
+  - Ruby
+  - Embedded
+  - Firmware
+  - FPGA
+  - ASIC
+  - Blockchain
+  - Web3
+  - Crypto
+  - Salesforce Admin
+  - SAP Consultant
+  - Oracle EBS
+  - Mainframe
+  - COBOL
+  - Computer Vision
+  - CV Engineer
+  - Image Processing
+  - Customer Care Agent
+  - Kundenbetreuung
+
+# --- Locations and remote rules -------------------------------------------------------
+# `inside`: places that put a posting inside the search area (Germany). A role tied
+# to a place outside it is filtered. `remote_open_to`: regions a remote (or
+# unrestricted) role may name and still pass. The Germany place list comes from
+# ashishtiwari03/work-in-germany (MIT, config.yml germany_signals), extended.
+locations:
+  inside:
+    - Germany
+    - Deutschland
+    - Berlin
+    - Munich
+    - München
+    - Hamburg
+    - Frankfurt
+    - Stuttgart
+    - Cologne
+    - Köln
+    - Düsseldorf
+    - Dusseldorf
+    - Leipzig
+    - Dresden
+    - Nuremberg
+    - Nürnberg
+    - Hannover
+    - Hanover
+    - Bonn
+    - Mannheim
+    - Karlsruhe
+    - Aachen
+    - Heidelberg
+    - Darmstadt
+    - Paderborn
+    - Bielefeld
+    - Dortmund
+    - Essen
+    - Freiburg
+    - Erlangen
+    - Wolfsburg
+    - Walldorf
+    - Göppingen
+    - Regensburg
+    - Ingolstadt
+    - Potsdam
+    - Sindelfingen
+    - Gütersloh
+    - Espelkamp
+    - Lippstadt
+    - Augsburg
+    - Jena
+    - Garching
+    - Herzogenaurach
+    - Hof
+    - Fürth
+    - Bamberg
+    - Bayreuth
+    - Würzburg
+    - Bavaria
+    - Bayern
+  remote_open_to:
+    [EMEA, Europe, European Union, EU, DACH, Worldwide, Anywhere, Global]
+
+# --- Freshness -----------------------------------------------------------------------
+# Postings older than this (by posted date, or first seen when the source gives none)
+# are filtered; younger ones score linearly from 1 (today) to 0 (the window's end).
+freshness_days: 30
+
+# --- German --------------------------------------------------------------------------
+# The highest German level a posting may require. Harsh has B2: "gute
+# Deutschkenntnisse" and B2 pass, C1, "verhandlungssicher", "fließend", native and
+# fluent are filtered. Only a requirement read with confidence of at least 0.7 filters.
+german:
+  max_level: B2
+
+# --- Sources -------------------------------------------------------------------------
+# Boards run_discovery reads when it is called without sources. The location filter
+# drops their roles outside the search area.
+#
+# The first three groups are the enabled Greenhouse boards of career-ops
+# tracked_companies (parloa left out: its board returns 404). The last group came
+# from a scan on 2026-11-15 of the Greenhouse boards listed by
+# ashishtiwari03/work-in-germany (config.yml, MIT) and kalil0321/ats-scrapers
+# (ats-companies/greenhouse.csv, MIT): of 7,360 live boards, those with roles in
+# Germany that pass the titles and exclusions above, kept by hand when the roles are
+# technical (software, data, AI, robotics, automation).
+sources:
+  # Germany
+  - { system: greenhouse, board: celonis }
+  - { system: greenhouse, board: helsing }
+  - { system: greenhouse, board: contentful }
+  - { system: greenhouse, board: getyourguide }
+  - { system: greenhouse, board: hellofresh }
+  - { system: greenhouse, board: n26 }
+  - { system: greenhouse, board: traderepublicbank }
+  - { system: greenhouse, board: sumup }
+  - { system: greenhouse, board: blackforestlabs }
+  # Europe and remote
+  - { system: greenhouse, board: intercom }
+  - { system: greenhouse, board: polyai }
+  - { system: greenhouse, board: speechmatics }
+  - { system: greenhouse, board: scandit }
+  - { system: greenhouse, board: wayve }
+  - { system: greenhouse, board: isomorphiclabs }
+  - { system: greenhouse, board: physicsx }
+  - { system: greenhouse, board: stabilityai }
+  - { system: greenhouse, board: templafy }
+  - { system: greenhouse, board: amplemarket }
+  # Global, mostly US
+  - { system: greenhouse, board: anthropic }
+  - { system: greenhouse, board: humeai }
+  - { system: greenhouse, board: airtable }
+  - { system: greenhouse, board: vercel }
+  - { system: greenhouse, board: temporal }
+  - { system: greenhouse, board: arizeai }
+  - { system: greenhouse, board: runpod }
+  - { system: greenhouse, board: coreweave }
+  - { system: greenhouse, board: gleanwork }
+  - { system: greenhouse, board: boomilp }
+  - { system: greenhouse, board: later }
+  - { system: greenhouse, board: safariai }
+  - { system: greenhouse, board: hootsuite }
+  - { system: greenhouse, board: runwayml }
+  - { system: greenhouse, board: hightouch }
+  - { system: greenhouse, board: planetscale }
+  # German startups, scale-ups and Mittelstand (2026-11-15 scan)
+  - { system: greenhouse, board: agilerobotsse }        # Agile Robots, Munich: robotics
+  - { system: greenhouse, board: tensordyne }           # Tensordyne: LLM inference working students
+  - { system: greenhouse, board: constructortech }      # Constructor TECH: ML research interns
+  - { system: greenhouse, board: navvis }               # NavVis, Munich: SLAM, full stack
+  - { system: greenhouse, board: kinexon }              # KINEXON, Munich: sports tech
+  - { system: greenhouse, board: superchat }            # superchat, Berlin: AI messaging
+  - { system: greenhouse, board: alpineeagle }          # Alpine Eagle: drone defence
+  - { system: greenhouse, board: arxroboticsgmbh }      # ARX Robotics: defence robotics
+  - { system: greenhouse, board: marvelfusion }         # Marvel Fusion, Munich: AI venture interns
+  - { system: greenhouse, board: constellrgmbh }        # constellr, Freiburg: space data
+  - { system: greenhouse, board: isaraerospace }        # Isar Aerospace, Munich
+  - { system: greenhouse, board: rocketfactoryaugsburgag } # Rocket Factory Augsburg
+  - { system: greenhouse, board: projectaservicesgmbhcokg } # A11 (Project A), Berlin
+  - { system: greenhouse, board: teampicnic }           # Picnic, Düsseldorf: graduate programmes
+  - { system: greenhouse, board: flix }                 # Flix, Munich
+  - { system: greenhouse, board: scout24 }              # Scout24, Berlin
+  - { system: greenhouse, board: trivago }              # trivago, Düsseldorf: AI search
+  - { system: greenhouse, board: raisin }               # Raisin, Berlin: fintech
+  - { system: greenhouse, board: solarisbank }          # Solaris, Berlin: fintech
+  - { system: greenhouse, board: ionos }                # IONOS: cloud, AI testing
+  - { system: greenhouse, board: thequalitygroupgmbh1 } # The Quality Group: AI security
+  - { system: greenhouse, board: proalphagroup }        # proALPHA, Mittelstand ERP
+  - { system: greenhouse, board: lucanetgroup }         # Lucanet, Berlin: finance software
+  - { system: greenhouse, board: digitalservice }       # DigitalService des Bundes, Berlin
+  - { system: greenhouse, board: dkbcodefactory }       # DKB Code Factory, Berlin
+  - { system: greenhouse, board: buynomics }            # Buynomics, Cologne: data science
+  - { system: greenhouse, board: ultratendency }        # Ultra Tendency: data engineering
+  - { system: greenhouse, board: talonone }             # Talon.One, Berlin
+  - { system: greenhouse, board: grover }               # Grover, Berlin
+  - { system: greenhouse, board: staffbase }            # Staffbase, Chemnitz
+  - { system: greenhouse, board: flaconi }              # flaconi, Berlin: business automation
+  - { system: greenhouse, board: think-cell }           # think-cell, Berlin
+  - { system: greenhouse, board: kazimi }               # KAZIMI: full stack
+  - { system: greenhouse, board: prisma6 }              # PRISMA: software engineering, remote in Germany
+  - { system: greenhouse, board: voy }                  # Voy: AI creative technology
+  - { system: greenhouse, board: caronsale }            # CarOnSale, Cologne
+  - { system: greenhouse, board: zattoo }               # Zattoo, Berlin
+  - { system: greenhouse, board: enmacc }               # enmacc, Munich: energy trading
+  - { system: greenhouse, board: roboyo }               # Roboyo: intelligent automation
+  - { system: greenhouse, board: alaika }               # ALAIKA Advisory: data and AI consulting
+  - { system: greenhouse, board: capgeminideutschlandgmbh } # Capgemini Invent: AI consulting
+  - { system: greenhouse, board: databricks }           # Databricks, Berlin: 2027 interns
+  - { system: greenhouse, board: jetbrains }            # JetBrains, Munich and Berlin
+
+# --- Scoring -------------------------------------------------------------------------
+scoring:
+  # Must sum to 1. The total is the weighted sum of the four parts, each from 0 to 1.
+  weights:
+    must_haves: 0.5
+    role_type: 0.25
+    freshness: 0.15
+    angle: 0.1
+
+  # Role type, read from the title: Werkstudent = internship > full-time starting after
+  # enrolment ends (May 2027) > other full-time. Full-time with an early start is not
+  # penalised much: Harsh settles the start date with the company.
+  role_type:
+    student: 1.0
+    full_time_after_study: 0.8
+    other: 0.6
+
+  # Must-have coverage: the technical terms named in the posting's requirements
+  # section (wishes such as "ideally" or "von Vorteil" left out) that Harsh has, out of
+  # all those it names. Harsh's terms are the `skills` of his profile plus
+  # `also_covered`; `known_terms` are further terms to recognise, which count as
+  # missing. A posting that names no known term scores 0.5.
+  must_haves:
+    also_covered:
+      [
+        machine learning,
+        deep learning,
+        llm,
+        llms,
+        generative ai,
+        genai,
+        nlp,
+        agents,
+        agentic ai,
+        sql,
+        git,
+        linux,
+        rest api,
+        ci/cd,
+        vector databases,
+        prompt engineering,
+      ]
+    known_terms:
+      [
+        java,
+        kotlin,
+        scala,
+        c++,
+        c#,
+        golang,
+        rust,
+        swift,
+        matlab,
+        kubernetes,
+        k8s,
+        terraform,
+        ansible,
+        helm,
+        azure,
+        spark,
+        pyspark,
+        hadoop,
+        kafka,
+        airflow,
+        dbt,
+        snowflake,
+        databricks,
+        bigquery,
+        mongodb,
+        elasticsearch,
+        angular,
+        vue,
+        vue.js,
+        svelte,
+        spring,
+        django,
+        flask,
+        ros,
+        ros2,
+        opencv,
+        cuda,
+        simulink,
+        sap,
+        tableau,
+        power bi,
+        excel,
+        jira,
+        figma,
+        computer vision,
+        reinforcement learning,
+      ]
+
+  # Angle match: keywords per angle, seeded from Resumes/config/selection.yml. The
+  # posting's best angle counts each keyword found once, three times when it is in the
+  # title; `full_at` points or more score 1.
+  angles:
+    full_at: 6
+    keywords:
+      automation:
+        [
+          n8n,
+          make,
+          zapier,
+          workflow automation,
+          automation,
+          automatisierung,
+          prozess,
+          process,
+          lead,
+          crm,
+          airtable,
+          supabase,
+          no-code,
+          low-code,
+          scraping,
+          enrichment,
+          integration,
+          rpa,
+        ]
+      ai-engineering:
+        [
+          llm,
+          genai,
+          generative ai,
+          rag,
+          agent,
+          agents,
+          agentic,
+          langchain,
+          langgraph,
+          openai api,
+          gpt,
+          prompt engineering,
+          chatbot,
+          nlp,
+          machine learning,
+          deep learning,
+          pytorch,
+          hugging face,
+          fine-tuning,
+          python,
+        ]
+      llm-eval:
+        [
+          evaluation,
+          evaluierung,
+          benchmark,
+          testing,
+          tests,
+          quality,
+          qualität,
+          reliability,
+          observability,
+          monitoring,
+          metrics,
+          metriken,
+          mlops,
+          llmops,
+          testfälle,
+          testszenarien,
+          testskripte,
+          evaluationsmetriken,
+          halluzinationen,
+          hallucination,
+          hallucinations,
+          guardrails,
+          safety,
+          faktentreue,
+          zuverlässigkeit,
+          konsistenz,
+        ]
+      full-stack:
+        [
+          react,
+          next.js,
+          frontend,
+          backend,
+          full-stack,
+          typescript,
+          javascript,
+          node.js,
+          web,
+          graphql,
+          postgresql,
+          sql,
+          rest api,
+          ui,
+        ]
+      research:
+        [
+          thesis,
+          abschlussarbeit,
+          masterarbeit,
+          research,
+          forschung,
+          paper,
+          experiment,
+          experiments,
+          wissenschaftlich,
+          literature,
+        ]
+
+# --- Dedupe --------------------------------------------------------------------------
+# A posting at a company in the tracker is skipped when its title is a near-duplicate
+# of the tracked role: the share of title words they have in common (after gender
+# markers, filler words and role-type spellings are normalised) is at least this.
+# A different team at the same company stays below it and is kept.
+dedupe:
+  title_similarity: 0.75
+
+# --- Selection -----------------------------------------------------------------------
+# How many jobs select_jobs keeps when it is called without a limit.
+batch_size: 15

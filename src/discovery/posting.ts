@@ -13,6 +13,8 @@ export interface NormalisedPosting {
   source: Source;
   /** The source's own id for the posting (Greenhouse: the job id). */
   sourceId: string;
+  /** The board or feed the posting was read from (Greenhouse: the board token). */
+  board: string;
   company: string;
   title: string;
   location: string;
@@ -29,7 +31,16 @@ export interface NormalisedPosting {
 export interface Posting extends NormalisedPosting {
   firstSeen: string;
   lastSeen: string;
+  /** Normalised company, title and city; postings sharing it are one job (spec 17a). */
+  mergeKey: string;
+  /** The posting whose job this one merged into, or null when it is its own job. */
+  canonicalId: string | null;
+  /** When discovery found the posting gone from its board, or null while it is listed. */
+  removedAt: string | null;
 }
+
+/** How a posting compares with what the store held before this read. */
+export type Change = "new" | "changed" | "unchanged";
 
 export function stableId(source: Source, sourceId: string): string {
   return `job-${sha256(`${source}:${sourceId}`).slice(0, 20)}`;

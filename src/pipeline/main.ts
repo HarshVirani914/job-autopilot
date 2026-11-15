@@ -1,7 +1,10 @@
 // Starts the pipeline MCP server on stdio.
 // AUTOPILOT_STATE_DB sets the state database path (default: runs/state.db).
-// AUTOPILOT_PROFILE sets Harsh's profile, read for its logistics
+// AUTOPILOT_PROFILE sets Harsh's profile, read for its logistics and skills
 //   (default: ../Resumes/profile/personal_profile.yml).
+// AUTOPILOT_SEARCH sets the search config (default: search.yml).
+// AUTOPILOT_TRACKER sets Harsh's application tracker, read-only
+//   (default: ../Resumes/applications/tracker.yml).
 // AUTOPILOT_GREENHOUSE_API sets the Greenhouse board API base URL (tests point it at fixtures).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
@@ -21,6 +24,8 @@ const now = fixedNow === undefined ? () => new Date() : () => new Date(fixedNow)
 const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
 const server = createPipelineServer(store, {
   profilePath: env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath,
+  searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
+  trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
   greenhouseApi: env["AUTOPILOT_GREENHOUSE_API"] ?? defaultDiscoveryConfig.greenhouseApi,
   now,
 });

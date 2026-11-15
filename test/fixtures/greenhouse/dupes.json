@@ -1,0 +1,55 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/dupes/jobs/9301",
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "id": 9301,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Machine Learning (w/m/d)",
+      "company_name": "Applied Corp",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/dupes/jobs/9302",
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "id": 9302,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Machine Learning – Perception Team",
+      "company_name": "Applied Corp",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://boards.greenhouse.io/dupes/jobs/9300003",
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "id": 9303,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Working Student Platform Engineering",
+      "company_name": "Linked AG",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/dupes/jobs/9304",
+      "location": {
+        "name": "München, Germany"
+      },
+      "id": 9304,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Agents (m/w/d)",
+      "company_name": "Mirror GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python and LangChain.&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}

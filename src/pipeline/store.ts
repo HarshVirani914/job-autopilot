@@ -14,7 +14,7 @@ import {
   type Phase,
   type RunStatus,
 } from "./states.ts";
-import type { NormalisedPosting, Posting } from "../discovery/posting.ts";
+import type { Change, NormalisedPosting, Posting } from "../discovery/posting.ts";
 
 export interface Run {
   id: string;
@@ -37,6 +37,24 @@ export interface Job {
   company: string | null;
   location: string | null;
   postedAt: string | null;
+  firstSeen: string | null;
+  lastSeen: string | null;
+  /** How the posting compared with the previous read when the job was (re-)evaluated. */
+  change: Change | null;
+  /** Weighted score, set for jobs that passed the hard filters. */
+  score: number | null;
+  scoreBreakdown: Record<string, unknown> | null;
+  /** Every posting merged into this job: the job's own first, then cross-source duplicates. */
+  sources: JobSource[];
+}
+
+export interface JobSource {
+  id: string;
+  source: string;
+  board: string;
+  sourceId: string;
+  applyUrl: string;
+  removed: boolean;
 }
 
 /** A request the current state does not allow; reported to the agent as a tool error. */
@@ -61,6 +79,11 @@ interface JobRow {
   company: string | null;
   location: string | null;
   posted_at: string | null;
+  first_seen: string | null;
+  last_seen: string | null;
+  change: string | null;
+  score: number | null;
+  breakdown: string | null;
 }
 
 interface PostingRow {
@@ -76,10 +99,15 @@ interface PostingRow {
   content_hash: string;
   first_seen: string;
   last_seen: string;
+  board: string;
+  merge_key: string;
+  canonical_id: string | null;
+  removed_at: string | null;
 }
 
 const JOB_SELECT = `
-SELECT j.job_id, j.state, j.updated_at, j.reason, p.title, p.company, p.location, p.posted_at
+SELECT j.job_id, j.state, j.updated_at, j.reason, j.change, j.score, j.breakdown,
+  p.title, p.company, p.location, p.posted_at, p.first_seen, p.last_seen
 FROM jobs j LEFT JOIN postings p ON p.id = j.job_id`;
 
 const SCHEMA = `
@@ -98,6 +126,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   state TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   reason TEXT,
+  change TEXT,
+  score REAL,
+  breakdown TEXT,
   PRIMARY KEY (run_id, job_id)
 );
 CREATE TABLE IF NOT EXISTS postings (
@@ -112,7 +143,11 @@ CREATE TABLE IF NOT EXISTS postings (
   apply_url TEXT NOT NULL,
   content_hash TEXT NOT NULL,
   first_seen TEXT NOT NULL,
-  last_seen TEXT NOT NULL
+  last_seen TEXT NOT NULL,
+  board TEXT NOT NULL DEFAULT '',
+  merge_key TEXT NOT NULL DEFAULT '',
+  canonical_id TEXT,
+  removed_at TEXT
 );
 `;
 
@@ -213,22 +248,45 @@ export class RunStore {
   }
 
   /**
-   * Stores a posting found by discovery. A new posting gets first seen = last seen = now;
-   * a known one keeps its first seen, and its fields and last seen are updated.
+   * Stores a posting found by discovery and says how it compares with the stored
+   * version. A new posting gets first seen = last seen = now; a known one keeps its
+   * first seen, and its fields and last seen are updated. A posting that was gone
+   * from its board and is listed again counts as changed.
+   *
+   * A new posting whose merge key matches a listed posting already stored merges into
+   * that posting's job (canonicalId). The link is kept from then on, so the job id
+   * stays the same across runs.
    */
-  upsertPosting(p: NormalisedPosting): Posting {
+  upsertPosting(p: NormalisedPosting, mergeKey: string): { posting: Posting; change: Change } {
+    const prev = this.posting(p.id);
+    const change: Change = !prev
+      ? "new"
+      : prev.contentHash !== p.contentHash || prev.removedAt !== null
+        ? "changed"
+        : "unchanged";
     const ts = this.#timestamp();
     this.#db
       .prepare(
-        `INSERT INTO postings (id, source, source_id, company, title, location, description, posted_at, apply_url, content_hash, first_seen, last_seen)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET company = excluded.company, title = excluded.title,
+        `INSERT INTO postings (id, source, source_id, board, company, title, location, description, posted_at, apply_url, content_hash, merge_key, first_seen, last_seen)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET board = excluded.board, company = excluded.company, title = excluded.title,
            location = excluded.location, description = excluded.description, posted_at = excluded.posted_at,
-           apply_url = excluded.apply_url, content_hash = excluded.content_hash, last_seen = excluded.last_seen`,
+           apply_url = excluded.apply_url, content_hash = excluded.content_hash, merge_key = excluded.merge_key,
+           last_seen = excluded.last_seen, removed_at = NULL`,
       )
-      .run(p.id, p.source, p.sourceId, p.company, p.title, p.location, p.description, p.postedAt, p.applyUrl, p.contentHash, ts, ts);
-    const row = this.#db.prepare("SELECT * FROM postings WHERE id = ?").get(p.id) as unknown as PostingRow;
-    return toPosting(row);
+      .run(p.id, p.source, p.sourceId, p.board, p.company, p.title, p.location, p.description, p.postedAt, p.applyUrl, p.contentHash, mergeKey, ts, ts);
+    if (!prev && mergeKey !== "") {
+      const twin = this.#db
+        .prepare(
+          `SELECT id FROM postings WHERE merge_key = ? AND id != ? AND canonical_id IS NULL AND removed_at IS NULL
+           ORDER BY first_seen, id LIMIT 1`,
+        )
+        .get(mergeKey, p.id) as { id: string } | undefined;
+      if (twin) this.#db.prepare("UPDATE postings SET canonical_id = ? WHERE id = ?").run(twin.id, p.id);
+    }
+    const posting = this.posting(p.id);
+    if (!posting) throw new Error(`Posting ${p.id} vanished from the store.`);
+    return { posting, change };
   }
 
   posting(id: string): Posting | undefined {
@@ -236,19 +294,68 @@ export class RunStore {
     return row && toPosting(row);
   }
 
+  /**
+   * Marks the listed postings of a board that a complete read of it no longer
+   * returned as removed, and returns their ids.
+   */
+  markRemoved(source: string, board: string, seen: Set<string>): string[] {
+    const rows = this.#db
+      .prepare("SELECT id FROM postings WHERE source = ? AND board = ? AND removed_at IS NULL")
+      .all(source, board) as unknown as { id: string }[];
+    const gone = rows.map((r) => r.id).filter((id) => !seen.has(id));
+    const ts = this.#timestamp();
+    const mark = this.#db.prepare("UPDATE postings SET removed_at = ? WHERE id = ?");
+    for (const id of gone) mark.run(ts, id);
+    return gone;
+  }
+
+  /** Whether every posting merged into this job is gone from its board. */
+  jobRemoved(jobId: string): boolean {
+    const live = this.#db
+      .prepare("SELECT 1 FROM postings WHERE (id = ? OR canonical_id = ?) AND removed_at IS NULL")
+      .get(jobId, jobId);
+    return live === undefined;
+  }
+
   /** Adds a job to the open run in state `discovered`. */
-  addJob(jobId: string): Job {
+  addJob(jobId: string, change: Change | null = null): Job {
     const run = this.#openRun();
     this.#db
-      .prepare("INSERT INTO jobs (run_id, job_id, state, updated_at) VALUES (?, ?, 'discovered', ?)")
-      .run(run.id, jobId, this.#timestamp());
+      .prepare("INSERT INTO jobs (run_id, job_id, state, updated_at, change) VALUES (?, ?, 'discovered', ?, ?)")
+      .run(run.id, jobId, this.#timestamp(), change);
     return this.#mustGetJob(run.id, jobId);
   }
 
-  /** Whether the open run already has this job. */
-  hasJob(jobId: string): boolean {
+  /** The state of a job of the open run, or undefined when the run does not have it. */
+  jobState(jobId: string): JobState | undefined {
     const run = this.#openRun();
-    return this.#db.prepare("SELECT 1 FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, jobId) !== undefined;
+    const row = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, jobId) as
+      | { state: string }
+      | undefined;
+    return row && toJobState(row.state);
+  }
+
+  /**
+   * Puts a job of the running run back to `discovered` so a changed posting is
+   * evaluated again. Only in phase discovery, where a job can only be discovered,
+   * filtered or skipped by discovery itself.
+   */
+  reopenJob(jobId: string, change: Change): Job {
+    const run = this.runningRunIn("discovery");
+    this.#db
+      .prepare(
+        "UPDATE jobs SET state = 'discovered', reason = NULL, score = NULL, breakdown = NULL, change = ?, updated_at = ? WHERE run_id = ? AND job_id = ?",
+      )
+      .run(change, this.#timestamp(), run.id, jobId);
+    return this.#mustGetJob(run.id, jobId);
+  }
+
+  /** Records the weighted score of a job of the open run, with its breakdown. */
+  setScore(jobId: string, score: number, breakdown: object): void {
+    const run = this.#openRun();
+    this.#db
+      .prepare("UPDATE jobs SET score = ?, breakdown = ? WHERE run_id = ? AND job_id = ?")
+      .run(score, JSON.stringify(breakdown), run.id, jobId);
   }
 
   /** Moves a job of the open run to `to`, if the transition is allowed, recording why. */
@@ -272,7 +379,7 @@ export class RunStore {
     const rows = this.#db
       .prepare(`${JOB_SELECT} WHERE j.run_id = ? ORDER BY j.rowid`)
       .all(runId) as unknown as JobRow[];
-    return rows.map(toJob);
+    return rows.map((r) => this.#toJob(r));
   }
 
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
@@ -290,8 +397,50 @@ export class RunStore {
 
   /** Brings a state database from an older version up to the current schema. */
   #migrate(): void {
-    const columns = this.#db.prepare("PRAGMA table_info(jobs)").all() as unknown as { name: string }[];
-    if (!columns.some((c) => c.name === "reason")) this.#db.exec("ALTER TABLE jobs ADD COLUMN reason TEXT");
+    const add = (table: string, column: string, type: string): void => {
+      const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+      if (!columns.some((c) => c.name === column)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    };
+    add("jobs", "reason", "TEXT");
+    add("jobs", "change", "TEXT");
+    add("jobs", "score", "REAL");
+    add("jobs", "breakdown", "TEXT");
+    add("postings", "board", "TEXT NOT NULL DEFAULT ''");
+    add("postings", "merge_key", "TEXT NOT NULL DEFAULT ''");
+    add("postings", "canonical_id", "TEXT");
+    add("postings", "removed_at", "TEXT");
+  }
+
+  #toJob(r: JobRow): Job {
+    const sources = this.#db
+      .prepare(
+        `SELECT id, source, board, source_id, apply_url, removed_at FROM postings
+         WHERE id = ? OR canonical_id = ? ORDER BY id = ? DESC, first_seen, id`,
+      )
+      .all(r.job_id, r.job_id, r.job_id) as unknown as Pick<PostingRow, "id" | "source" | "board" | "source_id" | "apply_url" | "removed_at">[];
+    return {
+      id: r.job_id,
+      state: toJobState(r.state),
+      updatedAt: r.updated_at,
+      reason: r.reason,
+      title: r.title,
+      company: r.company,
+      location: r.location,
+      postedAt: r.posted_at,
+      firstSeen: r.first_seen,
+      lastSeen: r.last_seen,
+      change: r.change as Change | null,
+      score: r.score,
+      scoreBreakdown: r.breakdown === null ? null : (JSON.parse(r.breakdown) as Record<string, unknown>),
+      sources: sources.map((p) => ({
+        id: p.id,
+        source: p.source,
+        board: p.board,
+        sourceId: p.source_id,
+        applyUrl: p.apply_url,
+        removed: p.removed_at !== null,
+      })),
+    };
   }
 
   #mustGetJob(runId: string, jobId: string): Job {
@@ -299,7 +448,7 @@ export class RunStore {
       .prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`)
       .get(runId, jobId) as JobRow | undefined;
     if (!row) throw new Error(`Job ${jobId} vanished from the store.`);
-    return toJob(row);
+    return this.#toJob(row);
   }
 
   #openRun(): Run {
@@ -331,19 +480,6 @@ function toRun(row: RunRow): Run {
   };
 }
 
-function toJob(r: JobRow): Job {
-  return {
-    id: r.job_id,
-    state: toJobState(r.state),
-    updatedAt: r.updated_at,
-    reason: r.reason,
-    title: r.title,
-    company: r.company,
-    location: r.location,
-    postedAt: r.posted_at,
-  };
-}
-
 function toPosting(r: PostingRow): Posting {
   return {
     id: r.id,
@@ -358,6 +494,10 @@ function toPosting(r: PostingRow): Posting {
     contentHash: r.content_hash,
     firstSeen: r.first_seen,
     lastSeen: r.last_seen,
+    board: r.board,
+    mergeKey: r.merge_key,
+    canonicalId: r.canonical_id,
+    removedAt: r.removed_at,
   };
 }
 

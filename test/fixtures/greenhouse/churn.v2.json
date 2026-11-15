@@ -1,0 +1,55 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/churn/jobs/9501",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9501,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Search",
+      "company_name": "Churn GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Python and RAG. Deutsch auf C1-Niveau.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/churn/jobs/9502",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9502,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Ops",
+      "company_name": "Churn GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Gute Deutschkenntnisse&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/churn/jobs/9504",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9504,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Fresh",
+      "company_name": "Churn GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/churn/jobs/9505",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9505,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Steady",
+      "company_name": "Churn GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Python.&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}
