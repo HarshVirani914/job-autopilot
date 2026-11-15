@@ -1,0 +1,8 @@
+display:
+  name: "TechStaunch"
+bullets:
+  - id: techstaunch-api
+    angles: [ai-engineering]
+    en: "Built Python and FastAPI services that cut report time by 40% for 3 teams."
+    de: "Baute Python- und FastAPI-Dienste, die die Berichtszeit für 3 Teams um 40% senkten."
+    approved: true
