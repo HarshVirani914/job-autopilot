@@ -5,14 +5,18 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import {
-  DEFAULT_SELECTION_SIZE,
+  configuredBatchSize,
+  configuredSources,
   defaultDiscoveryConfig,
   runDiscovery,
   selectJobs,
   type DiscoveryConfig,
 } from "../discovery/discover.ts";
+import { GERMAN_LEVELS, SearchConfigError } from "../discovery/search.ts";
 import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
+import { ProfileSkillsError } from "../discovery/scoring.ts";
+import { TrackerError } from "../discovery/tracker.ts";
 import { JOB_STATES, PHASES, RUN_STATUSES, type JobState } from "./states.ts";
 import { StateError, type Run, type RunStore } from "./store.ts";
 
@@ -41,6 +45,35 @@ const statusOutput = {
       company: z.string().nullable(),
       location: z.string().nullable(),
       postedAt: z.string().nullable(),
+      firstSeen: z.string().nullable(),
+      lastSeen: z.string().nullable(),
+      change: z.enum(["new", "changed", "unchanged"]).nullable(),
+      score: z.number().nullable(),
+      scoreBreakdown: z
+        .object({
+          total: z.number(),
+          mustHaves: z.object({ score: z.number(), weight: z.number(), covered: z.array(z.string()), missing: z.array(z.string()) }),
+          roleType: z.object({ score: z.number(), weight: z.number(), type: z.string(), tier: z.string() }),
+          freshness: z.object({ score: z.number(), weight: z.number(), ageDays: z.number().int() }),
+          angle: z.object({ score: z.number(), weight: z.number(), angle: z.string().nullable(), keywords: z.array(z.string()) }),
+          german: z.object({
+            level: z.enum(GERMAN_LEVELS).nullable(),
+            confidence: z.number(),
+            required: z.boolean(),
+            evidence: z.string().nullable(),
+          }),
+        })
+        .nullable(),
+      sources: z.array(
+        z.object({
+          id: z.string(),
+          source: z.string(),
+          board: z.string(),
+          sourceId: z.string(),
+          applyUrl: z.string(),
+          removed: z.boolean(),
+        }),
+      ),
     }),
   ),
 };
@@ -52,7 +85,11 @@ const discoveryOutput = {
       board: z.string(),
       found: z.number().int(),
       added: z.number().int(),
+      changed: z.number().int(),
+      merged: z.number().int(),
+      tracked: z.number().int(),
       filtered: z.number().int(),
+      removed: z.array(z.string()),
       rejected: z.array(z.object({ entry: z.string(), reason: z.string() })),
       error: z.string().nullable(),
     }),
@@ -135,27 +172,32 @@ export function createPipelineServer(
     {
       title: "Run discovery",
       description:
-        "In phase discovery: fetch the given job boards, store each posting, add the new ones to the run as discovered jobs, and mark those that fail a hard filter from profile logistics (location, on-site rules, hours, start date, study end) as filtered with the reason. Calling it again adds only postings the run does not have yet. A board that cannot be read is reported with its error and does not fail the call.",
+        "In phase discovery: fetch job boards (the given ones, or the sources in search.yml), store each posting and add it to the run as a discovered job. The same posting on several sources becomes one job. A job the tracker already has (same or near-duplicate role at the same company) is skipped. A job that fails a hard filter (search titles and exclusions, freshness, location, on-site rules, start date, study end, German above the allowed level) is filtered with the reason. The rest get a weighted score with a breakdown, shown by get_status. Calling it again adds postings the run does not have yet, evaluates changed postings again and skips jobs whose posting is gone from its board. A board that cannot be read is reported with its error and does not fail the call.",
       inputSchema: {
         sources: z
           .array(z.object({ system: z.enum(SOURCES), board: z.string().min(1) }))
           .min(1)
-          .describe("Boards to read, for example { system: 'greenhouse', board: 'celonis' }."),
+          .optional()
+          .describe("Boards to read, for example { system: 'greenhouse', board: 'celonis' }. Default: the sources in search.yml."),
       },
       outputSchema: discoveryOutput,
     },
-    async ({ sources }) => guardedAsync(async () => result({ boards: await runDiscovery(store, sources, discovery) })),
+    async ({ sources }) =>
+      guardedAsync(async () =>
+        result({ boards: await runDiscovery(store, sources ?? configuredSources(discovery), discovery) }),
+      ),
   );
 
   server.registerTool(
     "select_jobs",
     {
       title: "Select jobs",
-      description: `In phase selection: keep the top limit discovered jobs (default ${DEFAULT_SELECTION_SIZE}) as selected and skip the rest with their rank. Ranked by newest posting first until weighted scoring exists. Calling it again changes nothing.`,
-      inputSchema: { limit: z.number().int().min(1).default(DEFAULT_SELECTION_SIZE) },
+      description:
+        "In phase selection: keep the top limit discovered jobs (default: batch_size in search.yml) as selected and skip the rest with their rank. Ranked by score, then newest posting. Calling it again changes nothing.",
+      inputSchema: { limit: z.number().int().min(1).optional() },
       outputSchema: selectionOutput,
     },
-    ({ limit }) => guarded(() => result({ ...selectJobs(store, limit) })),
+    ({ limit }) => guarded(() => result({ ...selectJobs(store, limit ?? configuredBatchSize(discovery)) })),
   );
 
   return server;
@@ -198,7 +240,13 @@ async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<CallTool
 }
 
 function refusal(error: unknown): CallToolResult {
-  if (error instanceof StateError || error instanceof LogisticsError) {
+  if (
+    error instanceof StateError ||
+    error instanceof LogisticsError ||
+    error instanceof SearchConfigError ||
+    error instanceof ProfileSkillsError ||
+    error instanceof TrackerError
+  ) {
     return { content: [{ type: "text", text: error.message }], isError: true };
   }
   throw error;

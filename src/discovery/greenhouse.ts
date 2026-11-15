@@ -90,6 +90,7 @@ function normaliseJob(entry: unknown, board: string): NormalisedPosting | { entr
     id: stableId("greenhouse", id),
     source: "greenhouse",
     sourceId: id,
+    board,
     ...fields,
     postedAt,
     applyUrl,
