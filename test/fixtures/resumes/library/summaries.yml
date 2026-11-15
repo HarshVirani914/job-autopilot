@@ -1,0 +1,6 @@
+headlines:
+  - id: headline-ai
+    en: "AI engineer building with LangChain and RAG"
+    de: "KI-Entwickler mit LangChain und RAG"
+    approved: true
+summaries: []

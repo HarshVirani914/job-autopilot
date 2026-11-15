@@ -16,12 +16,16 @@
 //   AUTOPILOT_RECRUITEE_API, AUTOPILOT_SOFTGARDEN_API, AUTOPILOT_DVINCI_API (each a
 //   template whose {board} is the account name) set the source API base URLs (tests
 //   point them at fixtures). AUTOPILOT_BUNDESAGENTUR_API sets the Jobsuche service base.
+// AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
+//   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
+// AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
 
@@ -29,8 +33,10 @@ const env = process.env;
 const now = clockFromEnv(env);
 
 const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
+const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
+const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const server = createPipelineServer(store, {
-  profilePath: env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath,
+  profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
   trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
   seedsDir: env["AUTOPILOT_REGISTRY_SEEDS"] ?? defaultDiscoveryConfig.seedsDir,
@@ -38,6 +44,11 @@ const server = createPipelineServer(store, {
   collectedPath: env["AUTOPILOT_COLLECTED"] ?? defaultDiscoveryConfig.collectedPath,
   apis: apisFromEnv(env),
   now,
+}, {
+  ...defaultTailoringConfig,
+  resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
+  profilePath,
+  ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
 });
 
 const shutdown = async (): Promise<void> => {

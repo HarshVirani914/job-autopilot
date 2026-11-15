@@ -26,9 +26,10 @@ export class PipelineHarness {
   /** Extra environment for the server, for example AUTOPILOT_PROFILE or AUTOPILOT_NOW. */
   env: Record<string, string>;
 
-  constructor(env: Record<string, string> = {}) {
+  /** `dbPath` shares another harness's state database, as a second server process would. */
+  constructor(env: Record<string, string> = {}, options: { dbPath?: string } = {}) {
     this.dir = mkdtempSync(join(tmpdir(), "autopilot-test-"));
-    this.dbPath = join(this.dir, "state.db");
+    this.dbPath = options.dbPath ?? join(this.dir, "state.db");
     this.env = env;
   }
 

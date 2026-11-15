@@ -1,0 +1,200 @@
+// Tailoring (spec, "Pipeline MCP server"): hand each selected job to one agent, write
+// its job_posting.md with the intake answers defaulted, run the Resumes/cv commands
+// for it, record its fit rows and provisional proposals, and close the draft as
+// drafted or failed.
+
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { loadLogistics } from "../discovery/logistics.ts";
+import { loadSkills } from "../discovery/scoring.ts";
+import { StateError, type Draft, type Job, type RunStore } from "../pipeline/store.ts";
+import { folderName, frontMatterFor, writeJobPosting, type ParsedPosting } from "./application.ts";
+import { runCv, type CvCommand, type CvResult } from "./cv.ts";
+import { recordFit, type FitRecord, type Judgement, type Verdict } from "./fit.ts";
+import { intakeFor, type Intake } from "./intake.ts";
+import { appendItem, classify, loadLibrary, validate, type Classification, type ProposedItem } from "./provisional.ts";
+
+export interface TailoringConfig {
+  /** The Resumes repository: cv/ scripts, library/ and applications/. */
+  resumesDir: string;
+  /** Harsh's profile, read for the start-date rule and his skills. */
+  profilePath: string;
+  /** The Node binary that runs the cv scripts. */
+  node: string;
+  /** How long one cv command may run (build starts a browser). */
+  timeoutMs: number;
+}
+
+export const defaultTailoringConfig: Omit<TailoringConfig, "profilePath"> = {
+  resumesDir: "../Resumes",
+  node: process.execPath,
+  timeoutMs: 300_000,
+};
+
+export interface HandedJob {
+  id: string;
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  postedAt: string | null;
+  applyUrl: string | null;
+  score: number | null;
+  description: string;
+  /** The application folder, relative to the Resumes root. */
+  folder: string;
+  /** The intake answers known before the posting is read; cv_lang follows posting_language. */
+  sendDate: string;
+  startDate: string;
+}
+
+export function nextJob(store: RunStore, config: TailoringConfig, agent: string): { job: HandedJob | null; resumed: boolean } {
+  const applications = join(config.resumesDir, "applications");
+  const claim = store.claimJob(agent, (job, taken) => {
+    const posting = store.posting(job.id);
+    const name = folderName(posting?.company ?? job.company ?? "Company", posting?.title ?? job.title ?? "Role", applications, taken);
+    mkdirSync(join(applications, name), { recursive: true });
+    return name;
+  });
+  if (!claim) return { job: null, resumed: false };
+  return { job: handed(store, config, claim.job, claim.draft), resumed: claim.resumed };
+}
+
+function handed(store: RunStore, config: TailoringConfig, job: Job, draft: Draft): HandedJob {
+  const posting = store.posting(job.id);
+  const intake = intakeFor({
+    runStartedAt: runStartedAt(store),
+    logistics: loadLogistics(config.profilePath),
+    postingLanguage: "en",
+    coverLetter: true,
+    contact: null,
+  });
+  return {
+    id: job.id,
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    postedAt: job.postedAt,
+    applyUrl: posting?.applyUrl ?? null,
+    score: job.score,
+    description: posting?.description ?? "",
+    folder: join("applications", draft.app),
+    sendDate: intake.sendDate,
+    startDate: intake.startDate,
+  };
+}
+
+export function recordJobPosting(
+  store: RunStore,
+  config: TailoringConfig,
+  input: { agent: string; jobId: string; posting: ParsedPosting; coverLetter: boolean },
+): { path: string; frontMatter: Record<string, unknown>; intake: Intake } {
+  const { job, draft } = store.heldDraft(input.jobId, input.agent);
+  const posting = store.posting(job.id);
+  if (!posting) throw new StateError(`Job ${job.id} has no stored posting.`);
+  const intake = intakeFor({
+    runStartedAt: runStartedAt(store),
+    logistics: loadLogistics(config.profilePath),
+    postingLanguage: input.posting.posting_language,
+    coverLetter: input.coverLetter,
+    contact: input.posting.contact,
+  });
+  const frontMatter = frontMatterFor(posting, input.posting, intake);
+  writeJobPosting(join(config.resumesDir, "applications", draft.app), frontMatter, posting);
+  store.setDraftPosting(job.id, frontMatter, intake);
+  return { path: join("applications", draft.app, "job_posting.md"), frontMatter, intake };
+}
+
+export async function runCommand(
+  store: RunStore,
+  config: TailoringConfig,
+  input: { agent: string; jobId: string; command: CvCommand },
+): Promise<CvResult> {
+  const { draft } = store.heldDraft(input.jobId, input.agent);
+  if (!draft.frontMatter) throw new StateError(`Record the job posting of job ${input.jobId} first (record_job_posting).`);
+  const result = await runCv(config, input.command, draft.app);
+  // The run may have been stopped while the script ran; the result is still recorded.
+  store.addCvRun(input.jobId, input.command, result.exitCode, result);
+  return result;
+}
+
+export function recordFitRows(
+  store: RunStore,
+  config: TailoringConfig,
+  input: { agent: string; jobId: string; judgements: Judgement[]; verdict: Verdict; reason: string; fixFirst: string | null },
+): FitRecord {
+  const { draft } = store.heldDraft(input.jobId, input.agent);
+  const fit = draft.commands.find((c) => c.command === "fit");
+  if (!fit || fit.exitCode !== 0) throw new StateError(`Run fit for job ${input.jobId} until it passes before recording fit rows.`);
+  const record = recordFit(join(config.resumesDir, "applications", draft.app, "fit.md"), input);
+  store.setDraftFit(input.jobId, record);
+  return record;
+}
+
+export function proposeItem(
+  store: RunStore,
+  config: TailoringConfig,
+  input: { agent: string; jobId: string; item: ProposedItem; critical: boolean; today: string },
+): Classification & { id: string; forApp: string; file: string } {
+  const { job, draft } = store.heldDraft(input.jobId, input.agent);
+  const libraryDir = join(config.resumesDir, "library");
+  // The store's write lock keeps two agents from writing provisional.yml at once.
+  return store.transaction(() => {
+    const library = loadLibrary(libraryDir);
+    validate(input.item, library);
+    const c = classify(input.item, {
+      library,
+      skills: loadSkills(config.profilePath),
+      company: store.posting(job.id)?.company ?? job.company ?? "",
+      agentCritical: input.critical,
+    });
+    appendItem(join(libraryDir, "provisional.yml"), input.item, { forApp: draft.app, critical: c.critical, proposed: input.today });
+    store.addProposal(job.id, { id: input.item.id, kind: input.item.kind, critical: c.critical, reasons: c.reasons });
+    return { id: input.item.id, forApp: draft.app, file: join("library", "provisional.yml"), ...c };
+  });
+}
+
+/** The commands a drafted job must have passed, each after the ones it depends on. */
+const AFTER: Record<CvCommand, CvCommand[]> = {
+  fit: [],
+  select: [],
+  "check-truth": ["select"],
+  build: ["select"],
+  "ats-check": ["build"],
+};
+
+export function finishDraft(
+  store: RunStore,
+  input: { agent: string; jobId: string; outcome: "drafted" | "failed"; reason: string | null },
+): Job {
+  const { draft } = store.heldDraft(input.jobId, input.agent);
+  if (input.outcome === "failed") {
+    if (!input.reason) throw new StateError("A failed draft needs a reason.");
+    return store.moveJob(input.jobId, "failed", input.reason);
+  }
+  const problems: string[] = [];
+  if (!draft.frontMatter) problems.push("the job posting is not recorded");
+  if (!draft.fit) problems.push("the fit rows and verdict are not recorded");
+  const latest = new Map(draft.commands.map((c) => [c.command as CvCommand, c]));
+  for (const [command, deps] of Object.entries(AFTER) as [CvCommand, CvCommand[]][]) {
+    const run = latest.get(command);
+    if (!run) problems.push(`${command} has not run`);
+    else if (run.exitCode !== 0) problems.push(`${command} failed (exit ${run.exitCode})`);
+    else {
+      for (const dep of deps) {
+        const before = latest.get(dep);
+        if (before && before.seq > run.seq) problems.push(`${command} has not run since the last ${dep}`);
+      }
+    }
+  }
+  if (problems.length > 0) {
+    throw new StateError(`Job ${input.jobId} is not drafted yet: ${problems.join("; ")}. Fix it, or finish the draft as failed with the reason.`);
+  }
+  return store.moveJob(input.jobId, "drafted", input.reason);
+}
+
+function runStartedAt(store: RunStore): string {
+  const run = store.latestRun();
+  if (!run) throw new StateError("No run is open; start one first.");
+  return run.startedAt;
+}
