@@ -5,7 +5,19 @@ import { createHash } from "node:crypto";
 
 import type { Fetched, HostLimiter } from "./limiter.ts";
 
-export const SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workday"] as const;
+export const SOURCES = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+  "workday",
+  "personio",
+  "recruitee",
+  "join",
+  "workable",
+  "softgarden",
+  "dvinci",
+] as const;
 export type Source = (typeof SOURCES)[number];
 
 /** A posting as an adapter returns it, before the store adds first seen and last seen. */
@@ -67,6 +79,16 @@ export interface SourceApis {
   smartrecruiters: string;
   /** Replaces the tenant's own origin (https://{company}.wdN.myworkdayjobs.com) when set. */
   workday: string | null;
+  /**
+   * Personio, Recruitee, softgarden and d.vinci give every account a host of its own:
+   * the base URL is a template whose `{board}` is replaced by the account name.
+   */
+  personio: string;
+  recruitee: string;
+  softgarden: string;
+  dvinci: string;
+  join: string;
+  workable: string;
 }
 
 export interface AdapterContext {
@@ -78,6 +100,15 @@ export interface AdapterContext {
   stored: (id: string) => Posting | undefined;
   /** How long a stored detail is reused before it is read again; 0 reads every time. */
   detailMaxAgeDays: number;
+}
+
+/**
+ * The base URL of an account that has a host of its own, from the source's template,
+ * or null when the board cannot be a host label (and so cannot be an account name).
+ */
+export function accountBase(template: string, board: string): string | null {
+  const account = board.trim().toLowerCase();
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(account) ? template.replace("{board}", account) : null;
 }
 
 /** The board error for a failed board request: a 404 means the board does not exist. */

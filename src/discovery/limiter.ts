@@ -5,7 +5,7 @@
 // backoff (Retry-After when the host sends one, else the base delay doubled on each
 // attempt, capped at the maximum); the backoff holds back every request to that host,
 // not only the one refused. A bot-wall response (a challenge page, or an HTML page
-// where the API answers JSON) stops the host for the rest of the run: later requests
+// where the API answers JSON or XML) stops the host for the rest of the run: later requests
 // to it fail at once without reaching the network, so one blocked IP is not burned
 // further. The stop lasts as long as the run's limiter; RunLimiters starts a fresh one
 // for each run.
@@ -37,7 +37,13 @@ export interface JsonRequest {
 }
 
 /** A parsed JSON body, or why there is none. `status` is null when no response came. */
-export type Fetched = { ok: true; body: unknown } | { ok: false; status: number | null; error: string };
+export type Fetched = { ok: true; body: unknown } | Failed;
+/** A text body (an XML feed or an HTML page), or why there is none. */
+export type FetchedText = { ok: true; body: string } | Failed;
+export type Failed = { ok: false; status: number | null; error: string };
+
+/** What a request should answer with, which decides what counts as a bot wall. */
+type Expected = "json" | "xml" | "html";
 
 interface HostState {
   active: number;
@@ -57,9 +63,7 @@ export class HostLimiter {
 
   /** Fetches `url` and parses its JSON body, within the host's limits. */
   async json(url: string, request: JsonRequest = {}): Promise<Fetched> {
-    const host = new URL(url).host;
-    const state = this.#state(host);
-    const init: RequestInit = {
+    const res = await this.#fetch(url, "json", {
       method: request.method ?? "GET",
       headers: {
         accept: "application/json",
@@ -67,7 +71,27 @@ export class HostLimiter {
         ...request.headers,
       },
       ...(request.json === undefined ? {} : { body: JSON.stringify(request.json) }),
-    };
+    });
+    if (!res.ok) return res;
+    try {
+      return { ok: true, body: JSON.parse(res.body) };
+    } catch {
+      return { ok: false, status: res.status, error: "response is not JSON" };
+    }
+  }
+
+  /**
+   * Fetches `url` and returns its body as text, within the host's limits, for the
+   * sources that answer with an XML feed or an HTML page instead of JSON.
+   */
+  text(url: string, expect: "xml" | "html"): Promise<FetchedText> {
+    const accept = expect === "xml" ? "application/xml, text/xml" : "text/html";
+    return this.#fetch(url, expect, { method: "GET", headers: { accept } });
+  }
+
+  async #fetch(url: string, expect: Expected, init: RequestInit): Promise<{ ok: true; status: number; body: string } | Failed> {
+    const host = new URL(url).host;
+    const state = this.#state(host);
 
     for (let attempt = 1; ; attempt++) {
       if (state.stopped) return { ok: false, status: null, error: `host ${host} stopped for this run after a bot wall` };
@@ -83,7 +107,7 @@ export class HostLimiter {
         this.#release(state);
       }
 
-      const wall = botWall(res, body);
+      const wall = botWall(res, body, expect);
       if (wall !== null) {
         state.stopped = true;
         return { ok: false, status: res.status, error: `bot wall at ${host}: ${wall} (HTTP ${res.status})` };
@@ -97,11 +121,7 @@ export class HostLimiter {
         continue;
       }
       if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}` };
-      try {
-        return { ok: true, body: JSON.parse(body) };
-      } catch {
-        return { ok: false, status: res.status, error: "response is not JSON" };
-      }
+      return { ok: true, status: res.status, body };
     }
   }
 
@@ -155,12 +175,17 @@ export class RunLimiters {
 const CHALLENGE_MARKERS =
   /captcha|just a moment|checking your browser|attention required|are you a robot|access denied|incapsula|perimeterx|datadome|challenge-platform/i;
 
-/** Why the response is a bot wall, or null when it is not one. */
-function botWall(res: Response, body: string): string | null {
+/**
+ * Why the response is a bot wall, or null when it is not one. Where a page is what the
+ * request asks for, only a challenge page counts: by its status, or by its title when
+ * it comes with a 200.
+ */
+function botWall(res: Response, body: string, expect: Expected): string | null {
   if (res.headers.get("cf-mitigated")?.toLowerCase() === "challenge") return "Cloudflare challenge";
-  const html = /html/i.test(res.headers.get("content-type") ?? "") || /^\s*<(!doctype|html)/i.test(body);
+  const html = /html/i.test(res.headers.get("content-type") ?? "") || /^\s*<(!doctype html|html)/i.test(body);
   if (!html) return null;
-  if (res.ok) return "HTML page instead of JSON";
+  if (res.ok && expect !== "html") return `HTML page instead of ${expect === "json" ? "JSON" : "XML"}`;
+  if (res.ok) return CHALLENGE_MARKERS.test(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1] ?? "") ? "challenge page" : null;
   if ([403, 429, 503].includes(res.status) && CHALLENGE_MARKERS.test(body)) return "challenge page";
   return null;
 }

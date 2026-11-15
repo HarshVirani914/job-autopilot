@@ -1,0 +1,95 @@
+{
+  "offers": [
+    {
+      "id": 3100001,
+      "slug": "working-student-ai-engineering-mfd",
+      "title": "Working Student AI Engineering (m/f/d)",
+      "status": "published",
+      "company_name": "Acme GmbH",
+      "careers_url": "https://acme.recruitee.com/o/working-student-ai-engineering-mfd",
+      "careers_apply_url": "https://acme.recruitee.com/o/working-student-ai-engineering-mfd/c/new",
+      "description": "<p>Build LLM agents with our applied AI team.</p>",
+      "requirements": "<ul><li>Python</li><li>Good German (B2)</li></ul>",
+      "location": "Berlin, Deutschland",
+      "city": "Berlin",
+      "country": "Deutschland",
+      "country_code": "DE",
+      "locations": [
+        { "id": 178408, "name": "Berlin HQ", "city": "Berlin", "state": "Berlin", "country": "Deutschland", "country_code": "DE" }
+      ],
+      "remote": false,
+      "hybrid": true,
+      "on_site": false,
+      "employment_type_code": "working_student",
+      "close_at": null,
+      "created_at": "2026-11-08 09:00:00 UTC",
+      "published_at": "2026-11-09 10:00:00 UTC"
+    },
+    {
+      "id": 3100002,
+      "slug": "software-engineer-python",
+      "title": "Software Engineer (Python)",
+      "status": "published",
+      "company_name": "Acme GmbH",
+      "careers_url": "https://acme.recruitee.com/o/software-engineer-python",
+      "description": "<p>Build our logistics platform.</p>",
+      "requirements": "<ul><li>Verhandlungssichere Deutschkenntnisse (C1)</li></ul>",
+      "city": "Munich",
+      "country": "Germany",
+      "locations": [{ "id": 178409, "name": "Munich", "city": "Munich", "country": "Germany", "country_code": "DE" }],
+      "remote": false,
+      "hybrid": false,
+      "on_site": true,
+      "published_at": "2026-11-10 08:00:00 UTC"
+    },
+    {
+      "id": 3100003,
+      "slug": "ml-engineer",
+      "title": "ML Engineer",
+      "status": "published",
+      "description": "<p>Train and ship models.</p>",
+      "requirements": "",
+      "city": "Hamburg",
+      "country": "Germany",
+      "locations": [
+        { "id": 178410, "name": "Hamburg", "city": "Hamburg", "country": "Germany", "country_code": "DE" },
+        { "id": 178409, "name": "Munich", "city": "Munich", "country": "Germany", "country_code": "DE" }
+      ],
+      "remote": true,
+      "hybrid": false,
+      "created_at": "2026-11-11 12:00:00 UTC",
+      "published_at": null
+    },
+    {
+      "id": 3100004,
+      "slug": "data-scientist",
+      "title": "Data Scientist",
+      "status": "closed",
+      "careers_url": "https://acme.recruitee.com/o/data-scientist",
+      "description": "<p>This offer is closed.</p>",
+      "city": "Berlin",
+      "country": "Germany",
+      "published_at": "2026-11-01 08:00:00 UTC"
+    },
+    {
+      "id": 3100006,
+      "slug": "ai-engineer",
+      "title": "AI Engineer",
+      "status": "published",
+      "careers_url": "https://acme.recruitee.com/o/ai-engineer",
+      "description": "<p>Applications closed last week.</p>",
+      "city": "Berlin",
+      "country": "Germany",
+      "close_at": "2026-11-08 00:00:00 UTC",
+      "published_at": "2026-11-01 08:00:00 UTC"
+    },
+    {
+      "id": 3100005,
+      "slug": "no-title",
+      "status": "published",
+      "careers_url": "https://acme.recruitee.com/o/no-title",
+      "description": "<p>No title.</p>"
+    },
+    "oops"
+  ]
+}

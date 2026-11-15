@@ -17,13 +17,22 @@
 // - Workday: POST /wday/cxs/{company}/{site}/jobs with { offset, limit } serves the
 //   slice of `jobPostings` in workday/{company}.json with total; GET
 //   /wday/cxs/{company}/{site}{externalPath} serves `details[externalPath]`.
+// - Personio: GET /tenant/{board}/xml serves personio/{board}.xml as XML.
+// - Recruitee: GET /tenant/{board}/api/offers/ serves recruitee/{board}.json.
+// - softgarden: GET /tenant/{board}/jobs.feed.json serves softgarden/{board}.json.
+// - d.vinci: GET /tenant/{board}/jobPublication/list.json serves dvinci/{board}.json.
+// - Workable: GET /api/v1/widget/accounts/{board} serves workable/{board}.json.
+// - Join: GET /companies/{board} serves an HTML company page that embeds `company`
+//   of join/{board}.json the way the live page does; POST /candidate-api/graphql
+//   serves the page of `items` asked for, from the file whose company has the
+//   requested companyId.
 //
 // Board "wall" answers every request with an HTML bot-wall page. A board without a
 // file answers 404 like the live APIs. serve() swaps the file behind a board, to show
 // the board's next state; script() queues responses (403, 429, a challenge page)
 // that the next requests for a board get before the file.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -105,7 +114,7 @@ export class FixtureServer {
     const json = (status: number, value: unknown): void => {
       res.writeHead(status, { "content-type": "application/json" }).end(typeof value === "string" ? value : JSON.stringify(value));
     };
-    const route = this.#route(url, req.method ?? "GET");
+    const route = this.#route(url, req.method ?? "GET", body);
     if (!route) return json(404, { error: "Not found" });
     const { board } = route;
 
@@ -124,10 +133,14 @@ export class FixtureServer {
     }
     const answer = route.answer(this.#files.get(board) ?? board, body);
     if (answer === null) return json(404, { error: "Not found" });
+    if (answer instanceof Raw) {
+      res.writeHead(200, { "content-type": answer.contentType }).end(answer.body);
+      return;
+    }
     json(200, answer);
   }
 
-  #route(url: URL, method: string): { board: string; answer: (file: string, body: string) => unknown } | null {
+  #route(url: URL, method: string, body: string): { board: string; answer: (file: string, body: string) => unknown } | null {
     const path = url.pathname;
     const q = url.searchParams;
     let m: RegExpExecArray | null;
@@ -180,8 +193,81 @@ export class FixtureServer {
         },
       };
     }
+    if ((m = /^\/tenant\/([^/]+)\/(xml|api\/offers\/|jobs\.feed\.json|jobPublication\/list\.json)$/.exec(path))) {
+      const feed = m[2] as string;
+      return {
+        board: decodeURIComponent(m[1] as string),
+        answer: (file) => {
+          if (feed === "xml") {
+            const xml = new URL(`personio/${file}.xml`, FIXTURES);
+            return existsSync(xml) ? new Raw("text/xml", readFileSync(xml, "utf8")) : null;
+          }
+          return load(feed === "api/offers/" ? "recruitee" : feed === "jobs.feed.json" ? "softgarden" : "dvinci", file);
+        },
+      };
+    }
+    if ((m = /^\/api\/v1\/widget\/accounts\/([^/]+)$/.exec(path))) {
+      return { board: decodeURIComponent(m[1] as string), answer: (file) => load("workable", file) };
+    }
+    if ((m = /^\/companies\/([^/]+)$/.exec(path))) {
+      return {
+        board: decodeURIComponent(m[1] as string),
+        answer: (file) => {
+          const doc = load("join", file) as JoinFixture | null;
+          return doc ? new Raw("text/html; charset=utf-8", joinPage(doc)) : null;
+        },
+      };
+    }
+    if (path === "/candidate-api/graphql" && method === "POST") {
+      return {
+        board: joinBoard(body) ?? "unknown-company",
+        answer: (file, raw) => {
+          const doc = load("join", file) as JoinFixture | null;
+          const input = joinInput(raw);
+          const { page = 1, pageSize = 5 } = input?.paginationPage ?? {};
+          const items = doc?.items ?? [];
+          const pageCount = Math.ceil(items.length / pageSize);
+          return { data: { publicJobs: { items: items.slice((page - 1) * pageSize, page * pageSize), pageInfo: { pageCount, rowCount: items.length } } } };
+        },
+      };
+    }
     return null;
   }
+}
+
+/** A response body served as it is, with its own content type. */
+class Raw {
+  readonly contentType: string;
+  readonly body: string;
+  constructor(contentType: string, body: string) {
+    this.contentType = contentType;
+    this.body = body;
+  }
+}
+
+interface JoinFixture {
+  company: { id: number; name: string; domain: string };
+  items: unknown[];
+}
+
+function joinInput(body: string): { companyId?: number; paginationPage?: { page?: number; pageSize?: number } } | undefined {
+  return (JSON.parse(body || "{}") as { variables?: { input?: { companyId?: number; paginationPage?: { page?: number; pageSize?: number } } } }).variables?.input;
+}
+
+/** The join fixture whose company has the id a GraphQL request asks for. */
+function joinBoard(body: string): string | null {
+  const id = joinInput(body)?.companyId;
+  for (const name of readdirSync(new URL("join/", FIXTURES))) {
+    const doc = JSON.parse(readFileSync(new URL(`join/${name}`, FIXTURES), "utf8")) as JoinFixture;
+    if (doc.company.id === id) return name.replace(/\.json$/, "");
+  }
+  return null;
+}
+
+/** The company page, with the Next.js page data the live page embeds (first five jobs only). */
+function joinPage(doc: JoinFixture): string {
+  const data = { props: { pageProps: { locale: "en-us", pageData: { job: null, jobs: { items: doc.items.slice(0, 5) }, company: doc.company } } } };
+  return `<!DOCTYPE html><html lang="en"><head><title>Jobs at ${doc.company.name} | JOIN</title></head><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></body></html>`;
 }
 
 function greenhouse(file: string, board: string, page: number): unknown {
