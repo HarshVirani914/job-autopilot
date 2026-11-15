@@ -16,5 +16,8 @@ The file names `documents.yml` expects:
 | `deans-list-certificate.pdf` | The dean's list certificate |
 | `techstaunch-experience-letter.pdf` | The TechStaunch experience letter |
 
-Each must be an unencrypted PDF, so it can be merged into the Anlagen PDF. The Oracle and
+Each is one file for every application, whatever the posting's language: it is either
+bilingual (German and English in the same document) or English only. Only the upload
+name changes with the language. Each must be an unencrypted PDF, so it can be merged
+into the Anlagen PDF. The Oracle and
 Anthropic certificates do not belong here: they are already on the CV.
