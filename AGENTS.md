@@ -23,7 +23,7 @@ Single-context: one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agent
 
 Every ticket implementation follows the setup from issue #2:
 
-- TypeScript in strict mode (`tsconfig.json`), run directly by Node 24 type stripping. Use
+- TypeScript in strict mode (`tsconfig.json`), run directly by Node 26 type stripping. Use
   only erasable syntax (no `enum`, `namespace` or parameter properties) and import local
   files with their `.ts` extension.
 - `npm run typecheck` (`tsc --noEmit`) and `npm test` must pass; CI runs both on every push.
