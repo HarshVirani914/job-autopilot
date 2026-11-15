@@ -103,6 +103,7 @@ interface PostingRow {
   merge_key: string;
   canonical_id: string | null;
   removed_at: string | null;
+  detail_read_at: string | null;
 }
 
 const JOB_SELECT = `
@@ -147,7 +148,8 @@ CREATE TABLE IF NOT EXISTS postings (
   board TEXT NOT NULL DEFAULT '',
   merge_key TEXT NOT NULL DEFAULT '',
   canonical_id TEXT,
-  removed_at TEXT
+  removed_at TEXT,
+  detail_read_at TEXT
 );
 `;
 
@@ -267,14 +269,14 @@ export class RunStore {
     const ts = this.#timestamp();
     this.#db
       .prepare(
-        `INSERT INTO postings (id, source, source_id, board, company, title, location, description, posted_at, apply_url, content_hash, merge_key, first_seen, last_seen)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO postings (id, source, source_id, board, company, title, location, description, posted_at, apply_url, content_hash, merge_key, first_seen, last_seen, detail_read_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET board = excluded.board, company = excluded.company, title = excluded.title,
            location = excluded.location, description = excluded.description, posted_at = excluded.posted_at,
            apply_url = excluded.apply_url, content_hash = excluded.content_hash, merge_key = excluded.merge_key,
-           last_seen = excluded.last_seen, removed_at = NULL`,
+           last_seen = excluded.last_seen, removed_at = NULL, detail_read_at = excluded.detail_read_at`,
       )
-      .run(p.id, p.source, p.sourceId, p.board, p.company, p.title, p.location, p.description, p.postedAt, p.applyUrl, p.contentHash, mergeKey, ts, ts);
+      .run(p.id, p.source, p.sourceId, p.board, p.company, p.title, p.location, p.description, p.postedAt, p.applyUrl, p.contentHash, mergeKey, ts, ts, p.detailReadAt ?? null);
     if (!prev && mergeKey !== "") {
       const twin = this.#db
         .prepare(
@@ -409,6 +411,7 @@ export class RunStore {
     add("postings", "merge_key", "TEXT NOT NULL DEFAULT ''");
     add("postings", "canonical_id", "TEXT");
     add("postings", "removed_at", "TEXT");
+    add("postings", "detail_read_at", "TEXT");
   }
 
   #toJob(r: JobRow): Job {
@@ -498,6 +501,7 @@ function toPosting(r: PostingRow): Posting {
     mergeKey: r.merge_key,
     canonicalId: r.canonical_id,
     removedAt: r.removed_at,
+    ...(r.detail_read_at === null ? {} : { detailReadAt: r.detail_read_at }),
   };
 }
 

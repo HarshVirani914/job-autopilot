@@ -233,3 +233,42 @@ for (const system of ["lever", "ashby", "smartrecruiters", "workday"] as const) 
     });
   });
 }
+
+describe("source settings", () => {
+  test("a company named for the source replaces the board slug", async () => {
+    await kit.startServer();
+    await kit.startInDiscovery();
+    await kit.discoverFrom({ system: "lever", board: "acme", company: "Acme Robotics" });
+    assert.equal((await kit.job("lv-1001", "lever")).company, "Acme Robotics");
+  });
+
+  test("a recent detail is reused instead of read again", async () => {
+    const detailsRead = (system: "smartrecruiters" | "workday"): number =>
+      kit.servers[system].log.filter((r) => r.method === "GET" && !r.path.includes("?")).length;
+    const ACME = "https://acme.wd3.myworkdayjobs.com/External";
+    const read = (): Promise<BoardView[]> =>
+      kit.discoverFrom({ system: "smartrecruiters", board: "acme" }, { system: "workday", board: ACME });
+
+    await kit.startServer();
+    await kit.startInDiscovery();
+    await read();
+    // Three details each; one SmartRecruiters and one Workday answer 404.
+    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [3, 3]);
+
+    // Six days later: only the details that had none (404) are asked for again.
+    await kit.finishRun();
+    await kit.restartAt("2026-11-21T20:00:00.000Z");
+    await kit.startInDiscovery();
+    const [sr, wd] = await read();
+    assert.deepEqual([sr?.found, sr?.changed, wd?.found, wd?.changed], [3, 0, 3, 0]);
+    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [4, 4]);
+    assert.match((await kit.job("744000001", "smartrecruiters")).reason ?? "", /^german: requires C1/, "the reused description still filters");
+
+    // Eight days after the first read the details are read again.
+    await kit.finishRun();
+    await kit.restartAt("2026-11-23T20:00:00.000Z");
+    await kit.startInDiscovery();
+    await read();
+    assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [7, 7]);
+  });
+});

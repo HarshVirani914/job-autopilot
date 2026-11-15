@@ -1,8 +1,10 @@
 // Per-posting detail requests for adapters whose listing carries no description
 // (SmartRecruiters, Workday). They run in parallel; the limiter keeps them to the
-// host's concurrency and rate.
+// host's concurrency and rate. A detail read recently is reused rather than read
+// again, which keeps a nightly run to a few requests per unchanged board.
 
 import type { HostLimiter, JsonRequest } from "./limiter.ts";
+import type { AdapterContext, NormalisedPosting } from "./posting.ts";
 
 export interface Details<T> {
   /** Each item with its detail body, or null when the source has no detail for it (404). */
@@ -36,4 +38,21 @@ export async function fetchDetails<T>(
     }
   }
   return out;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The stored posting `id` as read last time, when its detail may be reused instead of
+ * read again: the detail is younger than detailMaxAgeDays, the posting is still
+ * listed, and the listing still shows the same title. A changed description inside
+ * that window is picked up when the window ends.
+ */
+export function reusableDetail(ctx: AdapterContext, id: string, board: string, title: string): NormalisedPosting | null {
+  if (ctx.detailMaxAgeDays <= 0) return null;
+  const stored = ctx.stored(id);
+  if (!stored || stored.removedAt !== null || stored.detailReadAt === undefined || stored.title !== title) return null;
+  if (ctx.now.getTime() - Date.parse(stored.detailReadAt) >= ctx.detailMaxAgeDays * DAY_MS) return null;
+  const { id: _, source, sourceId, company, location, description, postedAt, applyUrl, contentHash, detailReadAt } = stored;
+  return { id, source, sourceId, board, company, title, location, description, postedAt, applyUrl, contentHash, detailReadAt };
 }

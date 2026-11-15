@@ -86,3 +86,25 @@ test("requests to one host keep to the concurrency and requests-per-second limit
   const early = log.findIndex((r, k) => r.at - first < k * 10 - 15);
   assert.equal(early, -1, `request ${early} arrived ${(log[early]?.at ?? 0) - first} ms after the first`);
 });
+
+test("boards on different hosts are read at once, boards on one host in turn", async () => {
+  kit.servers.greenhouse.delayMs = 150;
+  kit.servers.lever.delayMs = 150;
+  await inDiscovery();
+  const reports = await kit.discoverFrom(
+    { system: "greenhouse", board: "acme" },
+    { system: "greenhouse", board: "paged" },
+    { system: "lever", board: "acme" },
+  );
+  // Reports keep the order asked for.
+  assert.deepEqual(reports.map((r) => [r.system, r.board, r.error]), [
+    ["greenhouse", "acme", null],
+    ["greenhouse", "paged", null],
+    ["lever", "acme", null],
+  ]);
+  const [acme, paged] = kit.servers.greenhouse.log;
+  const [lever] = kit.servers.lever.log;
+  assert.ok(acme && paged && lever);
+  assert.ok(lever.at - acme.at < 100, "the Lever board did not wait for the Greenhouse boards");
+  assert.ok(paged.at - acme.at >= 140, "the second Greenhouse board waited for the first");
+});
