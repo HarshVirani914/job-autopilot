@@ -2,6 +2,7 @@
 // duplicates, skip what the tracker already has, filter and score the rest as jobs of
 // the open run, then keep the top N by score.
 
+import { boardKeyOf, type CollectedBoard, type CollectedSet } from "../collect/set.ts";
 import type { RegistryEntry, RegistryFilter, RunStore } from "../pipeline/store.ts";
 import { mergeKey } from "./dedupe.ts";
 import { hardFilterReason, titlePasses } from "./filters.ts";
@@ -41,6 +42,8 @@ export interface DiscoveryConfig {
   seedsDir: string;
   /** companies.yml: the companies Harsh adds to the registry by hand. */
   companiesPath: string;
+  /** The collected set the scheduled collection made, downloaded before the run. */
+  collectedPath: string;
   /** API base URLs per source. */
   apis: SourceApis;
   now: () => Date;
@@ -52,6 +55,7 @@ export const defaultDiscoveryConfig: DiscoveryConfig = {
   trackerPath: "../Resumes/applications/tracker.yml",
   seedsDir: "registry/seeds",
   companiesPath: "companies.yml",
+  collectedPath: "runs/collected/collected.json.gz",
   apis: DEFAULT_APIS,
   now: () => new Date(),
 };
@@ -69,6 +73,8 @@ export interface SourceRef {
 export interface BoardReport {
   system: Source;
   board: string;
+  /** Where the postings came from: the collected set, or a read of the board now. */
+  origin: "collected" | "local";
   /** Postings normalised from the board. */
   found: number;
   /** Jobs added to the run (postings the run did not have yet). */
@@ -134,12 +140,17 @@ export function configuredBatchSize(config: DiscoveryConfig): number {
  * in the given order, so a bot wall still stops the ones after it. Results are stored
  * in the given order whatever order the fetches finish in, so which posting a job
  * keeps as its own does not depend on timing.
+ *
+ * With a collected set, a source the set read completely is stored from the set, with
+ * the first-seen and last-seen times the collection gave; the others (not in the set,
+ * or failed there) are read now.
  */
 export async function runDiscovery(
   store: RunStore,
   sources: SourceRef[],
   config: DiscoveryConfig,
   limiters: RunLimiters,
+  collected: CollectedSet | null = null,
 ): Promise<BoardReport[]> {
   const run = store.runningRunIn("discovery");
   const ctx: Context = {
@@ -150,18 +161,26 @@ export async function runDiscovery(
     now: config.now(),
   };
 
+  const complete = new Map<string, CollectedBoard>();
+  for (const b of collected?.boards ?? []) if (b.error === null) complete.set(boardKeyOf(b.system, b.board), b);
+  const fromSet = sources.map((s) => complete.get(boardKeyOf(s.system, s.board)) ?? null);
+  const local = sources.filter((_, i) => fromSet[i] === null);
+
   const adapter = adapterContext(store, ctx.search, config, limiters.for(run.id, ctx.search.limits), ctx.now);
-  const fetched = fetchInParallel(sources, ctx.search.parallelBoards, (s) => boardHost(s.system, s.board, config.apis), (s) =>
+  const fetched = fetchInParallel(local, ctx.search.parallelBoards, (s) => boardHost(s.system, s.board, config.apis), (s) =>
     fetchBoard(s.system, s.board, adapter),
   );
 
   const reports: BoardReport[] = [];
+  let next = 0;
   try {
     for (const [i, source] of sources.entries()) {
-      const read = await (fetched.results[i] as Promise<BoardResult>);
+      const set = fromSet[i] ?? null;
+      const read: BoardResult = set === null ? await (fetched.results[next++] as Promise<BoardResult>) : collectedRead(set);
       // Checked again after the fetch: a stop that arrived meanwhile wins.
       store.runningRunIn("discovery");
-      const report = storeBoard(store, source, withCompany(read, source.company), ctx);
+      const seen = set === null ? null : new Map(set.postings.map((p) => [p.id, { firstSeen: p.firstSeen, lastSeen: p.lastSeen }]));
+      const report = storeBoard(store, source, withCompany(read, source.company), ctx, seen);
       report.discovered = noteInRegistry(store, source, read, ctx.search.pruneAfter);
       reports.push(report);
     }
@@ -169,6 +188,16 @@ export async function runDiscovery(
     fetched.halt();
   }
   return reports;
+}
+
+/** A board the collected set read completely, as an adapter would have returned it. */
+function collectedRead(b: CollectedBoard): BoardResult {
+  return {
+    board: b.board,
+    postings: b.postings.map(({ firstSeen: _f, lastSeen: _l, ...p }) => p),
+    rejected: b.rejected,
+    error: null,
+  };
 }
 
 function adapterContext(store: RunStore, search: SearchConfig, config: DiscoveryConfig, limiter: HostLimiter, now: Date): AdapterContext {
@@ -293,7 +322,7 @@ export async function validateRegistry(
 }
 
 /** Overrides the company the source gave with the one search.yml names for the board. */
-function withCompany(read: BoardResult, company: string | undefined): BoardResult {
+export function withCompany(read: BoardResult, company: string | undefined): BoardResult {
   if (company === undefined) return read;
   return {
     ...read,
@@ -309,7 +338,7 @@ function withCompany(read: BoardResult, company: string | undefined): BoardResul
  * the items of a group one after another in their given order. halt() starts no
  * further fetches; those running finish and are dropped.
  */
-function fetchInParallel<T, R>(
+export function fetchInParallel<T, R>(
   items: T[],
   parallel: number,
   keyOf: (item: T) => string,
@@ -344,10 +373,17 @@ function fetchInParallel<T, R>(
 }
 
 /** Stores one board's postings as jobs of the run and evaluates the new and changed ones. */
-function storeBoard(store: RunStore, source: SourceRef, board: BoardResult, ctx: Context): BoardReport {
+function storeBoard(
+  store: RunStore,
+  source: SourceRef,
+  board: BoardResult,
+  ctx: Context,
+  seen: Map<string, { firstSeen: string; lastSeen: string }> | null,
+): BoardReport {
   const report: BoardReport = {
     system: source.system,
     board: source.board,
+    origin: seen === null ? "local" : "collected",
     found: board.postings.length,
     added: 0,
     changed: 0,
@@ -361,7 +397,7 @@ function storeBoard(store: RunStore, source: SourceRef, board: BoardResult, ctx:
   };
   store.transaction(() => {
     for (const normalised of board.postings) {
-      const { posting, change } = store.upsertPosting(normalised, mergeKey(normalised));
+      const { posting, change } = store.upsertPosting(normalised, mergeKey(normalised), seen?.get(normalised.id));
       const jobId = posting.canonicalId ?? posting.id;
       if (posting.canonicalId !== null) report.merged++;
       const state = store.jobState(jobId);

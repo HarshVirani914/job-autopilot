@@ -33,7 +33,13 @@ export class PipelineHarness {
   }
 
   async start(): Promise<void> {
-    const env: Record<string, string> = { ...this.env, AUTOPILOT_STATE_DB: this.dbPath };
+    // The collected set defaults into the test's own folder, so a set downloaded into
+    // runs/ of the checkout never reaches a test.
+    const env: Record<string, string> = {
+      AUTOPILOT_COLLECTED: join(this.dir, "collected.json.gz"),
+      ...this.env,
+      AUTOPILOT_STATE_DB: this.dbPath,
+    };
     if (process.env["PATH"]) env["PATH"] = process.env["PATH"];
     this.#transport = new StdioClientTransport({
       command: process.execPath,
