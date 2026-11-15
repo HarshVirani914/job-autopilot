@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+// Check the issue #3 prerequisites without printing any secret.
+//
+//   node scripts/check-prereqs.mjs [--mailbox jobs@harshvirani.dev]
+//
+// 1. Keychain holds job-autopilot.lisa, .mailflare and .vault.
+// 2. application_details in the Resumes profile has no empty field.
+// 3. The Mailflare MCP key works, sees exactly the one mailbox, and is refused
+//    for drafting, organising, send review and calendar tools (read and search only).
+// Plain Node 18+, no dependencies.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const MCP_URL = process.env.MAILFLARE_MCP_URL ?? "https://mailflare.harshvirani-91.workers.dev/mcp";
+const PROFILE = process.env.RESUMES_PROFILE ?? join(homedir(), "Desktop/Data/Harsh/Resumes/profile/personal_profile.yml");
+const argMailbox = process.argv.indexOf("--mailbox");
+const MAILBOX = argMailbox > 0 ? process.argv[argMailbox + 1] : "jobs@harshvirani.dev";
+
+let failures = 0;
+const ok = (msg) => console.log(`  ok    ${msg}`);
+const bad = (msg) => { failures++; console.log(`  FAIL  ${msg}`); };
+
+function keychain(service) {
+  try {
+    return execFileSync("security", ["find-generic-password", "-a", process.env.USER, "-s", service, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch { return null; }
+}
+
+console.log("Keychain");
+const secrets = {};
+for (const name of ["lisa", "mailflare", "vault"]) {
+  secrets[name] = keychain(`job-autopilot.${name}`);
+  secrets[name] ? ok(`job-autopilot.${name} present`) : bad(`job-autopilot.${name} missing (bash scripts/keychain-setup.sh ${name})`);
+}
+if (secrets.vault && !secrets.vault.startsWith("AGE-SECRET-KEY-")) bad("job-autopilot.vault is not an age identity");
+
+console.log("Profile application_details");
+try {
+  const lines = readFileSync(PROFILE, "utf8").split("\n");
+  const start = lines.findIndex((l) => l.startsWith("application_details:"));
+  if (start < 0) throw new Error("block not found");
+  let end = lines.findIndex((l, i) => i > start && /^\S/.test(l) && !l.startsWith("#"));
+  if (end < 0) end = lines.length;
+  const empty = lines.slice(start + 1, end)
+    .map((l) => l.replace(/\s+#.*$/, ""))
+    .filter((l) => /:\s*(""|''|null|~)\s*$/.test(l))
+    .map((l) => l.trim().split(":")[0]);
+  empty.length ? bad(`empty fields: ${empty.join(", ")}`) : ok("all fields filled");
+} catch (e) { bad(`cannot read ${PROFILE}: ${e.message}`); }
+
+console.log(`Mailflare MCP key (${MCP_URL})`);
+if (secrets.mailflare) {
+  let id = 0;
+  const rpc = async (method, params) => {
+    const res = await fetch(MCP_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${secrets.mailflare}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    const json = text.trimStart().startsWith("{") ? text : text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).pop();
+    const msg = JSON.parse(json);
+    if (msg.error) throw new Error(msg.error.message);
+    return msg.result;
+  };
+  const call = async (name, args) => {
+    const r = await rpc("tools/call", { name, arguments: args });
+    return { isError: !!r.isError, body: r.content?.[0]?.text ?? "" };
+  };
+  try {
+    await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "job-autopilot-check", version: "0" } });
+    ok("key accepted");
+    const boxes = await call("list_mailboxes", {});
+    const list = boxes.isError ? [] : JSON.parse(boxes.body);
+    if (boxes.isError) bad(`list_mailboxes refused: ${boxes.body} (key needs "Read mail")`);
+    else if (list.length !== 1) bad(`key sees ${list.length} mailboxes (${list.map((b) => b.address).join(", ")}); it must see only ${MAILBOX}`);
+    else if (list[0].address.toLowerCase() !== MAILBOX.toLowerCase()) bad(`key sees ${list[0].address}, expected ${MAILBOX}`);
+    else ok(`sees only ${MAILBOX}`);
+    const mailboxId = list[0]?.id;
+    if (mailboxId) {
+      const search = await call("search_emails", { mailboxId, query: "verification" });
+      search.isError && /Permission denied/.test(search.body) ? bad("search_emails refused") : ok("search_emails allowed");
+      const mustDeny = [
+        ["draft_email", { mailboxId, to: "nobody@example.invalid", subject: "x", body: "x" }],
+        ["mark_email_read", { mailboxId, emailId: "none", read: true }],
+        ["request_send", { mailboxId, draftId: "none", expectedRevision: 1 }],
+        ["get_schedule", { start: new Date().toISOString(), end: new Date(Date.now() + 86400000).toISOString() }],
+      ];
+      for (const [name, args] of mustDeny) {
+        let r;
+        try { r = await call(name, args); } catch (e) { ok(`${name} not available (${e.message})`); continue; }
+        r.isError && /Permission denied/.test(r.body) ? ok(`${name} refused`) : bad(`${name} NOT refused: the key has more than read access. Recreate it with only "Read mail".`);
+      }
+    }
+  } catch (e) { bad(`MCP call failed: ${e.message}`); }
+} else bad("skipped: no Mailflare key in Keychain");
+
+console.log(failures ? `\n${failures} check(s) failed.` : "\nAll prerequisite checks passed.");
+process.exit(failures ? 1 : 0);
