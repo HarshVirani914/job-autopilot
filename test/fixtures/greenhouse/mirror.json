@@ -1,0 +1,31 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/mirror/jobs/9401",
+      "location": {
+        "name": "Munich, Bavaria, Germany"
+      },
+      "id": 9401,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent:in AI Agents",
+      "company_name": "Mirror",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python and LangChain, on another board.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/mirror/jobs/9402",
+      "location": {
+        "name": "Hamburg, Germany"
+      },
+      "id": 9402,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Frontend",
+      "company_name": "Mirror",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;React.&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 2
+  }
+}

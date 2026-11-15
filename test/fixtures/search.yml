@@ -1,0 +1,27 @@
+# Test search config, shaped like search.yml at the repository root.
+titles:
+  en: [AI, ML, Machine Learning, Engineer, Software, Data Science, NLP, LLM, RAG, Python, Frontend]
+  de: [KI]
+exclusions: [Sales]
+locations:
+  inside: [Germany, Deutschland, Berlin, Munich, München, Nuremberg, Nürnberg, Hamburg, Hof]
+  remote_open_to: [EMEA, Europe, EU, DACH]
+freshness_days: 30
+german:
+  max_level: B2
+sources:
+  - { system: greenhouse, board: acme }
+scoring:
+  weights: { must_haves: 0.5, role_type: 0.25, freshness: 0.15, angle: 0.1 }
+  role_type: { student: 1.0, full_time_after_study: 0.8, other: 0.6 }
+  must_haves:
+    also_covered: [machine learning]
+    known_terms: [java, kubernetes, scala, spark]
+  angles:
+    full_at: 6
+    keywords:
+      ai-engineering: [llm, rag, agents, langchain, machine learning, pytorch, python]
+      full-stack: [react, typescript, frontend, backend]
+dedupe:
+  title_similarity: 0.75
+batch_size: 15

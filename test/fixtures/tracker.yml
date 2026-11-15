@@ -1,0 +1,15 @@
+# Test tracker, shaped like Resumes/applications/tracker.yml.
+- company: Applied Corp GmbH
+  role: Werkstudent:in Machine Learning (m/w/d)
+  folder: applications/AppliedCorp_ML
+  source_url: ''
+  status: Applied
+  date_added: '2026-10-01'
+  archived: false
+- company: Linked AG
+  role: Something Else Entirely
+  folder: applications/Linked
+  source_url: https://boards.greenhouse.io/dupes/jobs/9300003
+  status: Rejected
+  date_added: '2026-09-01'
+  archived: true
