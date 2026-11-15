@@ -9,8 +9,8 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [input] = process.argv.slice(2);
-if (!input) throw new Error("usage: node scripts/build-places.ts cities500.txt");
+const [input, countryInfo] = process.argv.slice(2);
+if (!input || !countryInfo) throw new Error("usage: node scripts/build-places.ts cities500.txt countryInfo.txt");
 
 const LATIN = /^[\p{Script=Latin}][\p{Script=Latin}\p{M}' .-]*$/u;
 const german = new Set<string>();
@@ -40,3 +40,13 @@ const lines = [
 const unique = [...new Map(lines.map((l) => [key(l), l])).values()];
 writeFileSync(new URL("../data/geonames/places.tsv", import.meta.url), `${unique.join("\n")}\n`);
 console.log(`${unique.length} names (${germanKeys.size} German)`);
+
+const codes = readFileSync(countryInfo, "utf8")
+  .split("\n")
+  .filter((l) => l !== "" && !l.startsWith("#"))
+  .map((l) => l.split("\t"))
+  .filter(([iso2, iso3]) => /^[A-Z]{2}$/.test(iso2 ?? "") && /^[A-Z]{3}$/.test(iso3 ?? ""))
+  .map(([iso2, iso3]) => `${iso3}\t${iso2}`)
+  .sort();
+writeFileSync(new URL("../data/geonames/countries.tsv", import.meta.url), `${codes.join("\n")}\n`);
+console.log(`${codes.length} country codes`);

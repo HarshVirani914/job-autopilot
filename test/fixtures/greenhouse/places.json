@@ -155,9 +155,21 @@
       "company_name": "Places GmbH",
       "first_published": "2026-11-14T08:00:00+01:00",
       "content": "&lt;p&gt;Build software.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/places/jobs/9314",
+      "location": {
+        "name": "IRL-Munster-Remote (Hybrid)"
+      },
+      "id": 9314,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Data Engineer",
+      "company_name": "Places GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Build software.&lt;/p&gt;"
     }
   ],
   "meta": {
-    "total": 13
+    "total": 14
   }
 }

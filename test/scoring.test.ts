@@ -110,6 +110,8 @@ describe("search.yml filters", () => {
     // Worth is a German town; "Fort Worth, TX" is not, but Ditzingen next to it is.
     assert.deepEqual(await state("9313"), ["filtered", "location: onsite in Fort Worth, TX, outside Germany"]);
     assert.deepEqual(await state("9312"), ["discovered", null]);
+    // Munster is a German town too; the three-letter code before it names Ireland.
+    assert.deepEqual(await state("9314"), ["filtered", "location: remote role limited to IRL-Munster-Remote (Hybrid), outside Germany"]);
     // A German town not in search.yml, a German place next to a foreign one, a name
     // that is German and foreign (Neuenburg am Rhein, Neuchâtel), and a location
     // naming no place at all all pass.

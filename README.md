@@ -211,8 +211,9 @@ npm test              # node --test, driving the server as an MCP client
 - The Germany location signals in `search.yml` (`locations.inside`) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.
-- The place list in `data/geonames/places.tsv` is built by `scripts/build-places.ts`
-  from [GeoNames](https://www.geonames.org) `cities500.txt`, licensed under
+- The place list and country codes in `data/geonames/` are built by
+  `scripts/build-places.ts` from [GeoNames](https://www.geonames.org) `cities500.txt`
+  and `countryInfo.txt`, licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `data/geonames/README.md`
   records the download.
 - The titles, exclusions and Greenhouse boards in `search.yml` were seeded from the
