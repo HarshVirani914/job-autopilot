@@ -187,7 +187,8 @@ describe("Workday CXS adapter", () => {
 });
 
 // The failure cases every adapter shares, run against each system's fixture host.
-const BOARD: Record<Exclude<System, "greenhouse">, (name: string) => string> = {
+// The Bundesagentur reads searches, not boards; test/bundesagentur.test.ts covers its failures.
+const BOARD: Record<Exclude<System, "greenhouse" | "bundesagentur">, (name: string) => string> = {
   lever: (name) => name,
   ashby: (name) => name,
   smartrecruiters: (name) => name,
@@ -201,7 +202,7 @@ const BOARD: Record<Exclude<System, "greenhouse">, (name: string) => string> = {
 };
 const FOUND = { lever: 3, ashby: 2, smartrecruiters: 3, workday: 3, personio: 3, recruitee: 3, join: 3, workable: 4, softgarden: 3, dvinci: 3 };
 
-for (const system of SYSTEMS.filter((s) => s !== "greenhouse")) {
+for (const system of SYSTEMS.filter((s) => s !== "greenhouse" && s !== "bundesagentur")) {
   const board = BOARD[system];
 
   describe(`${system} adapter failures`, () => {

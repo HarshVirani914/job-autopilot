@@ -1,0 +1,11 @@
+{
+  "v4": [
+    {
+      "refnr": "10001-3000000001-S",
+      "titel": "Werkstudent Python Entwicklung",
+      "arbeitgeber": "Code GmbH",
+      "aktuelleVeroeffentlichungsdatum": "2026-11-14",
+      "arbeitsort": { "ort": "Hof", "region": "Bayern", "land": "Deutschland" }
+    }
+  ]
+}
