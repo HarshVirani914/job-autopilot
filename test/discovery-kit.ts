@@ -51,7 +51,19 @@ export const TRACKER = new URL("./fixtures/tracker.yml", import.meta.url).pathna
 // before the cutoff day 21), and enrolment ends 31 May 2027.
 export const NOW = "2026-11-15T20:00:00.000Z";
 
-export const SYSTEMS = ["greenhouse", "lever", "ashby", "smartrecruiters", "workday"] as const;
+export const SYSTEMS = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "smartrecruiters",
+  "workday",
+  "personio",
+  "recruitee",
+  "join",
+  "workable",
+  "softgarden",
+  "dvinci",
+] as const;
 export type System = (typeof SYSTEMS)[number];
 
 /** The id the spec defines: a hash of the source and the source's own posting id (Greenhouse). */
@@ -71,6 +83,13 @@ const API_ENV: Record<System, [string, string]> = {
   ashby: ["AUTOPILOT_ASHBY_API", ""],
   smartrecruiters: ["AUTOPILOT_SMARTRECRUITERS_API", ""],
   workday: ["AUTOPILOT_WORKDAY_API", ""],
+  // Each account of these has a host of its own; the fixture server takes it as a path.
+  personio: ["AUTOPILOT_PERSONIO_API", "/tenant/{board}"],
+  recruitee: ["AUTOPILOT_RECRUITEE_API", "/tenant/{board}"],
+  softgarden: ["AUTOPILOT_SOFTGARDEN_API", "/tenant/{board}"],
+  dvinci: ["AUTOPILOT_DVINCI_API", "/tenant/{board}"],
+  join: ["AUTOPILOT_JOIN_API", ""],
+  workable: ["AUTOPILOT_WORKABLE_API", ""],
 };
 
 export class DiscoveryKit {

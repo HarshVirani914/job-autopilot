@@ -6,8 +6,11 @@
 // AUTOPILOT_TRACKER sets Harsh's application tracker, read-only
 //   (default: ../Resumes/applications/tracker.yml).
 // AUTOPILOT_GREENHOUSE_API, AUTOPILOT_LEVER_API (both Lever regions), AUTOPILOT_ASHBY_API,
-//   AUTOPILOT_SMARTRECRUITERS_API and AUTOPILOT_WORKDAY_API (in place of each tenant's
-//   own origin) set the source API base URLs (tests point them at fixtures).
+//   AUTOPILOT_SMARTRECRUITERS_API, AUTOPILOT_WORKDAY_API (in place of each tenant's
+//   own origin), AUTOPILOT_JOIN_API, AUTOPILOT_WORKABLE_API and AUTOPILOT_PERSONIO_API,
+//   AUTOPILOT_RECRUITEE_API, AUTOPILOT_SOFTGARDEN_API, AUTOPILOT_DVINCI_API (each a
+//   template whose {board} is the account name) set the source API base URLs (tests
+//   point them at fixtures).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -35,6 +38,12 @@ const server = createPipelineServer(store, {
     ashby: env["AUTOPILOT_ASHBY_API"] ?? apis.ashby,
     smartrecruiters: env["AUTOPILOT_SMARTRECRUITERS_API"] ?? apis.smartrecruiters,
     workday: env["AUTOPILOT_WORKDAY_API"] ?? apis.workday,
+    personio: env["AUTOPILOT_PERSONIO_API"] ?? apis.personio,
+    recruitee: env["AUTOPILOT_RECRUITEE_API"] ?? apis.recruitee,
+    join: env["AUTOPILOT_JOIN_API"] ?? apis.join,
+    workable: env["AUTOPILOT_WORKABLE_API"] ?? apis.workable,
+    softgarden: env["AUTOPILOT_SOFTGARDEN_API"] ?? apis.softgarden,
+    dvinci: env["AUTOPILOT_DVINCI_API"] ?? apis.dvinci,
   },
   now,
 });

@@ -1,0 +1,110 @@
+{
+  "meta": {
+    "llms": "https://acme.career.softgarden.de/llms.txt",
+    "source": "https://acme.career.softgarden.de/",
+    "schema": "https://schema.org/JobPosting"
+  },
+  "@context": "https://schema.org",
+  "@type": "DataFeed",
+  "name": "Active job ads",
+  "dateModified": "2026-11-15T14:23:32.074Z",
+  "numberOfItems": 6,
+  "dataFeedElement": [
+    {
+      "@type": "DataFeedItem",
+      "dateModified": "2026-11-13T14:10:36.000Z",
+      "item": {
+        "@type": "JobPosting",
+        "title": "Werkstudent Softwareentwicklung KI (m/w/d)",
+        "url": "https://acme.career.softgarden.de/jobs/67000001/Werkstudent-Softwareentwicklung-KI-m-w-d/",
+        "datePosted": "2026-11-12T09:00:00.000+01:00",
+        "identifier": { "name": "Acme Maschinenbau GmbH", "@type": "PropertyValue", "value": 67000001 },
+        "description": "<b>Deine Aufgaben</b>\n<p>Du entwickelst KI-Anwendungen in Python.</p>\n<p>Gute Deutschkenntnisse (B2)</p>",
+        "employmentType": "PART_TIME",
+        "hiringOrganization": {
+          "@id": "https://acme.career.softgarden.de",
+          "url": "https://acme.career.softgarden.de",
+          "name": "Acme Maschinenbau GmbH",
+          "@type": "Organization",
+          "industry": "Mechanical Engineering"
+        },
+        "jobLocation": {
+          "@type": "Place",
+          "address": {
+            "@type": "PostalAddress",
+            "postalCode": "-",
+            "addressRegion": "Bayern",
+            "streetAddress": "-",
+            "addressCountry": "Deutschland",
+            "addressLocality": "-"
+          }
+        }
+      }
+    },
+    {
+      "@type": "DataFeedItem",
+      "dateModified": "2026-11-11T07:17:59.000Z",
+      "item": {
+        "@type": "JobPosting",
+        "title": "Software Engineer Python (m/w/d)",
+        "url": "https://acme.career.softgarden.de/jobs/67000002/Software-Engineer-Python-m-w-d/",
+        "datePosted": "2026-11-10T15:14:24.910+01:00",
+        "identifier": { "name": "Acme Maschinenbau GmbH", "@type": "PropertyValue", "value": 67000002 },
+        "description": "<p>Du baust unsere Plattform.</p><ul><li>Verhandlungssichere Deutschkenntnisse (C1)</li></ul>",
+        "employmentType": "FULL_TIME",
+        "hiringOrganization": { "name": "Acme Maschinenbau GmbH", "@type": "Organization" },
+        "jobLocation": [
+          {
+            "@type": "Place",
+            "address": { "@type": "PostalAddress", "postalCode": "20095", "addressRegion": "Hamburg", "addressCountry": "Deutschland", "addressLocality": "Hamburg" }
+          },
+          {
+            "@type": "Place",
+            "address": { "@type": "PostalAddress", "postalCode": "10115", "addressRegion": "Berlin", "addressCountry": "Deutschland", "addressLocality": "Berlin" }
+          }
+        ]
+      }
+    },
+    {
+      "@type": "DataFeedItem",
+      "dateModified": "2026-11-09T07:17:59.000Z",
+      "item": {
+        "@type": "JobPosting",
+        "title": "Data Engineer (m/w/d)",
+        "url": "https://acme.career.softgarden.de/jobs/67000003/Data-Engineer-m-w-d/",
+        "datePosted": "2026-11-09T08:00:00.000+01:00",
+        "identifier": { "name": "Acme Maschinenbau GmbH", "@type": "PropertyValue", "value": 67000003 },
+        "description": "<p>Du baust Datenpipelines.</p>",
+        "employmentType": "FULL_TIME",
+        "jobLocationType": "TELECOMMUTE",
+        "jobLocation": {
+          "@type": "Place",
+          "address": { "@type": "PostalAddress", "postalCode": "-", "addressRegion": "-", "streetAddress": "-", "addressCountry": "Deutschland", "addressLocality": "-" }
+        }
+      }
+    },
+    {
+      "@type": "DataFeedItem",
+      "dateModified": "2026-10-01T07:17:59.000Z",
+      "item": {
+        "@type": "JobPosting",
+        "title": "KI Entwickler (m/w/d)",
+        "url": "https://acme.career.softgarden.de/jobs/67000004/KI-Entwickler-m-w-d/",
+        "datePosted": "2026-10-01T08:00:00.000+02:00",
+        "validThrough": "2026-11-01T00:00:00.000+01:00",
+        "identifier": { "name": "Acme Maschinenbau GmbH", "@type": "PropertyValue", "value": 67000004 },
+        "description": "<p>Die Bewerbungsfrist ist abgelaufen.</p>"
+      }
+    },
+    {
+      "@type": "DataFeedItem",
+      "item": {
+        "@type": "JobPosting",
+        "url": "https://acme.career.softgarden.de/jobs/67000005/",
+        "identifier": { "name": "Acme Maschinenbau GmbH", "@type": "PropertyValue", "value": 67000005 },
+        "description": "<p>Ohne Titel.</p>"
+      }
+    },
+    { "@type": "DataFeedItem", "dateModified": "2026-11-09T07:17:59.000Z" }
+  ]
+}

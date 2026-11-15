@@ -41,10 +41,22 @@ description, posted date, apply URL, first seen, last seen and content hash.
 | `ashby` | job board name | `GET /posting-api/job-board/{name}`, one response; unlisted postings skipped |
 | `smartrecruiters` | company identifier | `GET /v1/companies/{id}/postings`, 100 at a time by `offset`, plus one detail per posting for the description |
 | `workday` | careers URL `https://{company}.wdN.myworkdayjobs.com/{site}` | `POST /wday/cxs/{company}/{site}/jobs`, 20 at a time, plus one detail per posting; reposts of one requisition are one posting |
+| `personio` | account name (`acme` of `acme.jobs.personio.de`) | `GET https://{account}.jobs.personio.de/xml`, one XML feed |
+| `recruitee` | account name (`acme` of `acme.recruitee.com`) | `GET https://{account}.recruitee.com/api/offers/`, one response; offers not published or past their closing date skipped |
+| `join` | company slug (`acme` of `join.com/companies/acme`) | `GET /companies/{slug}` for the company id, then `POST /candidate-api/graphql` (`publicJobs`), 100 at a time; jobs not online skipped |
+| `workable` | account name (`acme` of `apply.workable.com/acme`) | `GET /api/v1/widget/accounts/{account}?details=true`, one response; a job listed once per location is one posting |
+| `softgarden` | account name (`acme` of `acme.career.softgarden.de`) | `GET https://{account}.career.softgarden.de/jobs.feed.json`, one schema.org feed; postings past `validThrough` skipped |
+| `dvinci` | account name (`acme` of `acme.dvinci-hr.com`) | `GET https://{account}.dvinci-hr.com/jobPublication/list.json`, one response; publications past their end date skipped |
 
 Lever, Ashby and Workday give no company name, only the board slug; a source in
 `search.yml` (or `run_discovery`) can add `company: "Name"`, which replaces what the
-source says, so the tracker and cross-source merging match.
+source says, so the tracker and cross-source merging match. Personio names the
+company only where the account sets a subcompany.
+
+All of these are read without an API key or login. Workable is read from the JSON
+behind its careers widget, not from its XML feed: that feed is one file with the jobs
+of every Workable customer (more than 600 MB), so it cannot be read per company.
+softgarden's and d.vinci's public lists were confirmed on 2026-11-15 (issue #9).
 
 An entry that cannot be normalised is reported in the board's `rejected` list with
 the reason. A board that cannot be read completely reports an `error`; postings read
@@ -103,8 +115,11 @@ evaluated again; a posting gone from a board that was read completely is marked
 removed and its job skipped.
 
 Other settings: `AUTOPILOT_GREENHOUSE_API`, `AUTOPILOT_LEVER_API` (both regions),
-`AUTOPILOT_ASHBY_API`, `AUTOPILOT_SMARTRECRUITERS_API` and `AUTOPILOT_WORKDAY_API` (in
-place of each tenant's own origin) override the source API base URLs, and
+`AUTOPILOT_ASHBY_API`, `AUTOPILOT_SMARTRECRUITERS_API`, `AUTOPILOT_WORKDAY_API` (in
+place of each tenant's own origin), `AUTOPILOT_JOIN_API`, `AUTOPILOT_WORKABLE_API` and
+`AUTOPILOT_PERSONIO_API`, `AUTOPILOT_RECRUITEE_API`, `AUTOPILOT_SOFTGARDEN_API`,
+`AUTOPILOT_DVINCI_API` (each a template whose `{board}` is the account name, as in
+`https://{board}.recruitee.com`) override the source API base URLs, and
 `AUTOPILOT_NOW` fixes the clock to an ISO timestamp (tests use them).
 
 Requires Node 26 (LTS) or later; `nvm use` picks the version from `.nvmrc`. TypeScript
@@ -127,6 +142,12 @@ npm test              # node --test, driving the server as an MCP client
   (`src/ats_scrapers/scrapers/`), and the 403/429 backoff with `Retry-After` in
   `src/discovery/limiter.ts` follows its `fetch.py`. MIT License, Copyright (c) 2026
   Kalil Bouzigues.
+- The Personio, Recruitee, Join, Workable, softgarden and d.vinci adapters are written
+  new. Their endpoints were checked against the scrapers of
+  [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers) (MIT License,
+  Copyright (c) 2026 Kalil Bouzigues), and the Join adapter (`src/discovery/join.ts`)
+  follows the request pattern of its `join_com.py`: the company id from the company
+  page, then the `publicJobs` GraphQL query.
 - The Germany location signals in `search.yml` (`locations.inside`) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.

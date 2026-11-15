@@ -181,6 +181,9 @@ german:
 # An entry may add company: "Name" to name the company in place of what the source
 # says. Lever, Ashby and Workday give only the board slug, which the tracker and
 # cross-source merging would not match.
+#
+# Systems: greenhouse, lever, ashby, smartrecruiters, workday, personio, recruitee,
+# join, workable, softgarden, dvinci. The README lists what each takes as its board.
 sources:
   # Germany
   - { system: greenhouse, board: celonis }
