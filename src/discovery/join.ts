@@ -2,7 +2,8 @@
 //
 // Two requests, neither needing a login. GET {api}/companies/{slug} is the company's
 // public page; the Next.js page data it embeds names the company's numeric id (and
-// its first five jobs only). POST {api}/candidate-api/graphql with the publicJobs
+// its first five jobs only), under `pageData` or `initialState` depending on which
+// version of the page join.com serves. POST {api}/candidate-api/graphql with the publicJobs
 // query, the one the page itself pages with, then lists the jobs 100 at a time with
 // their descriptions. join.com has served another tenant's page for a slug it does
 // not know yet, so the page's company must carry the slug asked for. A job that is
@@ -101,10 +102,17 @@ function companyOf(html: string): { id: number; name: string | null; domain: str
   } catch {
     return null;
   }
-  let company: unknown = data;
-  for (const key of ["props", "pageProps", "pageData", "company"]) company = isRecord(company) ? company[key] : undefined;
-  if (!isRecord(company) || typeof company["id"] !== "number") return null;
-  return { id: company["id"], name: text(company["name"]), domain: text(company["domain"]) };
+  let props: unknown = data;
+  for (const key of ["props", "pageProps"]) props = isRecord(props) ? props[key] : undefined;
+  if (!isRecord(props)) return null;
+  // join.com serves two versions of the page, which keep the company in different places.
+  for (const key of ["pageData", "initialState"]) {
+    const company = isRecord(props[key]) ? props[key]["company"] : undefined;
+    if (isRecord(company) && typeof company["id"] === "number") {
+      return { id: company["id"], name: text(company["name"]), domain: text(company["domain"]) };
+    }
+  }
+  return null;
 }
 
 function graphqlError(body: unknown): string {

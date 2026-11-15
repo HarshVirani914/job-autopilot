@@ -8,7 +8,10 @@
 // only jobs also published on Workable's own job board, so it cannot be read per
 // company. A job open in several places can be listed once per place, under one
 // shortcode: those entries are one posting with every place. Locations marked hidden
-// are left out. An unknown account answers 404.
+// are left out. An unknown account answers 404. Workable answered with a challenge
+// page (HTTP 429) after about 900 accounts read from one IP in a scan on 2026-11-15,
+// which the limiter turns into a stop for the host, so the list of Workable boards
+// should stay short.
 
 import { boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
 import { htmlToText, idOf, isRecord, isoDate, joined, preview, text, withWorkMode } from "./text.ts";

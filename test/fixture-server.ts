@@ -246,6 +246,8 @@ class Raw {
 }
 
 interface JoinFixture {
+  /** Which of the two page-data shapes the live site serves the page embeds; default "pageData". */
+  pageShape?: "pageData" | "initialState";
   company: { id: number; name: string; domain: string };
   items: unknown[];
 }
@@ -266,7 +268,8 @@ function joinBoard(body: string): string | null {
 
 /** The company page, with the Next.js page data the live page embeds (first five jobs only). */
 function joinPage(doc: JoinFixture): string {
-  const data = { props: { pageProps: { locale: "en-us", pageData: { job: null, jobs: { items: doc.items.slice(0, 5) }, company: doc.company } } } };
+  const state = { job: null, jobs: { items: doc.items.slice(0, 5) }, company: doc.company };
+  const data = { props: { pageProps: { locale: "en-us", [doc.pageShape ?? "pageData"]: state } } };
   return `<!DOCTYPE html><html lang="en"><head><title>Jobs at ${doc.company.name} | JOIN</title></head><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></body></html>`;
 }
 
