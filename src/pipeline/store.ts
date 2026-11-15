@@ -611,6 +611,13 @@ export class RunStore {
     add("postings", "canonical_id", "TEXT");
     add("postings", "removed_at", "TEXT");
     add("postings", "detail_read_at", "TEXT");
+    // Built after the columns exist. Without them every posting insert (twin lookup),
+    // board sweep and job listing scans the whole postings table.
+    this.#db.exec(`
+      CREATE INDEX IF NOT EXISTS postings_merge_key ON postings(merge_key);
+      CREATE INDEX IF NOT EXISTS postings_canonical ON postings(canonical_id);
+      CREATE INDEX IF NOT EXISTS postings_board ON postings(source, board);
+    `);
   }
 
   #toRegistryEntry(r: RegistryRow): RegistryEntry {
