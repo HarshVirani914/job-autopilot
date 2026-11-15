@@ -1,0 +1,20 @@
+{
+  "v4": [
+    {
+      "refnr": "10001-2000000001-S",
+      "titel": "Praktikum Data Science (m/w/d)",
+      "beruf": "Data Scientist",
+      "arbeitgeber": "Daten KG",
+      "aktuelleVeroeffentlichungsdatum": "2026-11-08",
+      "arbeitsort": { "ort": "München", "region": "Bayern", "land": "Deutschland" }
+    }
+  ],
+  "details": {
+    "10001-2000000001-S": {
+      "stellenangebotsTitel": "Praktikum Data Science (m/w/d)",
+      "firma": "Daten KG",
+      "referenznummer": "10001-2000000001-S",
+      "stellenangebotsBeschreibung": "Analysen mit Python und SQL."
+    }
+  }
+}

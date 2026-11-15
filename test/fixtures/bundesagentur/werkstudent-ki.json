@@ -1,0 +1,66 @@
+{
+  "v6": [
+    {
+      "stellenangebotsart": "ARBEIT",
+      "stellenangebotsTitel": "Werkstudent KI & Automatisierung (m/w/d)",
+      "firma": "Muster Digital GmbH",
+      "referenznummer": "10001-1000000001-S",
+      "stellenlokationen": [{ "adresse": { "plz": "90402", "ort": "Nürnberg", "region": "BAYERN", "land": "DEUTSCHLAND" } }],
+      "homeofficemoeglich": true,
+      "homeofficetyp": "NACH_VEREINBARUNG",
+      "veroeffentlichungszeitraum": { "von": "2026-11-12" },
+      "datumErsteVeroeffentlichung": "2026-11-10"
+    },
+    {
+      "stellenangebotsart": "ARBEIT",
+      "stellenangebotsTitel": "Werkstudent Machine Learning (m/w/d)",
+      "firma": "Beispiel AG",
+      "referenznummer": "10001-1000000002-S",
+      "stellenlokationen": [{ "adresse": { "ort": "Hof", "region": "BAYERN", "land": "DEUTSCHLAND" } }],
+      "externeUrl": "https://karriere.beispiel.de/jobs/42",
+      "datumErsteVeroeffentlichung": "2026-11-11"
+    },
+    {
+      "stellenangebotsart": "ARBEIT",
+      "stellenangebotsTitel": "Werkstudentin im Verkauf",
+      "firma": "Mode KG",
+      "referenznummer": "10001-1000000003-S",
+      "stellenlokationen": [{ "adresse": { "ort": "Fürth", "region": "BAYERN", "land": "DEUTSCHLAND" } }],
+      "datumErsteVeroeffentlichung": "2026-11-09"
+    },
+    {
+      "stellenangebotsart": "PRAKTIKUM_TRAINEE",
+      "stellenangebotsTitel": "Junior KI Engineer",
+      "firma": "Edge Systems GmbH",
+      "referenznummer": "10001-1000000004-S",
+      "stellenlokationen": [
+        { "adresse": { "ort": "Erlangen", "region": "BAYERN", "land": "DEUTSCHLAND" } },
+        { "adresse": { "ort": "Stuttgart", "region": "BADEN_WUERTTEMBERG", "land": "DEUTSCHLAND" } }
+      ],
+      "datumErsteVeroeffentlichung": "2026-11-13"
+    },
+    { "stellenangebotsTitel": "Werkstudent KI ohne Referenznummer" },
+    { "referenznummer": "10001-1000000006-S" }
+  ],
+  "filler": 100,
+  "details": {
+    "10001-1000000001-S": {
+      "stellenangebotsTitel": "Werkstudent KI & Automatisierung (m/w/d)",
+      "firma": "Muster Digital GmbH",
+      "referenznummer": "10001-1000000001-S",
+      "stellenangebotsBeschreibung": "**Deine Aufgaben**\n\nDu baust Agenten mit Python, RAG und LangChain.\n\n**Dein Profil**\n\nStudium der Informatik, Python und RAG, gute Deutschkenntnisse.",
+      "stellenlokationen": [{ "adresse": { "plz": "90402", "ort": "Nürnberg", "region": "BAYERN", "land": "DEUTSCHLAND" } }],
+      "homeofficemoeglich": true,
+      "veroeffentlichungszeitraum": { "von": "2026-11-12" },
+      "datumErsteVeroeffentlichung": "2026-11-10"
+    },
+    "10001-1000000002-S": {
+      "stellenangebotsTitel": "Werkstudent Machine Learning (m/w/d)",
+      "firma": "Beispiel AG",
+      "referenznummer": "10001-1000000002-S",
+      "stellenangebotsBeschreibung": "Dein Profil: Python und PyTorch. Verhandlungssichere Deutschkenntnisse (C1) sind erforderlich.",
+      "stellenlokationen": [{ "adresse": { "ort": "Hof", "region": "BAYERN", "land": "DEUTSCHLAND" } }],
+      "datumErsteVeroeffentlichung": "2026-11-11"
+    }
+  }
+}

@@ -63,6 +63,7 @@ export const SYSTEMS = [
   "workable",
   "softgarden",
   "dvinci",
+  "bundesagentur",
 ] as const;
 export type System = (typeof SYSTEMS)[number];
 
@@ -90,6 +91,7 @@ const API_ENV: Record<System, [string, string]> = {
   dvinci: ["AUTOPILOT_DVINCI_API", "/tenant/{board}"],
   join: ["AUTOPILOT_JOIN_API", ""],
   workable: ["AUTOPILOT_WORKABLE_API", ""],
+  bundesagentur: ["AUTOPILOT_BUNDESAGENTUR_API", ""],
 };
 
 export class DiscoveryKit {

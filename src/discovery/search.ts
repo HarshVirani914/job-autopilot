@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { z } from "zod";
 
+import { searchBoard } from "./bundesagentur.ts";
 import { DEFAULT_LIMITS, type HostLimits } from "./limiter.ts";
 import { SOURCES } from "./posting.ts";
 
@@ -23,6 +24,16 @@ const schema = z.object({
   freshness_days: z.number().int().min(1),
   german: z.object({ max_level: z.enum(GERMAN_LEVELS) }),
   sources: z.array(z.object({ system: z.enum(SOURCES), board: z.string().min(1), company: z.string().min(1).optional() })),
+  bundesagentur: z
+    .object({
+      // "@" and "+" separate the parts of a search written as its board.
+      keywords: z.array(z.string().min(1).regex(/^[^@+]+$/, "must not contain @ or +")),
+      places: z.array(z.string().min(1).regex(/^[^@+]+$/, "must not contain @ or +")).default([]),
+      radius_km: z.number().int().min(0).max(200).optional(),
+      germany_wide: z.boolean().default(false),
+      max_pages: z.number().int().min(1).default(2),
+    })
+    .optional(),
   scoring: z.object({
     weights: z
       .object({ must_haves: unit, role_type: unit, freshness: unit, angle: unit })
@@ -58,6 +69,13 @@ export interface SearchConfig {
   freshnessDays: number;
   germanMaxLevel: GermanLevel;
   sources: Raw["sources"];
+  /**
+   * The Bundesagentur searches, written as boards: each keyword in each place within
+   * the radius, and each keyword across Germany when germany_wide is set.
+   */
+  bundesagenturSearches: string[];
+  /** Result pages read per Bundesagentur search at most. */
+  bundesagenturMaxPages: number;
   weights: Raw["scoring"]["weights"];
   roleTypeScores: Raw["scoring"]["role_type"];
   alsoCovered: string[];
@@ -99,6 +117,8 @@ export function loadSearch(path: string): SearchConfig {
     freshnessDays: s.freshness_days,
     germanMaxLevel: s.german.max_level,
     sources: s.sources,
+    bundesagenturSearches: bundesagenturSearches(s.bundesagentur),
+    bundesagenturMaxPages: s.bundesagentur?.max_pages ?? 2,
     weights: s.scoring.weights,
     roleTypeScores: s.scoring.role_type,
     alsoCovered: s.scoring.must_haves.also_covered,
@@ -118,4 +138,13 @@ export function loadSearch(path: string): SearchConfig {
     parallelBoards: s.rate_limit?.parallel_boards ?? 4,
     detailMaxAgeDays: s.rate_limit?.details_max_age_days ?? 7,
   };
+}
+
+function bundesagenturSearches(config: Raw["bundesagentur"]): string[] {
+  if (config === undefined) return [];
+  const searches = config.keywords.flatMap((keywords) => [
+    ...config.places.map((place) => searchBoard(keywords.trim(), place.trim(), config.radius_km ?? null)),
+    ...(config.germany_wide ? [keywords.trim()] : []),
+  ]);
+  return [...new Set(searches)];
 }
