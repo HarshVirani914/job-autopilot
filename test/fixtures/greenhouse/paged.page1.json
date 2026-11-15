@@ -1,0 +1,95 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/paged/jobs/8001001",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 8000001,
+      "location": {
+        "name": "Hof, Germany"
+      },
+      "metadata": null,
+      "id": 8001001,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1001",
+      "title": "Werkstudent NLP",
+      "company_name": "Paged GmbH",
+      "first_published": "2026-11-01T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Working student, 20 hours per week.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Hof, Germany",
+          "location": "Hof, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/paged/jobs/8001002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 8000002,
+      "location": {
+        "name": "Erlangen, Germany"
+      },
+      "metadata": null,
+      "id": 8001002,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "R1002",
+      "title": "Data Engineer",
+      "company_name": "Paged GmbH",
+      "first_published": "2026-11-02T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Full-time.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Erlangen, Germany",
+          "location": "Erlangen, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "total": 3
+  }
+}
