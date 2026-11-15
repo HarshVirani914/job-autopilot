@@ -18,7 +18,7 @@ through its tools:
 | `stop_run` | Halt the open run; its phase and jobs are kept |
 | `resume_run` | Continue the open run from its saved phase |
 | `complete_phase` | Mark the current phase done and move to the next; after `reporting` the run is finished |
-| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml` plus the registry's manual and discovered boards) through the per-host limiter, store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest; add boards named in apply URLs to the registry |
+| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml` plus the registry's manual and discovered boards) through the per-host limiter, or take them from a collected set at most 12 hours old; store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest; add boards named in apply URLs to the registry |
 | `import_registry` | Read the vendored seed lists and `companies.yml` into the company registry, each board with the lists that name it |
 | `validate_registry` | Read registry boards to mark them live or dead; prune a board not found on `prune_after` separate days |
 | `get_registry` | Counts per status and source, and the registry entries matching a filter |
@@ -169,6 +169,41 @@ first, then the longest unread, `validate_limit` per call (default 50), and read
 SmartRecruiters and Workday boards one listing page deep without details. A d.vinci
 account that does not exist has no host, so its failed read is not counted as a 404.
 
+### Scheduled collection
+
+The [Collect workflow](.github/workflows/collect.yml) reads the public sources every 6
+hours (and on manual dispatch) in GitHub Actions: `search.yml`'s boards, the boards in
+`companies.yml`, the boards earlier collections discovered from apply URLs, and the
+Bundesagentur searches. It uses no secrets, no logins, no job boards and none of
+Harsh's files, and does no filtering or scoring. It writes the normalised postings,
+each with first seen and last seen, as one gzip-compressed JSON set, kept as the
+workflow artefact `collected-set` for 3 days and never committed. Each collection
+starts from the previous set: postings keep their first-seen time, SmartRecruiters and
+Workday details are reused, and discovered boards are read until one is not found.
+
+Before the upload a leak check (`npm run collect -- check`) fails the job when the set
+holds a field outside its schema, a secret (tokens, keys) or one of Harsh's personal
+terms. Those are recognised by keyed hash: `collection-guard.json` lists HMAC-SHA256
+values of his email, phone, full name, street and profile handles, never the terms
+themselves, and without the key they cannot be checked against guesses. The key lives in
+the login Keychain and in the Actions secret `COLLECTION_GUARD_KEY`, which only the leak
+check step receives; without it the check fails and nothing is uploaded. Create the key,
+set the secret and build the guard (again after changing any of those terms; `--replace`
+makes a new key):
+
+```bash
+bash scripts/keychain-setup.sh guard
+```
+
+Before the nightly run, `scripts/fetch-collection.sh` downloads the newest set to
+`runs/collected/collected.json.gz` with Harsh's own `gh` login on the host, so no GitHub
+token enters the Docker stack. A default `run_discovery` stores each source the set read
+completely from it (origin `collected`, with the collection's first-seen and last-seen
+times) and reads the rest now (origin `local`): sources the set lacks or failed to read.
+When the set is missing, unreadable or more than 12 hours old, every source is read now;
+`collection` in the result says which. `run_discovery` with given sources always reads
+them now. `AUTOPILOT_COLLECTED` sets the set's path.
+
 Other settings: `AUTOPILOT_GREENHOUSE_API`, `AUTOPILOT_LEVER_API` (both regions),
 `AUTOPILOT_ASHBY_API`, `AUTOPILOT_SMARTRECRUITERS_API`, `AUTOPILOT_WORKDAY_API` (in
 place of each tenant's own origin), `AUTOPILOT_JOIN_API`, `AUTOPILOT_WORKABLE_API` and
@@ -186,6 +221,7 @@ runs directly through Node's type stripping, with no build step.
 nvm use
 npm install
 npm run pipeline      # MCP server on stdio
+npm run collect -- collect --out out/collected.json.gz   # one collection, as the workflow runs it
 npm run typecheck     # tsc --noEmit
 npm test              # node --test, driving the server as an MCP client
 ```

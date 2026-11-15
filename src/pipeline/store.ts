@@ -318,15 +318,20 @@ export class RunStore {
 
   /**
    * Stores a posting found by discovery and says how it compares with the stored
-   * version. A new posting gets first seen = last seen = now; a known one keeps its
-   * first seen, and its fields and last seen are updated. A posting that was gone
+   * version. A new posting gets first seen = last seen = now, or the times `seen` gives
+   * (a posting from the collected set); a known one keeps the earlier first seen and
+   * the later last seen, and its fields are updated. A posting that was gone
    * from its board and is listed again counts as changed.
    *
    * A new posting whose merge key matches a listed posting already stored merges into
    * that posting's job (canonicalId). The link is kept from then on, so the job id
    * stays the same across runs.
    */
-  upsertPosting(p: NormalisedPosting, mergeKey: string): { posting: Posting; change: Change } {
+  upsertPosting(
+    p: NormalisedPosting,
+    mergeKey: string,
+    seen?: { firstSeen: string; lastSeen: string },
+  ): { posting: Posting; change: Change } {
     const prev = this.posting(p.id);
     const change: Change = !prev
       ? "new"
@@ -341,9 +346,10 @@ export class RunStore {
          ON CONFLICT (id) DO UPDATE SET board = excluded.board, company = excluded.company, title = excluded.title,
            location = excluded.location, description = excluded.description, posted_at = excluded.posted_at,
            apply_url = excluded.apply_url, content_hash = excluded.content_hash, merge_key = excluded.merge_key,
-           last_seen = excluded.last_seen, removed_at = NULL, detail_read_at = excluded.detail_read_at`,
+           first_seen = min(first_seen, excluded.first_seen), last_seen = max(last_seen, excluded.last_seen),
+           removed_at = NULL, detail_read_at = excluded.detail_read_at`,
       )
-      .run(p.id, p.source, p.sourceId, p.board, p.company, p.title, p.location, p.description, p.postedAt, p.applyUrl, p.contentHash, mergeKey, ts, ts, p.detailReadAt ?? null);
+      .run(p.id, p.source, p.sourceId, p.board, p.company, p.title, p.location, p.description, p.postedAt, p.applyUrl, p.contentHash, mergeKey, seen?.firstSeen ?? ts, seen?.lastSeen ?? ts, p.detailReadAt ?? null);
     if (!prev && mergeKey !== "") {
       const twin = this.#db
         .prepare(
