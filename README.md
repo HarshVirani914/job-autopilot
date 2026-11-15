@@ -31,7 +31,7 @@ through its tools:
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
 | `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
-| `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question, or `unknown` |
+| `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
@@ -298,11 +298,12 @@ in its own transaction, so several server processes never gate a job twice.
 it covers. A question equal to a variant is an exact match (confidence 1); one equal
 once case, accents and umlauts, ß, punctuation, spacing and `*` / `(optional)` markers
 are ignored is a normalised match (0.9). Anything else is `unknown` and left for
-Harsh, never guessed. An optional diversity or disability question (gender,
-ethnicity, disability, veteran status, sexual orientation, Geschlecht,
-Schwerbehinderung) is answered "Prefer not to say" by rule, even when the bank covers
-it; a required one is answered only from the bank. The file is read on every call, and
-two entries sharing a variant are refused.
+Harsh, never guessed. Harsh's bank answers are used for every question they cover,
+diversity and disability questions included, whether the form requires them or not
+(the shipped file holds his gender, disability and ethnicity answers). Only an optional
+diversity or disability question the bank does not cover (veteran status, sexual
+orientation, …) falls back to "Prefer not to say" by rule; a required one stays
+`unknown`. The file is read on every call, and two entries sharing a variant are refused.
 
 `get_personal_field` reads street, postal code, city, country, nationality,
 salutation (per form language), salary expectation (per role type: werkstudent,
@@ -313,7 +314,8 @@ An empty field is `unknown`; the date of birth is `withheld` unless the form req
 in `applying`, with its source: `answers`, `profile` and `rule` values are resolved
 again by the pipeline, which records the entry or profile field, the match and the
 confidence, refuses an unknown one, and notes whether the written value equals what the
-source says (`matchesResolved`, so a translated or reworded option stays visible);
+source says (`matchesResolved`: a mismatch is recorded, not refused, so a translated or
+reworded option stays visible for the morning review);
 `story` and `document` values carry the agent's reference and confidence.
 `get_form_values` reads them back for a job.
 

@@ -17,6 +17,7 @@ import { DiscoveryKit, PROFILE } from "./discovery-kit.ts";
 import type { ToolResult } from "./harness.ts";
 
 const ANSWERS = new URL("./fixtures/answers.yml", import.meta.url).pathname;
+const SHIPPED_ANSWERS = new URL("../answers.yml", import.meta.url).pathname;
 const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
 const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
 
@@ -144,10 +145,9 @@ describe("lookup_answer", () => {
     }
   });
 
-  test("optional diversity and disability questions are answered prefer not to say", async () => {
+  test("optional diversity and disability questions the bank does not cover are answered prefer not to say", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     for (const question of [
-      "Gender (optional)",
       "What is your gender identity?",
       "Race/Ethnicity",
       "Do you have a disability?",
@@ -172,12 +172,34 @@ describe("lookup_answer", () => {
     }
   });
 
-  test("a required diversity question is answered only from the bank", async () => {
+  test("Harsh's bank answer to a diversity question is used whether it is required or not", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const required = await lookup("Gender", true);
+    assert.deepEqual([required.answer, required.source, required.ref, required.match], ["Male", "answers", "gender-on-file", "exact"]);
+    const optional = await lookup("Gender (optional)", false);
+    assert.deepEqual([optional.answer, optional.source, optional.ref, optional.match], ["Male", "answers", "gender-on-file", "normalised"]);
+  });
+
+  test("the shipped answers.yml loads and gives Harsh's base answers", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: SHIPPED_ANSWERS });
+    for (const [question, required, answer, ref] of [
+      ["Geschlecht", true, "Male", "gender"],
+      ["Sex (optional)", false, "Male", "gender"],
+      ["Liegt eine Schwerbehinderung vor?", false, "No", "disability"],
+      ["Are you severely disabled?", true, "No", "disability"],
+      ["Race/Ethnicity", false, "Asian", "ethnicity"],
+      ["What is your race / ethnicity", true, "Asian", "ethnicity"],
+    ] as const) {
+      const res = await lookup(question, required);
+      assert.deepEqual([res.answer, res.source, res.ref], [answer, "answers", ref], question);
+    }
+    assert.equal((await lookup("Veteran status", false)).source, "rule");
+    assert.equal((await lookup("Veteran status", true)).status, "unknown");
+  });
+
+  test("a required diversity question the bank does not cover is unknown", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     assert.equal((await lookup("Do you have a disability?", true)).status, "unknown");
-    const gender = await lookup("Gender", true);
-    assert.equal(gender.answer, "Male");
-    assert.equal(gender.ref, "gender-on-file");
   });
 
   test("answers saved to answers.yml are used without a restart", async (t) => {
@@ -418,7 +440,7 @@ describe("record_form_value and get_form_values", () => {
       profile_field: "salary_expectation",
       role_type: "werkstudent",
     });
-    await record({ job_id: jobId, field: "Gender (optional)", value: "Decline to self-identify", required: false, source: "rule" });
+    await record({ job_id: jobId, field: "Veteran status", value: "Decline to self-identify", required: false, source: "rule" });
     await record({
       job_id: jobId,
       field: "Describe a project you are proud of",
@@ -438,7 +460,7 @@ describe("record_form_value and get_form_values", () => {
         ["do you require visa sponsorship", "answers", "visa-sponsorship", "normalised", 0.9, "No", true],
         ["Anrede", "profile", "application_details.salutation.de", null, 1, "Herr", true],
         ["Expected salary", "profile", "application_details.salary_expectation.werkstudent", null, 1, "15 €/h", false],
-        ["Gender (optional)", "rule", "optional-diversity", null, 1, "Prefer not to say", false],
+        ["Veteran status", "rule", "optional-diversity", null, 1, "Prefer not to say", false],
         ["Describe a project you are proud of", "story", "stories/techstaunch.yml#what_i_did", null, 0.7, null, null],
         ["Resume", "document", "applications/Acme/cv.pdf", null, 1, null, null],
       ],
@@ -481,6 +503,11 @@ describe("record_form_value and get_form_values", () => {
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "Do you have a disability?", value: "Prefer not to say", required: true, source: "rule" }),
       /not an optional diversity or disability question/,
+    );
+    // Harsh's own answer covers this optional gender question, so prefer not to say does not apply.
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "Gender (optional)", value: "Prefer not to say", required: false, source: "rule" }),
+      /has Harsh's answer in answers\.yml \(gender-on-file\); record it with source answers/,
     );
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "City", value: "Hof", required: true, source: "profile" }),

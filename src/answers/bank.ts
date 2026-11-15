@@ -1,8 +1,10 @@
 // The answer bank (spec, "Answers and personal data"): screening questions are answered
 // only from Harsh's approved answers.yml, by an exact or a normalised match of one of an
 // entry's question variants; anything else is unknown and left for Harsh, never guessed.
-// An optional diversity or disability question is answered "prefer not to say" (user
-// story 38), even when the bank covers it, so nothing is disclosed that is not required.
+// Harsh's own answers win for every question the bank covers, demographic ones included,
+// whether the form requires them or not (his decision on PR #49, in place of user story
+// 38). Only an optional diversity or disability question the bank does not cover falls
+// back to "prefer not to say"; a required one it does not cover stays unknown.
 //
 // The file is read on every lookup, so an answer Harsh saves takes effect without a
 // restart.
@@ -80,6 +82,12 @@ export function loadAnswers(path: string): AnswerEntry[] {
 
 /** Answers `question` from the bank, or by the diversity rule when it is optional. */
 export function lookupAnswer(entries: AnswerEntry[], question: string, required: boolean): Lookup {
+  const asked = question.trim();
+  const exact = entries.find((e) => e.questions.some((q) => q.trim() === asked));
+  if (exact) return answered(exact, "exact");
+  const key = normalise(question);
+  const normalised = entries.find((e) => e.questions.some((q) => normalise(q) === key));
+  if (normalised) return answered(normalised, "normalised");
   if (!required && isDiversityQuestion(question)) {
     return {
       status: "answered",
@@ -91,12 +99,6 @@ export function lookupAnswer(entries: AnswerEntry[], question: string, required:
       reason: null,
     };
   }
-  const asked = question.trim();
-  const exact = entries.find((e) => e.questions.some((q) => q.trim() === asked));
-  if (exact) return answered(exact, "exact");
-  const key = normalise(question);
-  const normalised = entries.find((e) => e.questions.some((q) => normalise(q) === key));
-  if (normalised) return answered(normalised, "normalised");
   return { status: "unknown", answer: null, source: null, ref: null, match: null, confidence: null, reason: UNKNOWN_REASON };
 }
 
