@@ -9,6 +9,8 @@
 #   bash scripts/keychain-setup.sh vault       # generate a new age identity for the vault
 #   bash scripts/keychain-setup.sh guard       # generate the leak-check guard key, set it as the
 #                                              # Actions secret COLLECTION_GUARD_KEY, rebuild the guard
+#   bash scripts/keychain-setup.sh gateway     # generate the password Hermes.app signs in to the
+#                                              # containerised gateway with, and its session secret
 #   bash scripts/keychain-setup.sh status      # show which entries exist (never the values)
 #
 # Pasted keys use `security ... -w` with no value, so macOS prompts (twice) and the
@@ -20,6 +22,8 @@ SVC_LISA="job-autopilot.lisa"
 SVC_MAILFLARE="job-autopilot.mailflare"
 SVC_VAULT="job-autopilot.vault"
 SVC_GUARD="job-autopilot.collection-guard"
+SVC_GATEWAY="job-autopilot.gateway"
+SVC_GATEWAY_SESSION="job-autopilot.gateway-session"
 
 exists() { security find-generic-password -a "$ACCOUNT" -s "$1" >/dev/null 2>&1; }
 
@@ -77,13 +81,31 @@ case "${1:-}" in
       npm run -s collect -- guard --profile "$profile"
     echo "Commit collection-guard.json; the Collect workflow checks with the same key."
     ;;
+  gateway)
+    # The username/password sign-in of `hermes serve` in the agent container (#20), and
+    # the secret that signs its sessions so a restart keeps Hermes.app signed in. Both
+    # generated here; scripts/autopilot.sh passes them to the agent container only.
+    for svc in "$SVC_GATEWAY" "$SVC_GATEWAY_SESSION"; do
+      if exists "$svc" && [ "${2:-}" != "--replace" ]; then
+        echo "  $svc: present (run again with --replace for a new one)"
+        continue
+      fi
+      VALUE="$(openssl rand -hex 32)"
+      printf 'add-generic-password -U -a "%s" -s "%s" -l "job-autopilot gateway sign-in" -w "%s"\n' \
+        "$ACCOUNT" "$svc" "$VALUE" | security -i >/dev/null
+      unset VALUE
+      readback "$svc"
+    done
+    echo "Sign in from Hermes.app as user 'harsh'; copy the password with:"
+    echo "  security find-generic-password -a \"\$USER\" -s $SVC_GATEWAY -w | pbcopy"
+    ;;
   status)
-    for s in "$SVC_LISA" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD"; do
+    for s in "$SVC_LISA" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD" "$SVC_GATEWAY" "$SVC_GATEWAY_SESSION"; do
       if exists "$s"; then echo "  $s: present"; else echo "  $s: MISSING"; fi
     done
     ;;
   *)
-    sed -n '6,13p' "$0" | sed 's/^# //'
+    sed -n '6,15p' "$0" | sed 's/^# //'
     exit 2
     ;;
 esac

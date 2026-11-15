@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Job Autopilot launcher for the Mac (issue #20). Starts the Docker stack in compose.yaml
+# with the secrets from the macOS login Keychain and keeps the Mac awake for the run
+# window. The secrets go to `docker compose` as environment variables and from there to
+# the agent container only; they are never written to a file, put on a command line or
+# printed.
+#
+# Usage:
+#   scripts/autopilot.sh up [--until HH:MM] [--no-fetch]
+#       Build and start the stack, copy in the newest collected set, keep the Mac awake
+#       until the end of the run window (07:00 unless --until says otherwise).
+#   scripts/autopilot.sh down      Stop the stack (volumes are kept) and let the Mac sleep.
+#   scripts/autopilot.sh status    Containers, and whether the Mac is being kept awake.
+#   scripts/autopilot.sh check [--reach]
+#       Check the egress rules from inside the running agent container. With --reach it
+#       also calls LISA and Mailflare through the proxy with the real keys and prints
+#       only the HTTP status.
+#
+# Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
+# GATEWAY_PORT (9119) and NOVNC_PORT (6080) on the Mac's 127.0.0.1.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+runs="$root/runs"
+resumes="${AUTOPILOT_RESUMES_DIR:-$root/../Resumes}"
+[ -d "$resumes" ] && resumes="$(cd "$resumes" && pwd -P)"
+export AUTOPILOT_RESUMES_DIR="$resumes"
+
+die() { echo "autopilot: $*" >&2; exit 1; }
+
+compose() { docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"; }
+
+usage() { sed -n '7,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+# Keychain service → environment variable, for every secret the stack needs.
+SECRETS=(
+  "job-autopilot.lisa:AUTOPILOT_LISA_KEY"
+  "job-autopilot.mailflare:MAILFLARE_MCP_KEY"
+  "job-autopilot.vault:AUTOPILOT_VAULT_KEY"
+  "job-autopilot.gateway:HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
+  "job-autopilot.gateway-session:HERMES_DASHBOARD_BASIC_AUTH_SECRET"
+)
+
+read_secrets() {
+  local entry service var value missing=()
+  for entry in "${SECRETS[@]}"; do
+    service="${entry%%:*}"; var="${entry#*:}"
+    if value="$(security find-generic-password -a "$USER" -s "$service" -w 2>/dev/null)" && [ -n "$value" ]; then
+      printf -v "$var" '%s' "$value"
+      export "${var?}"
+    else
+      missing+=("$service")
+    fi
+  done
+  unset value
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
+    echo "  Store them with scripts/keychain-setup.sh (lisa, mailflare, vault, gateway)." >&2
+    exit 1
+  fi
+}
+
+# Everything the agent container bind-mounts must exist first: Docker would otherwise
+# create a missing source as an empty root-owned directory, even in place of a file.
+check_mounts() {
+  [ -d "$resumes" ] || die "Resumes repository not found at $resumes (set AUTOPILOT_RESUMES_DIR)"
+  local dir
+  for dir in profile stories library config cv applications; do
+    [ -d "$resumes/$dir" ] || die "missing $resumes/$dir"
+  done
+  [ -f "$resumes/library/provisional.yml" ] || die "missing $resumes/library/provisional.yml (it must be a file)"
+  [ -d "$root/documents" ] || { mkdir -p "$root/documents"; echo "Created an empty documents/ folder; put the curated upload copies there."; }
+}
+
+# The Chromium the cv build uses must match the playwright package in Resumes/cv.
+cv_playwright_version() {
+  local pkg="$resumes/cv/node_modules/playwright/package.json"
+  [ -f "$pkg" ] || return 0
+  sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$pkg" | head -n 1
+}
+
+# Seconds from now until HH:MM, today or tomorrow. AUTOPILOT_CLOCK (HH:MM:SS) fixes
+# "now" for tests.
+seconds_until() {
+  local now h m s uh um now_s end_s d
+  now="${AUTOPILOT_CLOCK:-$(date +%H:%M:%S)}"
+  IFS=: read -r h m s <<<"$now"
+  IFS=: read -r uh um <<<"$1"
+  now_s=$((10#$h * 3600 + 10#$m * 60 + 10#${s:-0}))
+  end_s=$((10#$uh * 3600 + 10#$um * 60))
+  d=$(( (end_s - now_s + 86400) % 86400 ))
+  [ "$d" -eq 0 ] && d=86400
+  echo "$d"
+}
+
+caffeinate_pid() {
+  local pid
+  [ -f "$runs/caffeinate.pid" ] || return 1
+  pid="$(cat "$runs/caffeinate.pid")"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(ps -o comm= -p "$pid" 2>/dev/null | sed 's#.*/##')" = caffeinate ] && echo "$pid"
+}
+
+let_sleep() {
+  local pid
+  if pid="$(caffeinate_pid)"; then kill "$pid" 2>/dev/null || true; fi
+  rm -f "$runs/caffeinate.pid"
+}
+
+# -i: no idle sleep, -m: no disk sleep, -s: no system sleep while on AC power.
+keep_awake() {
+  local secs
+  secs="$(seconds_until "$1")"
+  let_sleep
+  mkdir -p "$runs"
+  nohup caffeinate -i -m -s -t "$secs" >/dev/null 2>&1 &
+  echo "$!" >"$runs/caffeinate.pid"
+  echo "Keeping the Mac awake until $1 ($((secs / 60)) minutes; plug it in, -s only holds on AC power)."
+}
+
+cmd_up() {
+  local until="07:00" fetch=1 version
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --until) until="${2:?--until needs HH:MM}"; shift 2 ;;
+      --no-fetch) fetch=0; shift ;;
+      *) usage ;;
+    esac
+  done
+  [[ "$until" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--until wants HH:MM, got $until"
+  command -v docker >/dev/null || die "docker not found"
+  command -v security >/dev/null || die "security not found (the launcher reads the macOS Keychain)"
+  command -v caffeinate >/dev/null || die "caffeinate not found"
+
+  check_mounts
+  read_secrets
+  version="$(cv_playwright_version)"
+  [ -n "$version" ] && export CV_PLAYWRIGHT_VERSION="$version"
+
+  if [ "$fetch" = 1 ]; then
+    "$root/scripts/fetch-collection.sh" || echo "Could not fetch the collected set; discovery will read the boards itself." >&2
+  fi
+
+  compose up --detach --build --wait
+  # The secrets are in the containers now; drop them from this shell.
+  local entry
+  for entry in "${SECRETS[@]}"; do unset "${entry#*:}"; done
+
+  if [ -f "$runs/collected/collected.json.gz" ]; then
+    compose cp "$runs/collected/collected.json.gz" agent:/data/state/collected/collected.json.gz
+    echo "Copied the collected set into the state volume."
+  fi
+
+  keep_awake "$until"
+  cat <<EOF
+Stack is up.
+  Gateway for Hermes.app (Settings → Gateways → Remote gateway): http://127.0.0.1:${GATEWAY_PORT:-9119}
+    user: harsh, password: security find-generic-password -a "\$USER" -s job-autopilot.gateway -w | pbcopy
+  Browser (noVNC): http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
+EOF
+}
+
+cmd_down() {
+  compose down
+  let_sleep
+  echo "Stack stopped; volumes kept. The Mac may sleep again."
+}
+
+cmd_status() {
+  compose ps
+  local pid
+  if pid="$(caffeinate_pid)"; then echo "Mac kept awake (caffeinate pid $pid)."; else echo "Mac not kept awake."; fi
+}
+
+# Runs inside the agent container. Each check prints ok/FAIL; the exit code counts FAILs.
+cmd_check() {
+  local reach=0
+  [ "${1:-}" = "--reach" ] && reach=1
+  compose exec -T -e REACH="$reach" agent sh -s <<'EOF'
+fails=0
+ok() { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
+code() { curl -s -o /dev/null -m 15 -w '%{http_code}' "$@" 2>/dev/null; }
+
+if curl -s -o /dev/null -m 5 --noproxy '*' https://example.com 2>/dev/null; then
+  bad "direct connection to example.com succeeded"
+else ok "no direct route out"; fi
+
+if getent hosts example.com >/dev/null 2>&1; then
+  bad "external DNS resolves inside the agent network"
+else ok "external DNS does not resolve"; fi
+
+c="$(code https://example.com)"
+if [ "$c" = 000 ] || [ "$c" = 403 ]; then ok "proxy refuses example.com"; else bad "proxy let example.com through ($c)"; fi
+
+c="$(code http://chat-1.ki-awz.iisys.de/)"
+if [ "$c" = 403 ]; then ok "proxy refuses plain HTTP"; else bad "plain HTTP through the proxy answered $c"; fi
+
+if [ "$REACH" = 1 ]; then
+  c="$(code -H "Authorization: Bearer $AUTOPILOT_LISA_KEY" https://chat-1.ki-awz.iisys.de/api/v1/models)"
+  if [ "$c" = 200 ]; then ok "LISA answers through the proxy (200)"; else bad "LISA through the proxy answered $c"; fi
+  c="$(code -X POST -H "Authorization: Bearer $MAILFLARE_MCP_KEY" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' \
+    --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"autopilot-check","version":"0"}}}' \
+    "$MAILFLARE_MCP_URL")"
+  if [ "$c" = 200 ]; then ok "Mailflare answers through the proxy (200)"; else bad "Mailflare through the proxy answered $c"; fi
+fi
+exit "$fails"
+EOF
+}
+
+case "${1:-}" in
+  up) shift; cmd_up "$@" ;;
+  down) cmd_down ;;
+  status) cmd_status ;;
+  check) shift; cmd_check "$@" ;;
+  *) usage ;;
+esac
