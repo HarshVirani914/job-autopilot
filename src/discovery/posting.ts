@@ -17,6 +17,7 @@ export const SOURCES = [
   "workable",
   "softgarden",
   "dvinci",
+  "bundesagentur",
 ] as const;
 export type Source = (typeof SOURCES)[number];
 
@@ -89,6 +90,8 @@ export interface SourceApis {
   dvinci: string;
   join: string;
   workable: string;
+  /** The Jobsuche service base, without a version. */
+  bundesagentur: string;
 }
 
 export interface AdapterContext {
@@ -100,6 +103,15 @@ export interface AdapterContext {
   stored: (id: string) => Posting | undefined;
   /** How long a stored detail is reused before it is read again; 0 reads every time. */
   detailMaxAgeDays: number;
+  /** For sources that are searches rather than boards (Bundesagentur). */
+  search: {
+    /** Whether a title passes the search titles and exclusions, so its detail is worth a request. */
+    relevant: (title: string) => boolean;
+    /** Only postings published within this many days are asked for. */
+    publishedWithinDays: number;
+    /** Result pages read per search at most. */
+    maxPages: number;
+  };
 }
 
 /**

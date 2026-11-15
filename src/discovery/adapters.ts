@@ -1,6 +1,7 @@
 // One adapter per source system, each reading a board through the run's limiter.
 
 import { ASHBY_API, fetchAshbyBoard } from "./ashby.ts";
+import { BUNDESAGENTUR_API, fetchBundesagenturSearch } from "./bundesagentur.ts";
 import { DVINCI_API, fetchDvinciBoard } from "./dvinci.ts";
 import { fetchGreenhouseBoard, GREENHOUSE_API } from "./greenhouse.ts";
 import { fetchJoinBoard, JOIN_API } from "./join.ts";
@@ -25,6 +26,7 @@ const ADAPTERS: Record<Source, (board: string, ctx: AdapterContext) => Promise<B
   workable: fetchWorkableBoard,
   softgarden: fetchSoftgardenBoard,
   dvinci: fetchDvinciBoard,
+  bundesagentur: fetchBundesagenturSearch,
 };
 
 export const DEFAULT_APIS: SourceApis = {
@@ -39,6 +41,7 @@ export const DEFAULT_APIS: SourceApis = {
   workable: WORKABLE_API,
   softgarden: SOFTGARDEN_API,
   dvinci: DVINCI_API,
+  bundesagentur: BUNDESAGENTUR_API,
 };
 
 export function fetchBoard(system: Source, board: string, ctx: AdapterContext): Promise<BoardResult> {
@@ -67,6 +70,7 @@ export function boardHost(system: Source, board: string, apis: SourceApis): stri
     }
     case "join":
     case "workable":
+    case "bundesagentur":
       return host(apis[system]);
     case "personio":
     case "recruitee":
