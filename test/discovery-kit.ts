@@ -143,7 +143,7 @@ export class DiscoveryKit {
     return this.discoverFrom(...boards.map((board) => ({ system: "greenhouse" as const, board })));
   }
 
-  async discoverFrom(...sources: { system: System; board: string }[]): Promise<BoardView[]> {
+  async discoverFrom(...sources: { system: System; board: string; company?: string }[]): Promise<BoardView[]> {
     const data = await this.ok("run_discovery", { sources });
     return data["boards"] as BoardView[];
   }

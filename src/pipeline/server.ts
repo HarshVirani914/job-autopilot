@@ -177,11 +177,11 @@ export function createPipelineServer(
         "In phase discovery: fetch job boards (the given ones, or the sources in search.yml), store each posting and add it to the run as a discovered job. The same posting on several sources becomes one job. A job the tracker already has (same or near-duplicate role at the same company) is skipped. A job that fails a hard filter (search titles and exclusions, freshness, location, on-site rules, start date, study end, German above the allowed level) is filtered with the reason. The rest get a weighted score with a breakdown, shown by get_status. Calling it again adds postings the run does not have yet, evaluates changed postings again and skips jobs whose posting is gone from its board. Every request goes through a per-host limiter (rate_limit in search.yml): 403 and 429 are retried with backoff, and a bot wall stops that host for the rest of the run. A board that cannot be read, or only partly, is reported with its error and does not fail the call.",
       inputSchema: {
         sources: z
-          .array(z.object({ system: z.enum(SOURCES), board: z.string().min(1) }))
+          .array(z.object({ system: z.enum(SOURCES), board: z.string().min(1), company: z.string().min(1).optional() }))
           .min(1)
           .optional()
           .describe(
-            "Boards to read, for example { system: 'greenhouse', board: 'celonis' }. Lever takes a slug or https://jobs.eu.lever.co/{slug} for the EU region; Workday takes the careers URL https://{company}.wdN.myworkdayjobs.com/{site}. Default: the sources in search.yml.",
+            "Boards to read, for example { system: 'greenhouse', board: 'celonis' }. Lever takes a slug or https://jobs.eu.lever.co/{slug} for the EU region; Workday takes the careers URL https://{company}.wdN.myworkdayjobs.com/{site}. company, when given, names the company in place of what the source says. Default: the sources in search.yml.",
           ),
       },
       outputSchema: discoveryOutput,

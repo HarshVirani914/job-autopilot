@@ -42,6 +42,10 @@ description, posted date, apply URL, first seen, last seen and content hash.
 | `smartrecruiters` | company identifier | `GET /v1/companies/{id}/postings`, 100 at a time by `offset`, plus one detail per posting for the description |
 | `workday` | careers URL `https://{company}.wdN.myworkdayjobs.com/{site}` | `POST /wday/cxs/{company}/{site}/jobs`, 20 at a time, plus one detail per posting; reposts of one requisition are one posting |
 
+Lever, Ashby and Workday give no company name, only the board slug; a source in
+`search.yml` (or `run_discovery`) can add `company: "Name"`, which replaces what the
+source says, so the tracker and cross-source merging match.
+
 An entry that cannot be normalised is reported in the board's `rejected` list with
 the reason. A board that cannot be read completely reports an `error`; postings read
 before it are kept, but nothing is marked removed. Where a description needs a
@@ -57,6 +61,13 @@ to that host. A bot wall (a challenge page, or HTML where the API answers JSON) 
 the host for the rest of the run: later boards on it report the stop without a
 request. The next run starts with every host open. The stop is kept in the server's
 memory, so a server restart in the middle of a run opens the hosts again.
+
+Up to `parallel_boards` boards on different hosts are read at once; boards on one
+host are read in the order given, and results are stored in that order whatever
+order the fetches finish in. A SmartRecruiters or Workday detail is reused for
+`details_max_age_days` (default 7) while the posting is still listed with the same
+title, so a nightly run spends one detail request per new or due posting rather
+than one per posting.
 
 What is searched and how it is scored lives in [`search.yml`](search.yml)
 (`AUTOPILOT_SEARCH`, default `search.yml`): titles in English and German, title

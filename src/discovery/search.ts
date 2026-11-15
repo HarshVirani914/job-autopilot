@@ -22,7 +22,7 @@ const schema = z.object({
   locations: z.object({ inside: terms.min(1), remote_open_to: terms }),
   freshness_days: z.number().int().min(1),
   german: z.object({ max_level: z.enum(GERMAN_LEVELS) }),
-  sources: z.array(z.object({ system: z.enum(SOURCES), board: z.string().min(1) })),
+  sources: z.array(z.object({ system: z.enum(SOURCES), board: z.string().min(1), company: z.string().min(1).optional() })),
   scoring: z.object({
     weights: z
       .object({ must_haves: unit, role_type: unit, freshness: unit, angle: unit })
@@ -41,6 +41,8 @@ const schema = z.object({
       base_delay_ms: z.number().int().min(0),
       max_delay_ms: z.number().int().min(0),
       timeout_ms: z.number().int().min(1),
+      parallel_boards: z.number().int().min(1),
+      details_max_age_days: z.number().min(0),
     })
     .partial()
     .optional(),
@@ -66,6 +68,10 @@ export interface SearchConfig {
   batchSize: number;
   /** Per-host limits for every adapter's requests (rate_limit, each field defaulted). */
   limits: HostLimits;
+  /** Boards on different hosts read at once; boards sharing a host are read in turn. */
+  parallelBoards: number;
+  /** How long a SmartRecruiters or Workday detail is reused before it is read again. */
+  detailMaxAgeDays: number;
 }
 
 export class SearchConfigError extends Error {}
@@ -109,5 +115,7 @@ export function loadSearch(path: string): SearchConfig {
       maxDelayMs: s.rate_limit?.max_delay_ms ?? DEFAULT_LIMITS.maxDelayMs,
       timeoutMs: s.rate_limit?.timeout_ms ?? DEFAULT_LIMITS.timeoutMs,
     },
+    parallelBoards: s.rate_limit?.parallel_boards ?? 4,
+    detailMaxAgeDays: s.rate_limit?.details_max_age_days ?? 7,
   };
 }

@@ -27,6 +27,11 @@ export interface NormalisedPosting {
   applyUrl: string;
   /** Hash of the fields that matter to Harsh, so a changed posting can be detected. */
   contentHash: string;
+  /**
+   * When the description was read from a per-posting detail request (SmartRecruiters,
+   * Workday), so a later read can reuse it; absent when there was no detail.
+   */
+  detailReadAt?: string;
 }
 
 /** A stored posting: the normalised posting plus when discovery first and last saw it. */
@@ -69,6 +74,10 @@ export interface AdapterContext {
   limiter: HostLimiter;
   apis: SourceApis;
   now: Date;
+  /** The stored posting with this id, if any, for reusing its detail. */
+  stored: (id: string) => Posting | undefined;
+  /** How long a stored detail is reused before it is read again; 0 reads every time. */
+  detailMaxAgeDays: number;
 }
 
 /** The board error for a failed board request: a 404 means the board does not exist. */

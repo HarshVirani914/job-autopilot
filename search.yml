@@ -177,6 +177,10 @@ german:
 # (ats-companies/greenhouse.csv, MIT): of 7,360 live boards, those with roles in
 # Germany that pass the titles and exclusions above, kept by hand when the roles are
 # technical (software, data, AI, robotics, automation).
+#
+# An entry may add company: "Name" to name the company in place of what the source
+# says. Lever, Ashby and Workday give only the board slug, which the tracker and
+# cross-source merging would not match.
 sources:
   # Germany
   - { system: greenhouse, board: celonis }
@@ -479,7 +483,10 @@ batch_size: 15
 # Per-host limits for every adapter's requests. A 403 or 429 is retried after a
 # backoff (Retry-After when sent, else base_delay_ms doubled per attempt, capped at
 # max_delay_ms) up to max_attempts in all. A bot wall (a challenge page, or HTML where
-# the API answers JSON) stops that host for the rest of the run. Every field is
+# the API answers JSON) stops that host for the rest of the run. parallel_boards
+# boards on different hosts are read at once (boards on one host in turn), and a
+# SmartRecruiters or Workday posting's detail is reused for details_max_age_days
+# while the listing shows the same title (0 reads it every run). Every field is
 # optional; these are the defaults.
 rate_limit:
   concurrency: 2
@@ -488,3 +495,5 @@ rate_limit:
   base_delay_ms: 2000
   max_delay_ms: 30000
   timeout_ms: 30000
+  parallel_boards: 4
+  details_max_age_days: 7

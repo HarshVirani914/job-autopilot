@@ -20,8 +20,8 @@
 // bullet field shows the path ends with the requisition id, so the reposts are one
 // posting.
 
-import { fetchDetails } from "./details.ts";
-import { boardError, normalised, type AdapterContext, type BoardResult } from "./posting.ts";
+import { fetchDetails, reusableDetail } from "./details.ts";
+import { boardError, normalised, stableId, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
 import { htmlToText, isoDate, isRecord, preview, text, withWorkMode } from "./text.ts";
 
 const BOARD_URL = /^https:\/\/([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/?(?:[?#].*)?$/i;
@@ -82,27 +82,33 @@ export async function fetchWorkdayBoard(board: string, ctx: AdapterContext): Pro
     if (postings.length < PAGE || offset + PAGE >= total) break;
   }
 
-  const details = await fetchDetails(ctx.limiter, listed, (item) => `${cxs}${item.externalPath}`);
+  const ready = new Map<string, NormalisedPosting>();
+  const toRead = listed.filter((item) => {
+    const reused = reusableDetail(ctx, stableId("workday", item.sourceId), board, item.title);
+    if (reused) ready.set(item.sourceId, reused);
+    return !reused;
+  });
+  const details = await fetchDetails(ctx.limiter, toRead, (item) => `${cxs}${item.externalPath}`);
   for (const { item, detail } of details.read) {
     const body = isRecord(detail) ? detail : {};
     const info = isRecord(body["jobPostingInfo"]) ? body["jobPostingInfo"] : {};
     const remote = workMode(text(info["remoteType"]) ?? item.remoteType);
-    result.postings.push(
-      normalised(
-        "workday",
-        item.sourceId,
-        board,
-        {
-          company,
-          title: item.title,
-          location: withWorkMode(location(item.location, info), remote),
-          description: htmlToText(text(info["jobDescription"]) ?? text(info["externalJobDescription"]) ?? ""),
-        },
-        isoDate(info["startDate"]) ?? postedOn(item.postedOn, ctx.now),
-        text(info["externalUrl"]) ?? `${careers}${item.externalPath}`,
-      ),
+    const posting = normalised(
+      "workday",
+      item.sourceId,
+      board,
+      {
+        company,
+        title: item.title,
+        location: withWorkMode(location(item.location, info), remote),
+        description: htmlToText(text(info["jobDescription"]) ?? text(info["externalJobDescription"]) ?? ""),
+      },
+      isoDate(info["startDate"]) ?? postedOn(item.postedOn, ctx.now),
+      text(info["externalUrl"]) ?? `${careers}${item.externalPath}`,
     );
+    ready.set(item.sourceId, isRecord(detail) ? { ...posting, detailReadAt: ctx.now.toISOString() } : posting);
   }
+  result.postings = listed.flatMap((item) => ready.get(item.sourceId) ?? []);
   result.error =
     details.error ??
     (total >= SEARCH_CAP ? `the site reports ${SEARCH_CAP} or more jobs, the most a Workday search returns; any beyond were not read` : null);

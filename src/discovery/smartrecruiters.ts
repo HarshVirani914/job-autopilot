@@ -10,8 +10,8 @@
 // put up a bot wall after a few hundred requests from one IP, which the limiter turns
 // into a stop for the host.
 
-import { fetchDetails } from "./details.ts";
-import { boardError, normalised, type AdapterContext, type BoardResult } from "./posting.ts";
+import { fetchDetails, reusableDetail } from "./details.ts";
+import { boardError, normalised, stableId, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
 import { htmlToText, idOf, isoDate, isRecord, preview, text, withWorkMode } from "./text.ts";
 
 export const SMARTRECRUITERS_API = "https://api.smartrecruiters.com";
@@ -59,21 +59,27 @@ export async function fetchSmartRecruitersBoard(board: string, ctx: AdapterConte
     if (content.length < PAGE || (total !== null && received >= total)) break;
   }
 
-  const details = await fetchDetails(ctx.limiter, listed, (item) => `${base}/${encodeURIComponent(item.id)}`);
+  const ready = new Map<string, NormalisedPosting>();
+  const toRead = listed.filter((item) => {
+    const reused = reusableDetail(ctx, stableId("smartrecruiters", item.id), board, item.title);
+    if (reused) ready.set(item.id, reused);
+    return !reused;
+  });
+  const details = await fetchDetails(ctx.limiter, toRead, (item) => `${base}/${encodeURIComponent(item.id)}`);
   for (const { item, detail } of details.read) {
     const d = isRecord(detail) ? detail : {};
     const applyUrl = text(d["postingUrl"]) ?? `https://jobs.smartrecruiters.com/${encodeURIComponent(board)}/${encodeURIComponent(item.id)}`;
-    result.postings.push(
-      normalised(
-        "smartrecruiters",
-        item.id,
-        board,
-        { company: item.company, title: item.title, location: item.location, description: description(d) },
-        item.postedAt,
-        applyUrl,
-      ),
+    const posting = normalised(
+      "smartrecruiters",
+      item.id,
+      board,
+      { company: item.company, title: item.title, location: item.location, description: description(d) },
+      item.postedAt,
+      applyUrl,
     );
+    ready.set(item.id, isRecord(detail) ? { ...posting, detailReadAt: ctx.now.toISOString() } : posting);
   }
+  result.postings = listed.flatMap((item) => ready.get(item.id) ?? []);
   result.error = details.error;
   return result;
 }
