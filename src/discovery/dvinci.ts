@@ -5,7 +5,9 @@
 // widget and returns every publication of the application portal in one response.
 // d.vinci numbers publications per account, starting at 1, so the source id is
 // "{account}/{id}". The description is the introduction, tasks, profile, offer and
-// closing text. A publication past its end date is closed and left out. An account
+// closing text. The posted date is the publication's start date, where it has one:
+// the opening's creation date is not used, since it can be years before a
+// publication that is still live. A publication past its end date is closed and left out. An account
 // d.vinci does not know has no host, so its request fails without a response.
 
 import { accountBase, boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
@@ -69,7 +71,7 @@ function normalise(entry: unknown, board: string, account: string): NormalisedPo
     `${account}/${id}`,
     board,
     { company: company ?? board, title: subtitle ? `${position} - ${subtitle}` : position, location, description: htmlToText(html) },
-    isoDate(entry["startDate"]) ?? isoDate(opening["createdDate"]),
+    isoDate(entry["startDate"]),
     applyUrl,
   );
 }

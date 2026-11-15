@@ -368,6 +368,13 @@ describe("Join adapter", () => {
     assert.equal((await kit.jobs()).has(idIn("join", "15000004")), false, "an archived job is not a job");
   });
 
+  test("resolves the company id from a page that embeds it as initial state", async () => {
+    // join.com serves two page versions; this one keeps the company under initialState.
+    const [stateful] = await discoverIn("join", "stateful");
+    assert.deepEqual([stateful?.found, stateful?.error], [1, null]);
+    assert.equal((await kit.job("15200001", "join")).company, "Stateful GmbH");
+  });
+
   test("asks for 100 jobs a page until the page count is reached", async () => {
     const [paged] = await discoverIn("join", "paged");
     assert.deepEqual([paged?.found, paged?.error], [105, null]);
@@ -477,9 +484,11 @@ describe("d.vinci adapter", () => {
     });
     // The C1 requirement is in `profile`; the end date is still ahead.
     assert.match((await kit.job("acme/3", "dvinci")).reason ?? "", /^german: requires C1/);
-    // No location list, company or start date: the opening's own fields stand in.
+    // No location list or company: the opening's location and the account stand in. No
+    // start date: no posted date, since the opening's creation date can be years
+    // before a publication that is still live, and freshness then counts from first seen.
     const data = await kit.job("acme/5", "dvinci");
-    assert.deepEqual([data.company, data.location, data.postedAt], ["acme", "Hof", "2026-11-09T09:00:00.000Z"]);
+    assert.deepEqual([data.company, data.location, data.postedAt], ["acme", "Hof", null]);
     assert.equal((await kit.jobs()).has(idIn("dvinci", "acme/7")), false, "a publication past its end date is not a job");
   });
 });

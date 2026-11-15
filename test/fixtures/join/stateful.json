@@ -1,0 +1,17 @@
+{
+  "pageShape": "initialState",
+  "company": { "id": 4444, "name": "Stateful GmbH", "domain": "stateful" },
+  "items": [
+    {
+      "id": 15200001,
+      "idParam": "16920001-ai-engineer",
+      "title": "AI Engineer",
+      "createdAt": "2026-11-10T08:00:00.000Z",
+      "closedAt": null,
+      "status": "ONLINE",
+      "descriptionHtml": "<p>Build agents.</p>",
+      "workplaceType": "ONSITE",
+      "city": { "cityName": "Berlin", "countryName": "Germany" }
+    }
+  ]
+}
