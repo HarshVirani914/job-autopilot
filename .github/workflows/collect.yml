@@ -13,8 +13,13 @@
 name: Collect
 
 on:
+  # Every 6 hours, timed so one collection lands just before the night run starts
+  # at 22:00 in Germany: 19:17 UTC is 20:17 CET and 21:17 CEST, which leaves room for
+  # GitHub's schedule delays and a collection of 10 to 15 minutes. Cron is UTC only.
+  # If that run is late, fetch-collection.sh waits for it; if it fails, the 13:17
+  # set is still under 12 hours old at 22:00 and is used instead.
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 1,7,13,19 * * *"
   workflow_dispatch:
 
 permissions:
