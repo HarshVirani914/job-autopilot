@@ -26,10 +26,11 @@ Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `gated`
 State lives in SQLite (`node:sqlite`) at `AUTOPILOT_STATE_DB` (default
 `runs/state.db`), so a restarted server picks up where it stopped.
 
-Requires Node 24 or later; TypeScript runs directly through Node's type stripping, with
-no build step.
+Requires Node 26 (LTS) or later; `nvm use` picks the version from `.nvmrc`. TypeScript
+runs directly through Node's type stripping, with no build step.
 
 ```bash
+nvm use
 npm install
 npm run pipeline      # MCP server on stdio
 npm run typecheck     # tsc --noEmit
