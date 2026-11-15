@@ -10,7 +10,7 @@
 //   own origin), AUTOPILOT_JOIN_API, AUTOPILOT_WORKABLE_API and AUTOPILOT_PERSONIO_API,
 //   AUTOPILOT_RECRUITEE_API, AUTOPILOT_SOFTGARDEN_API, AUTOPILOT_DVINCI_API (each a
 //   template whose {board} is the account name) set the source API base URLs (tests
-//   point them at fixtures).
+//   point them at fixtures). AUTOPILOT_BUNDESAGENTUR_API sets the Jobsuche service base.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -44,6 +44,7 @@ const server = createPipelineServer(store, {
     workable: env["AUTOPILOT_WORKABLE_API"] ?? apis.workable,
     softgarden: env["AUTOPILOT_SOFTGARDEN_API"] ?? apis.softgarden,
     dvinci: env["AUTOPILOT_DVINCI_API"] ?? apis.dvinci,
+    bundesagentur: env["AUTOPILOT_BUNDESAGENTUR_API"] ?? apis.bundesagentur,
   },
   now,
 });

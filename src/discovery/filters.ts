@@ -36,12 +36,17 @@ export function hardFilterReason(p: Posting, l: Logistics, s: SearchConfig, now:
 
 // --- title and exclusions -------------------------------------------------------
 
-function titleReason(p: NormalisedPosting, s: SearchConfig): string | null {
+/** Whether a title names a search topic and no exclusion: the title filters it would pass. */
+export function titlePasses(title: string, s: SearchConfig): boolean {
+  return titleReason({ title }, s) === null && exclusionReason({ title }, s) === null;
+}
+
+function titleReason(p: Pick<NormalisedPosting, "title">, s: SearchConfig): string | null {
   if (s.titles.some((t) => startsWord(p.title, t))) return null;
   return "title: names none of the search topics";
 }
 
-function exclusionReason(p: NormalisedPosting, s: SearchConfig): string | null {
+function exclusionReason(p: Pick<NormalisedPosting, "title">, s: SearchConfig): string | null {
   const hit = s.exclusions.find((t) => mentions(p.title, t, true));
   return hit ? `exclusion: title contains "${hit}"` : null;
 }

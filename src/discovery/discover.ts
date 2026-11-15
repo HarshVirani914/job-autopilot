@@ -4,7 +4,7 @@
 
 import type { RunStore } from "../pipeline/store.ts";
 import { mergeKey } from "./dedupe.ts";
-import { hardFilterReason } from "./filters.ts";
+import { hardFilterReason, titlePasses } from "./filters.ts";
 import { boardHost, DEFAULT_APIS, fetchBoard } from "./adapters.ts";
 import type { RunLimiters } from "./limiter.ts";
 import { loadLogistics, type Logistics } from "./logistics.ts";
@@ -71,9 +71,13 @@ interface Context {
   now: Date;
 }
 
-/** Reads search.yml for the sources run_discovery uses when it is given none. */
+/**
+ * Reads search.yml for the sources run_discovery uses when it is given none: the
+ * boards, then the Bundesagentur searches.
+ */
 export function configuredSources(config: DiscoveryConfig): SourceRef[] {
-  return loadSearch(config.searchPath).sources;
+  const search = loadSearch(config.searchPath);
+  return [...search.sources, ...search.bundesagenturSearches.map((board) => ({ system: "bundesagentur" as const, board }))];
 }
 
 /** The batch size select_jobs uses when it is given no limit. */
@@ -110,6 +114,12 @@ export async function runDiscovery(
     now: ctx.now,
     stored: (id: string) => store.posting(id),
     detailMaxAgeDays: ctx.search.detailMaxAgeDays,
+    search: {
+      relevant: (title: string) => titlePasses(title, ctx.search),
+      // The Bundesagentur takes 0 to 100 days.
+      publishedWithinDays: Math.min(100, ctx.search.freshnessDays),
+      maxPages: ctx.search.bundesagenturMaxPages,
+    },
   };
   const fetched = fetchInParallel(sources, ctx.search.parallelBoards, (s) => boardHost(s.system, s.board, config.apis), (s) =>
     fetchBoard(s.system, s.board, adapter),

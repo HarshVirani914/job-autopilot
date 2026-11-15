@@ -27,6 +27,14 @@
 //   serves the page of `items` asked for, from the file whose company has the
 //   requested companyId.
 //
+// - Bundesagentur: GET /pc/v6/jobs and GET /pc/v4/app/jobs serve the page asked for
+//   (page, size) of the `v6` or `v4` entries in bundesagentur/{slug}.json, where the
+//   slug is the `was` keywords lowercased with dashes for spaces; a file without the
+//   version answers 404, and `filler: N` adds N entries with titles no search keeps.
+//   v6 leaves out its list when it found nothing, as the live API does. GET
+//   /pc/v4/jobdetails/{base64(refnr)} serves `details[refnr]` from any of the files
+//   (board "details").
+//
 // Board "wall" answers every request with an HTML bot-wall page. A board without a
 // file answers 404 like the live APIs. serve() swaps the file behind a board, to show
 // the board's next state; script() queues responses (403, 429, a challenge page)
@@ -231,8 +239,47 @@ export class FixtureServer {
         },
       };
     }
+    if ((m = /^\/pc\/(v6\/jobs|v4\/app\/jobs)$/.exec(path))) {
+      const version = m[1] === "v6/jobs" ? "v6" : "v4";
+      const board = (q.get("was") ?? "").trim().toLowerCase().replace(/\s+/g, "-");
+      return { board, answer: (file) => bundesagenturSearch(file, version, Number(q.get("page") ?? "1"), Number(q.get("size") ?? "50")) };
+    }
+    if ((m = /^\/pc\/v4\/jobdetails\/([^/]+)$/.exec(path))) {
+      const refnr = Buffer.from(decodeURIComponent(m[1] as string), "base64").toString("utf8");
+      return { board: "details", answer: () => bundesagenturDetail(refnr) };
+    }
     return null;
   }
+}
+
+interface BundesagenturFixture {
+  v6?: unknown[];
+  v4?: unknown[];
+  filler?: number;
+  details?: Record<string, unknown>;
+}
+
+function bundesagenturSearch(file: string, version: "v6" | "v4", page: number, size: number): unknown {
+  const doc = load("bundesagentur", file) as BundesagenturFixture | null;
+  const listed = doc?.[version];
+  if (!doc || !listed) return null;
+  const filler = Array.from({ length: doc.filler ?? 0 }, (_, i) =>
+    version === "v6"
+      ? { referenznummer: `10000-filler-${i}`, stellenangebotsTitel: `Verkäufer/in Filiale ${i}`, firma: "Handel GmbH" }
+      : { refnr: `10000-filler-${i}`, titel: `Verkäufer/in Filiale ${i}`, arbeitgeber: "Handel GmbH" },
+  );
+  const all = [...listed, ...filler];
+  const entries = all.slice((page - 1) * size, page * size);
+  const listKey = version === "v6" ? "ergebnisliste" : "stellenangebote";
+  return { ...(entries.length > 0 || version === "v4" ? { [listKey]: entries } : {}), maxErgebnisse: all.length, page, size };
+}
+
+function bundesagenturDetail(refnr: string): unknown {
+  for (const name of readdirSync(new URL("bundesagentur/", FIXTURES))) {
+    const doc = JSON.parse(readFileSync(new URL(`bundesagentur/${name}`, FIXTURES), "utf8")) as BundesagenturFixture;
+    if (doc.details?.[refnr] !== undefined) return doc.details[refnr];
+  }
+  return null;
 }
 
 /** A response body served as it is, with its own content type. */
