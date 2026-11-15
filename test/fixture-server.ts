@@ -1,62 +1,199 @@
 // Serves recorded job board responses from test/fixtures over HTTP, so the real
-// server fetches them exactly as it fetches the live APIs.
+// server fetches them exactly as it fetches the live APIs. The discovery tests start
+// one fixture server per source system, so each system has a host of its own, as the
+// live APIs do, and the per-host limiter keeps them apart.
 //
-// Greenhouse: GET /v1/boards/{board}/jobs?page=N serves greenhouse/{board}.json for
-// every page (the live API ignores page), or greenhouse/{board}.page{N}.json for a
-// paged board, with an empty page after the last file. Board "wall" answers with an
-// HTML bot-wall page; any other board answers 404 like the live API. serve() swaps
-// the file behind a board, to show the board's next state (changed or removed postings).
+// Routes (every server answers all of them; `{dir}` is the system's fixture folder):
+//
+// - Greenhouse: GET /v1/boards/{board}/jobs?page=N serves greenhouse/{board}.json for
+//   every page (the live API ignores page), or greenhouse/{board}.page{N}.json for a
+//   paged board, with an empty page after the last file.
+// - Lever: GET /v0/postings/{board}?mode=json&skip=S&limit=L serves the slice
+//   [S, S+L) of the array in lever/{board}.json.
+// - Ashby: GET /posting-api/job-board/{board} serves ashby/{board}.json.
+// - SmartRecruiters: GET /v1/companies/{board}/postings?offset=O&limit=L serves the
+//   slice of `content` in smartrecruiters/{board}.json with totalFound; GET
+//   /v1/companies/{board}/postings/{id} serves `details[id]` from the same file.
+// - Workday: POST /wday/cxs/{company}/{site}/jobs with { offset, limit } serves the
+//   slice of `jobPostings` in workday/{company}.json with total; GET
+//   /wday/cxs/{company}/{site}{externalPath} serves `details[externalPath]`.
+//
+// Board "wall" answers every request with an HTML bot-wall page. A board without a
+// file answers 404 like the live APIs. serve() swaps the file behind a board, to show
+// the board's next state; script() queues responses (403, 429, a challenge page)
+// that the next requests for a board get before the file.
 
 import { existsSync, readFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-const FIXTURES = new URL("./fixtures/greenhouse/", import.meta.url);
+const FIXTURES = new URL("./fixtures/", import.meta.url);
+
+export const WALL_PAGE = "<html><head><title>Just a moment...</title></head><body>Checking your browser…</body></html>";
+
+export interface ScriptedResponse {
+  status: number;
+  /** Seconds, sent as Retry-After. */
+  retryAfter?: number;
+  /** Answer with the HTML bot-wall page instead of a JSON error. */
+  wall?: boolean;
+}
+
+export interface RecordedRequest {
+  method: string;
+  path: string;
+  /** performance.now() when the request arrived. */
+  at: number;
+  /** Requests in flight on this server when this one arrived, itself included. */
+  inFlight: number;
+  body: string;
+}
 
 export class FixtureServer {
   #server: Server | undefined;
   /** Paths requested, in order, for asserting on paging. */
   readonly requests: string[] = [];
+  /** Every request with its arrival time and the requests in flight with it. */
+  readonly log: RecordedRequest[] = [];
+  /** Milliseconds each response waits before it is sent, to hold requests in flight. */
+  delayMs = 0;
   readonly #files = new Map<string, string>();
+  readonly #scripts = new Map<string, (ScriptedResponse | "file")[]>();
+  #inFlight = 0;
 
-  /** Serves greenhouse/{file}.json for `board` from now on. */
+  /** Serves {file}.json for `board` from now on, in the system's folder. */
   serve(board: string, file: string): void {
     this.#files.set(board, file);
   }
 
-  /** Back to greenhouse/{board}.json for every board. */
+  /** The next requests for `board` get these responses, one each, before the file; "file" serves the file. */
+  script(board: string, ...responses: (ScriptedResponse | "file")[]): void {
+    this.#scripts.set(board, [...(this.#scripts.get(board) ?? []), ...responses]);
+  }
+
+  /** Back to {board}.json for every board, with no scripts, delay or recorded requests. */
   reset(): void {
     this.#files.clear();
+    this.#scripts.clear();
+    this.delayMs = 0;
+    this.requests.length = 0;
+    this.log.length = 0;
   }
 
   async start(): Promise<string> {
-    this.#server = createServer((req, res) => {
-      const url = new URL(req.url ?? "/", "http://fixtures");
-      this.requests.push(`${url.pathname}${url.search}`);
-      const match = /^\/v1\/boards\/([^/]+)\/jobs$/.exec(url.pathname);
-      const board = match?.[1];
-      const page = Number(url.searchParams.get("page") ?? "1");
-      const json = (status: number, body: string): void => {
-        res.writeHead(status, { "content-type": "application/json" }).end(body);
-      };
-      if (!board) return json(404, '{"status":404,"error":"Not found"}');
-      if (board === "wall") {
-        res.writeHead(200, { "content-type": "text/html" }).end("<html><body>Checking your browser…</body></html>");
-        return;
-      }
-      const whole = new URL(`${this.#files.get(board) ?? board}.json`, FIXTURES);
-      if (existsSync(whole)) return json(200, readFileSync(whole, "utf8"));
-      const paged = new URL(`${board}.page${page}.json`, FIXTURES);
-      if (existsSync(paged)) return json(200, readFileSync(paged, "utf8"));
-      if (existsSync(new URL(`${board}.page1.json`, FIXTURES))) return json(200, '{"jobs":[],"meta":{"total":0}}');
-      json(404, '{"status":404,"error":"Job not found"}');
-    });
+    this.#server = createServer((req, res) => void this.#handle(req, res));
     await new Promise<void>((resolve) => this.#server?.listen(0, "127.0.0.1", resolve));
     const { port } = this.#server.address() as AddressInfo;
-    return `http://127.0.0.1:${port}/v1`;
+    return `http://127.0.0.1:${port}`;
   }
 
   async stop(): Promise<void> {
     await new Promise<void>((resolve) => (this.#server ? this.#server.close(() => resolve()) : resolve()));
   }
+
+  async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? "/", "http://fixtures");
+    this.#inFlight++;
+    const at = performance.now();
+    let body = "";
+    for await (const chunk of req) body += String(chunk);
+    this.requests.push(`${url.pathname}${url.search}`);
+    this.log.push({ method: req.method ?? "GET", path: `${url.pathname}${url.search}`, at, inFlight: this.#inFlight, body });
+    if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
+    this.#inFlight--;
+
+    const json = (status: number, value: unknown): void => {
+      res.writeHead(status, { "content-type": "application/json" }).end(typeof value === "string" ? value : JSON.stringify(value));
+    };
+    const route = this.#route(url, req.method ?? "GET");
+    if (!route) return json(404, { error: "Not found" });
+    const { board } = route;
+
+    const scripted = this.#scripts.get(board)?.shift();
+    if (scripted && scripted !== "file") {
+      const headers: Record<string, string> = scripted.wall
+        ? { "content-type": "text/html", "cf-mitigated": "challenge" }
+        : { "content-type": "application/json" };
+      if (scripted.retryAfter !== undefined) headers["retry-after"] = String(scripted.retryAfter);
+      res.writeHead(scripted.status, headers).end(scripted.wall ? WALL_PAGE : JSON.stringify({ error: `HTTP ${scripted.status}` }));
+      return;
+    }
+    if (board === "wall") {
+      res.writeHead(200, { "content-type": "text/html" }).end(WALL_PAGE);
+      return;
+    }
+    const answer = route.answer(this.#files.get(board) ?? board, body);
+    if (answer === null) return json(404, { error: "Not found" });
+    json(200, answer);
+  }
+
+  #route(url: URL, method: string): { board: string; answer: (file: string, body: string) => unknown } | null {
+    const path = url.pathname;
+    const q = url.searchParams;
+    let m: RegExpExecArray | null;
+
+    if ((m = /^\/v1\/boards\/([^/]+)\/jobs$/.exec(path))) {
+      const board = decodeURIComponent(m[1] as string);
+      return { board, answer: (file) => greenhouse(file, board, Number(q.get("page") ?? "1")) };
+    }
+    if ((m = /^\/v0\/postings\/([^/]+)$/.exec(path))) {
+      return {
+        board: decodeURIComponent(m[1] as string),
+        answer: (file) => {
+          const all = load("lever", file);
+          if (!Array.isArray(all)) return null;
+          const skip = Number(q.get("skip") ?? "0");
+          return all.slice(skip, skip + Number(q.get("limit") ?? String(all.length)));
+        },
+      };
+    }
+    if ((m = /^\/posting-api\/job-board\/([^/]+)$/.exec(path))) {
+      return { board: decodeURIComponent(m[1] as string), answer: (file) => load("ashby", file) };
+    }
+    if ((m = /^\/v1\/companies\/([^/]+)\/postings(?:\/([^/]+))?$/.exec(path))) {
+      const id = m[2] === undefined ? null : decodeURIComponent(m[2]);
+      return {
+        board: decodeURIComponent(m[1] as string),
+        answer: (file) => {
+          const doc = load("smartrecruiters", file) as { content: unknown[]; details?: Record<string, unknown> } | null;
+          if (!doc) return null;
+          if (id !== null) return doc.details?.[id] ?? null;
+          const offset = Number(q.get("offset") ?? "0");
+          const limit = Number(q.get("limit") ?? "100");
+          return { offset, limit, totalFound: doc.content.length, content: doc.content.slice(offset, offset + limit) };
+        },
+      };
+    }
+    if ((m = /^\/wday\/cxs\/([^/]+)\/([^/]+)(\/.*)?$/.exec(path))) {
+      const rest = m[3] ?? "";
+      return {
+        board: decodeURIComponent(m[1] as string),
+        answer: (file, body) => {
+          const doc = load("workday", file) as { jobPostings: unknown[]; details?: Record<string, unknown> } | null;
+          if (!doc) return null;
+          if (method === "POST" && rest === "/jobs") {
+            const { offset = 0, limit = 20 } = JSON.parse(body || "{}") as { offset?: number; limit?: number };
+            if (limit > 20) return null;
+            return { total: doc.jobPostings.length, jobPostings: doc.jobPostings.slice(offset, offset + limit) };
+          }
+          return doc.details?.[decodeURIComponent(rest)] ?? null;
+        },
+      };
+    }
+    return null;
+  }
+}
+
+function greenhouse(file: string, board: string, page: number): unknown {
+  const whole = load("greenhouse", file);
+  if (whole !== null) return whole;
+  const paged = load("greenhouse", `${board}.page${page}`);
+  if (paged !== null) return paged;
+  if (existsSync(new URL(`greenhouse/${board}.page1.json`, FIXTURES))) return { jobs: [], meta: { total: 0 } };
+  return null;
+}
+
+function load(dir: string, file: string): unknown {
+  const url = new URL(`${dir}/${file}.json`, FIXTURES);
+  return existsSync(url) ? JSON.parse(readFileSync(url, "utf8")) : null;
 }

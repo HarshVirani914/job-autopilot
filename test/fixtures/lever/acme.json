@@ -1,0 +1,65 @@
+[
+  {
+    "id": "lv-1001",
+    "text": "Werkstudent Machine Learning (m/w/d)",
+    "hostedUrl": "https://jobs.lever.co/acme/lv-1001",
+    "applyUrl": "https://jobs.lever.co/acme/lv-1001/apply",
+    "categories": {
+      "commitment": "Working Student",
+      "department": "Engineering",
+      "location": "Berlin, Germany",
+      "team": "ML"
+    },
+    "workplaceType": "hybrid",
+    "country": "DE",
+    "createdAt": 1794297600000,
+    "description": "<div><p>Join our ML team for 20 hours per week.</p></div>",
+    "descriptionPlain": "Join our ML team for 20 hours per week.",
+    "lists": [
+      {
+        "text": "What you bring",
+        "content": "<li>Python and PyTorch</li><li>Good German (B2)</li>"
+      }
+    ],
+    "additional": "<p>We value diversity.</p>"
+  },
+  {
+    "id": "lv-1002",
+    "text": "Software Engineer, Platform",
+    "hostedUrl": "https://jobs.lever.co/acme/lv-1002",
+    "applyUrl": "https://jobs.lever.co/acme/lv-1002/apply",
+    "categories": {
+      "commitment": "Full-time",
+      "location": "Munich, Germany"
+    },
+    "workplaceType": "onsite",
+    "createdAt": 1794384000000,
+    "description": "<p>Build our platform in Python.</p>",
+    "lists": [
+      {
+        "text": "Requirements",
+        "content": "<li>Verhandlungssichere Deutschkenntnisse (C1)</li>"
+      }
+    ]
+  },
+  {
+    "id": "lv-1003",
+    "text": "ML Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/lv-1003",
+    "categories": {
+      "commitment": "Full-time",
+      "location": "Germany"
+    },
+    "workplaceType": "remote",
+    "createdAt": 1794470400000,
+    "description": "",
+    "descriptionPlain": "Train models in Python.",
+    "lists": []
+  },
+  {
+    "id": "lv-1004",
+    "hostedUrl": "https://jobs.lever.co/acme/lv-1004",
+    "categories": {}
+  },
+  "oops"
+]

@@ -118,11 +118,12 @@ describe("discovery from a Greenhouse board", () => {
   test("reports a missing board or a bot wall without failing the others", async () => {
     await startServer();
     await startInDiscovery();
-    const [missing, wall, acme] = await discover("missing", "wall", "acme");
+    // The wall comes last: it stops the host for the rest of the run (test/limiter.test.ts).
+    const [missing, acme, wall] = await discover("missing", "acme", "wall");
 
     assert.deepEqual([missing?.found, missing?.error], [0, "board not found (HTTP 404)"]);
     assert.equal(wall?.found, 0);
-    assert.match(wall?.error ?? "", /^request failed: /);
+    assert.match(wall?.error ?? "", /^bot wall at 127\.0\.0\.1:\d+: HTML page instead of JSON \(HTTP 200\)$/);
     assert.equal(acme?.found, 9);
     assert.equal((await jobs()).size, 9);
   });

@@ -25,3 +25,10 @@ scoring:
 dedupe:
   title_similarity: 0.75
 batch_size: 15
+# Fast limits, so backoff and spacing show in milliseconds.
+rate_limit:
+  concurrency: 2
+  requests_per_second: 100
+  max_attempts: 3
+  base_delay_ms: 40
+  max_delay_ms: 200

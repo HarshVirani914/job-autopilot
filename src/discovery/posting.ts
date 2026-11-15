@@ -3,7 +3,9 @@
 
 import { createHash } from "node:crypto";
 
-export const SOURCES = ["greenhouse"] as const;
+import type { Fetched, HostLimiter } from "./limiter.ts";
+
+export const SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workday"] as const;
 export type Source = (typeof SOURCES)[number];
 
 /** A posting as an adapter returns it, before the store adds first seen and last seen. */
@@ -25,6 +27,11 @@ export interface NormalisedPosting {
   applyUrl: string;
   /** Hash of the fields that matter to Harsh, so a changed posting can be detected. */
   contentHash: string;
+  /**
+   * When the description was read from a per-posting detail request (SmartRecruiters,
+   * Workday), so a later read can reuse it; absent when there was no detail.
+   */
+  detailReadAt?: string;
 }
 
 /** A stored posting: the normalised posting plus when discovery first and last saw it. */
@@ -41,6 +48,54 @@ export interface Posting extends NormalisedPosting {
 
 /** How a posting compares with what the store held before this read. */
 export type Change = "new" | "changed" | "unchanged";
+
+/** What an adapter read from one board. */
+export interface BoardResult {
+  board: string;
+  postings: NormalisedPosting[];
+  /** Entries the board returned that could not be normalised, with the reason. */
+  rejected: { entry: string; reason: string }[];
+  /** Set when the board could not be read completely; postings read before it are kept. */
+  error: string | null;
+}
+
+/** API base URLs per source; tests point them at fixture servers. */
+export interface SourceApis {
+  greenhouse: string;
+  lever: { us: string; eu: string };
+  ashby: string;
+  smartrecruiters: string;
+  /** Replaces the tenant's own origin (https://{company}.wdN.myworkdayjobs.com) when set. */
+  workday: string | null;
+}
+
+export interface AdapterContext {
+  /** Every request of every adapter goes through it. */
+  limiter: HostLimiter;
+  apis: SourceApis;
+  now: Date;
+  /** The stored posting with this id, if any, for reusing its detail. */
+  stored: (id: string) => Posting | undefined;
+  /** How long a stored detail is reused before it is read again; 0 reads every time. */
+  detailMaxAgeDays: number;
+}
+
+/** The board error for a failed board request: a 404 means the board does not exist. */
+export function boardError(failed: Extract<Fetched, { ok: false }>): string {
+  return failed.status === 404 ? "board not found (HTTP 404)" : failed.error;
+}
+
+/** Builds the normalised posting: stable id and content hash from the fields. */
+export function normalised(
+  source: Source,
+  sourceId: string,
+  board: string,
+  fields: Pick<NormalisedPosting, "company" | "title" | "location" | "description">,
+  postedAt: string | null,
+  applyUrl: string,
+): NormalisedPosting {
+  return { id: stableId(source, sourceId), source, sourceId, board, ...fields, postedAt, applyUrl, contentHash: contentHash(fields) };
+}
 
 export function stableId(source: Source, sourceId: string): string {
   return `job-${sha256(`${source}:${sourceId}`).slice(0, 20)}`;
