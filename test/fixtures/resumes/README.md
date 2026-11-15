@@ -1,0 +1,6 @@
+# Test Resumes repository
+
+A stand-in for Harsh's `Resumes` repository, shaped like it, for the tailoring tests.
+The `cv/*.mjs` scripts are fakes with the real scripts' command line, exit codes and
+output files; `FAKE_CV_FAIL=build,check-truth` makes the named ones fail. The tests copy
+this folder, since tailoring writes `applications/` and `library/provisional.yml`.

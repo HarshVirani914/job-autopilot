@@ -23,6 +23,13 @@ through its tools:
 | `validate_registry` | Read registry boards to mark them live or dead; prune a board not found on `prune_after` separate days |
 | `get_registry` | Counts per status and source, and the registry entries matching a filter |
 | `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest |
+| `next_job` | In `tailoring`: hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
+| `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
+| `run_cv` | Run `fit`, `select`, `check-truth`, `build` or `ats-check` from `Resumes/cv/`; return the exit code, output and files |
+| `record_fit` | Write the agent's fit rows and verdict into `fit.md` and record each must-have's final status |
+| `propose_provisional` | Add a sentence for this one application to `library/provisional.yml`, classed critical or not |
+| `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
+| `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
 Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `gated`,
@@ -227,6 +234,40 @@ npm run collect -- collect --out out/collected.json.gz   # one collection, as th
 npm run typecheck     # tsc --noEmit
 npm test              # node --test, driving the server as an MCP client
 ```
+
+### Tailoring
+
+Each selected job is drafted by one agent through the `Resumes` repository's own
+scripts, called as a black box: `node cv/{command}.mjs applications/{folder}` from the
+`Resumes` root (`AUTOPILOT_RESUMES`, default `../Resumes`; each command may run for
+`AUTOPILOT_CV_TIMEOUT_MS`, default 300000). Several agents can work at once, each
+through its own server process on the same state database: `next_job` claims a job
+inside one database transaction, so no job is handed out twice, and every later tool
+call names the agent and is refused for a job another agent holds.
+
+The application folder is `applications/{Company}_{Role}`: the company without its
+legal form and the title without gender markers, in PascalCase, under 40 characters,
+with `_2`, `_3` when the name is taken. `record_job_posting` writes `job_posting.md` in
+the apply skill's format from the agent's reading of the posting and answers the intake
+questions without Harsh: `cv_lang` follows `posting_language`, `cover_letter` is true
+unless the agent says the form takes no letter, `send_date` is the run's night (the
+German calendar day the run started, the day before when it started between midnight
+and 07:00), `start_date` follows the profile's earliest-start rule from that date, and
+`contact` is the person the posting names or null for a generic greeting.
+
+`run_cv` returns the exit code, stdout and stderr, every file in the folder with whether
+the run wrote it, and `check-truth --json`'s report; a failing script is a result, not a
+tool error. `record_fit` needs a passing `fit` run and a judgement for every "needs
+judgement" row; it writes the agent sections of `fit.md`, which `fit` keeps on a rerun.
+`finish_draft` accepts `drafted` only when the latest run of every command passed, with
+`check-truth` and `build` after the last `select` and `ats-check` after the last `build`.
+
+`propose_provisional` appends an item to `library/provisional.yml` with the job's
+folder as `for_app` and classes it. It is critical, and the job is held for Harsh, when
+it has a number or a profile skill no approved library item has, makes a company claim
+(a `letter-company` or `letter-custom` line, or the company's name), is a letter
+opening, carries German text, or the agent marks it critical. Item ids must be new to
+the library.
 
 ## Credits
 

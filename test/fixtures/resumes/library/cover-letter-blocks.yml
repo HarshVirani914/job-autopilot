@@ -1,0 +1,10 @@
+stories:
+  - id: letter-techstaunch
+    story: techstaunch
+    en: "At TechStaunch I built services in Python for 9 months."
+    de: "Bei TechStaunch habe ich 9 Monate lang Dienste in Python gebaut."
+    approved: true
+closings:
+  - id: closing-en
+    en: "I look forward to hearing from you."
+    approved: true
