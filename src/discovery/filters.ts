@@ -1,47 +1,67 @@
-// Hard filters from profile logistics (spec user story 14): location, on-site rules,
-// start date and study end. Weekly hours are deliberately not a hard filter: Harsh
-// is open to more than the semester hours and settles them with the company.
-// A posting is filtered only on clear evidence in its own text; anything the
-// filters cannot read passes on to scoring and the fit gate. The Germany location signals are taken from ashishtiwari03/work-in-germany
-// (MIT, config.yml `germany_signals`) and extended.
+// Hard filters (spec user stories 14 and 15): title and exclusions, freshness and the
+// search area from search.yml; on-site rules, start date and study end from profile
+// logistics; and the German level. Weekly hours are deliberately not a hard filter:
+// Harsh is open to more than the semester hours and settles them with the company.
+// A posting is filtered only on clear evidence in its own text; anything the filters
+// cannot read passes on to scoring and the fit gate.
 //
-// The search area is Germany: Harsh's residence permit covers work in Germany, so a
-// role tied to another country is filtered, while remote roles open to Germany, the
-// EU, Europe, EMEA or DACH pass. search.yml (#6) will make the area configurable.
+// The search area is Germany (search.yml `locations.inside`): Harsh's residence
+// permit covers work in Germany, so a role tied to another country is filtered, while
+// remote roles open to a region in `locations.remote_open_to` pass.
 
+import { exceedsLevel, germanRequirement } from "./german.ts";
 import { earliestStart, startOfDay, type Logistics } from "./logistics.ts";
-import type { NormalisedPosting } from "./posting.ts";
+import type { NormalisedPosting, Posting } from "./posting.ts";
+import type { SearchConfig } from "./search.ts";
 
 export type WorkMode = "remote" | "hybrid" | "onsite";
 export type RoleType = "working-student" | "internship" | "part-time" | "full-time";
-type Region = "germany" | "europe" | "foreign" | "unknown";
+type Region = "inside" | "open" | "foreign" | "unknown";
+
+const DAY_MS = 86_400_000;
 
 /** Returns why the posting is filtered, or null when it passes every hard filter. */
-export function hardFilterReason(p: NormalisedPosting, l: Logistics, now: Date): string | null {
+export function hardFilterReason(p: Posting, l: Logistics, s: SearchConfig, now: Date): string | null {
   return (
-    locationReason(p) ??
+    titleReason(p, s) ??
+    exclusionReason(p, s) ??
+    freshnessReason(p, s, now) ??
+    locationReason(p, s) ??
     onsiteReason(p, l) ??
     startDateReason(p, l, now) ??
-    studyEndReason(p, l, now)
+    studyEndReason(p, l, now) ??
+    germanReason(p, s)
   );
+}
+
+// --- title and exclusions -------------------------------------------------------
+
+function titleReason(p: NormalisedPosting, s: SearchConfig): string | null {
+  if (s.titles.some((t) => startsWord(p.title, t))) return null;
+  return "title: names none of the search topics";
+}
+
+function exclusionReason(p: NormalisedPosting, s: SearchConfig): string | null {
+  const hit = s.exclusions.find((t) => mentions(p.title, t, true));
+  return hit ? `exclusion: title contains "${hit}"` : null;
+}
+
+// --- freshness ----------------------------------------------------------------
+
+/** Whole days since the posting went live (or was first seen, when the source gives no date). */
+export function ageDays(p: Posting, now: Date): number {
+  const since = Date.parse(p.postedAt ?? p.firstSeen);
+  return Math.max(0, Math.floor((now.getTime() - since) / DAY_MS));
+}
+
+function freshnessReason(p: Posting, s: SearchConfig, now: Date): string | null {
+  const age = ageDays(p, now);
+  if (age <= s.freshnessDays) return null;
+  return `freshness: ${p.postedAt ? "posted" : "first seen"} ${age} days ago, outside the ${s.freshnessDays}-day window`;
 }
 
 // --- location ---------------------------------------------------------------
 
-const GERMAN_PLACES = [
-  // work-in-germany germany_signals.cities
-  "Berlin", "Munich", "München", "Hamburg", "Frankfurt", "Stuttgart", "Cologne", "Köln",
-  "Düsseldorf", "Dusseldorf", "Leipzig", "Dresden", "Nuremberg", "Nürnberg", "Hannover",
-  "Hanover", "Bonn", "Mannheim", "Karlsruhe", "Aachen", "Heidelberg", "Darmstadt",
-  "Paderborn", "Bielefeld", "Dortmund", "Essen", "Freiburg", "Erlangen", "Wolfsburg",
-  "Walldorf", "Göppingen", "Regensburg", "Ingolstadt", "Potsdam", "Sindelfingen",
-  "Gütersloh", "Espelkamp", "Lippstadt", "Augsburg", "Jena", "Garching", "Herzogenaurach",
-  // work-in-germany germany_signals.regions (DACH counts as Europe below)
-  "Germany", "Deutschland",
-  // added
-  "Hof", "Fürth", "Bamberg", "Bayreuth", "Würzburg", "Bavaria", "Bayern",
-];
-const EUROPE_WIDE = ["EMEA", "Europe", "European Union", "EU", "DACH", "Worldwide", "Anywhere", "Global"];
 const FOREIGN_PLACES = [
   "United States", "USA", "U.S.", "US", "Canada", "Mexico", "Brazil", "Argentina",
   "United Kingdom", "UK", "England", "Ireland", "France", "Netherlands", "Belgium", "Spain",
@@ -58,6 +78,14 @@ const FOREIGN_PLACES = [
   "Seoul", "Taiwan", "Hong Kong", "Tokyo", "Sydney", "Melbourne", "Prague", "Bucharest",
   "Krakow", "Kraków", "Milan", "Rome", "Brussels", "Oslo", "Helsinki", "Edinburgh",
   "Manchester", "Montreal", "Vancouver", "Los Angeles", "Denver", "Atlanta", "Washington",
+  "Mountain View", "Palo Alto", "San Jose", "Sunnyvale", "Menlo Park", "San Diego", "Pittsburgh",
+  // US states, for "City, State" locations without the two-letter code
+  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware",
+  "Florida", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana",
+  "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana",
+  "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico", "North Carolina", "North Dakota",
+  "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota",
+  "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "West Virginia", "Wisconsin", "Wyoming",
 ];
 
 /** Places reachable from each named area in the profile, for the relocation rule. */
@@ -68,16 +96,25 @@ const AREAS: Record<string, string[]> = {
   hof: ["Hof"],
 };
 
-function mentions(text: string, place: string): boolean {
-  // Short codes (US, UK, EU) must match in capitals; names match in any case.
-  const flags = place.length <= 3 ? "" : "i";
-  return new RegExp(`(^|[^\\p{L}])${escape(place)}($|[^\\p{L}])`, `u${flags}`).test(text);
+/**
+ * Whether `text` names `term` as a whole word. Short codes (US, UK, EU) must match in
+ * capitals unless `anyCase`; longer names match in any case.
+ */
+function mentions(text: string, term: string, anyCase = false): boolean {
+  const flags = term.length <= 3 && !anyCase ? "" : "i";
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escape(term)}($|[^\\p{L}\\p{N}])`, `u${flags}`).test(text);
 }
 
-function region(location: string): Region {
+/** Whether `text` has a word starting with `term`; terms of three letters or fewer must be whole words. */
+function startsWord(text: string, term: string): boolean {
+  if (term.length <= 3) return mentions(text, term, true);
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escape(term)}`, "iu").test(text);
+}
+
+function region(location: string, s: SearchConfig): Region {
   if (location.trim() === "") return "unknown";
-  if (GERMAN_PLACES.some((p) => mentions(location, p))) return "germany";
-  if (EUROPE_WIDE.some((p) => mentions(location, p))) return "europe";
+  if (s.insidePlaces.some((p) => mentions(location, p))) return "inside";
+  if (s.remoteOpenTo.some((p) => mentions(location, p))) return "open";
   // "City, ST" is the US state format.
   if (FOREIGN_PLACES.some((p) => mentions(location, p)) || /,\s*[A-Z]{2}\s*$/.test(location)) return "foreign";
   return "unknown";
@@ -90,8 +127,8 @@ export function workMode(p: NormalisedPosting): WorkMode {
   return "onsite";
 }
 
-function locationReason(p: NormalisedPosting): string | null {
-  if (region(p.location) !== "foreign") return null;
+function locationReason(p: NormalisedPosting, s: SearchConfig): string | null {
+  if (region(p.location, s) !== "foreign") return null;
   const mode = workMode(p);
   return mode === "remote"
     ? `location: remote role limited to ${p.location}, outside Germany`
@@ -186,9 +223,17 @@ function studyEndReason(p: NormalisedPosting, l: Logistics, now: Date): string |
   const months = statedDurationMonths(`${p.title}\n${p.description}`);
   if (months === null) return null;
   const start = stated ?? earliestStart(l, now);
-  const end = new Date(utc(start.getUTCFullYear(), start.getUTCMonth() + months, start.getUTCDate()).getTime() - 86_400_000);
+  const end = new Date(utc(start.getUTCFullYear(), start.getUTCMonth() + months, start.getUTCDate()).getTime() - DAY_MS);
   if (end <= l.studentUntil) return null;
   return `study end: ${months}-month role from ${day(start)} runs to ${day(end)}, past enrolment end ${day(l.studentUntil)}`;
+}
+
+// --- German level ------------------------------------------------------------------
+
+function germanReason(p: NormalisedPosting, s: SearchConfig): string | null {
+  const german = germanRequirement(p.description);
+  if (!exceedsLevel(german, s.germanMaxLevel)) return null;
+  return `german: requires ${german.level} (confidence ${german.confidence}: "${german.evidence}"), above ${s.germanMaxLevel}`;
 }
 
 function utc(year: number, month: number, date: number): Date {

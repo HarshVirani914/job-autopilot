@@ -1,0 +1,115 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9101",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9101,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Agents",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;German B2 or better, plus Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9102",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9102,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent AI Platform",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Deutschkenntnisse auf C1-Niveau&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9103",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9103,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent KI-Automatisierung",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Verhandlungssichere Deutschkenntnisse&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9104",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9104,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Machine Learning Ops",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Fließend Deutsch und Englisch in Wort und Schrift&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9105",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9105,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent NLP",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Gute Deutschkenntnisse und fließendes Englisch&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9106",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9106,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Working Student AI Research",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;You are a native German speaker.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9107",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9107,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Working Student LLM Evaluation",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Fluent German and English.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9108",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9108,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Working Student RAG",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Fluent English; German C1 is a plus.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/lingo/jobs/9109",
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "id": 9109,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Working Student AI Tooling",
+      "company_name": "Lingo GmbH",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Your profile&lt;/p&gt;&lt;p&gt;Sehr gute Deutschkenntnisse&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 9
+  }
+}

@@ -1,4 +1,4 @@
-# Test profile: only the logistics block discovery reads, shaped like
+# Test profile: only the logistics and skills blocks discovery reads, shaped like
 # Resumes/profile/personal_profile.yml.
 name: "Test Candidate"
 logistics:
@@ -22,3 +22,9 @@ logistics:
     available_as_student_until: "about 2027-05 (end of enrolment)"
     extendable: false
   open_to_fulltime_after_graduation: true
+# Only the skills discovery scores must-haves against.
+skills:
+  ai: ["LangChain", "RAG", "PyTorch"]
+  backend: ["Python", "FastAPI"]
+  web: ["React", "TypeScript"]
+  cloud: ["Docker", "AWS (S3, Lambda)"]

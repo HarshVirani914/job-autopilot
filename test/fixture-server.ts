@@ -4,7 +4,8 @@
 // Greenhouse: GET /v1/boards/{board}/jobs?page=N serves greenhouse/{board}.json for
 // every page (the live API ignores page), or greenhouse/{board}.page{N}.json for a
 // paged board, with an empty page after the last file. Board "wall" answers with an
-// HTML bot-wall page; any other board answers 404 like the live API.
+// HTML bot-wall page; any other board answers 404 like the live API. serve() swaps
+// the file behind a board, to show the board's next state (changed or removed postings).
 
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -16,6 +17,17 @@ export class FixtureServer {
   #server: Server | undefined;
   /** Paths requested, in order, for asserting on paging. */
   readonly requests: string[] = [];
+  readonly #files = new Map<string, string>();
+
+  /** Serves greenhouse/{file}.json for `board` from now on. */
+  serve(board: string, file: string): void {
+    this.#files.set(board, file);
+  }
+
+  /** Back to greenhouse/{board}.json for every board. */
+  reset(): void {
+    this.#files.clear();
+  }
 
   async start(): Promise<string> {
     this.#server = createServer((req, res) => {
@@ -32,7 +44,7 @@ export class FixtureServer {
         res.writeHead(200, { "content-type": "text/html" }).end("<html><body>Checking your browser…</body></html>");
         return;
       }
-      const whole = new URL(`${board}.json`, FIXTURES);
+      const whole = new URL(`${this.#files.get(board) ?? board}.json`, FIXTURES);
       if (existsSync(whole)) return json(200, readFileSync(whole, "utf8"));
       const paged = new URL(`${board}.page${page}.json`, FIXTURES);
       if (existsSync(paged)) return json(200, readFileSync(paged, "utf8"));
