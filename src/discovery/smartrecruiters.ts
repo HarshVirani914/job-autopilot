@@ -4,7 +4,9 @@
 // The listing, GET {api}/v1/companies/{slug}/postings?limit=100&offset=N, needs no
 // login and pages by offset up to totalFound. It carries no description, so each
 // posting's detail, GET {api}/v1/companies/{slug}/postings/{id}, is read for the
-// jobAd sections (job description and qualifications first) and the posting URL.
+// jobAd sections (job description and qualifications first) and the posting URL,
+// only for postings whose title passes the search titles and exclusions (the rest are
+// filtered on the title whatever their detail says).
 // A detail that answers 404 leaves the listing's fields; any other failed detail
 // leaves the posting out and marks the board incomplete. SmartRecruiters is known to
 // put up a bot wall after a few hundred requests from one IP, which the limiter turns
@@ -31,6 +33,16 @@ interface Listed {
 export async function fetchSmartRecruitersBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const base = `${ctx.apis.smartrecruiters}/v1/companies/${encodeURIComponent(board)}/postings`;
+  /** The posting from its listing, completed by its detail when there is one. */
+  const toPosting = (item: Listed, d: Record<string, unknown>): NormalisedPosting =>
+    normalised(
+      "smartrecruiters",
+      item.id,
+      board,
+      { company: item.company, title: item.title, location: item.location, description: description(d) },
+      item.postedAt,
+      text(d["postingUrl"]) ?? `https://jobs.smartrecruiters.com/${encodeURIComponent(board)}/${encodeURIComponent(item.id)}`,
+    );
   const listed: Listed[] = [];
   const seen = new Set<string>();
 
@@ -60,24 +72,21 @@ export async function fetchSmartRecruitersBoard(board: string, ctx: AdapterConte
     if (content.length < PAGE || (total !== null && received >= total)) break;
   }
 
+  // Details only for titles discovery would keep: the title filters read the listing's
+  // title alone, so a posting they drop is stored from its listing without a request.
   const ready = new Map<string, NormalisedPosting>();
   const toRead = listed.filter((item) => {
+    if (!ctx.search.relevant(item.title)) {
+      ready.set(item.id, toPosting(item, {}));
+      return false;
+    }
     const reused = reusableDetail(ctx, stableId("smartrecruiters", item.id), board, item.title);
     if (reused) ready.set(item.id, reused);
     return !reused;
   });
   const details = await fetchDetails(ctx.limiter, toRead, (item) => `${base}/${encodeURIComponent(item.id)}`);
   for (const { item, detail } of details.read) {
-    const d = isRecord(detail) ? detail : {};
-    const applyUrl = text(d["postingUrl"]) ?? `https://jobs.smartrecruiters.com/${encodeURIComponent(board)}/${encodeURIComponent(item.id)}`;
-    const posting = normalised(
-      "smartrecruiters",
-      item.id,
-      board,
-      { company: item.company, title: item.title, location: item.location, description: description(d) },
-      item.postedAt,
-      applyUrl,
-    );
+    const posting = toPosting(item, isRecord(detail) ? detail : {});
     ready.set(item.id, isRecord(detail) ? { ...posting, detailReadAt: ctx.now.toISOString() } : posting);
   }
   result.postings = listed.flatMap((item) => ready.get(item.id) ?? []);
