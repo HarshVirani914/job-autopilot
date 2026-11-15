@@ -183,7 +183,8 @@ german:
 # cross-source merging would not match.
 #
 # Systems: greenhouse, lever, ashby, smartrecruiters, workday, personio, recruitee,
-# join, workable, softgarden, dvinci. The README lists what each takes as its board.
+# join, workable, softgarden, dvinci, bundesagentur. The README lists what each takes
+# as its board. Bundesagentur searches are set under `bundesagentur` below.
 sources:
   # Germany
   - { system: greenhouse, board: celonis }
@@ -599,6 +600,33 @@ sources:
   - { system: dvinci, board: inverto }  # Inverto
   - { system: dvinci, board: generali-gruppe }  # Generali Deutschland
   - { system: dvinci, board: cadenas }  # CADENAS
+
+# --- Bundesagentur searches -----------------------------------------------------------
+# The Bundesagentur für Arbeit's Jobsuche is the widest source for German SMEs and
+# small startups, which rarely have a board we could name in advance. run_discovery
+# runs every keyword in every place within radius_km, and, with germany_wide, every
+# keyword across all of Germany (any work mode: the location and on-site filters
+# decide), after the boards above. Each search asks for jobs and internships
+# published within freshness_days and reads at most max_pages pages of 100 results;
+# a search with more results reports itself incomplete. Details are read only for
+# titles that pass the titles and exclusions above. The API is unofficial: a search
+# that fails is reported with its error and the run goes on. A keyword must not
+# contain "@" or "+".
+bundesagentur:
+  keywords:
+    - Werkstudent KI
+    - Werkstudent Künstliche Intelligenz
+    - Werkstudent Machine Learning
+    - Werkstudent Data Science
+    - Werkstudent Softwareentwicklung
+    - Werkstudent Automatisierung
+    - Praktikum KI
+    - Praktikum Machine Learning
+    - Junior AI Engineer
+  places: [Hof, Nürnberg, München]
+  radius_km: 100
+  germany_wide: true
+  max_pages: 2
 
 # --- Scoring -------------------------------------------------------------------------
 scoring:

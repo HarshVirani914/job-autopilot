@@ -47,6 +47,7 @@ description, posted date, apply URL, first seen, last seen and content hash.
 | `workable` | account name (`acme` of `apply.workable.com/acme`) | `GET /api/v1/widget/accounts/{account}?details=true`, one response; a job listed once per location is one posting |
 | `softgarden` | account name (`acme` of `acme.career.softgarden.de`) | `GET https://{account}.career.softgarden.de/jobs.feed.json`, one schema.org feed; postings past `validThrough` skipped |
 | `dvinci` | account name (`acme` of `acme.dvinci-hr.com`) | `GET https://{account}.dvinci-hr.com/jobPublication/list.json`, one response; publications past their end date skipped |
+| `bundesagentur` | a search: `{keywords}` (all of Germany) or `{keywords} @ {place} +{radius}km` | `GET /pc/v6/jobs` (v4 `/pc/v4/app/jobs` when v6 fails), 100 at a time by `page`, plus `GET /pc/v4/jobdetails/{base64(refnr)}` for titles the search keeps |
 
 Lever, Ashby and Workday give no company name, only the board slug; a source in
 `search.yml` (or `run_discovery`) can add `company: "Name"`, which replaces what the
@@ -57,6 +58,20 @@ All of these are read without an API key or login. Workable is read from the JSO
 behind its careers widget, not from its XML feed: that feed is one file with the jobs
 of every Workable customer (more than 600 MB), so it cannot be read per company.
 softgarden's and d.vinci's public lists were confirmed on 2026-11-15 (issue #9).
+
+The Bundesagentur Jobsuche API is unofficial: it is read with the public client id
+(`X-API-Key: jobboerse-jobsuche`), at low volume, and a search that fails is reported
+with its error without failing the run. Its searches come from the `bundesagentur`
+block of `search.yml`: each keyword in each place within `radius_km`, and each keyword
+across Germany with `germany_wide`, for jobs and internships published within
+`freshness_days`, at most `max_pages` pages each. When the v6 search fails, the v4
+search is used for it and for the rest of the run's searches. A detail is read only
+for a title that passes the search titles and exclusions, and is reused like a
+SmartRecruiters or Workday detail. A posting that allows home office is marked
+hybrid; its posted date is its latest publication (a role still open is re-published),
+and the apply URL is the posting's external page when it names one, else its
+page on arbeitsagentur.de. Checked against the live API on 2026-11-15 (issue #10):
+v6 search and v4 details answer; v4 search and v3 details answer 403.
 
 An entry that cannot be normalised is reported in the board's `rejected` list with
 the reason. A board that cannot be read completely reports an `error`; postings read
@@ -119,7 +134,8 @@ Other settings: `AUTOPILOT_GREENHOUSE_API`, `AUTOPILOT_LEVER_API` (both regions)
 place of each tenant's own origin), `AUTOPILOT_JOIN_API`, `AUTOPILOT_WORKABLE_API` and
 `AUTOPILOT_PERSONIO_API`, `AUTOPILOT_RECRUITEE_API`, `AUTOPILOT_SOFTGARDEN_API`,
 `AUTOPILOT_DVINCI_API` (each a template whose `{board}` is the account name, as in
-`https://{board}.recruitee.com`) override the source API base URLs, and
+`https://{board}.recruitee.com`) and `AUTOPILOT_BUNDESAGENTUR_API` (the Jobsuche
+service base) override the source API base URLs, and
 `AUTOPILOT_NOW` fixes the clock to an ISO timestamp (tests use them).
 
 Requires Node 26 (LTS) or later; `nvm use` picks the version from `.nvmrc`. TypeScript
@@ -148,6 +164,9 @@ npm test              # node --test, driving the server as an MCP client
   Copyright (c) 2026 Kalil Bouzigues), and the Join adapter (`src/discovery/join.ts`)
   follows the request pattern of its `join_com.py`: the company id from the company
   page, then the `publicJobs` GraphQL query.
+- The Bundesagentur client (`src/discovery/bundesagentur.ts`) is written new from the
+  OpenAPI description in [bundesAPI/jobsuche-api](https://github.com/bundesAPI/jobsuche-api)
+  (no licence stated; its description was read, no code was copied).
 - The Germany location signals in `search.yml` (`locations.inside`) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.
