@@ -1,0 +1,52 @@
+// Writes a queued application to Harsh's tracker through the Resumes tracker script
+// (spec user story 63: the tracker is changed only through that script), called as a
+// black box: `node cv/tracker.mjs add …` and `note …` from the Resumes root.
+
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+export interface TrackerScript {
+  /** The Resumes repository, whose cv/tracker.mjs writes applications/tracker.yml. */
+  resumesDir: string;
+  node: string;
+  timeoutMs: number;
+}
+
+export interface QueuedApplication {
+  company: string;
+  role: string;
+  /** Relative to the Resumes root, for example applications/Acme_AIIntern. */
+  folder: string;
+  url: string | null;
+  verdict: string | null;
+  /** Why the job is held for Harsh; saved as the row's note. */
+  note: string;
+}
+
+/**
+ * Adds (or updates) the application's row as Queued with channel autopilot and saves
+ * the note. Returns null when both calls passed, otherwise what went wrong. Both calls
+ * can be repeated: add updates the row with the same company and role.
+ */
+export function writeQueued(script: TrackerScript, app: QueuedApplication): string | null {
+  // tracker.mjs reads a value starting with "--" as the next flag, and an empty one as
+  // no value; neither occurs in the fields written here except an empty url or verdict.
+  const add = ["add", "--company", app.company, "--role", app.role, "--folder", app.folder];
+  if (app.url) add.push("--url", app.url);
+  add.push("--status", "Queued");
+  if (app.verdict) add.push("--verdict", app.verdict);
+  add.push("--channel", "autopilot");
+  for (const args of [add, ["note", app.folder, app.note]]) {
+    const r = spawnSync(script.node, [join("cv", "tracker.mjs"), ...args], {
+      cwd: script.resumesDir,
+      encoding: "utf8",
+      timeout: script.timeoutMs,
+    });
+    if (r.error) return `tracker ${args[0]}: ${r.error.message}`;
+    if (r.status !== 0) {
+      const output = (r.stderr || r.stdout || "").trim();
+      return `tracker ${args[0]} exited with ${r.status ?? r.signal}${output ? `: ${output}` : ""}`;
+    }
+  }
+  return null;
+}
