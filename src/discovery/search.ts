@@ -43,6 +43,12 @@ const schema = z.object({
     angles: z.object({ full_at: z.number().positive(), keywords: z.record(z.string(), terms) }),
   }),
   dedupe: z.object({ title_similarity: unit }),
+  registry: z
+    .object({
+      prune_after: z.number().int().min(1).default(3),
+      validate_limit: z.number().int().min(1).default(50),
+    })
+    .optional(),
   batch_size: z.number().int().min(1),
   rate_limit: z
     .object({
@@ -90,6 +96,10 @@ export interface SearchConfig {
   parallelBoards: number;
   /** How long a SmartRecruiters or Workday detail is reused before it is read again. */
   detailMaxAgeDays: number;
+  /** Separate days a registry board must be not found in a row before it is pruned. */
+  pruneAfter: number;
+  /** Registry boards validate_registry reads per call when it is given no limit. */
+  validateLimit: number;
 }
 
 export class SearchConfigError extends Error {}
@@ -137,6 +147,8 @@ export function loadSearch(path: string): SearchConfig {
     },
     parallelBoards: s.rate_limit?.parallel_boards ?? 4,
     detailMaxAgeDays: s.rate_limit?.details_max_age_days ?? 7,
+    pruneAfter: s.registry?.prune_after ?? 3,
+    validateLimit: s.registry?.validate_limit ?? 50,
   };
 }
 

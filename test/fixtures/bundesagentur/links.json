@@ -1,0 +1,20 @@
+{
+  "v6": [
+    { "stellenangebotsTitel": "Sachbearbeiter Einkauf", "firma": "Acme GmbH", "referenznummer": "10001-4000000001-S", "externeUrl": "https://job-boards.greenhouse.io/acme/jobs/123", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Lager", "firma": "Acme GmbH", "referenznummer": "10001-4000000002-S", "externeUrl": "https://boards.greenhouse.io/acme/jobs/124", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Versand", "firma": "Embed GmbH", "referenznummer": "10001-4000000003-S", "externeUrl": "https://boards.greenhouse.io/embed/job_app?for=embedco&token=1", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Kasse", "firma": "Euro Co", "referenznummer": "10001-4000000004-S", "externeUrl": "https://jobs.eu.lever.co/euco/0c6f-11", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Service", "firma": "Hamming AI", "referenznummer": "10001-4000000005-S", "externeUrl": "https://jobs.ashbyhq.com/Hamming%20AI/5f1e", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Buchhaltung", "firma": "Acme Smart GmbH", "referenznummer": "10001-4000000006-S", "externeUrl": "https://jobs.smartrecruiters.com/AcmeGmbH/7444-sachbearbeiter", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Personal", "firma": "Acme Industries", "referenznummer": "10001-4000000007-S", "externeUrl": "https://acme.wd3.myworkdayjobs.com/de-DE/External/job/Berlin/Sachbearbeiter_R1", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Vertrieb", "firma": "Acme Personio GmbH", "referenznummer": "10001-4000000008-S", "externeUrl": "https://Acme.jobs.personio.de/job/1?language=de", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Logistik", "firma": "Mittelstand Maschinenbau GmbH", "referenznummer": "10001-4000000009-S", "externeUrl": "https://mittelstand.recruitee.com/o/sachbearbeiter", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Empfang", "firma": "Join Co", "referenznummer": "10001-4000000010-S", "externeUrl": "https://join.com/companies/acme/123-sachbearbeiter", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Recht", "firma": "Work Co", "referenznummer": "10001-4000000011-S", "externeUrl": "https://apply.workable.com/acme/j/ABC123/", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Steuern", "firma": "Garden GmbH", "referenznummer": "10001-4000000012-S", "externeUrl": "https://acme.career.softgarden.de/job/1", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Qualität", "firma": "Vinci GmbH", "referenznummer": "10001-4000000013-S", "externeUrl": "https://acme.dvinci-hr.com/de/jobs/1", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Technik", "firma": "Eigen GmbH", "referenznummer": "10001-4000000014-S", "externeUrl": "https://www.eigen-gmbh.example/karriere/1", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Hausmeister", "firma": "Ohne Link GmbH", "referenznummer": "10001-4000000015-S", "datumErsteVeroeffentlichung": "2026-11-10" },
+    { "stellenangebotsTitel": "Sachbearbeiter Apply", "firma": "Workable Apply GmbH", "referenznummer": "10001-4000000016-S", "externeUrl": "https://apply.workable.com/j/XYZ789", "datumErsteVeroeffentlichung": "2026-11-10" }
+  ]
+}
