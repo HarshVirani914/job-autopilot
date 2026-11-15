@@ -31,6 +31,7 @@ through its tools:
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
 | `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
+| `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
 Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `released`,
@@ -286,6 +287,35 @@ then `note` with the reasons. A dry run queues the job but leaves the tracker al
 test night does not mark postings as already handled. If the script fails, the job stays
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
+
+### LISA controller
+
+With `AUTOPILOT_LISA_API` set (LISA's OpenAI-compatible base URL, for example
+`https://chat-1.ki-awz.iisys.de/api`), the server runs a LISA proxy on
+`AUTOPILOT_LISA_PROXY` (default `127.0.0.1:4100`). The agent harness uses the proxy as
+its model provider, so every model call passes the controller, whatever the harness:
+
+- The proxy adds `AUTOPILOT_LISA_KEY` to each call, so the harness needs no LISA key.
+- `start_run` and `resume_run` send a warm-up request, so LISA's cold start (137 s
+  measured) does not fail the first job. Every call to LISA is given up after 300 s.
+- No answer, a timeout or a 502/503/504 marks LISA **down**: `next_job` hands out no new
+  job (`wait.reason` `lisa-down`), and the controller checks LISA after 30 s, then twice
+  as long each time, at most 10 minutes apart. A model call that finds LISA down waits up
+  to 240 s (inside the harness's own 300 s timeout) and is sent again once LISA answers,
+  else it gets 503 with `Retry-After`.
+- An outage over 60 minutes stops the running run (`stopReason` says why) and writes
+  its summary to `AUTOPILOT_SUMMARY_DIR/{run id}.md` (default `runs/summaries`). Its
+  phase and jobs are kept; `resume_run` on the next start continues it.
+- Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
+  burst), and so does a median latency over 30 s across the last calls (at least 5);
+  each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
+  fewer jobs are drafting than the limit (`wait.reason` `parallel-limit`); an agent
+  always gets its own drafting job back.
+- A call with an image that `lisa-pro` refuses (an error naming the image) is sent again
+  to `lisa-vision` (`AUTOPILOT_LISA_MODEL`, `AUTOPILOT_LISA_VISION_MODEL`).
+
+`get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
+Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
 ## Credits
 
