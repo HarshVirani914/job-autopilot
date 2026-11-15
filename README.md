@@ -172,7 +172,8 @@ account that does not exist has no host, so its failed read is not counted as a 
 ### Scheduled collection
 
 The [Collect workflow](.github/workflows/collect.yml) reads the public sources every 6
-hours (and on manual dispatch) in GitHub Actions: `search.yml`'s boards, the boards in
+hours (01:17, 07:17, 13:17 and 19:17 UTC, so the last lands before the 22:00 night run
+in winter and summer time; and on manual dispatch) in GitHub Actions: `search.yml`'s boards, the boards in
 `companies.yml`, the boards earlier collections discovered from apply URLs, and the
 Bundesagentur searches. It uses no secrets, no logins, no job boards and none of
 Harsh's files, and does no filtering or scoring. It writes the normalised postings,
@@ -195,7 +196,8 @@ makes a new key):
 bash scripts/keychain-setup.sh guard
 ```
 
-Before the nightly run, `scripts/fetch-collection.sh` downloads the newest set to
+Before the nightly run, `scripts/fetch-collection.sh` waits for a collection still
+queued or running (up to `FETCH_WAIT_MINUTES`, default 30), then downloads the newest set to
 `runs/collected/collected.json.gz` with Harsh's own `gh` login on the host, so no GitHub
 token enters the Docker stack. A default `run_discovery` stores each source the set read
 completely from it (origin `collected`, with the collection's first-seen and last-seen
