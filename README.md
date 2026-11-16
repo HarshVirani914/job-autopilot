@@ -317,6 +317,15 @@ its model provider, so every model call passes the controller, whatever the harn
 `get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
 Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
+## Mock application site
+
+`npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
+on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mailbox at
+`/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
+order, review versus success page, hidden duplicate Submit, step cap) has a flow that
+exercises it. The flows and the inspection API are described in
+[`docs/mock-site.md`](docs/mock-site.md).
+
 ## Credits
 
 - The Greenhouse, Lever, Ashby, SmartRecruiters and Workday CXS adapters
