@@ -1,0 +1,36 @@
+# Pipeline config (AUTOPILOT_PIPELINE, default pipeline.yml), read on every call.
+# These are the spec's values; a key left out takes the same value.
+
+# The time zone the run window and the nights are reckoned in.
+timezone: Europe/Berlin
+
+# Run tools only between start and end. Outside it every tool but get_status,
+# stop_run, get_draft, the registry tools, get_site_limits and report_site_warning is
+# refused, and the running run is stopped so its unfinished jobs carry over to the
+# next night (resume_run). enabled: false only for acceptance runs at other hours.
+run_window:
+  enabled: true
+  start: "22:00"
+  end: "07:00"
+
+# Per-site caps for one night (the night is named by the date its window opens).
+# null means no cap. LinkedIn is discovery only: no applications.
+caps:
+  linkedin:
+    views: 40
+    applications: 0
+  xing:
+    views: null
+    applications: 5
+  stepstone:
+    views: null
+    applications: 10
+  indeed:
+    views: null
+    applications: 10
+
+# Human-speed pacing: after each action on a site, the next one waits a random gap
+# between these bounds. max_gap_seconds must not be less than min_gap_seconds.
+pacing:
+  min_gap_seconds: 20
+  max_gap_seconds: 60
