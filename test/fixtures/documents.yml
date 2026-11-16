@@ -1,0 +1,30 @@
+# Test upload rules. The documents folder also holds the Oracle and Anthropic
+# certificates, which no rule names, so they are never staged. The merged order differs
+# from the list order on purpose.
+documents:
+  - id: cv
+    from: application
+    file: cv.pdf
+    name: { en: Harsh_Virani_CV.pdf, de: Harsh_Virani_Lebenslauf.pdf }
+  - id: cover-letter
+    from: application
+    file: cover-letter.pdf
+    name: { en: Harsh_Virani_Cover_Letter.pdf, de: Harsh_Virani_Anschreiben.pdf }
+    when: { cover_letter: true }
+  - id: transcript
+    file: { en: transcript_en.pdf, de: transcript_de.pdf }
+    name: { en: Transcript.pdf, de: Notenspiegel.pdf }
+  - id: enrollment
+    file: enrollment.pdf
+    name: { en: Enrollment_Certificate.pdf, de: Immatrikulationsbescheinigung.pdf }
+    when: { role_types: [werkstudent, internship] }
+  - id: deans-list
+    file: deans-list.pdf
+    name: Deans_List_Certificate.pdf
+  - id: techstaunch-letter
+    file: { en: techstaunch-letter.pdf }
+    name: TechStaunch_Experience_Letter.pdf
+
+anlagen:
+  name: { en: Harsh_Virani_Attachments.pdf, de: Harsh_Virani_Anlagen.pdf }
+  order: [cover-letter, cv, techstaunch-letter, deans-list, transcript, enrollment]

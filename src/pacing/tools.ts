@@ -38,6 +38,7 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "lookup_answer",
   "get_personal_field",
   "get_form_values",
+  "stage_documents",
 ]);
 
 export interface PacingOptions {
