@@ -1,0 +1,350 @@
+// Issue #17: the LISA controller. The server talks to a fake LISA (test/fake-lisa.ts)
+// with scripted answers, outages, latency and 429s; the tests act as the agent harness,
+// sending model calls through the server's LISA proxy and calling its tools. The
+// controller's clock runs 100 times faster (AUTOPILOT_LISA_TIME_SCALE), so a 30-second
+// backoff takes 300 ms and a 600 ms answer counts as 60 seconds; the outage test runs it
+// 500 times faster, so the 60-minute outage limit passes in 7.2 seconds.
+
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, before, describe, test, type TestContext } from "node:test";
+
+import { DiscoveryKit } from "./discovery-kit.ts";
+import { FakeLisa } from "./fake-lisa.ts";
+
+const FIXTURE = new URL("./fixtures/resumes/", import.meta.url).pathname;
+const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
+
+const kit = new DiscoveryKit();
+const lisa = new FakeLisa();
+let lisaApi = "";
+
+before(async () => {
+  await kit.before();
+  lisaApi = await lisa.start();
+});
+after(async () => {
+  await kit.after();
+  await lisa.stop();
+});
+afterEach(async () => {
+  await kit.afterEach();
+  lisa.reset();
+});
+
+interface LisaView {
+  configured: boolean;
+  state: string;
+  proxyUrl: string | null;
+  parallelism: { limit: number; max: number; drafting: number };
+  medianLatencySeconds: number | null;
+  warmUp: { state: string; latencySeconds: number | null; error: string | null } | null;
+  outage: { forSeconds: number; checks: number; nextCheckInSeconds: number | null; lastError: string; stoppedRun: boolean } | null;
+  calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
+}
+
+interface NextJobView {
+  job: { id: string } | null;
+  resumed: boolean;
+  wait: { reason: string; detail: string; retryAfterSeconds: number } | null;
+}
+
+function lisaEnv(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    AUTOPILOT_LISA_API: lisaApi,
+    AUTOPILOT_LISA_KEY: "test-lisa-key",
+    AUTOPILOT_LISA_PROXY: "127.0.0.1:0",
+    AUTOPILOT_LISA_TIME_SCALE: String(SCALE),
+    ...extra,
+  };
+}
+
+async function getLisa(): Promise<LisaView> {
+  return (await kit.ok("get_lisa")) as unknown as LisaView;
+}
+
+async function until<T>(what: string, read: () => Promise<T>, done: (value: T) => boolean, ms = 10_000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await read();
+    if (done(value)) return value;
+    if (Date.now() > end) assert.fail(`Timed out waiting for ${what}: ${JSON.stringify(value)}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const SCALE = 100;
+/** Real milliseconds for `seconds` on the controller's clock. */
+const real = (seconds: number, scale = SCALE): number => (seconds * 1000) / scale;
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** One model call through the proxy, as the agent harness makes it. */
+async function chat(proxyUrl: string, options: { image?: boolean; auth?: string } = {}): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
+  const content = options.image
+    ? [{ type: "text", text: "What does this say?" }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }]
+    : "Hello";
+  const res = await fetch(`${proxyUrl}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: options.auth ?? "Bearer from-the-harness" },
+    body: JSON.stringify({ model: "lisa-pro", messages: [{ role: "user", content }] }),
+  });
+  return { status: res.status, body: await res.json(), retryAfter: res.headers.get("retry-after") };
+}
+
+/** Starts the server with LISA configured and returns the proxy URL. */
+async function startWithLisa(env: Record<string, string> = {}): Promise<string> {
+  await kit.startServer(lisaEnv(env));
+  const view = await getLisa();
+  assert.equal(view.configured, true);
+  assert.ok(view.proxyUrl);
+  return view.proxyUrl;
+}
+
+/** A copy of the test Resumes repository, removed after the test. */
+function resumesCopy(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), "autopilot-resumes-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(FIXTURE, dir, { recursive: true });
+  symlinkSync(NODE_MODULES, join(dir, "node_modules"));
+  return dir;
+}
+
+/** Starts a run with LISA configured and brings it to tailoring with `limit` jobs selected. */
+async function tailoring(t: TestContext, limit: number, env: Record<string, string> = {}): Promise<string> {
+  const proxy = await startWithLisa({ AUTOPILOT_RESUMES: resumesCopy(t), ...env });
+  await kit.startInDiscovery();
+  await kit.discover("acme");
+  await kit.ok("complete_phase", { phase: "discovery" });
+  await kit.ok("select_jobs", { limit });
+  await kit.ok("complete_phase", { phase: "selection" });
+  await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+  return proxy;
+}
+
+async function nextJob(agent: string): Promise<NextJobView> {
+  return (await kit.ok("next_job", { agent })) as unknown as NextJobView;
+}
+
+/** Cuts the parallelism limit with 429s, one per cooldown, down to `limit`. */
+async function cutTo(proxy: string, limit: number): Promise<void> {
+  while ((await getLisa()).parallelism.limit > limit) {
+    lisa.script({ status: 429, retryAfter: 1 });
+    assert.equal((await chat(proxy)).status, 429);
+    await pause(real(40));
+  }
+  assert.equal((await getLisa()).parallelism.limit, limit);
+}
+
+describe("LISA controller", () => {
+  test("is off without a LISA endpoint", async () => {
+    await kit.startServer();
+    const view = await getLisa();
+    assert.equal(view.configured, false);
+    assert.equal(view.state, "off");
+    assert.equal(view.proxyUrl, null);
+  });
+
+  test("start_run sends LISA a warm-up request with the key, and parallelism starts at 8", async () => {
+    await startWithLisa();
+    assert.equal((await getLisa()).state, "unknown");
+    await kit.ok("start_run");
+    const view = await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+    assert.equal(view.state, "up");
+    assert.deepEqual(view.parallelism, { limit: 8, max: 8, drafting: 0 });
+    assert.equal(lisa.requests.length, 1);
+    assert.deepEqual(
+      { path: lisa.requests[0]?.path, model: lisa.requests[0]?.model, auth: lisa.requests[0]?.authorization },
+      { path: "/api/chat/completions", model: "lisa-pro", auth: "Bearer test-lisa-key" },
+    );
+  });
+
+  test("a warm-up LISA does not answer within 300 seconds marks it down", async () => {
+    await startWithLisa();
+    lisa.delayMs = real(400);
+    await kit.ok("start_run");
+    const view = await until("the failed warm-up", getLisa, (v) => v.warmUp?.state === "failed");
+    assert.equal(view.state, "down");
+    assert.equal(view.warmUp?.error, "timed out");
+    assert.equal(view.outage?.lastError, "timed out");
+  });
+
+  test("the proxy forwards model calls with the LISA key in place of the harness's", async () => {
+    const proxy = await startWithLisa();
+    const res = await chat(proxy, { auth: "Bearer something-else" });
+    assert.equal(res.status, 200);
+    assert.equal((res.body as { model: string }).model, "lisa-pro");
+    assert.equal(lisa.requests.at(-1)?.authorization, "Bearer test-lisa-key");
+    const models = await fetch(`${proxy}/models`);
+    assert.equal(models.status, 200);
+    const view = await getLisa();
+    assert.equal(view.state, "up");
+    assert.equal(view.calls.ok, 1);
+  });
+
+  test("an image lisa-pro refuses goes to lisa-vision; other refusals come back as they are", async () => {
+    const proxy = await startWithLisa();
+    const res = await chat(proxy, { image: true });
+    assert.equal(res.status, 200);
+    assert.equal((res.body as { model: string }).model, "lisa-vision");
+    assert.deepEqual(
+      lisa.requests.map((r) => r.model),
+      ["lisa-pro", "lisa-vision"],
+    );
+
+    lisa.script({ status: 400, message: "messages: field required" });
+    const bad = await chat(proxy, { image: true });
+    assert.equal(bad.status, 400);
+    assert.deepEqual(bad.body, { detail: "messages: field required" });
+    const view = await getLisa();
+    assert.equal(view.calls.fallbacks, 1);
+    assert.equal(view.calls.rejected, 1);
+    assert.equal(view.parallelism.limit, 8);
+  });
+
+  test("a 429 or 5xx halves parallelism once per burst, and healthy calls bring it back", async () => {
+    const proxy = await startWithLisa();
+    lisa.script({ status: 429, retryAfter: 7 }, { status: 429, retryAfter: 7 });
+    const burst = await Promise.all([chat(proxy), chat(proxy)]);
+    assert.deepEqual(burst.map((r) => [r.status, r.retryAfter]), [[429, "7"], [429, "7"]]);
+    assert.equal((await getLisa()).parallelism.limit, 4, "two 429s at once are one cut");
+
+    await pause(real(40)); // past the 30 s cooldown
+    lisa.script({ status: 500 });
+    assert.equal((await chat(proxy)).status, 500);
+    let view = await getLisa();
+    assert.equal(view.parallelism.limit, 2);
+    assert.equal(view.state, "up", "a 500 is an overloaded LISA, not an outage");
+
+    for (let i = 0; i < 5; i++) assert.equal((await chat(proxy)).status, 200);
+    assert.equal((await getLisa()).parallelism.limit, 3);
+    for (let i = 0; i < 25; i++) assert.equal((await chat(proxy)).status, 200);
+    view = await getLisa();
+    assert.equal(view.parallelism.limit, 8, "one more per 5 healthy calls, up to 8");
+    assert.equal(view.calls.busy, 3);
+  });
+
+  test("a median latency over 30 seconds halves parallelism", async () => {
+    const proxy = await startWithLisa();
+    lisa.delayMs = real(60);
+    for (let i = 0; i < 4; i++) await chat(proxy);
+    assert.equal((await getLisa()).parallelism.limit, 8, "four calls are too few for a median");
+    await chat(proxy);
+    let view = await getLisa();
+    assert.equal(view.parallelism.limit, 4);
+    for (let i = 0; i < 5; i++) await chat(proxy);
+    assert.equal((await getLisa()).parallelism.limit, 2);
+
+    lisa.delayMs = 0;
+    for (let i = 0; i < 5; i++) await chat(proxy);
+    assert.equal((await getLisa()).parallelism.limit, 3);
+    for (let i = 0; i < 2; i++) await chat(proxy);
+    view = await getLisa();
+    assert.ok(view.medianLatencySeconds !== null && view.medianLatencySeconds < 30, JSON.stringify(view));
+  });
+
+  test("next_job hands out no more new jobs at once than the parallelism limit", async (t) => {
+    const proxy = await tailoring(t, 3);
+    await cutTo(proxy, 1);
+
+    const a = await nextJob("agent-a");
+    assert.ok(a.job);
+    assert.equal(a.wait, null);
+    const b = await nextJob("agent-b");
+    assert.equal(b.job, null);
+    assert.equal(b.wait?.reason, "parallel-limit");
+    assert.equal(b.wait?.retryAfterSeconds, 60);
+    assert.equal((await getLisa()).parallelism.drafting, 1);
+
+    const again = await nextJob("agent-a");
+    assert.equal(again.job?.id, a.job.id, "an agent always gets its own job back");
+    assert.equal(again.resumed, true);
+
+    for (let i = 0; i < 5; i++) await chat(proxy);
+    assert.equal((await getLisa()).parallelism.limit, 2);
+    const b2 = await nextJob("agent-b");
+    assert.ok(b2.job);
+    assert.notEqual(b2.job.id, a.job.id);
+  });
+
+  test("the queue pauses while LISA is down and resumes when it answers again", async (t) => {
+    const proxy = await tailoring(t, 3);
+
+    // A call made during a short outage waits and goes through once LISA is back.
+    lisa.down = "drop";
+    const held = chat(proxy);
+    await pause(20);
+    lisa.down = false;
+    assert.equal((await held).status, 200);
+    assert.equal((await getLisa()).state, "up");
+
+    lisa.down = "503";
+    const failed = await chat(proxy);
+    assert.equal(failed.status, 503, "a call waits up to 240 s, then gets 503");
+    assert.ok(Number(failed.retryAfter) >= 1);
+    assert.equal((failed.body as { error: { type: string } }).error.type, "lisa_down");
+
+    let view = await getLisa();
+    assert.equal(view.state, "down");
+    assert.equal(view.outage?.lastError, "HTTP 503");
+    assert.ok((view.outage?.checks ?? 0) >= 1, "LISA is checked again after 30 s");
+    const paused = await nextJob("agent-a");
+    assert.equal(paused.job, null);
+    assert.equal(paused.wait?.reason, "lisa-down");
+
+    lisa.down = false;
+    view = await until("LISA up", getLisa, (v) => v.state === "up");
+    assert.equal(view.outage, null);
+    const resumed = await nextJob("agent-a");
+    assert.ok(resumed.job);
+    assert.equal(resumed.wait, null);
+  });
+
+  test("an outage over 60 minutes stops the run, writes its summary, and the next start resumes it", async (t) => {
+    const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
+    t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
+    const proxy = await tailoring(t, 2, { AUTOPILOT_SUMMARY_DIR: summaries, AUTOPILOT_LISA_TIME_SCALE: "500" });
+    const a = await nextJob("agent-a");
+    assert.ok(a.job);
+
+    lisa.down = "drop";
+    assert.equal((await chat(proxy)).status, 503);
+    const stopped = await until(
+      "the run to stop",
+      () => kit.ok("get_status"),
+      (s) => (s as { run: { status: string } }).run.status === "stopped",
+    );
+    const run = (stopped as { run: { id: string; phase: string; stopReason: string } }).run;
+    assert.equal(run.phase, "tailoring");
+    assert.match(run.stopReason, /^LISA unreachable for 60 minutes/);
+    const view = await getLisa();
+    assert.equal(view.outage?.stoppedRun, true);
+    assert.ok((view.outage?.forSeconds ?? 0) >= 3600);
+    assert.ok((view.outage?.checks ?? 0) >= 6, "checks at 30 s, 60 s, 120 s ... up to 10 min apart");
+
+    const file = join(summaries, `${run.id}.md`);
+    assert.ok(existsSync(file), "the summary is written");
+    const summary = readFileSync(file, "utf8");
+    assert.match(summary, new RegExp(`# Run summary: ${run.id}`));
+    assert.match(summary, /stopped in phase tailoring/);
+    assert.match(summary, /\| drafting \| 1 \|/);
+    assert.match(summary, /\| selected \| 1 \|/);
+
+    // The next start: LISA is back, a new server process resumes the stopped run.
+    lisa.down = false;
+    await kit.h.restart();
+    const resumed = (await kit.ok("resume_run")) as { run: { id: string; status: string; phase: string } };
+    assert.deepEqual(
+      { id: resumed.run.id, status: resumed.run.status, phase: resumed.run.phase },
+      { id: run.id, status: "running", phase: "tailoring" },
+    );
+    const warm = await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+    assert.equal(warm.state, "up");
+    assert.equal(warm.parallelism.limit, 8);
+    const back = await nextJob("agent-a");
+    assert.equal(back.job?.id, a.job.id);
+    assert.equal(back.resumed, true);
+  });
+});
