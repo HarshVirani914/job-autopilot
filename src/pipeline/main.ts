@@ -19,6 +19,9 @@
 // AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
 //   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: documents.yml),
+//   AUTOPILOT_DOCUMENTS the curated documents folder (default: documents) and
+//   AUTOPILOT_STAGING the folder each job's uploads are staged in (default: runs/staging).
 // AUTOPILOT_ANSWERS sets Harsh's approved screening answers (default: answers.yml); the
 //   profile at AUTOPILOT_PROFILE is also read for its application_details.
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
@@ -40,6 +43,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
@@ -80,6 +84,10 @@ const server = createPipelineServer(store, {
 }, lisa, {
   answersPath: env["AUTOPILOT_ANSWERS"] ?? defaultAnswersConfig.answersPath,
   profilePath,
+}, {
+  configPath: env["AUTOPILOT_DOCUMENTS_CONFIG"] ?? defaultStagingConfig.configPath,
+  documentsDir: env["AUTOPILOT_DOCUMENTS"] ?? defaultStagingConfig.documentsDir,
+  stagingDir: env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir,
 });
 
 const shutdown = async (): Promise<void> => {

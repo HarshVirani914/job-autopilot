@@ -5,3 +5,6 @@ __pycache__/
 runs/
 vault/
 node_modules/
+# Curated documents (spec user story 74): never commit them.
+documents/*
+!documents/README.md

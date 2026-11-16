@@ -31,6 +31,7 @@ through its tools:
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
 | `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
+| `stage_documents` | For a released job: stage its uploads by `documents.yml`, merge them into one Anlagen PDF, and return the approved letter text |
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
@@ -295,6 +296,32 @@ test night does not mark postings as already handled. If the script fails, the j
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
+### Document staging
+
+`stage_documents` prepares a released job's uploads (also while it is `applying` or
+`needs-you`, for a refill). [`documents.yml`](documents.yml) (`AUTOPILOT_DOCUMENTS_CONFIG`)
+lists each document with its file, its upload name, and when it goes: the CV and cover
+letter come from the job's application folder (the letter only when the job takes one),
+the rest are curated copies in [`documents/`](documents/README.md) (`AUTOPILOT_DOCUMENTS`):
+the transcript, the enrollment certificate for Werkstudent and internship roles, the
+dean's list certificate and the TechStaunch experience letter. The Oracle and Anthropic
+certificates are not listed, since they are on the CV. Each curated document is one
+file (bilingual or English only), sent whatever the posting's language; the upload names
+follow the job's CV language, which follows the posting. (`documents.yml` also takes a
+file per language, `{ en: …, de: … }`; when the job's language has none, the first one
+listed is used.)
+
+The documents are copied under their upload names into `{AUTOPILOT_STAGING}/{job id}/`
+(default `runs/staging`), with `staging.json` recording what was staged. A path that leaves
+the documents folder or the application folder, through `..`, an absolute path or a link,
+is refused, as is a missing file or one that is not a readable, unencrypted PDF; every
+document is checked before anything is written, and staging again replaces the job's
+folder. Every staged document is also merged into one Anlagen PDF in `anlagen.order`, for
+portals with a single upload slot; the order must list every document, so none is dropped.
+For portals with a text field instead of an upload, the result carries the letter as text
+(salutation, paragraphs, closing and signature), read from the `cover-letter.html` the
+build rendered, so it is the same approved text as the PDF.
+
 ### Answers and provenance
 
 `lookup_answer` answers a screening question only from [`answers.yml`](answers.yml)
@@ -330,8 +357,9 @@ These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 
 **Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
-`get_site_limits`, `report_site_warning`, `get_lisa` and the read-only answer tools
-(`lookup_answer`, `get_personal_field`, `get_form_values`); a tool added later is inside the window
+`get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
+(`lookup_answer`, `get_personal_field`, `get_form_values`) and `stage_documents` (to
+re-stage a job Harsh fixes in the day); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
 its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
@@ -416,6 +444,8 @@ exercises it. The flows and the inspection API are described in
   Copyright (c) 2026 Kalil Bouzigues), and the Join adapter (`src/discovery/join.ts`)
   follows the request pattern of its `join_com.py`: the company id from the company
   page, then the `publicJobs` GraphQL query.
+- The Anlagen PDF is merged with [pdf-lib](https://github.com/Hopding/pdf-lib) (a
+  dependency, no code copied), MIT License, Copyright (c) 2019 Andrew Dillon.
 - The Bundesagentur client (`src/discovery/bundesagentur.ts`) is written new from the
   OpenAPI description in [bundesAPI/jobsuche-api](https://github.com/bundesAPI/jobsuche-api)
   (no licence stated; its description was read, no code was copied).
