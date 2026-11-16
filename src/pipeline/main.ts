@@ -19,6 +19,10 @@
 // AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
 //   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
+//   (default: pipeline.yml; the spec's values when the file does not exist).
+// AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
+//   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
 // AUTOPILOT_LISA_API sets LISA's OpenAI-compatible base URL (for example
 //   https://chat-1.ki-awz.iisys.de/api) and turns on the LISA controller and proxy;
 //   AUTOPILOT_LISA_KEY is the key the proxy adds to every call. AUTOPILOT_LISA_PROXY sets
@@ -33,6 +37,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
@@ -41,7 +46,13 @@ import { RunStore } from "./store.ts";
 const env = process.env;
 const now = clockFromEnv(env);
 
-const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
+const statePath = env["AUTOPILOT_STATE_DB"] ?? "runs/state.db";
+const store = new RunStore(statePath, now);
+const fixedRandom = env["AUTOPILOT_PACING_RANDOM"];
+if (fixedRandom !== undefined && !(Number(fixedRandom) >= 0 && Number(fixedRandom) <= 1)) {
+  throw new Error(`AUTOPILOT_PACING_RANDOM is not a number from 0 to 1: ${fixedRandom}`);
+}
+const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.random : () => Number(fixedRandom));
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const lisa = await lisaFromEnv(env, store);
@@ -59,12 +70,17 @@ const server = createPipelineServer(store, {
   resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
+}, {
+  configPath: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",
+  limits,
+  now,
 }, lisa);
 
 const shutdown = async (): Promise<void> => {
   await server.close();
   await lisa?.proxy.close();
   store.close();
+  limits.close();
   process.exit(0);
 };
 process.on("SIGINT", () => void shutdown());
