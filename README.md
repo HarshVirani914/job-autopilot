@@ -31,6 +31,9 @@ through its tools:
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
 | `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
+| `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
+| `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint or verification prompt |
+| `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
 | `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
@@ -287,6 +290,45 @@ then `note` with the reasons. A dry run queues the job but leaves the tracker al
 test night does not mark postings as already handled. If the script fails, the job stays
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
+
+### Run window, daily caps and pacing
+
+These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
+`pipeline.yml`, read on every call); a missing file or key takes the spec's value.
+
+**Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
+tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
+`get_site_limits`, `report_site_warning` and `get_lisa`; a tool added later is inside the window
+unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
+refused call after the window closes stops the running run with the reason, keeping
+its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
+continues it. `run_window.enabled: false` lets tools work at any hour (acceptance runs,
+tests).
+
+**Daily caps.** Job-board work in the logged-in browser goes through `use_site`, called
+before each job-page view (`view`) or application (`apply`) on a board. It counts the
+action against the board's cap for the night, and is refused once the cap is reached:
+
+| Site | Job-page views | Applications |
+| --- | --- | --- |
+| `linkedin` | 40 | 0 (discovery only) |
+| `xing` | no cap | 5 |
+| `stepstone` | no cap | 10 |
+| `indeed` | no cap | 10 |
+
+A night is named by the date its window opens, so 01:30 on the 17th counts for the night
+of the 16th; counts are kept in the state database and hold across restarts and server
+processes.
+
+**Pacing.** Each counted action draws a random gap between `pacing.min_gap_seconds` (20)
+and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
+`use_site` is refused before it, with how long to wait. `AUTOPILOT_PACING_RANDOM` (0 to
+1) fixes where the gap falls, for tests.
+
+**Site stops.** `report_site_warning` (a warning, checkpoint or verification prompt)
+stops that board for the rest of the night; the first report of the night is kept.
+`get_site_limits` shows the window (open now, when it opens or closes, the night) and
+each board's counts, stop and next allowed time.
 
 ### LISA controller
 
