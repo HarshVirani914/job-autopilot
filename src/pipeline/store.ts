@@ -128,6 +128,36 @@ export interface Proposal {
   at: string;
 }
 
+/** A value written into a job's application form, with where it came from (issue #15). */
+export interface FormValue {
+  jobId: string;
+  field: string;
+  value: string;
+  required: boolean;
+  source: string;
+  ref: string;
+  match: string | null;
+  confidence: number;
+  /** What the source says, when the pipeline resolved it (answer bank, profile, rule). */
+  resolved: string | null;
+  matchesResolved: boolean | null;
+  at: string;
+}
+
+interface FormValueRow {
+  job_id: string;
+  field: string;
+  value: string;
+  required: number;
+  source: string;
+  ref: string;
+  match: string | null;
+  confidence: number;
+  resolved: string | null;
+  matches_resolved: number | null;
+  at: string;
+}
+
 interface DraftRow {
   job_id: string;
   agent: string;
@@ -296,6 +326,21 @@ CREATE TABLE IF NOT EXISTS registry_sources (
   posting_id TEXT,
   added_at TEXT NOT NULL,
   PRIMARY KEY (key, source)
+);
+CREATE TABLE IF NOT EXISTS form_values (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  job_id TEXT NOT NULL,
+  field TEXT NOT NULL,
+  value TEXT NOT NULL,
+  required INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  match TEXT,
+  confidence REAL NOT NULL,
+  resolved TEXT,
+  matches_resolved INTEGER,
+  at TEXT NOT NULL
 );
 `;
 
@@ -773,6 +818,54 @@ export class RunStore {
       .prepare("INSERT INTO proposals (run_id, job_id, item_id, kind, critical, reasons, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(run.id, jobId, p.id, p.kind, p.critical ? 1 : 0, JSON.stringify(p.reasons), at);
     return { ...p, at };
+  }
+
+  /** Records a value written into the form of a job of the open run, with its provenance. */
+  addFormValue(v: Omit<FormValue, "at">): FormValue {
+    const run = this.#openRun();
+    const at = this.#timestamp();
+    this.#db
+      .prepare(
+        `INSERT INTO form_values (run_id, job_id, field, value, required, source, ref, match, confidence, resolved, matches_resolved, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        run.id,
+        v.jobId,
+        v.field,
+        v.value,
+        v.required ? 1 : 0,
+        v.source,
+        v.ref,
+        v.match,
+        v.confidence,
+        v.resolved,
+        v.matchesResolved === null ? null : v.matchesResolved ? 1 : 0,
+        at,
+      );
+    return { ...v, at };
+  }
+
+  /** The values written into a job's form in the latest run, in the order they were recorded. */
+  formValues(jobId: string): FormValue[] {
+    const run = this.latestRun();
+    if (!run) return [];
+    const rows = this.#db
+      .prepare("SELECT * FROM form_values WHERE run_id = ? AND job_id = ? ORDER BY seq")
+      .all(run.id, jobId) as unknown as FormValueRow[];
+    return rows.map((r) => ({
+      jobId: r.job_id,
+      field: r.field,
+      value: r.value,
+      required: r.required === 1,
+      source: r.source,
+      ref: r.ref,
+      match: r.match,
+      confidence: r.confidence,
+      resolved: r.resolved,
+      matchesResolved: r.matches_resolved === null ? null : r.matches_resolved === 1,
+      at: r.at,
+    }));
   }
 
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
