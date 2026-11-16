@@ -429,7 +429,48 @@ order, review versus success page, hidden duplicate Submit, step cap) has a flow
 exercises it. The flows and the inspection API are described in
 [`docs/mock-site.md`](docs/mock-site.md).
 
+## Docker stack
+
+Everything the agents can touch runs in the Docker stack in [`compose.yaml`](compose.yaml),
+started on the Mac by the launcher:
+
+```bash
+bash scripts/keychain-setup.sh gateway   # once: Hermes.app's sign-in to the gateway
+bash scripts/keychain-setup.sh vnc       # once: the noVNC password
+scripts/autopilot.sh up                  # collected set, build, start, keep the Mac awake until 07:00
+scripts/autopilot.sh check               # egress rules, from inside the agent container
+scripts/autopilot.sh down                # stop; volumes are kept
+```
+
+| Container | Runs | Network | Host files |
+| --- | --- | --- | --- |
+| `agent` | `hermes serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
+| `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
+| `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp`, noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
+| `ingress` | forwards `127.0.0.1:9119` on the Mac to the gateway | internal and a published bridge | none |
+
+Docker volumes hold Hermes data (`/opt/data`), the run state, logs and outage summaries
+(`/data/state`), the vault (`/data/vault`), the staged uploads (`/staging`, shared with the
+browser) and the Chrome profile. The launcher reads the LISA, Mailflare, vault and gateway
+secrets from the login Keychain (`security find-generic-password`) and passes them to
+`docker compose` as environment variables, which hand them to the agent container only;
+the noVNC password goes to the browser container only.
+`AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one).
+
+The agent container reaches LISA and Mailflare only, so the job boards are never read
+from it. Before starting the stack, `up` fetches the newest collected set and, when it
+is missing or more than 12 hours old (`npm run collect -- fresh FILE`), reads the public
+boards on the Mac with the same adapters (`npm run collect -- collect`, Node 26 on the
+Mac), then copies the set into the state volume. The check that a posting is still open
+right before applying happens in the browser container, which visits the posting anyway.
+
 ## Credits
+
+- `docker/browser/seccomp.json` is Docker's default seccomp profile from
+  [moby/profiles](https://github.com/moby/profiles) (`seccomp/default.json` at tag
+  `seccomp/v0.3.0`), Apache License 2.0 (The Moby Project), with one rule
+  added: `clone` and `unshare` are allowed without `CAP_SYS_ADMIN`, so Chrome can create
+  the namespaces its sandbox uses.
 
 - The Greenhouse, Lever, Ashby, SmartRecruiters and Workday CXS adapters
   (`src/discovery/greenhouse.ts`, `lever.ts`, `ashby.ts`, `smartrecruiters.ts`,
