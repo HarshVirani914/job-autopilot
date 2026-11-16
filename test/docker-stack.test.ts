@@ -170,6 +170,27 @@ test("noVNC needs a password and accepts WebSockets only from its own page", () 
   assert.deepEqual(service("browser").ports, ["127.0.0.1:${NOVNC_PORT:-6080}:6080"]);
 });
 
+test("Chrome keeps its own sandbox, through a seccomp profile that adds only namespace creation to Docker's default", () => {
+  const script = readFileSync(join(root, "docker/browser/start.sh"), "utf8")
+    .split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+  assert.doesNotMatch(script, /--no-sandbox/);
+  assert.deepEqual((service("browser") as Service & { security_opt?: string[] }).security_opt, ["seccomp=docker/browser/seccomp.json"]);
+  for (const [name, s] of Object.entries(compose.services)) {
+    if (name !== "browser") assert.equal((s as Service & { security_opt?: string[] }).security_opt, undefined, `${name} keeps Docker's default profile`);
+  }
+
+  type Rule = { names: string[]; action: string; args?: unknown[]; includes?: unknown; excludes?: unknown };
+  const profile = JSON.parse(readFileSync(join(root, "docker/browser/seccomp.json"), "utf8")) as { defaultAction: string; syscalls: Rule[] };
+  assert.equal(profile.defaultAction, "SCMP_ACT_ERRNO");
+  const added = profile.syscalls.at(-1);
+  assert.ok(added);
+  assert.deepEqual([added.names, added.action, added.args], [["clone", "unshare"], "SCMP_ACT_ALLOW", []]);
+  assert.equal(added.includes, undefined);
+  // Nothing else is unconditionally allowed that Docker's default keeps behind CAP_SYS_ADMIN.
+  const unconditional = new Set(profile.syscalls.filter((r) => r.action === "SCMP_ACT_ALLOW" && r.includes === undefined && r.excludes === undefined && (r.args ?? []).length === 0).flatMap((r) => r.names));
+  for (const name of ["mount", "setns", "bpf", "ptrace", "perf_event_open", "keyctl"]) assert.ok(!unconditional.has(name), `${name} is allowed`);
+});
+
 const dockerCompose = spawnSync("docker", ["compose", "version"], { encoding: "utf8" });
 const hasCompose = dockerCompose.status === 0;
 

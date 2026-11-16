@@ -7,8 +7,11 @@
 #
 # Usage:
 #   scripts/autopilot.sh up [--until HH:MM] [--no-fetch]
-#       Build and start the stack, copy in the newest collected set, keep the Mac awake
-#       until the end of the run window (07:00 unless --until says otherwise).
+#       Fetch the newest collected set; when it is missing or more than 12 hours old,
+#       read the public boards here on the Mac instead (the agent container cannot:
+#       its egress reaches LISA and Mailflare only). Then build and start the stack,
+#       copy the set in, and keep the Mac awake until the end of the run window (07:00
+#       unless --until says otherwise). --no-fetch skips both fetch and collection.
 #   scripts/autopilot.sh down      Stop the stack (volumes are kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Containers, and whether the Mac is being kept awake.
 #   scripts/autopilot.sh check [--reach]
@@ -28,7 +31,8 @@ export AUTOPILOT_RESUMES_DIR="$resumes"
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-compose() { docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"; }
+# From the repository root: Docker reads the seccomp profile path in compose.yaml from there.
+compose() { (cd "$root" && docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"); }
 
 usage() { sed -n '7,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -118,6 +122,22 @@ keep_awake() {
   echo "Keeping the Mac awake until $1 ($((secs / 60)) minutes; plug it in, -s only holds on AC power)."
 }
 
+# The set GitHub Actions collected, or, when there is none fresh, one collected here with
+# the same public-source adapters (no secrets, no logins). On the Mac this needs Node 26.
+refresh_collection() {
+  local set="$runs/collected/collected.json.gz"
+  "$root/scripts/fetch-collection.sh" || echo "Could not fetch the collected set." >&2
+  if (cd "$root" && node src/collect/main.ts fresh "$set"); then return 0; fi
+  echo "Reading the public boards on this Mac (the container cannot reach them)…"
+  mkdir -p "$runs/collected"
+  if (cd "$root" && node src/collect/main.ts collect --out "$set.new" --previous "$set"); then
+    mv "$set.new" "$set"
+  else
+    rm -f "$set.new"
+    echo "The local collection failed; tonight's discovery has no fresh postings from the boards." >&2
+  fi
+}
+
 cmd_up() {
   local until="07:00" fetch=1 version
   while [ $# -gt 0 ]; do
@@ -137,9 +157,7 @@ cmd_up() {
   version="$(cv_playwright_version)"
   [ -n "$version" ] && export CV_PLAYWRIGHT_VERSION="$version"
 
-  if [ "$fetch" = 1 ]; then
-    "$root/scripts/fetch-collection.sh" || echo "Could not fetch the collected set; discovery will read the boards itself." >&2
-  fi
+  if [ "$fetch" = 1 ]; then refresh_collection; fi
 
   compose up --detach --build --wait
   # The secrets are in the containers now; drop them from this shell.

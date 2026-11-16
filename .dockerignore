@@ -10,4 +10,5 @@
 !companies.yml
 !pipeline.yml
 !documents.yml
+!answers.yml
 !docker/agent/
