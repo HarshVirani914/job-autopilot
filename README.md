@@ -287,6 +287,15 @@ test night does not mark postings as already handled. If the script fails, the j
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
+## Mock application site
+
+`npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
+on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mailbox at
+`/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
+order, review versus success page, hidden duplicate Submit, step cap) has a flow that
+exercises it. The flows and the inspection API are described in
+[`docs/mock-site.md`](docs/mock-site.md).
+
 ## Credits
 
 - The Greenhouse, Lever, Ashby, SmartRecruiters and Workday CXS adapters
