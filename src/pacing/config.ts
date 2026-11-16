@@ -36,8 +36,9 @@ export interface PipelineConfig {
     end: number;
   };
   caps: Record<Site, SiteCaps>;
-  /** The least time between two actions on one site. */
+  /** The gap after an action on a site before the next one is drawn between these. */
   minGapSeconds: number;
+  maxGapSeconds: number;
 }
 
 /** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 each. */
@@ -51,6 +52,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
     indeed: { view: null, apply: 10 },
   },
   minGapSeconds: 20,
+  maxGapSeconds: 60,
 };
 
 export class PipelineConfigError extends Error {}
@@ -76,7 +78,9 @@ const schema = z.object({
   caps: z
     .object(Object.fromEntries(SITES.map((s) => [s, z.object({ views: cap.optional(), applications: cap.optional() }).optional()])))
     .optional(),
-  pacing: z.object({ min_gap_seconds: z.number().min(0).optional() }).optional(),
+  pacing: z
+    .object({ min_gap_seconds: z.number().min(0).optional(), max_gap_seconds: z.number().min(0).optional() })
+    .optional(),
 });
 
 /** Reads the config at `path`; a file that does not exist gives the defaults. */
@@ -117,11 +121,19 @@ export function loadPipelineConfig(path: string): PipelineConfig {
       ];
     }),
   ) as Record<Site, SiteCaps>;
+  const minGapSeconds = raw.pacing?.min_gap_seconds ?? d.minGapSeconds;
+  const maxGapSeconds = raw.pacing?.max_gap_seconds ?? d.maxGapSeconds;
+  if (maxGapSeconds < minGapSeconds) {
+    throw new PipelineConfigError(
+      `The pipeline config ${path} is invalid: pacing: max_gap_seconds (${maxGapSeconds}) is less than min_gap_seconds (${minGapSeconds})`,
+    );
+  }
   return {
     timezone: raw.timezone ?? d.timezone,
     runWindow,
     caps,
-    minGapSeconds: raw.pacing?.min_gap_seconds ?? d.minGapSeconds,
+    minGapSeconds,
+    maxGapSeconds,
   };
 }
 

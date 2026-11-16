@@ -111,7 +111,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Use a job board",
       description:
-        "Call before each job-page view (action view) or application (action apply) on LinkedIn, XING, StepStone or Indeed in the logged-in browser; do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or sooner than pacing.min_gap_seconds after the last action on the site (wait and call again). Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
+        "Call before each job-page view (action view) or application (action apply) on LinkedIn, XING, StepStone or Indeed in the logged-in browser; do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
       inputSchema: { site: z.enum(SITES), action: z.enum(SITE_ACTIONS) },
       outputSchema: { site: siteShape },
     },

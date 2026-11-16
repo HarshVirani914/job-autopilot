@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS site_usage (
 );
 CREATE TABLE IF NOT EXISTS site_activity (
   site TEXT PRIMARY KEY,
-  last_at TEXT NOT NULL
+  last_at TEXT NOT NULL,
+  next_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS site_stops (
   night TEXT NOT NULL,
@@ -63,13 +64,16 @@ const NOUN: Record<SiteAction, string> = { view: "job-page views", apply: "appli
 export class SiteLimits {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
+  readonly #random: () => number;
 
-  constructor(path: string, now: () => Date = () => new Date()) {
+  /** `random` gives a number in [0, 1) that places each pacing gap between its bounds. */
+  constructor(path: string, now: () => Date = () => new Date(), random: () => number = Math.random) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.#db = new DatabaseSync(path);
     this.#db.exec("PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
     this.#db.exec(SCHEMA);
     this.#now = now;
+    this.#random = random;
   }
 
   close(): void {
@@ -105,14 +109,11 @@ export class SiteLimits {
           `Daily cap reached for ${site}: ${used} of ${cap} ${NOUN[action]} used on the night of ${night}; it opens again on the next night.`,
         );
       }
-      const last = this.#lastAt(site);
-      if (last !== undefined) {
-        const waitMs = last.getTime() + config.minGapSeconds * 1000 - now.getTime();
-        if (waitMs > 0) {
-          throw new PacingError(
-            `Too soon on ${site}: wait ${Math.ceil(waitMs / 1000)} s more (pacing.min_gap_seconds is ${config.minGapSeconds}), until ${new Date(now.getTime() + waitMs).toISOString()}.`,
-          );
-        }
+      const next = this.#nextAt(site);
+      if (next !== undefined && next > now) {
+        throw new PacingError(
+          `Too soon on ${site}: wait ${Math.ceil((next.getTime() - now.getTime()) / 1000)} s more, until ${next.toISOString()} (a pacing gap drawn between ${config.minGapSeconds} and ${config.maxGapSeconds} s).`,
+        );
       }
       this.#db
         .prepare(
@@ -121,8 +122,11 @@ export class SiteLimits {
         )
         .run(night, site, action);
       this.#db
-        .prepare("INSERT INTO site_activity (site, last_at) VALUES (?, ?) ON CONFLICT (site) DO UPDATE SET last_at = excluded.last_at")
-        .run(site, now.toISOString());
+        .prepare(
+          `INSERT INTO site_activity (site, last_at, next_at) VALUES (?, ?, ?)
+           ON CONFLICT (site) DO UPDATE SET last_at = excluded.last_at, next_at = excluded.next_at`,
+        )
+        .run(site, now.toISOString(), new Date(now.getTime() + this.#gapMs(config)).toISOString());
       return this.#view(config, site, now);
     });
   }
@@ -149,8 +153,7 @@ export class SiteLimits {
       const cap = config.caps[site][action];
       return { used, cap, remaining: cap === null ? null : Math.max(0, cap - used) };
     };
-    const last = this.#lastAt(site);
-    const next = last === undefined ? undefined : new Date(last.getTime() + config.minGapSeconds * 1000);
+    const next = this.#nextAt(site);
     return {
       site,
       night,
@@ -168,9 +171,16 @@ export class SiteLimits {
     return row?.count ?? 0;
   }
 
-  #lastAt(site: Site): Date | undefined {
-    const row = this.#db.prepare("SELECT last_at FROM site_activity WHERE site = ?").get(site) as { last_at: string } | undefined;
-    return row && new Date(row.last_at);
+  /** The next action time drawn when the last action was counted. */
+  #nextAt(site: Site): Date | undefined {
+    const row = this.#db.prepare("SELECT next_at FROM site_activity WHERE site = ?").get(site) as { next_at: string } | undefined;
+    return row && new Date(row.next_at);
+  }
+
+  /** A random gap between the configured bounds, whole milliseconds. */
+  #gapMs(config: PipelineConfig): number {
+    const r = Math.min(Math.max(this.#random(), 0), 1);
+    return Math.round((config.minGapSeconds + r * (config.maxGapSeconds - config.minGapSeconds)) * 1000);
   }
 
   #stop(night: string, site: Site): SiteStop | undefined {

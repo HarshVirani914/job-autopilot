@@ -21,6 +21,8 @@
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
 //   (default: pipeline.yml; the spec's values when the file does not exist).
+// AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
+//   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -37,7 +39,11 @@ const now = clockFromEnv(env);
 
 const statePath = env["AUTOPILOT_STATE_DB"] ?? "runs/state.db";
 const store = new RunStore(statePath, now);
-const limits = new SiteLimits(statePath, now);
+const fixedRandom = env["AUTOPILOT_PACING_RANDOM"];
+if (fixedRandom !== undefined && !(Number(fixedRandom) >= 0 && Number(fixedRandom) <= 1)) {
+  throw new Error(`AUTOPILOT_PACING_RANDOM is not a number from 0 to 1: ${fixedRandom}`);
+}
+const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.random : () => Number(fixedRandom));
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const server = createPipelineServer(store, {
