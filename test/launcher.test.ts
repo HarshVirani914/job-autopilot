@@ -124,6 +124,45 @@ test("up passes every Keychain secret to docker compose as an environment variab
   }
 });
 
+// Stand-ins for the repository's own fetch script and collect CLI, recording their calls.
+function fakeCollection(s: Setup): void {
+  writeFileSync(join(s.repo, "scripts/fetch-collection.sh"), `#!/bin/bash\necho fetch >> "$COLLECT_LOG"\n`);
+  chmodSync(join(s.repo, "scripts/fetch-collection.sh"), 0o755);
+  mkdirSync(join(s.repo, "src/collect"), { recursive: true });
+  writeFileSync(join(s.repo, "src/collect/main.ts"), `import { appendFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+appendFileSync(process.env.COLLECT_LOG, args.join(" ") + "\\n");
+if (args[0] === "fresh") process.exit(process.env.SET_FRESH === "1" ? 0 : 1);
+if (args[0] === "collect") writeFileSync(args[args.indexOf("--out") + 1], "set");
+`);
+}
+
+test("up collects the public boards on the Mac when the fetched set is missing or stale, and copies it in", () => {
+  const s = setup();
+  try {
+    fakeCollection(s);
+    const log = join(s.tmp, "collect.log");
+    const set = join(s.repo, "runs/collected/collected.json.gz");
+    const run = launch(s, ["up"], { COLLECT_LOG: log, SET_FRESH: "0" });
+    assert.equal(run.status, 0, run.output);
+    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), [
+      "fetch",
+      `fresh ${set}`,
+      `collect --out ${set}.new --previous ${set}`,
+    ]);
+    assert.equal(readFileSync(set, "utf8"), "set");
+    assert.ok(run.docker.some((c) => c.argv.includes("cp")), "the collected set is copied in");
+
+    // A fresh set is used as it is.
+    rmSync(log);
+    const again = launch(s, ["up"], { COLLECT_LOG: log, SET_FRESH: "1" });
+    assert.equal(again.status, 0, again.output);
+    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", `fresh ${set}`]);
+  } finally {
+    rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
 test("up keeps the Mac awake until --until, rolling over to the next day", () => {
   const s = setup();
   try {

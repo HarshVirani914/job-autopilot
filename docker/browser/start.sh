@@ -38,17 +38,14 @@ websockify --web /usr/share/novnc \
   --auth-plugin websockify.auth_plugins.ExpectOrigin --auth-source "$NOVNC_ORIGINS" \
   6080 localhost:5900 >/dev/null 2>&1 &
 
-# Chrome's own sandbox needs user and PID namespaces, which Docker's default seccomp
-# profile refuses ("Failed to move to new namespace"), so Chrome runs with --no-sandbox
-# and the container is the boundary: it holds no host files and no secrets but the VNC
-# password. Site isolation between pages stays on.
+# Chrome keeps its own sandbox: compose.yaml gives this container a seccomp profile
+# (docker/browser/seccomp.json) that lets it create the namespaces the sandbox uses.
 # The workspace root is /staging, so the only local files the browser can upload or open
 # are the staged ones.
 cd /staging
 exec playwright-mcp \
   --ignore-roots \
   --browser chrome \
-  --no-sandbox \
   --user-data-dir "$profile" \
   --output-dir /home/browser/output \
   --shared-browser-context \

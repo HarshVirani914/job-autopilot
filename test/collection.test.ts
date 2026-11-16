@@ -162,6 +162,22 @@ describe("collection", () => {
     assert.match(res.stderr, /Starting fresh/);
     assert.equal(board(readSet(join(dir, "set.json.gz")), "greenhouse", "acme").postings.length, 9);
   });
+
+  test("fresh tells the launcher whether a set is at most 12 hours old", async (t) => {
+    const dir = tempDir(t);
+    const out = join(dir, "set.json.gz");
+    await collect(out, NOW);
+    const at = (hours: number): string => new Date(Date.parse(NOW) + hours * 3_600_000).toISOString();
+    const fresh = await cli(["fresh", out], { AUTOPILOT_NOW: at(11) });
+    assert.equal(fresh.code, 0, fresh.stderr);
+    assert.match(fresh.stdout, /is fresh/);
+    const stale = await cli(["fresh", out], { AUTOPILOT_NOW: at(13) });
+    assert.equal(stale.code, 1);
+    assert.match(stale.stdout, /is stale/);
+    const missing = await cli(["fresh", join(dir, "none.json.gz")], { AUTOPILOT_NOW: NOW });
+    assert.equal(missing.code, 1);
+    assert.match(missing.stdout, /is missing/);
+  });
 });
 
 describe("leak check", () => {

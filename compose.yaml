@@ -96,6 +96,10 @@ services:
     image: job-autopilot-browser
     hostname: browser
     init: true
+    # Docker's default seccomp profile plus clone/unshare for namespaces, so Chrome runs
+    # with its own sandbox on (docker/browser/seccomp.json).
+    security_opt:
+      - seccomp=docker/browser/seccomp.json
     shm_size: 2gb
     networks: [agent, browser-internet]
     restart: unless-stopped

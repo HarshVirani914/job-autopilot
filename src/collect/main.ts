@@ -7,6 +7,10 @@
 //       Fails (exit 1) when the set holds anything but normalised public posting data:
 //       a field outside its schema, a secret, or a personal term the guard lists
 //       (default guard: collection-guard.json).
+//   fresh FILE
+//       Exits 0 when FILE is a readable set at most 12 hours old, as run_discovery
+//       would use it, and 1 when it is missing, unreadable or stale. The launcher
+//       (scripts/autopilot.sh) runs a collection on the Mac when it is not fresh.
 //   guard --profile FILE [--out FILE]
 //       Writes the guard: keyed hashes of the personal terms in Harsh's profile
 //       (default out: collection-guard.json). Run it locally after changing them.
@@ -24,7 +28,7 @@ import { gunzipSync } from "node:zlib";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { collect } from "./collect.ts";
 import { checkSet, GUARD_KEY_MIN_LENGTH, guardFromProfile, readGuard, writeGuard } from "./guard.ts";
-import { readCollectedSet, writeCollectedSet, type CollectedSet } from "./set.ts";
+import { loadCollection, readCollectedSet, writeCollectedSet, type CollectedSet } from "./set.ts";
 
 const env = process.env;
 const [command, ...rest] = process.argv.slice(2);
@@ -90,6 +94,12 @@ switch (command) {
     console.log(`${file} holds only normalised public posting data.`);
     break;
   }
+  case "fresh": {
+    const file = rest[0] ?? fail("fresh needs the set FILE");
+    const collection = loadCollection(file, clockFromEnv(env)());
+    console.log(collection.status === "fresh" ? `${file} is fresh (collected ${collection.collectedAt}).` : `${file} is ${collection.status}: ${collection.detail}`);
+    process.exit(collection.status === "fresh" ? 0 : 1);
+  }
   case "guard": {
     const { values } = parseArgs({ args: rest, options: { profile: { type: "string" }, out: { type: "string" } } });
     if (values.profile === undefined) fail("guard needs --profile FILE");
@@ -100,5 +110,5 @@ switch (command) {
     break;
   }
   default:
-    fail("usage: npm run collect -- collect --out FILE [--previous FILE] | check FILE [--guard FILE] | guard --profile FILE [--out FILE]");
+    fail("usage: npm run collect -- collect --out FILE [--previous FILE] | check FILE [--guard FILE] | fresh FILE | guard --profile FILE [--out FILE]");
 }

@@ -22,9 +22,9 @@ RUN npm ci --omit=dev --ignore-scripts && rm -rf /root/.npm
 COPY src ./src
 COPY registry ./registry
 COPY data ./data
-# pipeline.yml (#18) and documents.yml (#16) are copied when present; the [l] globs let
-# the build pass without them.
-COPY search.yml companies.yml pipeline.ym[l] documents.ym[l] ./
+# pipeline.yml (#18), documents.yml (#16) and answers.yml (#15) are copied when present;
+# the [l] globs let the build pass without them.
+COPY search.yml companies.yml pipeline.ym[l] documents.ym[l] answers.ym[l] ./
 
 # Mount points and the volume roots. A new named volume takes the owner of its mount
 # point, so the hermes user can write the run state and the vault.
@@ -39,6 +39,7 @@ ENV AUTOPILOT_RESUMES=/resumes \
     AUTOPILOT_SEARCH=/opt/autopilot/search.yml \
     AUTOPILOT_COMPANIES=/opt/autopilot/companies.yml \
     AUTOPILOT_PIPELINE=/opt/autopilot/pipeline.yml \
+    AUTOPILOT_ANSWERS=/opt/autopilot/answers.yml \
     AUTOPILOT_SUMMARY_DIR=/data/state/summaries \
     AUTOPILOT_REGISTRY_SEEDS=/opt/autopilot/registry/seeds \
     AUTOPILOT_STATE_DB=/data/state/state.db \
