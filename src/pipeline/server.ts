@@ -22,6 +22,8 @@ import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
+import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
+import { registerAnswerTools } from "../answers/tools.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
@@ -283,6 +285,7 @@ export function createPipelineServer(
   // main.ts passes counters kept in the state database; this default keeps them in memory.
   pacing: PacingOptions = { configPath: "pipeline.yml", limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
   lisa: Lisa | null = null,
+  answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
@@ -662,6 +665,7 @@ export function createPipelineServer(
     () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
   );
 
+  registerAnswerTools(server, store, answers);
   registerSiteTools(server, store, pacing);
   server.registerTool(
     "get_lisa",

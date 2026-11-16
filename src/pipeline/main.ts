@@ -19,6 +19,8 @@
 // AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
 //   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_ANSWERS sets Harsh's approved screening answers (default: answers.yml); the
+//   profile at AUTOPILOT_PROFILE is also read for its application_details.
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
 //   (default: pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
@@ -35,6 +37,7 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
+import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { SiteLimits } from "../pacing/limits.ts";
@@ -74,7 +77,10 @@ const server = createPipelineServer(store, {
   configPath: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",
   limits,
   now,
-}, lisa);
+}, lisa, {
+  answersPath: env["AUTOPILOT_ANSWERS"] ?? defaultAnswersConfig.answersPath,
+  profilePath,
+});
 
 const shutdown = async (): Promise<void> => {
   await server.close();
