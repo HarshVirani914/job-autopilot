@@ -29,6 +29,8 @@ caps:
     views: null
     applications: 10
 
-# Human-speed pacing: the least time between two actions on one site.
+# Human-speed pacing: after each action on a site, the next one waits a random gap
+# between these bounds. max_gap_seconds must not be less than min_gap_seconds.
 pacing:
   min_gap_seconds: 20
+  max_gap_seconds: 60

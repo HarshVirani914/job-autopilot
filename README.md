@@ -319,8 +319,10 @@ A night is named by the date its window opens, so 01:30 on the 17th counts for t
 of the 16th; counts are kept in the state database and hold across restarts and server
 processes.
 
-**Pacing.** `use_site` is also refused sooner than `pacing.min_gap_seconds` (20) after
-the last action on the same board, with how long to wait.
+**Pacing.** Each counted action draws a random gap between `pacing.min_gap_seconds` (20)
+and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
+`use_site` is refused before it, with how long to wait. `AUTOPILOT_PACING_RANDOM` (0 to
+1) fixes where the gap falls, for tests.
 
 **Site stops.** `report_site_warning` (a warning, checkpoint or verification prompt)
 stops that board for the rest of the night; the first report of the night is kept.

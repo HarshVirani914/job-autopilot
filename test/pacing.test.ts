@@ -56,11 +56,11 @@ afterEach(async () => {
 });
 
 /** Starts a server at `now` with `config` as its pipeline.yml; no config means no file, so the spec's values. */
-async function serverAt(now: string, config?: string): Promise<PipelineHarness> {
+async function serverAt(now: string, config?: string, env: Record<string, string> = {}): Promise<PipelineHarness> {
   h = new PipelineHarness();
   const path = join(h.dir, "pipeline.yml");
   if (config !== undefined) writeFileSync(path, config);
-  h.env = { AUTOPILOT_NOW: now, AUTOPILOT_PIPELINE: path };
+  h.env = { AUTOPILOT_NOW: now, AUTOPILOT_PIPELINE: path, ...env };
   await h.start();
   return h;
 }
@@ -102,7 +102,7 @@ async function site(name: string): Promise<SiteView> {
   return view;
 }
 
-const NO_PACING = "pacing:\n  min_gap_seconds: 0\n";
+const NO_PACING = "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n";
 
 describe("daily caps", () => {
   test("LinkedIn allows 40 job-page views a night, then refuses", async () => {
@@ -186,18 +186,41 @@ describe("daily caps", () => {
 });
 
 describe("pacing", () => {
-  test("a second action on a site waits min_gap_seconds; other sites are not held", async () => {
-    await serverAt(MON_2300);
+  test("each action draws a gap between 20 and 60 s before the next one on that site; other sites are not held", async () => {
+    // Half-way between the bounds: 40 s.
+    await serverAt(MON_2300, undefined, { AUTOPILOT_PACING_RANDOM: "0.5" });
     await ok("start_run");
     const first = await use("linkedin", "view");
-    assert.equal(first.nextAt, "2026-11-16T22:00:20.000Z");
-    refused(await must().call("use_site", { site: "linkedin", action: "view" }), /Too soon on linkedin: wait 20 s/);
+    assert.equal(first.nextAt, "2026-11-16T22:00:40.000Z");
+    refused(await must().call("use_site", { site: "linkedin", action: "view" }), /Too soon on linkedin: wait 40 s more, until 2026-11-16T22:00:40.000Z \(a pacing gap drawn between 20 and 60 s\)/);
     await use("xing", "view");
-    assert.equal((await site("linkedin")).views.used, 1);
+    const linkedin = await site("linkedin");
+    assert.equal(linkedin.views.used, 1);
+    assert.equal(linkedin.nextAt, "2026-11-16T22:00:40.000Z");
 
-    await moveTo("2026-11-16T22:00:20.000Z");
+    await moveTo("2026-11-16T22:00:39.000Z");
+    refused(await must().call("use_site", { site: "linkedin", action: "view" }), /wait 1 s more/);
+    await moveTo("2026-11-16T22:00:40.000Z");
+    assert.equal((await site("linkedin")).nextAt, null);
     const second = await use("linkedin", "view");
     assert.equal(second.views.used, 2);
+    assert.equal(second.nextAt, "2026-11-16T22:01:20.000Z");
+  });
+
+  test("the gap's bounds come from the pipeline config", async () => {
+    const bounds = "pacing:\n  min_gap_seconds: 5\n  max_gap_seconds: 15\n";
+    await serverAt(MON_2300, bounds, { AUTOPILOT_PACING_RANDOM: "0" });
+    await ok("start_run");
+    assert.equal((await use("indeed", "view")).nextAt, "2026-11-16T22:00:05.000Z");
+    await must().dispose();
+    await serverAt(MON_2300, bounds, { AUTOPILOT_PACING_RANDOM: "1" });
+    await ok("start_run");
+    assert.equal((await use("indeed", "view")).nextAt, "2026-11-16T22:00:15.000Z");
+  });
+
+  test("a config whose max gap is below its min gap is refused", async () => {
+    await serverAt(MON_2300, "pacing:\n  min_gap_seconds: 90\n");
+    refused(await must().call("get_site_limits"), /pacing: max_gap_seconds \(60\) is less than min_gap_seconds \(90\)/);
   });
 });
 
