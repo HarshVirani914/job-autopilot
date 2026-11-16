@@ -1,0 +1,4 @@
+# The pipeline config every test server gets unless it sets AUTOPILOT_PIPELINE: the
+# spec's caps and pacing, with the run window off so tests work at any hour.
+run_window:
+  enabled: false
