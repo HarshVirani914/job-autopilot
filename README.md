@@ -35,6 +35,10 @@ through its tools:
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
+| `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
+| `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint or verification prompt |
+| `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
+| `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
 Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `released`,
@@ -318,6 +322,84 @@ source says (`matchesResolved`: a mismatch is recorded, not refused, so a transl
 reworded option stays visible for the morning review);
 `story` and `document` values carry the agent's reference and confidence.
 `get_form_values` reads them back for a job.
+
+### Run window, daily caps and pacing
+
+These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
+`pipeline.yml`, read on every call); a missing file or key takes the spec's value.
+
+**Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
+tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
+`get_site_limits`, `report_site_warning`, `get_lisa` and the read-only answer tools
+(`lookup_answer`, `get_personal_field`, `get_form_values`); a tool added later is inside the window
+unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
+refused call after the window closes stops the running run with the reason, keeping
+its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
+continues it. `run_window.enabled: false` lets tools work at any hour (acceptance runs,
+tests).
+
+**Daily caps.** Job-board work in the logged-in browser goes through `use_site`, called
+before each job-page view (`view`) or application (`apply`) on a board. It counts the
+action against the board's cap for the night, and is refused once the cap is reached:
+
+| Site | Job-page views | Applications |
+| --- | --- | --- |
+| `linkedin` | 40 | 0 (discovery only) |
+| `xing` | no cap | 5 |
+| `stepstone` | no cap | 10 |
+| `indeed` | no cap | 10 |
+
+A night is named by the date its window opens, so 01:30 on the 17th counts for the night
+of the 16th; counts are kept in the state database and hold across restarts and server
+processes.
+
+**Pacing.** Each counted action draws a random gap between `pacing.min_gap_seconds` (20)
+and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
+`use_site` is refused before it, with how long to wait. `AUTOPILOT_PACING_RANDOM` (0 to
+1) fixes where the gap falls, for tests.
+
+**Site stops.** `report_site_warning` (a warning, checkpoint or verification prompt)
+stops that board for the rest of the night; the first report of the night is kept.
+`get_site_limits` shows the window (open now, when it opens or closes, the night) and
+each board's counts, stop and next allowed time.
+
+### LISA controller
+
+With `AUTOPILOT_LISA_API` set (LISA's OpenAI-compatible base URL, for example
+`https://chat-1.ki-awz.iisys.de/api`), the server runs a LISA proxy on
+`AUTOPILOT_LISA_PROXY` (default `127.0.0.1:4100`). The agent harness uses the proxy as
+its model provider, so every model call passes the controller, whatever the harness:
+
+- The proxy adds `AUTOPILOT_LISA_KEY` to each call, so the harness needs no LISA key.
+- `start_run` and `resume_run` send a warm-up request, so LISA's cold start (137 s
+  measured) does not fail the first job. Every call to LISA is given up after 300 s.
+- No answer, a timeout or a 502/503/504 marks LISA **down**: `next_job` hands out no new
+  job (`wait.reason` `lisa-down`), and the controller checks LISA after 30 s, then twice
+  as long each time, at most 10 minutes apart. A model call that finds LISA down waits up
+  to 240 s (inside the harness's own 300 s timeout) and is sent again once LISA answers,
+  else it gets 503 with `Retry-After`.
+- An outage over 60 minutes stops the running run (`stopReason` says why) and writes
+  its summary to `AUTOPILOT_SUMMARY_DIR/{run id}.md` (default `runs/summaries`). Its
+  phase and jobs are kept; `resume_run` on the next start continues it.
+- Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
+  burst), and so does a median latency over 30 s across the last calls (at least 5);
+  each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
+  fewer jobs are drafting than the limit (`wait.reason` `parallel-limit`); an agent
+  always gets its own drafting job back.
+- A call with an image that `lisa-pro` refuses (an error naming the image) is sent again
+  to `lisa-vision` (`AUTOPILOT_LISA_MODEL`, `AUTOPILOT_LISA_VISION_MODEL`).
+
+`get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
+Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
+
+## Mock application site
+
+`npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
+on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mailbox at
+`/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
+order, review versus success page, hidden duplicate Submit, step cap) has a flow that
+exercises it. The flows and the inspection API are described in
+[`docs/mock-site.md`](docs/mock-site.md).
 
 ## Credits
 

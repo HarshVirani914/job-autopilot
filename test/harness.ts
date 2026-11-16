@@ -10,6 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 const SERVER_ENTRY = new URL("../src/pipeline/main.ts", import.meta.url).pathname;
+const PIPELINE_ANY_HOUR = new URL("./fixtures/pipeline.yml", import.meta.url).pathname;
 
 export interface ToolResult {
   isError: boolean;
@@ -36,8 +37,11 @@ export class PipelineHarness {
   async start(): Promise<void> {
     // The collected set defaults into the test's own folder, so a set downloaded into
     // runs/ of the checkout never reaches a test.
+    // The pipeline config defaults to one with the run window off, so a test works at any
+    // hour of its clock; the run window tests set their own.
     const env: Record<string, string> = {
       AUTOPILOT_COLLECTED: join(this.dir, "collected.json.gz"),
+      AUTOPILOT_PIPELINE: PIPELINE_ANY_HOUR,
       ...this.env,
       AUTOPILOT_STATE_DB: this.dbPath,
     };
