@@ -31,6 +31,10 @@ through its tools:
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
 | `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
+| `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
+| `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
+| `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
+| `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint or verification prompt |
 | `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
@@ -291,6 +295,34 @@ test night does not mark postings as already handled. If the script fails, the j
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
+### Answers and provenance
+
+`lookup_answer` answers a screening question only from [`answers.yml`](answers.yml)
+(`AUTOPILOT_ANSWERS`), Harsh's approved answers, each entry with the question variants
+it covers. A question equal to a variant is an exact match (confidence 1); one equal
+once case, accents and umlauts, ß, punctuation, spacing and `*` / `(optional)` markers
+are ignored is a normalised match (0.9). Anything else is `unknown` and left for
+Harsh, never guessed. Harsh's bank answers are used for every question they cover,
+diversity and disability questions included, whether the form requires them or not
+(the shipped file holds his gender, disability and ethnicity answers). Only an optional
+diversity or disability question the bank does not cover (veteran status, sexual
+orientation, …) falls back to "Prefer not to say" by rule; a required one stays
+`unknown`. The file is read on every call, and two entries sharing a variant are refused.
+
+`get_personal_field` reads street, postal code, city, country, nationality,
+salutation (per form language), salary expectation (per role type: werkstudent,
+internship, full-time) and date of birth from `application_details` in the profile.
+An empty field is `unknown`; the date of birth is `withheld` unless the form requires it.
+
+`record_form_value` records each value the browser agent writes into a form, for a job
+in `applying`, with its source: `answers`, `profile` and `rule` values are resolved
+again by the pipeline, which records the entry or profile field, the match and the
+confidence, refuses an unknown one, and notes whether the written value equals what the
+source says (`matchesResolved`: a mismatch is recorded, not refused, so a translated or
+reworded option stays visible for the morning review);
+`story` and `document` values carry the agent's reference and confidence.
+`get_form_values` reads them back for a job.
+
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
@@ -298,7 +330,8 @@ These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 
 **Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
-`get_site_limits`, `report_site_warning` and `get_lisa`; a tool added later is inside the window
+`get_site_limits`, `report_site_warning`, `get_lisa` and the read-only answer tools
+(`lookup_answer`, `get_personal_field`, `get_form_values`); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
 its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night

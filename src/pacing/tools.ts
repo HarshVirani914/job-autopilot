@@ -35,6 +35,9 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_site_limits",
   "report_site_warning",
   "get_lisa",
+  "lookup_answer",
+  "get_personal_field",
+  "get_form_values",
 ]);
 
 export interface PacingOptions {
