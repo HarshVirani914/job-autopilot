@@ -43,6 +43,8 @@ websockify --web /usr/share/novnc \
 # The workspace root is /staging, so the only local files the browser can upload or open
 # are the staged ones.
 cd /staging
+# Open the window once Playwright MCP is listening, so noVNC shows Chrome right away.
+node /usr/local/share/open-window.mjs &
 exec playwright-mcp \
   --ignore-roots \
   --browser chrome \
