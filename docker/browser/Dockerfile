@@ -22,6 +22,7 @@ RUN apt-get -o Acquire::Retries=3 update \
 RUN useradd --create-home --shell /usr/sbin/nologin browser \
  && install -d -o browser -g browser /home/browser/profile /home/browser/output /staging
 COPY --chmod=0755 start.sh /usr/local/bin/start-browser
+COPY open-window.mjs /usr/local/share/open-window.mjs
 
 USER browser
 WORKDIR /home/browser
