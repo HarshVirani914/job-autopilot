@@ -49,6 +49,7 @@ describe("run control tools", () => {
       "finish_draft",
       "gate_jobs",
       "get_draft",
+      "get_lisa",
       "get_registry",
       "get_site_limits",
       "get_status",

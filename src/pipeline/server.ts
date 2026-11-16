@@ -39,6 +39,7 @@ import {
   runCommand,
   type TailoringConfig,
 } from "../tailoring/tailor.ts";
+import { nextJobWait, WAIT_REASONS, type Lisa } from "../lisa/run.ts";
 import { JOB_STATES, PHASES, RUN_STATUSES, type JobState } from "./states.ts";
 import { StateError, type Run, type RunStore } from "./store.ts";
 
@@ -192,6 +193,9 @@ const nextJobOutput = {
     })
     .nullable(),
   resumed: z.boolean(),
+  wait: z
+    .object({ reason: z.enum(WAIT_REASONS), detail: z.string(), retryAfterSeconds: z.number().int() })
+    .nullable(),
 };
 
 const contactShape = z
@@ -278,6 +282,7 @@ export function createPipelineServer(
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
   // main.ts passes counters kept in the state database; this default keeps them in memory.
   pacing: PacingOptions = { configPath: "pipeline.yml", limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
+  lisa: Lisa | null = null,
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
@@ -289,11 +294,16 @@ export function createPipelineServer(
     {
       title: "Start run",
       description:
-        "Start a new overnight run in phase warm-up. With dry_run true the run does everything except the final Submit click. Fails while another run is running or stopped; resume that one instead.",
+        "Start a new overnight run in phase warm-up, and send LISA its warm-up request (see get_lisa). With dry_run true the run does everything except the final Submit click. Fails while another run is running or stopped; resume that one instead.",
       inputSchema: { dry_run: z.boolean().default(false) },
       outputSchema: runOutput,
     },
-    ({ dry_run }) => guarded(() => runResult(store.startRun(dry_run))),
+    ({ dry_run }) =>
+      guarded(() => {
+        const run = store.startRun(dry_run);
+        void lisa?.controller.warmUp();
+        return runResult(run);
+      }),
   );
 
   server.registerTool(
@@ -325,10 +335,16 @@ export function createPipelineServer(
     {
       title: "Resume run",
       description:
-        "Continue the open run from its saved phase, after a stop or a restart. Resuming a running run changes nothing.",
+        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after a LISA outage stopped it), and send LISA a warm-up request. Resuming a running run changes nothing.",
       outputSchema: runOutput,
     },
-    () => guarded(() => runResult(store.resumeRun())),
+    () =>
+      guarded(() => {
+        const wasRunning = store.latestRun()?.status === "running";
+        const run = store.resumeRun();
+        if (!wasRunning) void lisa?.controller.warmUp();
+        return runResult(run);
+      }),
   );
 
   server.registerTool(
@@ -463,11 +479,17 @@ export function createPipelineServer(
     {
       title: "Next job to draft",
       description:
-        "In phase tailoring: hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left. The job comes with its posting text and its application folder under the Resumes root (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
+        "In phase tailoring: hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left. The job comes with its posting text and its application folder under the Resumes root (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
       inputSchema: { agent },
       outputSchema: nextJobOutput,
     },
-    ({ agent }) => guarded(() => result({ ...nextJob(store, tailoring, agent) })),
+    ({ agent }) =>
+      guarded(() => {
+        store.runningRunIn("tailoring");
+        const wait = lisa ? nextJobWait(store, lisa.controller, agent) : null;
+        if (wait) return result({ job: null, resumed: false, wait });
+        return result({ ...nextJob(store, tailoring, agent), wait: null });
+      }),
   );
 
   server.registerTool(
@@ -641,6 +663,68 @@ export function createPipelineServer(
   );
 
   registerSiteTools(server, store, pacing);
+  server.registerTool(
+    "get_lisa",
+    {
+      title: "LISA status",
+      description:
+        "Read the LISA controller: whether LISA is up or down, the proxy URL the agent harness uses as its model provider, the parallelism limit (8 at the start of each run, halved when the median latency of recent calls passes 30 s or a call gets 429 or 5xx, one more after each 5 healthy calls) with the jobs drafting now, the warm-up request's result, and while LISA is down the outage: how long, how many checks, the next check (30 s, then doubling up to 10 min) and the last error. An outage over 60 minutes stops the running run and writes its summary to the summary folder; resume_run continues it. configured is false when the server has no LISA endpoint (AUTOPILOT_LISA_API).",
+      outputSchema: {
+        configured: z.boolean(),
+        state: z.enum(["off", "unknown", "up", "down"]),
+        proxyUrl: z.string().nullable(),
+        parallelism: z.object({ limit: z.number().int(), max: z.number().int(), drafting: z.number().int() }),
+        medianLatencySeconds: z.number().nullable(),
+        samples: z.number().int(),
+        warmUp: z
+          .object({ state: z.enum(["pending", "ok", "failed"]), latencySeconds: z.number().nullable(), error: z.string().nullable() })
+          .nullable(),
+        outage: z
+          .object({
+            forSeconds: z.number(),
+            checks: z.number().int(),
+            nextCheckInSeconds: z.number().nullable(),
+            lastError: z.string(),
+            stoppedRun: z.boolean(),
+          })
+          .nullable(),
+        calls: z.object({
+          total: z.number().int(),
+          ok: z.number().int(),
+          busy: z.number().int(),
+          rejected: z.number().int(),
+          failed: z.number().int(),
+          fallbacks: z.number().int(),
+        }),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    () =>
+      guarded(() => {
+        const run = store.latestRun();
+        const drafting = run ? store.jobs(run.id).filter((j) => j.state === "drafting").length : 0;
+        if (!lisa) {
+          return result({
+            configured: false,
+            state: "off",
+            proxyUrl: null,
+            parallelism: { limit: 0, max: 0, drafting },
+            medianLatencySeconds: null,
+            samples: 0,
+            warmUp: null,
+            outage: null,
+            calls: { total: 0, ok: 0, busy: 0, rejected: 0, failed: 0, fallbacks: 0 },
+          });
+        }
+        const snapshot = lisa.controller.snapshot();
+        return result({
+          configured: true,
+          ...snapshot,
+          proxyUrl: lisa.proxy.url,
+          parallelism: { ...snapshot.parallelism, drafting },
+        });
+      }),
+  );
 
   return server;
 }

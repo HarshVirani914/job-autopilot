@@ -23,6 +23,14 @@
 //   (default: pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
 //   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
+// AUTOPILOT_LISA_API sets LISA's OpenAI-compatible base URL (for example
+//   https://chat-1.ki-awz.iisys.de/api) and turns on the LISA controller and proxy;
+//   AUTOPILOT_LISA_KEY is the key the proxy adds to every call. AUTOPILOT_LISA_PROXY sets
+//   where the proxy listens, host:port (default 127.0.0.1:4100); the agent harness uses it
+//   as its model provider. AUTOPILOT_LISA_MODEL and AUTOPILOT_LISA_VISION_MODEL name the
+//   models (default lisa-pro and lisa-vision). AUTOPILOT_SUMMARY_DIR sets where a run
+//   stopped by a LISA outage writes its summary (default: runs/summaries).
+//   AUTOPILOT_LISA_TIME_SCALE runs the controller's clock faster, for tests (default 1).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -30,6 +38,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { SiteLimits } from "../pacing/limits.ts";
+import { lisaFromEnv } from "../lisa/run.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -46,6 +55,7 @@ if (fixedRandom !== undefined && !(Number(fixedRandom) >= 0 && Number(fixedRando
 const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.random : () => Number(fixedRandom));
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
+const lisa = await lisaFromEnv(env, store);
 const server = createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
@@ -64,10 +74,11 @@ const server = createPipelineServer(store, {
   configPath: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",
   limits,
   now,
-});
+}, lisa);
 
 const shutdown = async (): Promise<void> => {
   await server.close();
+  await lisa?.proxy.close();
   store.close();
   limits.close();
   process.exit(0);
