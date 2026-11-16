@@ -43,19 +43,26 @@ async function runOf(name: string, args: Record<string, unknown> = {}): Promise<
 }
 
 describe("run control tools", () => {
-  test("exposes run control, discovery, registry, selection, tailoring and gate tools", async () => {
+  test("exposes run control, discovery, registry, selection, tailoring, gate and answer tools", async () => {
     assert.deepEqual(await h.listTools(), [
       "complete_phase",
       "finish_draft",
       "gate_jobs",
       "get_draft",
+      "get_form_values",
+      "get_lisa",
+      "get_personal_field",
       "get_registry",
+      "get_site_limits",
       "get_status",
       "import_registry",
+      "lookup_answer",
       "next_job",
       "propose_provisional",
       "record_fit",
+      "record_form_value",
       "record_job_posting",
+      "report_site_warning",
       "resume_run",
       "run_cv",
       "run_discovery",
@@ -63,6 +70,7 @@ describe("run control tools", () => {
       "stage_documents",
       "start_run",
       "stop_run",
+      "use_site",
       "validate_registry",
     ]);
   });
