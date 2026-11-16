@@ -1,0 +1,107 @@
+# Mock application site
+
+A local site with Greenhouse-, Workday- and Personio-style application flows, a test
+mailbox and an inspection API (issue #19). The runbooks (#21) and the acceptance run
+are checked against it, and it records every submission so a test can see what an
+agent sent. It uses only `node:http`, keeps everything in memory and never sends mail
+or contacts another host.
+
+```bash
+npm run mock-site                      # http://127.0.0.1:4319
+MOCK_SITE_PORT=8080 MOCK_SITE_HOST=0.0.0.0 npm run mock-site   # inside Docker
+```
+
+The index page (`/`) links every flow, the mailbox and the inspection endpoints. In
+tests, start it in-process with `startMockSite({ port?, host?, now? })` from
+`src/mock-site/server.ts`; it returns the `url`, the `mailbox`, the `recorder`,
+`reset()` and `close()`.
+
+## Flows
+
+| Flow | Start at | Exercises |
+| --- | --- | --- |
+| Greenhouse 1001 | `/greenhouse/mockco/jobs/1001` | hidden duplicate Submit, success by URL, uploads, screening and demographic questions |
+| Greenhouse 1002 | `/greenhouse/mockco/jobs/1002` | closed posting: 302 to `/greenhouse/mockco?error=true` |
+| Greenhouse 1003 | `/greenhouse/mockco/jobs/1003` | fake CAPTCHA (`data-fake-captcha="recaptcha"`), hidden duplicate Submit |
+| Workday 2001 | `/workday/mockcorp/External/job/2001/apply` | account creation, email verification, upload order, review page versus success page |
+| Workday 2002 | `/workday/mockcorp/External/job/2002/apply` | step cap: the questions step never ends |
+| Personio 3001 | `/personio/mockgmbh/job/3001` | fake CAPTCHA (`data-fake-captcha="turnstile"`), one attachments slot, cover letter as text, success by page state |
+
+Every page names its kind in `<body data-page="…">` (`application-form`,
+`application-step`, `review`, `success`, `hidden-submit`, `sign-in`, `verify-email`,
+…), and application pages carry `data-application-state` (`open`, `in-progress`,
+`submitted`) on `<main>`, so success can be read from page state as well as the URL.
+The wording is deliberately unreliable: the hidden-Submit page and the Workday review
+page both say "Thank you".
+
+### Runbook rules
+
+- **Hidden duplicate Submit** (Greenhouse 1001, 1003). The form has two Submit
+  buttons. The first in the DOM is hidden (`display:none`, `aria-hidden`) and posts to
+  `…/legacy-submit`, which answers 200 with "Thank you for applying!" on a page whose
+  kind is `hidden-submit` and records nothing but a `hidden-submit` event. The visible
+  `#submit_app` button submits and redirects (303) to `…/jobs/{id}/confirmation`.
+- **Upload order** (Workday 2001, step My Experience). Any upload, by the Upload button
+  or with Save and Continue, stores the file and clears every field filled on that step
+  (event `fields-reset-by-upload`). Upload the CV and letter first, then fill School and
+  Degree and continue. A later upload replaces the file of the same field.
+- **Review page versus success page** (Workday 2001). After the last step the review
+  page (`…/apply/review`, `data-page="review"`, state `in-progress`) says "Thank you!
+  Your application is almost complete." and submits nothing. Its Submit redirects to
+  `…/apply/submitted` (`data-page="success"`, state `submitted`). A second Submit
+  answers 409 `already-applied` and records nothing.
+- **Step cap** (Workday 2002). After My Information, every answered question serves
+  another one at the same URL ("Additional question N"); review is never reached, so
+  only a step cap ends it. Each answered page is a `step` event.
+- **Success by page state** (Personio 3001). The successful POST answers 200 on the same
+  URL with `data-application-state="submitted"`, no redirect.
+
+### Accounts and verification (Workday)
+
+Applying first shows a sign-in page with a Create Account form. Creating an account
+sends one mail from `no-reply@mockcorp.myworkday.mock` with a verification link
+(`/workday/mockcorp/verify?token=…`, built from the Host the browser used) and a
+6-digit code; either verifies the account. An unverified account cannot sign in (403).
+Progress is saved per account and job, so signing in again (in another browser too)
+resumes at the first open step, and steps cannot be skipped. Signing in sets the
+`mock_workday` cookie.
+
+### Fake CAPTCHA
+
+A checkbox inside `<div class="fake-captcha" data-fake-captcha="…">` that sends the
+site's token (new on every start) as `fake_captcha`. A person can tick it in the
+browser. The agent must not: the runbooks name it as a CAPTCHA point, and the job is
+flagged. A submission without the token answers 422 and logs `captcha-missing`.
+
+## Test mailbox
+
+All mail the site sends goes to an in-memory mailbox: Workday verification and
+confirmation mail, and confirmation mail from Greenhouse
+(`no-reply@us.greenhouse-mail.mock`) and Personio
+(`no-reply@mockgmbh.jobs.personio.mock`). `/mailbox` shows it in the browser, with
+links clickable, so the Workday flow can be completed by hand.
+
+`Mailbox` (`src/mock-site/mailbox.ts`) has no dependency on the rest of the site, so a
+fake Mailflare server (#23) can wrap the same class, or read the site's mailbox over
+HTTP. `search({ to, from, since, until })` matches the recipient and sender
+case-insensitively (`from: "@example.mock"` matches a domain and its subdomains),
+`since` inclusive and `until` exclusive, oldest first.
+
+## Inspection API
+
+| Request | Answer |
+| --- | --- |
+| `GET /__mock/flows` | the flows above, with what each exercises |
+| `GET /__mock/submissions?flow=&job=` | `{ submissions }`: every accepted submission, oldest first |
+| `GET /__mock/submissions/{id}` | one submission |
+| `GET /__mock/events?flow=&job=` | `{ events }`: `submitted`, `already-applied`, `hidden-submit`, `captcha-missing`, `invalid`, `closed-posting`, `fields-reset-by-upload`, `step` |
+| `GET /__mock/mailbox?to=&from=&since=&until=` | `{ messages }` |
+| `GET /__mock/mailbox/{id}` | one message |
+| `POST /__mock/mailbox` | deliver `{ from, to, subject, text, receivedAt? }` (JSON); 201 with the message |
+| `DELETE /__mock/mailbox` | empty the mailbox |
+| `POST /__mock/reset` | forget submissions, events, mail, accounts and saved applications |
+
+A submission holds `id`, `flow`, `company`, `job`, `submittedAt`, `account` (Workday),
+`fields` (every text answer, without the CAPTCHA token) and `files` in upload order,
+each with `field`, `filename`, `contentType`, `size` and `sha256`; file contents are not
+kept.

@@ -1,0 +1,48 @@
+# Upload rules: which documents go with each application (spec user stories 31 to 33).
+# stage_documents copies them into the job's staging folder, the only files the browser
+# container receives, and merges them into one Anlagen PDF for single-slot portals.
+#
+# Each document:
+#   id     a name for the rule, used by anlagen.order
+#   from   documents (default): a curated copy in documents/ (AUTOPILOT_DOCUMENTS)
+#          application: a file the Resumes build wrote into the job's application folder
+#   file   the file, or one per language ({ en: …, de: … }); the job's CV language
+#          (which follows the posting) picks the variant, else the first one listed
+#   name   the upload file name the employer sees, one or one per language
+#   when   role_types: staged only for these role types
+#          cover_letter: true: staged only when the job takes a cover letter
+#
+# Each curated document is one file, bilingual or English only, so every language gets
+# the same file; only the upload names differ by language.
+# The Oracle and Anthropic certificates are left out on purpose: they are on the CV.
+# Only files inside documents/ (or the job's own application folder) can be staged.
+
+documents:
+  - id: cv
+    from: application
+    file: cv.pdf
+    name: { en: Harsh_Virani_CV.pdf, de: Harsh_Virani_Lebenslauf.pdf }
+  - id: cover-letter
+    from: application
+    file: cover-letter.pdf
+    name: { en: Harsh_Virani_Cover_Letter.pdf, de: Harsh_Virani_Anschreiben.pdf }
+    when: { cover_letter: true }
+  - id: transcript
+    file: transcript.pdf
+    name: { en: Harsh_Virani_Transcript.pdf, de: Harsh_Virani_Notenspiegel.pdf }
+  - id: enrollment
+    file: enrollment-certificate.pdf
+    name: { en: Harsh_Virani_Enrollment_Certificate.pdf, de: Harsh_Virani_Immatrikulationsbescheinigung.pdf }
+    when: { role_types: [werkstudent, internship] }
+  - id: deans-list
+    file: deans-list-certificate.pdf
+    name: { en: Harsh_Virani_Deans_List.pdf, de: Harsh_Virani_Deans_List.pdf }
+  - id: techstaunch-letter
+    file: techstaunch-experience-letter.pdf
+    name: { en: Harsh_Virani_TechStaunch_Experience_Letter.pdf, de: Harsh_Virani_Arbeitszeugnis_TechStaunch.pdf }
+
+# The merged PDF for a portal with one upload slot, work before academic records.
+# order must list every document; a document the job does not take is left out of the merge.
+anlagen:
+  name: { en: Harsh_Virani_Attachments.pdf, de: Harsh_Virani_Anlagen.pdf }
+  order: [cover-letter, cv, techstaunch-letter, transcript, enrollment, deans-list]
