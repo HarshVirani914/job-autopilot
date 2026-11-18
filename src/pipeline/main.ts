@@ -24,6 +24,11 @@
 //   AUTOPILOT_STAGING the folder each job's uploads are staged in (default: runs/staging).
 // AUTOPILOT_ANSWERS sets Harsh's approved screening answers (default: answers.yml); the
 //   profile at AUTOPILOT_PROFILE is also read for its application_details.
+// AUTOPILOT_RUNBOOKS sets the runbooks folder, one {system}.yml per application system
+//   (default: runbooks), and AUTOPILOT_PROOF where submission proof and flag screenshots
+//   are saved (default: runs/proof). AUTOPILOT_GREENHOUSE_BOARDS replaces the Greenhouse
+//   job-board origin in apply URLs, for the open check and the URL the browser opens
+//   (tests and the acceptance run point it at the mock application site's /greenhouse).
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
 //   (default: pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
@@ -43,6 +48,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { defaultApplyingConfig } from "../applying/apply.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
@@ -88,6 +94,10 @@ const server = createPipelineServer(store, {
   configPath: env["AUTOPILOT_DOCUMENTS_CONFIG"] ?? defaultStagingConfig.configPath,
   documentsDir: env["AUTOPILOT_DOCUMENTS"] ?? defaultStagingConfig.documentsDir,
   stagingDir: env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir,
+}, {
+  runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,
+  proofDir: env["AUTOPILOT_PROOF"] ?? defaultApplyingConfig.proofDir,
+  origins: { greenhouse: env["AUTOPILOT_GREENHOUSE_BOARDS"] },
 });
 
 const shutdown = async (): Promise<void> => {

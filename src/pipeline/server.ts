@@ -26,6 +26,8 @@ import { DocumentsError, LANGUAGES } from "../documents/config.ts";
 import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../documents/staging.ts";
 import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
 import { registerAnswerTools } from "../answers/tools.ts";
+import { defaultApplyingConfig, type ApplyingConfig } from "../applying/apply.ts";
+import { registerApplyingTools } from "../applying/tools.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
@@ -320,6 +322,7 @@ export function createPipelineServer(
   lisa: Lisa | null = null,
   answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
   staging: StagingConfig = defaultStagingConfig,
+  applying: ApplyingConfig = defaultApplyingConfig,
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
@@ -713,6 +716,13 @@ export function createPipelineServer(
   );
 
   registerAnswerTools(server, store, answers);
+  registerApplyingTools(server, store, {
+    applying,
+    staging: { ...staging, resumesDir: tailoring.resumesDir },
+    answers,
+    tracker: tailoring,
+    now: discovery.now,
+  });
   registerSiteTools(server, store, pacing);
   server.registerTool(
     "get_lisa",
