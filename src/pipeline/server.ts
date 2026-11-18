@@ -35,6 +35,7 @@ import { gateJobs } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
+import { chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, VERDICTS } from "../tailoring/fit.ts";
@@ -332,6 +333,8 @@ export function createPipelineServer(
   applying: ApplyingConfig = defaultApplyingConfig,
   // main.ts passes the vault, the browser proxy and Mailflare; without them every account tool is refused.
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
+  // Where a block outside the run window is announced (#24): the Hermes chat, with links.
+  chat: { notifier: ChatNotifier; links: ChatLinks } = { notifier: new LogNotifier(), links: defaultChatLinks },
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
@@ -731,6 +734,8 @@ export function createPipelineServer(
     answers,
     tracker: tailoring,
     now: discovery.now,
+    needsYou: chatOutsideWindow(chat.notifier, chat.links, pacing.configPath, discovery.now),
+    browser: accounts.browser,
   };
   registerApplyingTools(server, store, applyingDeps);
   registerAccountTools(server, store, {

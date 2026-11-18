@@ -60,6 +60,7 @@ describe("run control tools", () => {
       "get_site_limits",
       "get_status",
       "get_verification",
+      "hand_over",
       "import_registry",
       "lookup_answer",
       "next_application",

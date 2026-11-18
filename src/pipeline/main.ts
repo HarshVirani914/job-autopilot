@@ -54,6 +54,12 @@
 //   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
 //   The vault and Mailflare keys are removed from the environment once read, so no cv
 //   command the server starts inherits them.
+// AUTOPILOT_CHAT_COMMAND names a shell command that gets a Hermes chat message on its
+//   stdin when a job needs Harsh outside the run window (#24; the Hermes adapter, #27,
+//   plugs in here); without it the message goes to stderr. AUTOPILOT_NOVNC_URL and
+//   AUTOPILOT_REVIEW_URL are the links the message carries (default
+//   http://127.0.0.1:6080/vnc.html and http://127.0.0.1:6090/). While Harsh holds a tab
+//   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -69,6 +75,8 @@ import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
+import { browserGuard } from "../review/handoff.ts";
+import { CommandNotifier, defaultChatLinks, LogNotifier } from "../review/notify.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -92,7 +100,7 @@ const mailflareKey = env["MAILFLARE_MCP_KEY"];
 delete env["AUTOPILOT_VAULT_KEY"];
 delete env["MAILFLARE_MCP_KEY"];
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
-const browser = upstream ? new BrowserProxy(upstream, () => vault.secrets()) : null;
+const browser = upstream ? new BrowserProxy(upstream, () => vault.secrets(), browserGuard(store)) : null;
 if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932");
   await browser.listen(port, host);
@@ -131,6 +139,12 @@ const server = createPipelineServer(store, {
   browser,
   mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
   mailFrom: mailSenders(env),
+}, {
+  notifier: env["AUTOPILOT_CHAT_COMMAND"] ? new CommandNotifier(env["AUTOPILOT_CHAT_COMMAND"]) : new LogNotifier(),
+  links: {
+    novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
+    review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
+  },
 });
 
 const shutdown = async (): Promise<void> => {

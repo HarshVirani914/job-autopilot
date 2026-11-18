@@ -21,8 +21,17 @@ export interface Field {
   value: string;
 }
 
+/** One tab: its URL, title and the elements a browser_evaluate function added to the page by id. */
+export interface FakeTab {
+  url: string;
+  title: string;
+  elements: Map<string, { id: string; textContent: string }>;
+}
+
 export class FakeBrowser {
-  url = "about:blank";
+  /** Every tab, as browser_tabs lists them; `current` is the one tools act on. */
+  readonly tabs: FakeTab[] = [{ url: "about:blank", title: "", elements: new Map() }];
+  current = 0;
   focused: Field | null = null;
   /** Every field typed into since the last reset, in focus order. */
   readonly fields: Field[] = [];
@@ -36,6 +45,31 @@ export class FakeBrowser {
     return this.#origin;
   }
 
+  /** The current tab's URL. */
+  get url(): string {
+    return this.#tab().url;
+  }
+
+  set url(url: string) {
+    const tab = this.#tab();
+    tab.url = url;
+    tab.elements.clear();
+  }
+
+  /** Opens a tab at `url` and makes it current, as an agent opening a job in a new tab does. */
+  openTab(url: string, title = ""): number {
+    this.tabs.push({ url, title, elements: new Map() });
+    this.current = this.tabs.length - 1;
+    this.focused = null;
+    return this.current;
+  }
+
+  #tab(): FakeTab {
+    const tab = this.tabs[this.current];
+    if (!tab) throw new Error(`No tab ${this.current}.`);
+    return tab;
+  }
+
   /** Focuses a new, empty field, as a click into it would. */
   focus(type: string, label = type): Field {
     const field = { tagName: "INPUT", type, label, value: "" };
@@ -45,7 +79,9 @@ export class FakeBrowser {
   }
 
   reset(): void {
-    this.url = "about:blank";
+    this.tabs.length = 0;
+    this.tabs.push({ url: "about:blank", title: "", elements: new Map() });
+    this.current = 0;
     this.focused = null;
     this.fields.length = 0;
     this.calls.length = 0;
@@ -89,9 +125,33 @@ export class FakeBrowser {
       const field = this.focused ? `\n- textbox "${this.focused.label}" [active] [ref=e2]: ${this.focused.value}` : "";
       return text(`### Page\n- Page URL: ${this.url}\n### Snapshot\n\`\`\`yaml\n- generic [ref=e1]:${field}\n\`\`\``);
     });
+    server.registerTool(
+      "browser_tabs",
+      { inputSchema: { action: z.enum(["list", "new", "close", "select"]), index: z.number().int().optional() } },
+      ({ action, index }) => {
+        this.calls.push("browser_tabs");
+        if (action === "select" && index !== undefined) {
+          if (!this.tabs[index]) return { ...text(`Tab ${index} not found`), isError: true };
+          this.current = index;
+          this.focused = null;
+        }
+        if (action === "new") this.openTab("about:blank");
+        const lines = this.tabs.map((t, i) => `- ${i}:${i === this.current ? " (current)" : ""} [${t.title}] (${t.url})`);
+        return text(`### Open tabs\n${lines.join("\n")}`);
+      },
+    );
     server.registerTool("browser_evaluate", { inputSchema: { function: z.string() } }, (args) => {
       this.calls.push("browser_evaluate");
-      const page = { activeElement: this.focused ?? null };
+      const tab = this.#tab();
+      const page = {
+        activeElement: this.focused ?? null,
+        body: { appendChild: (el: { id: string; textContent: string }) => void tab.elements.set(el.id, el) },
+        getElementById: (id: string) => {
+          const el = tab.elements.get(id);
+          return el ? { ...el, remove: () => void tab.elements.delete(id) } : null;
+        },
+        createElement: () => ({ id: "", textContent: "", style: {}, setAttribute: () => undefined }),
+      };
       const run = new Function("document", "location", `return (${args.function})();`) as (d: unknown, l: unknown) => unknown;
       const value = run(page, { href: this.url });
       return text(`### Result\n${JSON.stringify(value, null, 2)}\n### Ran Playwright code\n\`\`\`js\nawait page.evaluate('...');\n\`\`\``);
