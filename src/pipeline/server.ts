@@ -28,6 +28,7 @@ import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.
 import { registerAnswerTools } from "../answers/tools.ts";
 import { defaultApplyingConfig, type ApplyingConfig } from "../applying/apply.ts";
 import { registerApplyingTools } from "../applying/tools.ts";
+import { registerBoardTools } from "../boards/tools.ts";
 import type { AccountsDeps } from "../accounts/accounts.ts";
 import { registerAccountTools } from "../accounts/tools.ts";
 import { Vault } from "../accounts/vault.ts";
@@ -695,7 +696,7 @@ export function createPipelineServer(
     {
       title: "Gate drafted jobs",
       description:
-        "In phase tailoring or applying: apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, and no critical new text was proposed for it or used in it; it is released, and the applying phase may submit it unattended. Every other job is queued for Harsh with the reasons, and written to the tracker through the Resumes tracker script as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
+        "In phase tailoring or applying: apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for Harsh to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for Harsh with the reasons, and written to the tracker through the Resumes tracker script as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
       outputSchema: {
         jobs: z.array(
           z.object({
@@ -708,7 +709,7 @@ export function createPipelineServer(
         ),
       },
     },
-    () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
+    () => guarded(() => result({ jobs: gateJobs(store, tailoring, applying.origins) })),
   );
 
   server.registerTool(
@@ -731,6 +732,7 @@ export function createPipelineServer(
     answers,
     tracker: tailoring,
     now: discovery.now,
+    sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
   };
   registerApplyingTools(server, store, applyingDeps);
   registerAccountTools(server, store, {
@@ -740,6 +742,7 @@ export function createPipelineServer(
     now: discovery.now,
   });
   registerSiteTools(server, store, pacing);
+  registerBoardTools(server, store, { discovery, pacing, origins: applying.origins });
   server.registerTool(
     "get_lisa",
     {

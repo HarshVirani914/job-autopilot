@@ -9,6 +9,8 @@ import { z } from "zod";
 import { AnswersError } from "../answers/bank.ts";
 import { PERSONAL_FIELDS } from "../answers/personal.ts";
 import { DocumentsError } from "../documents/config.ts";
+import { PipelineConfigError, SITES } from "../pacing/config.ts";
+import { PacingError } from "../pacing/limits.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import {
   FLAG_KINDS,
@@ -104,6 +106,7 @@ const nextOutput = {
     z.object({ field: z.enum(PERSONAL_FIELDS), status: z.enum(["answered", "unknown", "withheld"]), value: z.string().nullable() }),
   ),
   setAside: z.array(z.object({ id: z.string(), state: z.enum(["skipped", "needs-you", "failed"]), reason: z.string() })),
+  deferred: z.array(z.object({ id: z.string(), site: z.enum(SITES), reason: z.string() })),
   wait: z.object({ reason: z.literal("busy"), detail: z.string(), retryAfterSeconds: z.number().int() }).nullable(),
 };
 
@@ -131,7 +134,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Next job to apply to",
       description:
-        "In phase applying: hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left.",
+        "In phase applying: hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. A job found on a job board is applied to on the company's own page when the posting links to one; a LinkedIn-only job is never applied to (flagged apply-by-hand for Harsh), and a job applied to on XING, StepStone or Indeed waits, released, while that board is stopped for the night or its application cap is used up (listed under deferred). The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left.",
       inputSchema: { agent },
       outputSchema: nextOutput,
     },
@@ -199,7 +202,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Ready to submit",
       description:
-        "Call right before clicking the real Submit button, with every field filled and recorded. submit true: click it now, exactly once, then call record_submission with the page you land on (or flag_job if it is not the confirmation). In a dry run submit is false and the job ends here as skipped: do not click. Refused when Submit was already clicked for the job (an earlier attempt or before a crash): never click it again.",
+        "Call right before clicking the real Submit button, with every field filled and recorded. For an application on a job board it counts against the board's nightly application cap and pacing first, and is refused when the cap is used up, the board is stopped after a warning, or it is too soon (wait and call again). submit true: click it now, exactly once, then call record_submission with the page you land on (or flag_job if it is not the confirmation). In a dry run submit is false and the job ends here as skipped: do not click. Refused when Submit was already clicked for the job (an earlier attempt or before a crash): never click it again.",
       inputSchema: { agent, job_id: jobId },
       outputSchema: {
         submit: z.boolean(),
@@ -208,7 +211,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
         submitClickedAt: z.string().nullable(),
       },
     },
-    ({ agent, job_id }) => guarded(() => result({ ...readyToSubmit(store, agent, job_id) })),
+    ({ agent, job_id }) => guarded(() => result({ ...readyToSubmit(store, deps, agent, job_id) })),
   );
 
   server.registerTool(
@@ -276,7 +279,14 @@ function result(structuredContent: Record<string, unknown>): CallToolResult {
 }
 
 function refusal(error: unknown): CallToolResult {
-  if (error instanceof ApplyingError || error instanceof StateError || error instanceof AnswersError || error instanceof DocumentsError) {
+  if (
+    error instanceof ApplyingError ||
+    error instanceof StateError ||
+    error instanceof AnswersError ||
+    error instanceof DocumentsError ||
+    error instanceof PacingError ||
+    error instanceof PipelineConfigError
+  ) {
     return { content: [{ type: "text", text: error.message }], isError: true };
   }
   throw error;

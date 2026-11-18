@@ -11,9 +11,12 @@ import { join, resolve } from "node:path";
 import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts";
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type PersonalField, type RoleType } from "../answers/personal.ts";
 import type { AnswersConfig } from "../answers/provenance.ts";
+import { isLinkedInUrl, siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
+import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
+import type { SiteLimits } from "../pacing/limits.ts";
 import { StateError, type Application, type Job, type RunStore } from "../pipeline/store.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { ApplyingError, coversHost, describeSuccess, findRunbook, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
@@ -49,9 +52,16 @@ export interface ApplyingDeps {
   answers: AnswersConfig;
   tracker: TrackerScript;
   now: () => Date;
+  /**
+   * The job boards' nightly caps and stops (pipeline.yml), for applications on XING,
+   * StepStone and Indeed, and the boards' configured origins. Without it no board job is
+   * handed out.
+   */
+  sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
 }
 
-export const FLAG_KINDS = ["captcha", "login", "unknown-question", "unknown-page", "step-cap", "error"] as const;
+/** apply-by-hand: a job the autopilot never applies to, such as a LinkedIn-only posting. */
+export const FLAG_KINDS = ["captcha", "login", "unknown-question", "unknown-page", "step-cap", "error", "apply-by-hand"] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
 export interface HandedJob {
@@ -82,8 +92,10 @@ export interface NextApplication {
   runbook: Runbook | null;
   staging: Staging | null;
   personal: PersonalAnswer[];
-  /** Jobs taken out of the queue on the way: closed postings, missing runbooks, failed staging. */
+  /** Jobs taken out of the queue on the way: closed postings, missing runbooks, failed staging, LinkedIn-only jobs. */
   setAside: { id: string; state: "skipped" | "needs-you" | "failed"; reason: string }[];
+  /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for the next night. */
+  deferred: { id: string; site: Site; reason: string }[];
   wait: { reason: "busy"; detail: string; retryAfterSeconds: number } | null;
 }
 
@@ -93,6 +105,8 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
   // instead of stranding a job in applying.
   const details = loadApplicationDetails(deps.answers.profilePath);
   const setAside: NextApplication["setAside"] = [];
+  const deferredById = new Map<string, NextApplication["deferred"][number]>();
+  const deferred = (): NextApplication["deferred"] => [...deferredById.values()];
   const none = (wait: NextApplication["wait"]): NextApplication => ({
     job: null,
     resumed: false,
@@ -100,11 +114,12 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     staging: null,
     personal: [],
     setAside,
+    deferred: deferred(),
     wait,
   });
 
   const held = store.heldApplication(agent);
-  if (held) return handOut(store, deps, details, held, true, setAside);
+  if (held) return { ...(await handOut(store, deps, details, held, true, setAside)), deferred: deferred() };
 
   for (;;) {
     const other = store.otherApplication(agent);
@@ -115,8 +130,23 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
         retryAfterSeconds: 60,
       });
     }
-    const app = store.claimApplication(agent, (job) => target(deps.applying, job));
+    const app = store.claimApplication(agent, (job) => {
+      const t = target(deps, job);
+      const reason = boardUnavailable(deps, t);
+      if (reason === null) return t;
+      deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
+      return null;
+    });
     if (!app) return none(null);
+
+    // Nothing is ever applied to on LinkedIn (spec 47a): a job with no other page to apply
+    // on goes to Harsh, whatever runbooks exist.
+    if (app.system === "linkedin" || isLinkedInUrl(app.applyUrl, deps.sites?.origins)) {
+      const reason = `LinkedIn-only posting with no company application page: apply by hand on LinkedIn (${app.applyUrl}); the autopilot never applies there`;
+      flagInStore(store, deps, app.jobId, { kind: "apply-by-hand", detail: reason, url: app.applyUrl, screenshot: null });
+      setAside.push({ id: app.jobId, state: "needs-you", reason });
+      continue;
+    }
 
     const runbook = loadRunbook(deps.applying.runbooksDir, app.system);
     if (!runbook) {
@@ -134,7 +164,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       continue;
     }
     try {
-      return await handOut(store, deps, details, store.application(app.jobId) ?? app, false, setAside);
+      return { ...(await handOut(store, deps, details, store.application(app.jobId) ?? app, false, setAside)), deferred: deferred() };
     } catch (error) {
       if (!(error instanceof DocumentsError)) throw error;
       const reason = `staging failed: ${error.message}`;
@@ -151,7 +181,7 @@ async function handOut(
   app: Application,
   resumed: boolean,
   setAside: NextApplication["setAside"],
-): Promise<NextApplication> {
+): Promise<Omit<NextApplication, "deferred">> {
   const job = jobOf(store, app.jobId);
   const fm = store.draft(app.jobId)?.frontMatter ?? {};
   const roleType = typeof fm["role_type"] === "string" ? fm["role_type"] : null;
@@ -190,17 +220,52 @@ async function handOut(
 /**
  * The system and apply URL of a job: its first source with a runbook (by the source's
  * name, or by its apply URL's host, so a registry posting that applies on Workday gets
- * Workday's), else its first source.
+ * Workday's, and a job-board posting that links to a company's Greenhouse page gets
+ * Greenhouse's), else its first source. A page on LinkedIn is never a target while the
+ * job has any other; with none, the job's system is linkedin, which is never applied to.
  */
-function target(config: ApplyingConfig, job: Job): { system: string; applyUrl: string } {
+function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: string } {
+  const config = deps.applying;
   const sources = job.sources.filter((s) => !s.removed);
-  for (const s of sources) {
+  const live = sources.length > 0 ? sources : job.sources;
+  const onLinkedIn = (url: string): boolean => isLinkedInUrl(url, deps.sites?.origins);
+  for (const s of live) {
+    if (onLinkedIn(s.applyUrl)) continue;
     const runbook = findRunbook(config.runbooksDir, s.source, s.applyUrl);
-    if (runbook) return { system: runbook.system, applyUrl: rewrite(config, runbook, s.applyUrl) };
+    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, s.applyUrl) };
   }
-  const pick = sources[0] ?? job.sources[0];
-  if (!pick) return { system: "unknown", applyUrl: "" };
-  return { system: pick.source, applyUrl: pick.applyUrl };
+  const pick = live.find((s) => !onLinkedIn(s.applyUrl));
+  if (pick) {
+    // A job-board posting that links to a company page without a runbook is that page's, not the board's.
+    const board = (SITES as readonly string[]).includes(pick.source) && siteOfUrl(pick.applyUrl, deps.sites?.origins) !== pick.source;
+    return { system: board ? "unknown" : pick.source, applyUrl: pick.applyUrl };
+  }
+  const linkedin = live[0];
+  if (!linkedin) return { system: "unknown", applyUrl: "" };
+  return { system: "linkedin", applyUrl: linkedin.applyUrl };
+}
+
+/** The job board a target applies on, when it is one of the boards under nightly caps. */
+function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): Site | null {
+  if ((SITES as readonly string[]).includes(t.system)) return t.system as Site;
+  return siteOfUrl(t.applyUrl, deps.sites?.origins);
+}
+
+/**
+ * Why an application on a job board cannot start tonight: the board is stopped after a
+ * warning, or its application cap is used up. Null for a target that is not on a board
+ * (LinkedIn is handled apart: it is never applied to).
+ */
+function boardUnavailable(deps: ApplyingDeps, t: { system: string; applyUrl: string }): { site: Site; reason: string } | null {
+  const site = boardOf(deps, t);
+  if (site === null || site === "linkedin") return null;
+  if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
+  const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
+  if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
+  if (view.applications.remaining !== null && view.applications.remaining <= 0) {
+    return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
+  }
+  return null;
 }
 
 /** Puts the configured origin in place of one of the runbook's hosts. */
@@ -298,7 +363,19 @@ export interface SubmitClearance {
  * here, skipped, and Submit is never clicked. A job whose Submit was clicked before (an
  * earlier attempt, or before a crash) is refused: check whether it went through instead.
  */
-export function readyToSubmit(store: RunStore, agent: string, jobId: string): SubmitClearance {
+export function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string): SubmitClearance {
+  // An application on a job board counts against the board's nightly cap and pacing
+  // before Submit is cleared: refused when the cap is used up, the board is stopped, or
+  // too soon after the last action there. Counted outside the store's transaction, since
+  // the counters keep their own connection to the same database.
+  const before = held(store, agent, jobId);
+  const run = store.runningRunIn("applying");
+  const site = boardOf(deps, before);
+  if (site !== null && !before.submitClickedAt && !run.dryRun) {
+    if (site === "linkedin") throw new ApplyingError("Nothing is ever applied to on LinkedIn; flag the job for Harsh (apply-by-hand).");
+    if (!deps.sites) throw new ApplyingError(`The board caps are not configured, so nothing is applied to on ${site}.`);
+    deps.sites.limits.use(loadPipelineConfig(deps.sites.configPath), site, "apply");
+  }
   return store.transaction(() => {
     const app = held(store, agent, jobId);
     const run = store.runningRunIn("applying");
