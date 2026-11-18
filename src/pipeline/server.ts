@@ -41,6 +41,7 @@ import { gateJobs } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
+import { chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, VERDICTS } from "../tailoring/fit.ts";
@@ -340,6 +341,8 @@ export function createPipelineServer(
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
   // Where the agent harness writes its logs and step screenshots; retention deletes them after 15 days.
   logsDir: string = defaultLogsDir,
+  // Where a block outside the run window is announced (#24): the Hermes chat, with links.
+  chat: { notifier: ChatNotifier; links: ChatLinks } = { notifier: new LogNotifier(), links: defaultChatLinks },
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
@@ -751,6 +754,8 @@ export function createPipelineServer(
     answers,
     tracker: tailoring,
     now: discovery.now,
+    needsYou: chatOutsideWindow(chat.notifier, chat.links, pacing.configPath, discovery.now),
+    browser: accounts.browser,
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
     // An application that finished: its step screenshots and staged uploads go at once.
     onSubmitted: (runId: string, jobId: string) => {

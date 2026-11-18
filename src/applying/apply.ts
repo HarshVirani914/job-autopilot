@@ -17,7 +17,8 @@ import { stageDocuments, type Staging, type StagingConfig } from "../documents/s
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
-import { StateError, type Application, type Job, type RunStore } from "../pipeline/store.ts";
+import { StateError, type Application, type Handoff, type Job, type RunStore } from "../pipeline/store.ts";
+import { bannerScript } from "../review/banner.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { ApplyingError, coversHost, describeSuccess, findRunbook, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
 
@@ -60,6 +61,23 @@ export interface ApplyingDeps {
   sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
   /** Called once a submission is recorded (retention deletes the application's step artefacts). */
   onSubmitted?: (runId: string, jobId: string) => void;
+  /**
+   * Called once a job needs Harsh (flagged, or handed over after a refill); the pipeline
+   * server posts a Hermes chat message from it when the run window is not open (#24).
+   */
+  needsYou?: (event: NeedsYouEvent) => void;
+  /** Calls a Playwright MCP tool in the agent's browser session (the browser proxy), for the your-turn banner. */
+  browser?: { callTool(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> } | null;
+}
+
+export interface NeedsYouEvent {
+  jobId: string;
+  title: string | null;
+  company: string | null;
+  reason: string;
+  url: string | null;
+  /** flagged: the agent stopped on the job. your-turn: the form is refilled and the tab is Harsh's. */
+  kind: "flagged" | "your-turn";
 }
 
 /** apply-by-hand: a job the autopilot never applies to, such as a LinkedIn-only posting. */
@@ -98,7 +116,9 @@ export interface NextApplication {
   setAside: { id: string; state: "skipped" | "needs-you" | "failed"; reason: string }[];
   /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for the next night. */
   deferred: { id: string; site: Site; reason: string }[];
-  wait: { reason: "busy"; detail: string; retryAfterSeconds: number } | null;
+  wait: { reason: "busy" | "held"; detail: string; retryAfterSeconds: number } | null;
+  /** Set when Harsh handed the job back (Done) or asked for a refill (Resolve); see next_application. */
+  handoff: Omit<Handoff, "flag"> | null;
 }
 
 export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent: string): Promise<NextApplication> {
@@ -118,7 +138,18 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     setAside,
     deferred: deferred(),
     wait,
+    handoff: null,
   });
+
+  // Harsh is working in the browser: no agent acts in it until he presses Done.
+  const harsh = store.heldTab();
+  if (harsh) {
+    return none({
+      reason: "held",
+      detail: `Harsh holds the browser tab of job ${harsh.jobId} since ${harsh.heldSince ?? "now"}; leave the browser alone until he hands it back.`,
+      retryAfterSeconds: 120,
+    });
+  }
 
   const held = store.heldApplication(agent);
   if (held) return { ...(await handOut(store, deps, details, held, true, setAside)), deferred: deferred() };
@@ -216,6 +247,7 @@ async function handOut(
     personal,
     setAside,
     wait: null,
+    handoff: app.handoff ? { mode: app.handoff.mode, url: app.handoff.url, at: app.handoff.at } : null,
   };
 }
 
@@ -478,6 +510,7 @@ function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, flag: F
   }
   const reason = `${flag.kind}: ${flag.detail}`;
   store.moveJob(jobId, "needs-you", reason);
+  store.setHandoff(jobId, null);
   store.setFlag(jobId, {
     kind: flag.kind,
     detail: flag.detail,
@@ -492,7 +525,44 @@ function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, flag: F
     at: deps.now().toISOString(),
   });
   trackerWrite(store, deps, jobId, "NeedsYou", `Needs Harsh (autopilot): ${reason}`);
+  const job = store.jobs(run.id).find((j) => j.id === jobId);
+  deps.needsYou?.({ jobId, title: job?.title ?? null, company: job?.company ?? null, reason, url: flag.url, kind: "flagged" });
   return store.application(jobId) as Application;
+}
+
+/**
+ * After a refill Harsh asked for (Resolve with the tab gone): the form is filled up to
+ * the blocking page, so the job goes back to needs-you with its old flag, the tab is
+ * marked as Harsh's and shows the your-turn banner. The agent stops touching the browser.
+ */
+export async function handOver(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, url: string): Promise<Application> {
+  const app = held(store, agent, jobId);
+  if (app.handoff?.mode !== "refill") {
+    throw new ApplyingError(`Job ${jobId} has no refill to hand over; hand_over is only for a job Harsh asked to have refilled.`);
+  }
+  // The banner goes up while the agent still holds the browser, before the tab is Harsh's.
+  let banner = "not shown: no browser proxy";
+  if (deps.browser) {
+    try {
+      const res = await deps.browser.callTool("browser_evaluate", { function: bannerScript() });
+      banner = res.isError ? "not shown: the browser refused it" : "shown";
+    } catch {
+      banner = "not shown: the browser could not be reached";
+    }
+  }
+  const flag = app.handoff.flag ?? {};
+  const reason = `${String(flag["kind"] ?? "refilled")}: ${String(flag["detail"] ?? "refilled for Harsh")}`;
+  const done = store.transaction(() => {
+    held(store, agent, jobId);
+    store.moveJob(jobId, "needs-you", reason);
+    store.setFlag(jobId, { ...flag, url, refilled: { at: deps.now().toISOString(), banner } });
+    store.setHandoff(jobId, null);
+    return store.holdTab(jobId);
+  });
+  const run = store.runningRunIn("applying");
+  const job = store.jobs(run.id).find((j) => j.id === jobId);
+  deps.needsYou?.({ jobId, title: job?.title ?? null, company: job?.company ?? null, reason, url, kind: "your-turn" });
+  return done;
 }
 
 function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status: AutopilotStatus, note: string): SubmissionResult["tracker"] {

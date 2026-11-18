@@ -1,0 +1,452 @@
+// Issue #24: the needs-you handoff and the review UI. The pipeline server runs as the
+// agent harness runs it (test/harness.ts), with its browser proxy in front of a fake
+// Playwright MCP that keeps tabs; the review UI runs as its own process on the same
+// state database and is driven over HTTP, the way its web app drives it. The test plays
+// the browser agent (pipeline tools, and browser tools through the proxy) and Harsh
+// (the review UI's API). Checked: the queue shows each flag's reason, screenshot and
+// URL; Resolve takes the live tab over with the your-turn banner, or has the agent refill
+// it first; while Harsh holds a tab no agent browser call reaches the browser and no job
+// is handed out; Done hands the job back to applying from Harsh's page; Stop and
+// `autopilot stop` halt the run; a block outside the run window posts a chat message
+// with the noVNC link; actions from another site are refused.
+
+import assert from "node:assert/strict";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createConnection, createServer } from "node:net";
+import { join } from "node:path";
+import { after, afterEach, before, describe, test, type TestContext } from "node:test";
+
+import { generateX25519Identity } from "age-encryption";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+
+import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
+import { applyingRun, PNG, refused, tempDir, type Handed } from "./applying-kit.ts";
+import { DiscoveryKit } from "./discovery-kit.ts";
+import { FakeBrowser } from "./fake-browser.ts";
+
+const REVIEW_ENTRY = new URL("../src/review/main.ts", import.meta.url).pathname;
+const STOP_ENTRY = new URL("../src/review/stop.ts", import.meta.url).pathname;
+const STATIC = new URL("./fixtures/review-web/", import.meta.url).pathname;
+const NOVNC = "http://127.0.0.1:6080/vnc.html";
+const BANNER = "autopilot-your-turn";
+
+const kit = new DiscoveryKit();
+const fake = new FakeBrowser();
+let site: MockSite;
+
+before(async () => {
+  await kit.before();
+  site = await startMockSite();
+  await fake.start();
+});
+after(async () => {
+  await fake.close();
+  await site.close();
+  await kit.after();
+});
+afterEach(async () => {
+  site.reset();
+  fake.reset();
+  await kit.afterEach();
+});
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
+
+interface Night {
+  proof: string;
+  chat: string;
+  proxy: string;
+  review: Review;
+  job: NonNullable<Handed["job"]>;
+}
+
+/**
+ * A Greenhouse run in phase applying with one job handed to agent "browser", opened in a
+ * new tab as the agent does, and the review UI running on the same state database.
+ * `window` is the run window: off (the harness default, so every hour is outside it) or
+ * open at the test clock (21:00 in Berlin).
+ */
+async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Record<string, string> } = {}): Promise<Night> {
+  const root = tempDir(t, "autopilot-review-");
+  const chat = join(root, "chat.txt");
+  const port = await freePort();
+  const env: Record<string, string> = {
+    AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
+    AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
+    AUTOPILOT_BROWSER_PROXY: `127.0.0.1:${port}`,
+    AUTOPILOT_CHAT_COMMAND: `cat >> '${chat}'`,
+    AUTOPILOT_NOVNC_URL: NOVNC,
+    AUTOPILOT_REVIEW_URL: "http://127.0.0.1:6090/",
+    // The browser proxy removes the vault's passwords from every answer, so it needs the vault.
+    AUTOPILOT_VAULT: join(root, "vault.age"),
+    AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
+  };
+  Object.assign(env, opts.env ?? {});
+  if (opts.window === "open") {
+    const pipeline = join(root, "pipeline.yml");
+    writeFileSync(pipeline, `timezone: Europe/Berlin\nrun_window:\n  enabled: true\n  start: "20:00"\n  end: "23:00"\n`);
+    env["AUTOPILOT_PIPELINE"] = pipeline;
+  }
+  const { proof } = await applyingRun(t, kit, { env, discover: () => kit.discover("mockco"), jobs: 4 });
+  const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+  assert.ok(handed.job);
+  fake.openTab(handed.job.applyUrl, "Apply");
+  const review = await startReview(t, { AUTOPILOT_STATE_DB: kit.h.dbPath, AUTOPILOT_PROOF: proof });
+  return { proof, chat, proxy: `http://127.0.0.1:${port}/mcp`, review, job: handed.job };
+}
+
+interface Review {
+  url: string;
+  get(path: string, headers?: Record<string, string>): Promise<{ status: number; type: string; body: Buffer }>;
+  json<T = Record<string, unknown>>(path: string): Promise<T>;
+  post(path: string, headers?: Record<string, string>): Promise<{ status: number; data: Record<string, unknown> }>;
+}
+
+/** Starts the review UI process (src/review/main.ts) on a free port. */
+async function startReview(t: TestContext, env: Record<string, string>): Promise<Review> {
+  const child: ChildProcess = spawn(process.execPath, [REVIEW_ENTRY], {
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      AUTOPILOT_REVIEW_LISTEN: "127.0.0.1:0",
+      AUTOPILOT_REVIEW_STATIC: STATIC,
+      AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
+      AUTOPILOT_NOVNC_URL: NOVNC,
+      ...env,
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  t.after(() => {
+    child.kill("SIGTERM");
+  });
+  const url = await new Promise<string>((resolve, reject) => {
+    let out = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+      const m = /listening on (\S+)/.exec(out);
+      if (m?.[1]) resolve(m[1]);
+    });
+    child.once("exit", (code) => reject(new Error(`review UI exited with ${String(code)}`)));
+  });
+  const get = async (path: string, headers: Record<string, string> = {}) => {
+    const res = await fetch(new URL(path, url), { headers });
+    return { status: res.status, type: res.headers.get("content-type") ?? "", body: Buffer.from(await res.arrayBuffer()) };
+  };
+  return {
+    url,
+    get,
+    async json<T>(path: string): Promise<T> {
+      const res = await get(path);
+      assert.equal(res.status, 200, res.body.toString("utf8"));
+      return JSON.parse(res.body.toString("utf8")) as T;
+    },
+    async post(path: string, headers: Record<string, string> = { "content-type": "application/json", origin: url.replace(/\/$/, "") }) {
+      const res = await fetch(new URL(path, url), { method: "POST", headers, body: "{}" });
+      return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+    },
+  };
+}
+
+interface QueueView {
+  run: { status: string; phase: string } | null;
+  held: string | null;
+  novncUrl: string;
+  items: {
+    id: string;
+    status: string;
+    reason: string | null;
+    flag: { kind: string | null; detail: string | null; url: string | null; hasScreenshot: boolean; questions: string[] } | null;
+    applyUrl: string | null;
+    heldSince: string | null;
+  }[];
+}
+
+/** The applying agent's own Playwright MCP client, connected through the browser proxy. */
+async function agentBrowser(t: TestContext, proxy: string) {
+  const client = new Client({ name: "agent", version: "0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(proxy)));
+  t.after(() => client.close());
+  return async (name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean; text: string }> => {
+    const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+    return { isError: res.isError === true, text: res.content.map((c) => (c.type === "text" ? c.text : "")).join("\n") };
+  };
+}
+
+async function flag(n: Night, url: string): Promise<void> {
+  await kit.ok("flag_job", { agent: "browser", job_id: n.job.id, kind: "captcha", detail: "hCaptcha on the form", url, screenshot: PNG });
+}
+
+async function stateOf(jobId: string): Promise<string | undefined> {
+  return (await kit.jobs()).get(jobId)?.state;
+}
+
+/** The chat messages posted so far; with `until`, waits up to 5 s for one that matches (they are posted in the background). */
+async function chatLines(file: string, until?: RegExp): Promise<string> {
+  const read = (): string => (existsSync(file) ? readFileSync(file, "utf8") : "");
+  for (let i = 0; i < 100 && until && !until.test(read()); i++) await new Promise((r) => setTimeout(r, 50));
+  return read();
+}
+
+describe("needs-you queue", () => {
+  test("lists each flagged job with its reason, screenshot and URL", async (t) => {
+    const n = await night(t);
+    const page = `${n.job.applyUrl}#questions`;
+    await flag(n, page);
+
+    const q = await n.review.json<QueueView>("/api/queue");
+    assert.equal(q.run?.phase, "applying");
+    assert.equal(q.novncUrl, NOVNC);
+    assert.equal(q.held, null);
+    assert.equal(q.items.length, 1);
+    const item = q.items[0];
+    assert.ok(item);
+    assert.equal(item.id, n.job.id);
+    assert.equal(item.status, "needs-you");
+    assert.equal(item.reason, "captcha: hCaptcha on the form");
+    assert.equal(item.flag?.kind, "captcha");
+    assert.equal(item.flag?.url, page);
+    assert.equal(item.applyUrl, n.job.applyUrl);
+    assert.equal(item.flag?.hasScreenshot, true);
+
+    const shot = await n.review.get(`/api/jobs/${encodeURIComponent(n.job.id)}/screenshot`);
+    assert.equal(shot.status, 200);
+    assert.equal(shot.type, "image/png");
+    assert.deepEqual(shot.body, Buffer.from(PNG, "base64"));
+  });
+
+  test("serves the web app, with the page for any path that is not a file", async (t) => {
+    const n = await night(t);
+    const index = await n.review.get("/");
+    assert.equal(index.status, 200);
+    assert.match(index.type, /text\/html/);
+    assert.match(index.body.toString("utf8"), /<div id="root">/);
+    assert.match((await n.review.get("/assets/app.js")).type, /javascript/);
+    assert.match((await n.review.get("/queue/anything")).body.toString("utf8"), /<div id="root">/);
+    assert.equal((await n.review.get("/../package.json")).body.toString("utf8").includes("job-autopilot"), false);
+  });
+});
+
+describe("Resolve and Done", () => {
+  test("Resolve takes the live tab over; agents cannot act while Harsh holds it; Done hands the job back to applying from his page", async (t) => {
+    const n = await night(t);
+    const browser = await agentBrowser(t, n.proxy);
+    const tab = fake.current;
+    await flag(n, n.job.applyUrl);
+    // The agent moves on in a new tab; the flagged tab stays open.
+    fake.openTab("about:blank");
+
+    const resolved = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`);
+    assert.equal(resolved.status, 200, JSON.stringify(resolved.data));
+    assert.equal(resolved.data["outcome"], "live-tab");
+    assert.equal(resolved.data["novncUrl"], NOVNC);
+    assert.equal(fake.current, tab, "the job's tab is in front");
+    assert.ok(fake.tabs[tab]?.elements.has(BANNER), "the your-turn banner is up");
+    const q = await n.review.json<QueueView>("/api/queue");
+    assert.equal(q.held, n.job.id);
+    assert.ok(q.items[0]?.heldSince);
+
+    // Harsh holds the tab: no agent browser call reaches the browser, and no job is handed out.
+    const before = fake.calls.length;
+    const refusedCall = await browser("browser_navigate", { url: "https://example.test/" });
+    assert.equal(refusedCall.isError, true);
+    assert.match(refusedCall.text, /Harsh holds the browser/);
+    assert.equal(fake.calls.length, before, "nothing reached the browser");
+    assert.equal(fake.tabs[tab]?.url, n.job.applyUrl);
+    const waiting = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    assert.equal(waiting.job, null);
+    assert.equal(waiting.wait?.reason, "held");
+
+    // Harsh solves it and moves on to the next page, then presses Done.
+    const tabState = fake.tabs[tab];
+    assert.ok(tabState);
+    tabState.url = `${n.job.applyUrl}?step=2`;
+    tabState.elements.set(BANNER, { id: BANNER, textContent: "Your turn" });
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`);
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(done.data["state"], "released");
+    assert.equal(done.data["url"], `${n.job.applyUrl}?step=2`);
+    assert.equal(tabState.elements.has(BANNER), false, "the banner is down");
+    assert.equal((await n.review.json<QueueView>("/api/queue")).held, null);
+    assert.equal(await stateOf(n.job.id), "released");
+
+    // The agent takes it back first, and continues from Harsh's page.
+    const back = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & {
+      handoff: { mode: string; url: string | null } | null;
+    };
+    assert.equal(back.job?.id, n.job.id);
+    assert.deepEqual(back.handoff && { mode: back.handoff.mode, url: back.handoff.url }, { mode: "continue", url: `${n.job.applyUrl}?step=2` });
+    assert.equal(await stateOf(n.job.id), "applying");
+    assert.equal((await browser("browser_tabs", { action: "list" })).isError, false, "the browser is the agent's again");
+  });
+
+  test("Resolve with the tab gone has the agent refill the form up to the blocking page and hand it over", async (t) => {
+    const n = await night(t);
+    const browser = await agentBrowser(t, n.proxy);
+    const blocking = `${n.job.applyUrl}?step=3`;
+    await flag(n, blocking);
+    // The agent navigated its tab elsewhere: no tab shows the job any more.
+    await browser("browser_navigate", { url: "about:blank" });
+    fake.tabs.splice(1);
+    fake.current = 0;
+
+    const resolved = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`);
+    assert.equal(resolved.data["outcome"], "refill", JSON.stringify(resolved.data));
+    const q = await n.review.json<QueueView>("/api/queue");
+    assert.equal(q.items[0]?.status, "refilling");
+    assert.equal(q.items[0]?.flag?.kind, "captcha");
+    assert.equal(q.held, null);
+
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & {
+      handoff: { mode: string; url: string | null } | null;
+    };
+    assert.equal(handed.job?.id, n.job.id);
+    assert.equal(handed.handoff?.mode, "refill");
+    assert.equal(handed.handoff?.url, blocking);
+    // The agent refills in a tab of its own up to the blocking page, then hands over.
+    await browser("browser_tabs", { action: "new" });
+    await browser("browser_navigate", { url: blocking });
+    const over = await kit.ok("hand_over", { agent: "browser", job_id: n.job.id, url: blocking });
+    const app = over["application"] as { heldSince: string | null; flag: { kind: string; url: string } };
+    assert.ok(app.heldSince);
+    assert.equal(app.flag.kind, "captcha");
+    assert.equal(app.flag.url, blocking);
+    assert.equal(await stateOf(n.job.id), "needs-you");
+    assert.ok(fake.tabs[fake.current]?.elements.has(BANNER), "the refilled tab shows the your-turn banner");
+    assert.equal((await n.review.json<QueueView>("/api/queue")).held, n.job.id);
+    assert.equal((await browser("browser_snapshot")).isError, true, "the tab is Harsh's now");
+    assert.match(await chatLines(n.chat, /Your turn/), /Your turn: the form for .* is refilled/);
+
+    refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: blocking }), /no longer applying/);
+  });
+
+  test("the hold and the job-board guard are both active in the browser proxy", async (t) => {
+    const n = await night(t);
+    const browser = await agentBrowser(t, n.proxy);
+    const linkedInApply = "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true";
+    await flag(n, n.job.applyUrl);
+    // With no hold, the board guard refuses LinkedIn's apply flow and lets other pages through.
+    const before = fake.calls.length;
+    const board = await browser("browser_navigate", { url: linkedInApply });
+    assert.equal(board.isError, true);
+    assert.match(board.text, /apply flow is never opened/);
+    assert.equal(fake.calls.length, before, "the board guard kept it from the browser");
+    assert.equal((await browser("browser_navigate", { url: "about:blank" })).isError, false);
+
+    // While Harsh holds the tab, the hold refuses everything, board pages included, first.
+    fake.openTab(n.job.applyUrl);
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "live-tab");
+    const held = fake.calls.length;
+    for (const url of [linkedInApply, "https://www.linkedin.com/jobs/view/4002/", n.job.applyUrl]) {
+      const res = await browser("browser_navigate", { url });
+      assert.equal(res.isError, true);
+      assert.match(res.text, /Harsh holds the browser/);
+    }
+    assert.equal(fake.calls.length, held, "nothing reached the browser while held");
+
+    // Done lifts the hold; the board guard still applies.
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
+    assert.match((await browser("browser_navigate", { url: linkedInApply })).text, /apply flow is never opened/);
+    assert.equal((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/" })).isError, false);
+  });
+
+  test("hand_over is refused for a job without a refill request", async (t) => {
+    const n = await night(t);
+    refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: n.job.applyUrl }), /no refill to hand over/);
+  });
+
+  test("Resolve and Done are refused for a job that does not wait for Harsh", async (t) => {
+    const n = await night(t);
+    const id = encodeURIComponent(n.job.id);
+    assert.equal((await n.review.post(`/api/jobs/${id}/resolve`)).status, 409);
+    assert.equal((await n.review.post(`/api/jobs/${id}/done`)).status, 409);
+    assert.equal(await stateOf(n.job.id), "applying");
+  });
+});
+
+describe("chat message for a block outside the run window", () => {
+  test("a flag outside the run window posts a message with the noVNC link", async (t) => {
+    const n = await night(t);
+    await flag(n, n.job.applyUrl);
+    const text = await chatLines(n.chat, /noVNC/);
+    assert.match(text, /needs you\./);
+    assert.match(text, /Reason: captcha: hCaptcha on the form/);
+    assert.ok(text.includes(`Browser (noVNC): ${NOVNC}`));
+  });
+
+  test("with AUTOPILOT_CHAT_TARGET the message goes out through hermes send to that target", async (t) => {
+    // A stand-in for the hermes CLI on PATH records its arguments and the message on stdin.
+    const bin = tempDir(t, "autopilot-hermes-bin-");
+    const sent = join(bin, "sent.txt");
+    writeFileSync(join(bin, "hermes"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${sent}'\ncat >> '${sent}'\n`, { mode: 0o755 });
+    const n = await night(t, { env: { AUTOPILOT_CHAT_COMMAND: "", AUTOPILOT_CHAT_TARGET: "telegram:12345", PATH: `${bin}:${process.env["PATH"] ?? ""}` } });
+    await flag(n, n.job.applyUrl);
+    const text = await chatLines(sent, /noVNC/);
+    assert.match(text, /^send --to telegram:12345 --quiet\n/);
+    assert.match(text, /needs you\./);
+    assert.ok(text.includes(`Browser (noVNC): ${NOVNC}`));
+  });
+
+  test("a flag inside the open run window waits for the morning review", async (t) => {
+    const n = await night(t, { window: "open" });
+    await flag(n, n.job.applyUrl);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await chatLines(n.chat), "");
+  });
+});
+
+describe("stop", () => {
+  test("the Stop button halts the run and closes the browser to agents", async (t) => {
+    const n = await night(t);
+    const browser = await agentBrowser(t, n.proxy);
+    const res = await n.review.post("/api/stop");
+    assert.equal(res.status, 200);
+    assert.equal((res.data["run"] as { status: string }).status, "stopped");
+    const status = await kit.ok("get_status");
+    assert.equal((status["run"] as { status: string; stopReason: string }).status, "stopped");
+    refused(await kit.h.call("next_application", { agent: "browser" }), /stopped; resume it first/);
+    const before = fake.calls.length;
+    const call = await browser("browser_snapshot");
+    assert.equal(call.isError, true);
+    assert.match(call.text, /is stopped/);
+    assert.equal(fake.calls.length, before);
+  });
+
+  test("autopilot stop halts the run from the command line", async (t) => {
+    await night(t);
+    const out = spawnSync(process.execPath, [STOP_ENTRY], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_STATE_DB: kit.h.dbPath } });
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /stopped in phase applying/);
+    assert.equal(((await kit.ok("get_status"))["run"] as { status: string }).status, "stopped");
+  });
+});
+
+describe("local only", () => {
+  test("actions from another site, without a JSON body or to an unknown host name are refused", async (t) => {
+    const n = await night(t);
+    const stop = "/api/stop";
+    assert.equal((await n.review.post(stop, { "content-type": "application/json", origin: "https://evil.example" })).status, 403);
+    assert.equal((await n.review.post(stop, { "content-type": "text/plain" })).status, 403);
+    assert.equal((await n.review.post(stop, { "content-type": "application/json", "sec-fetch-site": "cross-site" })).status, 403);
+    const rebound = await new Promise<number>((resolve, reject) => {
+      // fetch() will not send a foreign Host header; a raw request plays a DNS-rebinding page.
+      const u = new URL(n.review.url);
+      const socket = createConnection(Number(u.port), u.hostname, () => {
+        socket.write(`GET /api/queue HTTP/1.1\r\nHost: evil.example:${u.port}\r\nConnection: close\r\n\r\n`);
+      });
+      let data = "";
+      socket.on("data", (c: Buffer) => (data += c.toString("utf8")));
+      socket.on("end", () => resolve(Number(/^HTTP\/1\.1 (\d+)/.exec(data)?.[1] ?? 0)));
+      socket.on("error", reject);
+    });
+    assert.equal(rebound, 421);
+    assert.equal(((await kit.ok("get_status"))["run"] as { status: string }).status, "running");
+  });
+});

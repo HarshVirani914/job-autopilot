@@ -48,7 +48,7 @@ export class PipelineHarness {
       ...this.env,
       AUTOPILOT_STATE_DB: this.dbPath,
     };
-    if (process.env["PATH"]) env["PATH"] = process.env["PATH"];
+    if (!env["PATH"] && process.env["PATH"]) env["PATH"] = process.env["PATH"];
     this.#transport = new StdioClientTransport({
       command: process.execPath,
       args: [SERVER_ENTRY],
