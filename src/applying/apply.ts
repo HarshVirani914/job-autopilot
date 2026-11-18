@@ -50,6 +50,8 @@ export interface ApplyingDeps {
   answers: AnswersConfig;
   tracker: TrackerScript;
   now: () => Date;
+  /** Called once a submission is recorded (retention deletes the application's step artefacts). */
+  onSubmitted?: (runId: string, jobId: string) => void;
   /**
    * Called once a job needs Harsh (flagged, or handed over after a refill); the pipeline
    * server posts a Hermes chat message from it when the run window is not open (#24).
@@ -400,6 +402,7 @@ export function recordSubmission(store: RunStore, deps: ApplyingDeps, input: Sub
   if (!done) throw new StateError(`Job ${input.jobId} could not be recorded.`);
   // After the move: a submitted job stays submitted even when the tracker cannot be written.
   const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (proof: ${folder})`);
+  deps.onSubmitted?.(run.id, input.jobId);
   return { state: "submitted", by: success.by, proof: { folder, screenshot, page }, tracker };
 }
 

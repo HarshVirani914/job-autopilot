@@ -32,6 +32,7 @@ COPY src ./src
 COPY registry ./registry
 COPY data ./data
 COPY runbooks ./runbooks
+COPY hermes ./hermes
 COPY --from=web /web/dist ./web/dist
 # pipeline.yml (#18), documents.yml (#16) and answers.yml (#15) are copied when present;
 # the [l] globs let the build pass without them.
@@ -39,12 +40,21 @@ COPY search.yml companies.yml pipeline.ym[l] documents.ym[l] answers.ym[l] ./
 
 # Mount points and the volume roots. A new named volume takes the owner of its mount
 # point, so the hermes user can write the run state and the vault.
-RUN mkdir -p /resumes /documents /data/state/collected /data/state/logs /data/state/summaries /data/state/proof /data/vault /staging \
+RUN mkdir -p /resumes /skills/resumes /documents /data/state/collected /data/state/logs /data/state/summaries /data/state/proof /data/vault /staging \
  && chown -R hermes:hermes /data /staging
 
-# Paths the pipeline server reads (src/pipeline/main.ts). The Hermes job profile (#27)
-# starts the server as `node /opt/autopilot/src/pipeline/main.ts` with this environment.
-ENV AUTOPILOT_RESUMES=/resumes \
+# The Hermes job profile (#27) is written at every start, before the gateway, by this
+# cont-init hook (src/hermes/main.ts). Hooks run in name order, after the image's own
+# 01-hermes-setup has seeded and chowned HERMES_HOME.
+COPY docker/agent/hermes-profile.sh /etc/cont-init.d/03-job-autopilot-profile
+RUN chmod 0755 /etc/cont-init.d/03-job-autopilot-profile
+
+# Paths the pipeline server reads (src/pipeline/main.ts). The Hermes job profile starts
+# the server as `node /opt/autopilot/src/pipeline/main.ts` and passes it this environment
+# (every AUTOPILOT_* and MAILFLARE_* variable, as references).
+ENV AUTOPILOT_APP=/opt/autopilot \
+    AUTOPILOT_APPLY_SKILLS=/skills/resumes \
+    AUTOPILOT_RESUMES=/resumes \
     AUTOPILOT_PROFILE=/resumes/profile/personal_profile.yml \
     AUTOPILOT_TRACKER=/resumes/applications/tracker.yml \
     AUTOPILOT_SEARCH=/opt/autopilot/search.yml \

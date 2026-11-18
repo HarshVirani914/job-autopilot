@@ -24,6 +24,7 @@
 #       only the HTTP status.
 #
 # Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
+# AUTOPILOT_APPLY_SKILL (the Resumes apply skill's folder, default .claude/skills/apply in it),
 # GATEWAY_PORT (9119), NOVNC_PORT (6080) and REVIEW_PORT (6090) on the Mac's 127.0.0.1.
 set -euo pipefail
 
@@ -78,6 +79,9 @@ check_mounts() {
     [ -d "$resumes/$dir" ] || die "missing $resumes/$dir"
   done
   [ -f "$resumes/library/provisional.yml" ] || die "missing $resumes/library/provisional.yml (it must be a file)"
+  # The Resumes apply skill, linked into the Hermes job profile read-only (#27).
+  local skill="${AUTOPILOT_APPLY_SKILL:-$resumes/.claude/skills/apply}"
+  [ -f "$skill/SKILL.md" ] || die "no apply skill at $skill (set AUTOPILOT_APPLY_SKILL to the folder holding its SKILL.md)"
   [ -d "$root/documents" ] || { mkdir -p "$root/documents"; echo "Created an empty documents/ folder; put the curated upload copies there."; }
 }
 

@@ -2,10 +2,14 @@
 // when a job needs Harsh while he is awake, he gets a message with the noVNC link and
 // the review page, so he can solve it right away.
 //
-// The message goes through a ChatNotifier. The Hermes adapter (#27) provides the real
-// one; until then AUTOPILOT_CHAT_COMMAND names a shell command that gets the message on
-// its stdin (the adapter's wiring point, and the tests' fake). Without one the message
-// goes to the server's log only.
+// The message goes through a ChatNotifier. Hermes 0.23.1 has one supported way for a
+// process to post a message: `hermes send --to <platform[:chat]>`, which delivers to a
+// messaging platform Hermes is configured for (Telegram, Slack, Signal, ...; message on
+// stdin). It cannot post into a Hermes.app chat; only a Hermes plugin could, by queueing a
+// prompt in the session (PluginContext.inject_message), which this stack does not install.
+// AUTOPILOT_CHAT_TARGET selects `hermes send` and its target (docs/hermes.md). Without it
+// the message goes to the server's log. AUTOPILOT_CHAT_COMMAND (a shell command that gets
+// the message on stdin) takes precedence: the tests' fake, and a hook for anything else.
 
 import { spawn } from "node:child_process";
 
@@ -42,6 +46,33 @@ export class CommandNotifier implements ChatNotifier {
     });
     child.stdin.end(text);
   }
+}
+
+/** `hermes send --to <target> --quiet`, the message on stdin. Never waits for it. */
+export class HermesSendNotifier implements ChatNotifier {
+  readonly #target: string;
+
+  constructor(target: string) {
+    this.#target = target;
+  }
+
+  post(text: string): void {
+    const child = spawn("hermes", ["send", "--to", this.#target, "--quiet"], { stdio: ["pipe", "ignore", "inherit"] });
+    child.on("error", (error) => process.stderr.write(`chat message not sent: ${error.message}\n`));
+    child.on("exit", (code) => {
+      if (code !== 0) process.stderr.write(`hermes send exited with ${String(code)}; the message was not delivered\n`);
+    });
+    child.stdin.end(text);
+  }
+}
+
+/** The notifier the environment asks for: AUTOPILOT_CHAT_COMMAND, else AUTOPILOT_CHAT_TARGET (hermes send), else the log. */
+export function notifierFromEnv(env: Record<string, string | undefined>): ChatNotifier {
+  const command = env["AUTOPILOT_CHAT_COMMAND"];
+  if (command) return new CommandNotifier(command);
+  const target = env["AUTOPILOT_CHAT_TARGET"];
+  if (target) return new HermesSendNotifier(target);
+  return new LogNotifier();
 }
 
 /** Writes the message to the server's log (stderr), where no chat is wired up. */

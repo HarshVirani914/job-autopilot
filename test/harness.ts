@@ -48,7 +48,7 @@ export class PipelineHarness {
       ...this.env,
       AUTOPILOT_STATE_DB: this.dbPath,
     };
-    if (process.env["PATH"]) env["PATH"] = process.env["PATH"];
+    if (!env["PATH"] && process.env["PATH"]) env["PATH"] = process.env["PATH"];
     this.#transport = new StdioClientTransport({
       command: process.execPath,
       args: [SERVER_ENTRY],
@@ -87,6 +87,12 @@ export class PipelineHarness {
   async listTools(): Promise<string[]> {
     const { tools } = await this.#mustClient().listTools();
     return tools.map((t) => t.name).sort();
+  }
+
+  /** Each tool with the names of its arguments. */
+  async listToolSchemas(): Promise<{ name: string; args: string[] }[]> {
+    const { tools } = await this.#mustClient().listTools();
+    return tools.map((t) => ({ name: t.name, args: Object.keys(t.inputSchema.properties ?? {}) }));
   }
 
   async call(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
