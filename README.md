@@ -435,6 +435,8 @@ touch them.
 | `fill_password` | Type the site's password into the focused password field; on first use make a new unique password and store it with the email. Never returns it |
 | `use_reserve_address` | Move a site that refused the address to the reserve address with a new password; once |
 | `get_verification` | The links (to the job's own site only) and codes in mail from the system's sender to the account address since a time at most 30 minutes back; nothing else of the mail |
+| `classify_replies` | Read employer replies in the dedicated mailbox, classify them, set Rejected or Interviewing in the tracker, match confirmations (see Replies) |
+| `get_replies` | The replies read so far, with the interview invites and the replies that need Harsh |
 
 The site is always the host of the page open in the agent's browser, and it must belong
 to the job the agent holds (the apply URL's host or one of its runbook's hosts), so a
@@ -475,6 +477,76 @@ mock site's mailbox: the account is created and verified with what the tools typ
 returned, mail from other senders, to other addresses or before the window is never
 opened, and no password appears in any tool result, browser answer or server log.
 
+### Replies
+
+`classify_replies()` reads the dedicated mailbox (the account address, and the reserve
+address when it is set and Mailflare allows it) for replies to submitted applications of
+any run in the last 30 days, and classifies each one:
+
+| Class | Read from | Tracker |
+| --- | --- | --- |
+| `rejection` | "unfortunately we", "not moving forward", "other candidates", "leider müssen wir", "Absage", "andere Bewerber" and similar | `Rejected` |
+| `interview-invite` | "invite you to an interview", "schedule a call", "book a slot", "Einladung zum Gespräch", "Vorstellungsgespräch" and similar; a sentence with "if", "should", "falls", "wenn" is a promise, not an invite | `Interviewing` |
+| `confirmation` | "we received your application", "thank you for applying", "Eingang Ihrer Bewerbung" and similar | unchanged (`Submitted`) |
+| `other` | everything else, and a mail that reads as a rejection and an invite at once (then `needsReview`) | unchanged |
+
+The rules are plain patterns over subject and text in English and German (no model),
+since a class decides a tracker status. The status is set only through the tracker
+script, `node cv/tracker.mjs set {folder} {Status}`; an older reply that arrives late
+never undoes the status a newer rejection or invite set, and a write that failed is
+recorded on the reply and tried again by the next call, without opening the mail again.
+
+A reply is matched to the application it answers: the application was submitted before
+the mail, and the mail comes from a domain carrying the company's name (a recruiter
+writing from `@acme.com`), or from the application system's sender (`mail_from` in the
+runbook, or `AUTOPILOT_{SYSTEM}_MAIL_FROM`) and names the company. Two applications at
+one company are told apart by the role's title in the mail; when that does not settle it,
+the mail matches none and is flagged `needsReview`, and nothing is written. A confirmation
+matched to its application deletes that application's saved confirmation screenshot (the
+confirmation page stays); a confirmation matching none leaves every screenshot alone.
+
+Privacy stays as for verification mail: a body is opened only for mail to the account
+address, inside the window since the earliest submission, from a sender that can be an
+employer of a submitted application, and never twice (the Mailflare mail id is
+recorded). Neither tool returns a mail's text or subject; the store keeps class, sender
+address, times, the application and the tracker result only.
+
+`get_replies` lists what was read, newest first, with `interviewInvites` (never to be
+missed) and `needsReview`; it is the view the review UI shows. Both tools work at any
+hour and without an open run: replies arrive days after a night, and reading the mailbox
+touches neither a job board nor the browser, so they are in the daytime tool list of the
+run window gate.
+
+### Retention
+
+Personal data must not pile up (spec story 79). `run_retention()` deletes what is due
+and lists it (`deleted`, with a `kind` for each: `step-artefact`, `staging`,
+`agent-log`, `failed-draft`, `unselected-job`). The server runs the same sweep when a
+run starts, and `record_submission` deletes the finished application's own artefacts
+right away, so nothing depends on an agent calling the tool.
+
+- **When an application finishes** (submitted, or skipped after the open check or in a
+  dry run): its step screenshots (everything in `{AUTOPILOT_PROOF}/{run}/{job}/` but
+  the two files below) and its staged uploads in `{AUTOPILOT_STAGING}/{job}/`.
+- **After 15 days at the latest**: any step screenshot or flag screenshot in the proof
+  folder, any staged upload folder, any file in `{AUTOPILOT_LOGS}` (default
+  `runs/logs`, where the agent harness writes its logs and step screenshots), the
+  Resumes application folder of a job whose draft failed (never started applying, never
+  sent), and the scraped postings of jobs that were never selected (no draft, no
+  application) that no run touched and no board listed for 15 days. A flag screenshot
+  of a job still waiting for Harsh is kept until then.
+- **Never deleted**: the sent CV and cover letter (the application folder under
+  `Resumes/applications/`), the confirmation page (`confirmation.html`), and the
+  confirmation screenshot (`final.png`) until its confirmation mail is matched;
+  `classify_replies` deletes that one then (see Replies), retention never does.
+
+Age is the file's modification time (a posting's last sighting, a job's last state
+change) against the server clock. Deletion is confined to the proof, staging, agent log
+and `Resumes/applications` folders: every path is resolved first and refused outside its
+folder, and a link is removed itself, never followed. `run_retention` is in the
+daytime tool list of the run window gate: it touches no job board and no browser, and
+Harsh may call it in the morning.
+
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
@@ -483,8 +555,9 @@ These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 **Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
 `get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
-(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application` and `stage_documents` (to
-re-stage a job Harsh fixes in the day); a tool added later is inside the window
+(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
+re-stage a job Harsh fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
+arrive days later and are read in the morning); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
 its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
@@ -581,6 +654,34 @@ its model provider, so every model call passes the controller, whatever the harn
 `get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
 Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
+## Hermes adapter
+
+The agent container's gateway serves a Hermes profile, `job-autopilot`, that the
+container writes at every start (`src/hermes/main.ts`, from a cont-init hook): Harsh
+starts, resumes, stops or checks the night from a chat in Hermes.app connected to the
+gateway, and the `job-autopilot-run` skill
+([`hermes/skills/`](hermes/skills/job-autopilot-run/SKILL.md)) drives the run through the
+pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
+time. It starts a dry run unless Harsh asks for a live one.
+
+- **Model**: LISA through the pipeline's LISA proxy (`lisa-pro`, falling back to
+  `lisa-vision`, 300 s per call); the profile holds no key.
+- **Tools**: the pipeline server (stdio) and Playwright MCP through the pipeline's
+  browser proxy, nothing else. Every built-in Hermes toolset that drives a browser, the
+  desktop, a terminal, files, code, the web, memory or other services is disabled, for
+  delegated agents too; the installer refuses a Playwright URL that bypasses the proxy.
+- **Approvals**: nothing is approved by default, every terminal command is denied, and
+  a prompt nobody answers is denied after 30 s.
+- **Skills**: the orchestration skill from this repository and the Resumes apply skill,
+  bind-mounted read-only from `Resumes/.claude/skills/apply`, never copied.
+- The container's default profile is written inert (no model, tools or MCP servers).
+
+[`docs/hermes.md`](docs/hermes.md) records each setting, what was verified against
+Hermes 0.23.1 (all built-in browser and computer-use tools can be disabled; Keychain
+secrets reach the pipeline server through the launcher's environment, as `${NAME}`
+references in the profile) and how. `test/hermes-profile.test.ts` checks the profile the
+installer writes from the container's environment.
+
 ## Mock application site
 
 `npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
@@ -606,7 +707,7 @@ scripts/autopilot.sh down                # stop; volumes are kept
 
 | Container | Runs | Network | Host files |
 | --- | --- | --- | --- |
-| `agent` | `hermes serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
+| `agent` | `hermes -p job-autopilot serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only; the Resumes apply skill read-only |
 | `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
 | `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it through the pipeline's browser proxy), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
 | `ingress` | forwards `127.0.0.1:9119` on the Mac to the gateway | internal and a published bridge | none |
@@ -617,7 +718,8 @@ browser) and the Chrome profile. The launcher reads the LISA, Mailflare, vault a
 secrets from the login Keychain (`security find-generic-password`) and passes them to
 `docker compose` as environment variables, which hand them to the agent container only;
 the noVNC password goes to the browser container only.
-`AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one).
+`AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
+`AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
 
 The agent container reaches LISA and Mailflare only, so the job boards are never read
 from it. Before starting the stack, `up` fetches the newest collected set (dispatching

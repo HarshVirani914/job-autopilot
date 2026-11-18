@@ -2,7 +2,7 @@
 // (every job released) up to phase applying, and short ways to play the browser agent.
 
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -50,6 +50,7 @@ export interface Handed {
 export interface Setup {
   resumes: string;
   proof: string;
+  staging: string;
 }
 
 export function tempDir(t: TestContext, prefix: string): string {
@@ -80,7 +81,7 @@ function answersFor(dir: string): string {
 export async function applyingRun(
   t: TestContext,
   kit: DiscoveryKit,
-  opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; queued?: number },
+  opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; queued?: number; failedDrafts?: number },
 ): Promise<Setup> {
   const resumes = tempDir(t, "autopilot-resumes-");
   cpSync(RESUMES, resumes, { recursive: true });
@@ -89,11 +90,12 @@ export async function applyingRun(
   const documents = join(root, "documents");
   cpSync(DOCUMENTS, documents, { recursive: true });
   const proof = join(root, "proof");
+  const staging = join(root, "staging");
   await kit.startServer({
     AUTOPILOT_RESUMES: resumes,
     AUTOPILOT_DOCUMENTS: documents,
     AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
-    AUTOPILOT_STAGING: join(root, "staging"),
+    AUTOPILOT_STAGING: staging,
     AUTOPILOT_ANSWERS: answersFor(root),
     AUTOPILOT_PROOF: proof,
     ...opts.env,
@@ -102,15 +104,22 @@ export async function applyingRun(
   await kit.ok("complete_phase", { phase: "warm-up" });
   await opts.discover();
   await kit.ok("complete_phase", { phase: "discovery" });
-  await kit.ok("select_jobs", { limit: opts.jobs });
+  const failedDrafts = opts.failedDrafts ?? 0;
+  await kit.ok("select_jobs", { limit: opts.jobs + failedDrafts });
   await kit.ok("complete_phase", { phase: "selection" });
   for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter");
+  // Drafts that fail: their application folder exists, the job ends failed (issue #29 retention).
+  for (let i = 0; i < failedDrafts; i++) {
+    const handed = (await kit.ok("next_job", { agent: "drafter" }))["job"] as { id: string } | null;
+    assert.ok(handed, "a job was handed out");
+    await kit.ok("finish_draft", { agent: "drafter", job_id: handed.id, outcome: "failed", reason: "ats-check: the letter runs to two pages" });
+  }
   const gated = (await kit.ok("gate_jobs"))["jobs"] as { state: string }[];
   assert.equal(gated.filter((g) => g.state === "released").length, opts.jobs - (opts.queued ?? 0));
   assert.equal(gated.filter((g) => g.state === "queued").length, opts.queued ?? 0);
   assert.equal(gated.length, opts.jobs);
   await kit.ok("complete_phase", { phase: "tailoring" });
-  return { resumes, proof };
+  return { resumes, proof, staging };
 }
 
 async function draft(kit: DiscoveryKit, agent: string): Promise<void> {
@@ -146,4 +155,29 @@ async function draft(kit: DiscoveryKit, agent: string): Promise<void> {
 export function refused(res: ToolResult, pattern: RegExp): void {
   assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
   assert.match(res.text, pattern);
+}
+
+/** What the browser does on Submit: posts the Greenhouse form with the staged CV, and follows the redirect. */
+export async function submitForm(handed: Handed): Promise<{ url: string; page: string }> {
+  assert.ok(handed.job && handed.staging);
+  const cv = handed.staging.documents.find((d) => d.id === "cv");
+  assert.ok(cv, "the CV is staged");
+  const form = new FormData();
+  for (const [name, value] of Object.entries({
+    first_name: "Harsh",
+    last_name: "Virani",
+    email: "applicant@example.test",
+    phone: "+49 000 000000",
+    question_work_authorization: "Yes",
+    question_notice_period: "Two weeks",
+  })) {
+    form.set(name, value);
+  }
+  form.set("resume", await openAsBlob(cv.path, { type: "application/pdf" }), cv.name);
+  const posted = await fetch(handed.job.applyUrl, { method: "POST", body: form, redirect: "manual" });
+  const location = posted.headers.get("location");
+  assert.ok(location, `the form redirects after Submit (HTTP ${posted.status})`);
+  const url = new URL(location, handed.job.applyUrl).toString();
+  const page = await (await fetch(url)).text();
+  return { url, page };
 }

@@ -16,7 +16,9 @@
 #
 # Host files reach the agent container only through the bind mounts below, each named
 # in the spec: Resumes profile, stories, library, config and cv read-only; applications
-# and library/provisional.yml read-write; job-autopilot/documents read-only.
+# and library/provisional.yml read-write; job-autopilot/documents read-only; and the
+# Resumes apply skill read-only (AUTOPILOT_APPLY_SKILL, default
+# Resumes/.claude/skills/apply), which the Hermes job profile links in.
 
 name: job-autopilot
 
@@ -42,7 +44,9 @@ services:
       args:
         CV_PLAYWRIGHT_VERSION: ${CV_PLAYWRIGHT_VERSION:-1.63.0}
     image: job-autopilot-agent
-    command: ["serve", "--host", "0.0.0.0", "--port", "9119", "--skip-build"]
+    # The gateway serves the job-autopilot profile (#27), which the container writes at
+    # every start (docker/agent/hermes-profile.sh); the default profile is left inert.
+    command: ["-p", "job-autopilot", "serve", "--host", "0.0.0.0", "--port", "9119", "--skip-build"]
     networks: [agent]
     depends_on: [egress]
     restart: unless-stopped
@@ -81,6 +85,8 @@ services:
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications", target: /resumes/applications }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library/provisional.yml", target: /resumes/library/provisional.yml }
       - { type: bind, source: ./documents, target: /documents, read_only: true }
+      # The Resumes apply skill, linked into the job profile read-only (#27), never copied.
+      - { type: bind, source: "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}", target: /skills/resumes/apply, read_only: true }
       - { type: volume, source: hermes-data, target: /opt/data }
       - { type: volume, source: state, target: /data/state }
       - { type: volume, source: vault, target: /data/vault }

@@ -58,6 +58,8 @@ export interface ApplyingDeps {
    * handed out.
    */
   sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
+  /** Called once a submission is recorded (retention deletes the application's step artefacts). */
+  onSubmitted?: (runId: string, jobId: string) => void;
 }
 
 /** apply-by-hand: a job the autopilot never applies to, such as a LinkedIn-only posting. */
@@ -445,6 +447,7 @@ export function recordSubmission(store: RunStore, deps: ApplyingDeps, input: Sub
   if (!done) throw new StateError(`Job ${input.jobId} could not be recorded.`);
   // After the move: a submitted job stays submitted even when the tracker cannot be written.
   const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (proof: ${folder})`);
+  deps.onSubmitted?.(run.id, input.jobId);
   return { state: "submitted", by: success.by, proof: { folder, screenshot, page }, tracker };
 }
 
