@@ -46,6 +46,7 @@ const runbookShape = z.object({
   demographics: z.array(z.string()),
   captcha: z.array(z.string()),
   notes: z.array(z.string()),
+  mailFrom: z.array(z.string()),
 });
 
 const stagingShape = z.object({

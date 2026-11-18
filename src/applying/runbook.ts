@@ -30,6 +30,11 @@ export interface Runbook {
   demographics: string[];
   captcha: string[];
   notes: string[];
+  /**
+   * Who sends the system's verification mail: addresses, or domains written as
+   * "@example.com" (subdomains included). get_verification reads mail from these only.
+   */
+  mailFrom: string[];
 }
 
 /** The runbook for `system`, or undefined when runbooks/ has none for it yet. */
@@ -85,6 +90,7 @@ export function loadRunbook(dir: string, system: string): Runbook | undefined {
     demographics: strings(o["demographics"], "demographics", bad),
     captcha: strings(o["captcha"], "captcha", bad),
     notes: strings(o["notes"], "notes", bad),
+    mailFrom: senders(o["mail_from"], bad),
   };
 }
 
@@ -161,6 +167,25 @@ function hosts(v: unknown, bad: (what: string) => never): string[] {
     if (!/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(h)) bad(`host ${h} is not a host name or *.domain`);
   }
   return list;
+}
+
+function senders(v: unknown, bad: (what: string) => never): string[] {
+  const list = strings(v, "mail_from", bad);
+  for (const s of list) {
+    if (!/^([^\s@]+)?@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(s)) bad(`mail_from ${s} is not an address or @domain`);
+  }
+  return list.map((s) => s.toLowerCase());
+}
+
+/** Whether a bare sender address matches one of `senders` (an address, or "@domain" with its subdomains). */
+export function fromSender(senders: string[], address: string): boolean {
+  const a = address.toLowerCase();
+  const domain = a.slice(a.lastIndexOf("@") + 1);
+  return senders.some((s) => {
+    if (!s.startsWith("@")) return a === s;
+    const wanted = s.slice(1);
+    return domain === wanted || domain.endsWith(`.${wanted}`);
+  });
 }
 
 function record(v: unknown): Record<string, unknown> | undefined {

@@ -24,6 +24,9 @@ export class PipelineHarness {
   #client: Client | undefined;
   #transport: StdioClientTransport | undefined;
 
+  /** Everything the server wrote to stderr (its log), across restarts; also passed on to this process's stderr. */
+  stderr = "";
+
   /** Extra environment for the server, for example AUTOPILOT_PROFILE or AUTOPILOT_NOW. */
   env: Record<string, string>;
 
@@ -50,7 +53,11 @@ export class PipelineHarness {
       command: process.execPath,
       args: [SERVER_ENTRY],
       env,
-      stderr: "inherit",
+      stderr: "pipe",
+    });
+    this.#transport.stderr?.on("data", (chunk: Buffer) => {
+      this.stderr += chunk.toString("utf8");
+      process.stderr.write(chunk);
     });
     this.#client = new Client({ name: "pipeline-test", version: "0.0.0" });
     await this.#client.connect(this.#transport);

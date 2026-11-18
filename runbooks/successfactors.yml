@@ -48,10 +48,16 @@ demographics:
   - Some sites ask optional gender, disability or diversity questions; look each up with resolve_questions and pick the form's equivalent of the answer.
   - The data privacy statement must be accepted before applying; accept it only when it covers processing this application's data, and flag the job with kind unknown-question otherwise.
 
+# Who sends the account verification mail; get_verification reads mail from these only.
+# Not yet checked against live mail.
+mail_from:
+  - "@successfactors.eu"
+  - "@successfactors.com"
+
 captcha:
   - Account creation and sign-in can show a CAPTCHA. Never solve it; flag the job with kind captcha.
 
 notes:
-  - Applying needs a candidate account per company site. Create it with the dedicated mailbox address, fill the password with fill_password(site), and verify it through get_verification. A login wall that needs anything else is flagged with kind login.
+  - Applying needs a candidate account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never Harsh's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
   - Fields are often marked required only after Submit; read the page after every Save for error messages.
   - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

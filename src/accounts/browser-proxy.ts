@@ -1,0 +1,238 @@
+// The browser proxy: the Playwright MCP endpoint the agent harness uses. Every request
+// is passed through to Playwright MCP in the browser container, and every answer comes
+// back with the vault's passwords replaced by <secret>. Playwright's page snapshots
+// show the value of every text field, password fields included, so without this the
+// agent would read a password in the first snapshot after fill_password.
+//
+// The proxy also remembers the browser session the agent works in, so fill_password
+// can press keys in that session (its tab, its focused field) without the agent ever
+// holding the password. Applications run one at a time (next_application), so the
+// session that called a tool last is the applying agent's.
+//
+// Not covered: an agent told by a page to read a password field and transform it (say,
+// reverse it) in browser_evaluate would get past the replacement. The browser has no
+// access to the vault, and get_verification only reads the dedicated mailbox.
+
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { AccountsError } from "./vault.ts";
+
+export const SECRET_PLACEHOLDER = "<secret>";
+
+/** Request headers not passed on: hop-by-hop ones, and compression, which would hide the text from the redaction. */
+const DROP_REQUEST = new Set(["host", "connection", "content-length", "accept-encoding", "keep-alive", "transfer-encoding", "upgrade"]);
+const DROP_RESPONSE = new Set(["content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"]);
+
+export interface ToolCallResult {
+  isError: boolean;
+  /** The text content, with the vault's passwords removed. */
+  text: string;
+}
+
+interface Session {
+  id: string;
+  path: string;
+  protocolVersion: string | null;
+}
+
+export class BrowserProxy {
+  readonly #upstream: string;
+  readonly #secrets: () => Promise<string[]>;
+  #server: Server | undefined;
+  #url: string | null = null;
+  #session: Session | null = null;
+  #calls = 0;
+
+  /** `upstream` is Playwright MCP's origin (http://browser:8931); `secrets` lists the passwords to remove. */
+  constructor(upstream: string, secrets: () => Promise<string[]>) {
+    this.#upstream = upstream.replace(/\/+$/, "");
+    this.#secrets = secrets;
+  }
+
+  get url(): string | null {
+    return this.#url;
+  }
+
+  async listen(port: number, host: string): Promise<string> {
+    const server = createServer((req, res) => {
+      this.#handle(req, res).catch(() => {
+        if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" }).end("The browser could not be reached.");
+        else res.destroy();
+      });
+    });
+    this.#server = server;
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, host, () => resolve());
+    });
+    const address = server.address() as AddressInfo;
+    this.#url = `http://${host.includes(":") ? `[${host}]` : host}:${address.port}`;
+    return this.#url;
+  }
+
+  async close(): Promise<void> {
+    const server = this.#server;
+    if (!server) return;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  /**
+   * Calls a Playwright MCP tool in the agent's own browser session. The answer comes to
+   * the pipeline only; the agent never sees it.
+   */
+  async callTool(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
+    const session = this.#session;
+    if (!session) {
+      throw new AccountsError("The browser agent has not used the browser through the pipeline's browser proxy yet; open the page first.");
+    }
+    const id = `autopilot-${++this.#calls}`;
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-session-id": session.id,
+    };
+    if (session.protocolVersion) headers["mcp-protocol-version"] = session.protocolVersion;
+    let res: Response;
+    try {
+      res = await fetch(`${this.#upstream}${session.path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch {
+      throw new AccountsError("The browser could not be reached.");
+    }
+    // Never quote the answer in an error: a key press's answer names the key.
+    if (!res.ok) throw new AccountsError(`The browser answered ${name} with HTTP ${res.status}.`);
+    const message = findResponse(await res.text(), res.headers.get("content-type") ?? "", id);
+    if (!message) throw new AccountsError(`The browser gave no answer to ${name}.`);
+    if (message.error) throw new AccountsError(`The browser refused ${name}.`);
+    const content = message.result?.content ?? [];
+    const text = content.map((c) => (c.type === "text" && typeof c.text === "string" ? c.text : "")).join("\n");
+    return { isError: message.result?.isError === true, text: redact(text, await this.#secrets()) };
+  }
+
+  async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const method = req.method ?? "GET";
+    const path = req.url ?? "/";
+    const body = method === "GET" || method === "HEAD" ? null : await readBody(req);
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(req.headers)) {
+      if (DROP_REQUEST.has(name) || value === undefined) continue;
+      headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+    }
+    const sessionId = header(req, "mcp-session-id");
+    if (sessionId && body && callsTool(body)) {
+      this.#session = { id: sessionId, path: path.split("?")[0] ?? "/", protocolVersion: header(req, "mcp-protocol-version") };
+    }
+    if (method === "DELETE" && sessionId && this.#session?.id === sessionId) this.#session = null;
+
+    const upstream = await fetch(`${this.#upstream}${path}`, {
+      method,
+      headers,
+      ...(body ? { body: new Uint8Array(body) } : {}),
+    });
+    const out: Record<string, string> = {};
+    upstream.headers.forEach((value, name) => {
+      if (!DROP_RESPONSE.has(name)) out[name] = value;
+    });
+    const type = upstream.headers.get("content-type") ?? "";
+    if (!upstream.body) {
+      res.writeHead(upstream.status, out).end();
+      return;
+    }
+    if (type.includes("text/event-stream")) {
+      res.writeHead(upstream.status, out);
+      res.flushHeaders();
+      await this.#stream(upstream.body, res);
+      return;
+    }
+    const text = redact(await upstream.text(), await this.#secrets());
+    res.writeHead(upstream.status, { ...out, "content-length": String(Buffer.byteLength(text)) }).end(text);
+  }
+
+  /**
+   * Passes an event stream on with the passwords replaced. A password split across two
+   * chunks is caught by holding back the last (longest password − 1) characters until
+   * the next chunk, except at the end of an event, where nothing is pending.
+   */
+  async #stream(body: ReadableStream<Uint8Array>, res: ServerResponse): Promise<void> {
+    const decoder = new TextDecoder();
+    let pending = "";
+    const reader = body.getReader();
+    res.on("close", () => void reader.cancel().catch(() => undefined));
+    for (;;) {
+      const { done, value } = await reader.read();
+      const secrets = await this.#secrets();
+      pending = redact(pending + (done ? decoder.decode() : decoder.decode(value, { stream: true })), secrets);
+      if (done) {
+        res.end(pending);
+        return;
+      }
+      const hold = /\r?\n\r?\n$/.test(pending) ? 0 : Math.max(0, ...secrets.map((s) => s.length - 1));
+      const cut = Math.max(0, pending.length - hold);
+      if (cut > 0) res.write(pending.slice(0, cut));
+      pending = pending.slice(cut);
+    }
+  }
+}
+
+/** `text` with every secret replaced by the placeholder, longest first. */
+export function redact(text: string, secrets: string[]): string {
+  let out = text;
+  for (const secret of [...secrets].filter((s) => s.length > 0).sort((a, b) => b.length - a.length)) {
+    out = out.replaceAll(secret, SECRET_PLACEHOLDER);
+  }
+  return out;
+}
+
+interface RpcMessage {
+  id?: unknown;
+  result?: { content?: { type: string; text?: unknown }[]; isError?: boolean };
+  error?: unknown;
+}
+
+/** The JSON-RPC response with `id` in a JSON or event-stream body. */
+function findResponse(body: string, type: string, id: string): RpcMessage | undefined {
+  const chunks = type.includes("text/event-stream")
+    ? body
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trim())
+    : [body];
+  for (const chunk of chunks) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(chunk);
+    } catch {
+      continue;
+    }
+    for (const message of Array.isArray(parsed) ? parsed : [parsed]) {
+      if ((message as RpcMessage | null)?.id === id) return message as RpcMessage;
+    }
+  }
+  return undefined;
+}
+
+function callsTool(body: Buffer): boolean {
+  try {
+    const parsed: unknown = JSON.parse(body.toString("utf8"));
+    return (Array.isArray(parsed) ? parsed : [parsed]).some((m) => (m as { method?: unknown } | null)?.method === "tools/call");
+  } catch {
+    return false;
+  }
+}
+
+function header(req: IncomingMessage, name: string): string | null {
+  const value = req.headers[name];
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+async function readBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
