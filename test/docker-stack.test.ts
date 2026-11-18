@@ -49,7 +49,8 @@ const SECRET_OWNER: Record<string, string> = {
 const SECRETS = Object.keys(SECRET_OWNER);
 
 // The spec's mount list: Resumes profile, stories, library, config and cv read-only;
-// applications and library/provisional.yml read-write; documents read-only.
+// applications and library/provisional.yml read-write; documents read-only; and the
+// Resumes apply skill read-only, which the Hermes job profile links in (#27).
 const AGENT_BINDS = [
   { source: "./documents", target: "/documents", read_only: true },
   { source: "${AUTOPILOT_RESUMES_DIR}/applications", target: "/resumes/applications", read_only: false },
@@ -59,6 +60,7 @@ const AGENT_BINDS = [
   { source: "${AUTOPILOT_RESUMES_DIR}/library/provisional.yml", target: "/resumes/library/provisional.yml", read_only: false },
   { source: "${AUTOPILOT_RESUMES_DIR}/profile", target: "/resumes/profile", read_only: true },
   { source: "${AUTOPILOT_RESUMES_DIR}/stories", target: "/resumes/stories", read_only: true },
+  { source: "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}", target: "/skills/resumes/apply", read_only: true },
 ];
 
 const binds = (s: Service): { source: string; target: string; read_only: boolean }[] =>
@@ -219,6 +221,7 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
     for (const dir of ["profile", "stories", "library", "config", "cv", "applications"]) mkdirSync(join(resumes, dir), { recursive: true });
     writeFileSync(join(resumes, "library/provisional.yml"), "items: []\n");
     const env: NodeJS.ProcessEnv = { ...process.env, AUTOPILOT_RESUMES_DIR: resumes };
+    delete env["AUTOPILOT_APPLY_SKILL"];
     for (const secret of SECRETS) env[secret] = `fake-${secret}`;
     const out = spawnSync("docker", ["compose", "-f", join(root, "compose.yaml"), "config", "--format", "json"], { encoding: "utf8", env });
     assert.equal(out.status, 0, out.stderr);
@@ -236,6 +239,7 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
       `${resumes}/library:/resumes/library:ro`,
       `${resumes}/profile:/resumes/profile:ro`,
       `${resumes}/stories:/resumes/stories:ro`,
+      `${resumes}/.claude/skills/apply:/skills/resumes/apply:ro`,
     ].sort());
     for (const [name, s] of Object.entries(config.services)) {
       for (const secret of SECRETS) {

@@ -58,3 +58,25 @@ export function writeApplication(script: TrackerScript, app: QueuedApplication, 
   }
   return null;
 }
+
+/** The tracker statuses a reply from the employer sets. */
+export type ReplyStatus = "Rejected" | "Interviewing";
+
+/**
+ * Sets an application's status through the tracker script (`set <folder> <Status>`),
+ * for a reply from the employer. Returns null when it passed, otherwise what went wrong.
+ * Repeating it is harmless.
+ */
+export function setStatus(script: TrackerScript, folder: string, status: ReplyStatus): string | null {
+  const r = spawnSync(script.node, [join("cv", "tracker.mjs"), "set", folder, status], {
+    cwd: script.resumesDir,
+    encoding: "utf8",
+    timeout: script.timeoutMs,
+  });
+  if (r.error) return `tracker set: ${r.error.message}`;
+  if (r.status !== 0) {
+    const output = (r.stderr || r.stdout || "").trim();
+    return `tracker set exited with ${r.status ?? r.signal}${output ? `: ${output}` : ""}`;
+  }
+  return null;
+}

@@ -75,7 +75,7 @@ interface Night {
  * `window` is the run window: off (the harness default, so every hour is outside it) or
  * open at the test clock (21:00 in Berlin).
  */
-async function night(t: TestContext, opts: { window?: "off" | "open" } = {}): Promise<Night> {
+async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Record<string, string> } = {}): Promise<Night> {
   const root = tempDir(t, "autopilot-review-");
   const chat = join(root, "chat.txt");
   const port = await freePort();
@@ -90,6 +90,7 @@ async function night(t: TestContext, opts: { window?: "off" | "open" } = {}): Pr
     AUTOPILOT_VAULT: join(root, "vault.age"),
     AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
   };
+  Object.assign(env, opts.env ?? {});
   if (opts.window === "open") {
     const pipeline = join(root, "pipeline.yml");
     writeFileSync(pipeline, `timezone: Europe/Berlin\nrun_window:\n  enabled: true\n  start: "20:00"\n  end: "23:00"\n`);
@@ -347,6 +348,19 @@ describe("chat message for a block outside the run window", () => {
     const text = await chatLines(n.chat, /noVNC/);
     assert.match(text, /needs you\./);
     assert.match(text, /Reason: captcha: hCaptcha on the form/);
+    assert.ok(text.includes(`Browser (noVNC): ${NOVNC}`));
+  });
+
+  test("with AUTOPILOT_CHAT_TARGET the message goes out through hermes send to that target", async (t) => {
+    // A stand-in for the hermes CLI on PATH records its arguments and the message on stdin.
+    const bin = tempDir(t, "autopilot-hermes-bin-");
+    const sent = join(bin, "sent.txt");
+    writeFileSync(join(bin, "hermes"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${sent}'\ncat >> '${sent}'\n`, { mode: 0o755 });
+    const n = await night(t, { env: { AUTOPILOT_CHAT_COMMAND: "", AUTOPILOT_CHAT_TARGET: "telegram:12345", PATH: `${bin}:${process.env["PATH"] ?? ""}` } });
+    await flag(n, n.job.applyUrl);
+    const text = await chatLines(sent, /noVNC/);
+    assert.match(text, /^send --to telegram:12345 --quiet\n/);
+    assert.match(text, /needs you\./);
     assert.ok(text.includes(`Browser (noVNC): ${NOVNC}`));
   });
 

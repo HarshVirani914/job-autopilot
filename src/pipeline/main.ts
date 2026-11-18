@@ -54,9 +54,12 @@
 //   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
 //   The vault and Mailflare keys are removed from the environment once read, so no cv
 //   command the server starts inherits them.
-// AUTOPILOT_CHAT_COMMAND names a shell command that gets a Hermes chat message on its
-//   stdin when a job needs Harsh outside the run window (#24; the Hermes adapter, #27,
-//   plugs in here); without it the message goes to stderr. AUTOPILOT_NOVNC_URL and
+// AUTOPILOT_LOGS sets the folder the agent harness writes its logs and step screenshots to
+//   (default: runs/logs); retention deletes files in it after 15 days.
+// AUTOPILOT_CHAT_TARGET sends a message when a job needs Harsh outside the run window
+//   (#24) with `hermes send --to <target>` (a messaging platform Hermes is configured
+//   for); AUTOPILOT_CHAT_COMMAND, a shell command that gets the message on its stdin,
+//   takes precedence. Without either the message goes to stderr. AUTOPILOT_NOVNC_URL and
 //   AUTOPILOT_REVIEW_URL are the links the message carries (default
 //   http://127.0.0.1:6080/vnc.html and http://127.0.0.1:6090/). While Harsh holds a tab
 //   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
@@ -76,7 +79,8 @@ import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
 import { browserGuard } from "../review/handoff.ts";
-import { CommandNotifier, defaultChatLinks, LogNotifier } from "../review/notify.ts";
+import { defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
+import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -139,8 +143,8 @@ const server = createPipelineServer(store, {
   browser,
   mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
   mailFrom: mailSenders(env),
-}, {
-  notifier: env["AUTOPILOT_CHAT_COMMAND"] ? new CommandNotifier(env["AUTOPILOT_CHAT_COMMAND"]) : new LogNotifier(),
+}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, {
+  notifier: notifierFromEnv(env),
   links: {
     novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
     review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,

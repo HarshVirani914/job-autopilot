@@ -12,6 +12,8 @@
 !documents.yml
 !answers.yml
 !docker/agent/
+!runbooks/
+!hermes/
 !web/
 web/node_modules
 web/dist

@@ -1,4 +1,4 @@
-// Fake tracker script: the real command line for add and note, writing
+// Fake tracker script: the real command line for add, set and note, writing
 // applications/tracker.yml with the real statuses and channels. FAKE_CV_FAIL=tracker
 // makes it fail.
 import fs from 'node:fs';
@@ -33,6 +33,14 @@ switch (cmd) {
     const i = entries.findIndex((e) => key(e) === key(entry));
     if (i === -1) entries.push(entry);
     else entries[i] = { ...entries[i], ...Object.fromEntries(Object.entries(entry).filter(([k]) => k !== 'notes')) };
+    break;
+  }
+  case 'set': {
+    const [query, status] = pos;
+    if (!STATUSES.includes(status)) die(`invalid status "${status}"`);
+    const hits = entries.filter((e) => e.folder.toLowerCase() === String(query).toLowerCase());
+    if (hits.length !== 1) die(`no application matches "${query}"`);
+    hits[0].status = status;
     break;
   }
   case 'note': {
