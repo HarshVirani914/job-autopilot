@@ -22,13 +22,14 @@ RUN npm ci --omit=dev --ignore-scripts && rm -rf /root/.npm
 COPY src ./src
 COPY registry ./registry
 COPY data ./data
+COPY runbooks ./runbooks
 # pipeline.yml (#18), documents.yml (#16) and answers.yml (#15) are copied when present;
 # the [l] globs let the build pass without them.
 COPY search.yml companies.yml pipeline.ym[l] documents.ym[l] answers.ym[l] ./
 
 # Mount points and the volume roots. A new named volume takes the owner of its mount
 # point, so the hermes user can write the run state and the vault.
-RUN mkdir -p /resumes /documents /data/state/collected /data/state/logs /data/state/summaries /data/vault /staging \
+RUN mkdir -p /resumes /documents /data/state/collected /data/state/logs /data/state/summaries /data/state/proof /data/vault /staging \
  && chown -R hermes:hermes /data /staging
 
 # Paths the pipeline server reads (src/pipeline/main.ts). The Hermes job profile (#27)
@@ -47,7 +48,9 @@ ENV AUTOPILOT_RESUMES=/resumes \
     AUTOPILOT_DOCUMENTS=/documents \
     AUTOPILOT_VAULT=/data/vault/vault.age \
     AUTOPILOT_DOCUMENTS_CONFIG=/opt/autopilot/documents.yml \
-    AUTOPILOT_STAGING=/staging
+    AUTOPILOT_STAGING=/staging \
+    AUTOPILOT_RUNBOOKS=/opt/autopilot/runbooks \
+    AUTOPILOT_PROOF=/data/state/proof
 
 # The image's /init (s6-overlay) stays the entrypoint; it drops to the hermes user.
 WORKDIR /opt/data
