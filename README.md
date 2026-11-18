@@ -359,6 +359,47 @@ reworded option stays visible for the morning review);
 `story` and `document` values carry the agent's reference and confidence.
 `get_form_values` reads them back for a job.
 
+### Applying
+
+The browser agent applies to released jobs one at a time, in phase `applying`.
+`next_application` hands it the best released job (or, after a restart, the one it
+already holds, `resumed`); while another agent applies, it gets `wait` instead. Right
+before a job is handed out, its posting is checked to still be open with one plain
+request: a status the runbook lists as closed (404, 410) or a redirect to the system's
+closed-posting page (Greenhouse's `?error=true`) skips the job, and the next one is tried;
+an inconclusive check (a bot wall, a timeout) is reported with the job and the browser
+sees the page itself. The job comes with its staged documents (as `stage_documents`
+returns them), the personal fields resolved from the profile for its role type and
+language, and its system's runbook.
+
+Runbooks live in [`runbooks/`](runbooks/) (`AUTOPILOT_RUNBOOKS`), one `{system}.yml` per
+application system; this first one is Greenhouse's. Each names the closed-posting rules,
+the success rule (a URL pattern or a page-state attribute, never the page's wording), the
+step cap, the upload order, the Submit-button rules (ignore hidden duplicates), the
+demographic questions and the CAPTCHA points. A job whose system has no runbook yet is
+flagged for Harsh. `AUTOPILOT_GREENHOUSE_BOARDS` puts another origin in place of the
+Greenhouse job-board hosts in apply URLs, so tests and the acceptance run reach the mock
+application site.
+
+While filling the form the agent calls `record_step` for every page (past the step cap
+the job is flagged, `stop` true), `resolve_questions` with every screening question
+before filling any (any question without an approved answer flags the job with those
+questions; an uncovered optional diversity question is answered by rule), and
+`record_form_value` for every value. `ready_to_submit` clears it to click the real
+Submit button once: the time is stored before the click, a job is never cleared twice,
+and a job handed out again after a crash carries `submitClickedAt`, so the agent checks
+the page instead of submitting again. In a dry run `ready_to_submit` ends the job as
+`skipped` and Submit is never clicked. `record_submission` takes the final URL, the page
+and a screenshot: only the runbook's success rule makes it a submission. The screenshot
+and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
+`runs/proof`), the job is `submitted`, and the tracker row becomes `Submitted` (channel
+`autopilot`) through the tracker script; a tracker failure is reported and the job stays
+submitted. `flag_job` hands a job to Harsh (`captcha`, `login`, `unknown-question`,
+`unknown-page`, `step-cap`, `error`): it becomes `needs-you` with the reason, the saved
+progress (URL, pages, recorded form values, whether Submit was clicked, the screenshot)
+and a `NeedsYou` tracker row; a dry run leaves the tracker alone. `get_application` reads
+a job's application back.
+
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
@@ -367,7 +408,7 @@ These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 **Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
 `get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
-(`lookup_answer`, `get_personal_field`, `get_form_values`) and `stage_documents` (to
+(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application` and `stage_documents` (to
 re-stage a job Harsh fixes in the day); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
@@ -478,6 +519,10 @@ copies the set into the state volume. The check that a posting is still open
 right before applying happens in the browser container, which visits the posting anyway.
 
 ## Credits
+
+- The runbook format in `runbooks/` (success detection, upload order, Submit-button and
+  CAPTCHA notes per application system) is modelled on the site notes the AIHawk
+  project published; no code or text was copied.
 
 - `docker/browser/seccomp.json` is Docker's default seccomp profile from
   [moby/profiles](https://github.com/moby/profiles) (`seccomp/default.json` at tag

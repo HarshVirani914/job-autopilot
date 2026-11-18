@@ -6,13 +6,14 @@
 
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { parse, stringify } from "yaml";
 
-import { RunStore } from "../src/pipeline/store.ts";
 import { DiscoveryKit, PROFILE } from "./discovery-kit.ts";
 import type { ToolResult } from "./harness.ts";
 
@@ -21,9 +22,23 @@ const SHIPPED_ANSWERS = new URL("../answers.yml", import.meta.url).pathname;
 const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
 const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
 
+const DOCUMENTS = new URL("./fixtures/documents/", import.meta.url).pathname;
+const DOCUMENTS_CONFIG = new URL("./fixtures/documents.yml", import.meta.url).pathname;
+
 const kit = new DiscoveryKit();
-before(() => kit.before());
-after(() => kit.after());
+// Stands in for the Greenhouse job board in next_application's open check: every posting is open.
+let board: Server;
+let boardUrl = "";
+before(async () => {
+  await kit.before();
+  board = createServer((_req, res) => res.writeHead(200, { "content-type": "text/html" }).end("<h1>Apply</h1>"));
+  await new Promise<void>((resolve) => board.listen(0, "127.0.0.1", resolve));
+  boardUrl = `http://127.0.0.1:${(board.address() as AddressInfo).port}`;
+});
+after(async () => {
+  await new Promise<void>((resolve) => board.close(() => resolve()));
+  await kit.after();
+});
 afterEach(() => kit.afterEach());
 
 interface Lookup {
@@ -323,9 +338,8 @@ describe("get_personal_field", () => {
   });
 });
 
-// Provenance needs a job in state applying. Every state up to released is reached through
-// the tools (tailoring and the gate); no tool hands a released job to the browser agent
-// yet (issue #21), so the test moves it from released to applying through the store.
+// Provenance needs a job in state applying: tailoring and the gate release it, and
+// next_application hands it to the browser agent.
 
 function resumesCopy(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "autopilot-resumes-"));
@@ -337,7 +351,16 @@ function resumesCopy(t: TestContext): string {
 
 /** Brings one acme job through tailoring and the gate to released, in phase applying. */
 async function released(t: TestContext): Promise<string> {
-  await kit.startServer({ AUTOPILOT_RESUMES: resumesCopy(t), AUTOPILOT_ANSWERS: ANSWERS });
+  const staging = mkdtempSync(join(tmpdir(), "autopilot-staging-"));
+  t.after(() => rmSync(staging, { recursive: true, force: true }));
+  await kit.startServer({
+    AUTOPILOT_RESUMES: resumesCopy(t),
+    AUTOPILOT_ANSWERS: ANSWERS,
+    AUTOPILOT_DOCUMENTS: DOCUMENTS,
+    AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
+    AUTOPILOT_STAGING: staging,
+    AUTOPILOT_GREENHOUSE_BOARDS: boardUrl,
+  });
   await kit.ok("start_run");
   await kit.ok("complete_phase", { phase: "warm-up" });
   await kit.discover("acme");
@@ -383,14 +406,10 @@ async function released(t: TestContext): Promise<string> {
   return job.id;
 }
 
-/** Seeded through the store: no tool moves a job from released to applying yet (#21). */
-function startApplying(jobId: string): void {
-  const store = new RunStore(kit.h.dbPath);
-  try {
-    store.moveJob(jobId, "applying");
-  } finally {
-    store.close();
-  }
+/** Hands the released job to the browser agent, which moves it to applying. */
+async function startApplying(jobId: string): Promise<void> {
+  const handed = (await kit.ok("next_application", { agent: "browser" }))["job"] as { id: string } | null;
+  assert.equal(handed?.id, jobId);
 }
 
 async function record(args: Record<string, unknown>): Promise<FormValue> {
@@ -404,7 +423,7 @@ async function formValues(jobId: string): Promise<FormValue[]> {
 describe("record_form_value and get_form_values", () => {
   test("record each written value with its source and confidence, readable after a restart", async (t) => {
     const jobId = await released(t);
-    startApplying(jobId);
+    await startApplying(jobId);
 
     const bank = await record({
       job_id: jobId,
@@ -471,7 +490,7 @@ describe("record_form_value and get_form_values", () => {
 
   test("an unknown question or unfilled profile field cannot be recorded: it is left for Harsh", async (t) => {
     const jobId = await released(t);
-    startApplying(jobId);
+    await startApplying(jobId);
 
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "Will you require sponsorship?", value: "No", required: true, source: "answers" }),
@@ -527,7 +546,7 @@ describe("record_form_value and get_form_values", () => {
     refused(await kit.h.call("record_form_value", args), new RegExp(`Job ${jobId} is released, not applying`));
     refused(await kit.h.call("record_form_value", { ...args, job_id: "job-unknown" }), /Job job-unknown is not part of run/);
 
-    startApplying(jobId);
+    await startApplying(jobId);
     await kit.ok("stop_run");
     refused(await kit.h.call("record_form_value", args), /stopped/);
     await kit.ok("resume_run");
