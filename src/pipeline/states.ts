@@ -36,7 +36,8 @@ export type JobState = (typeof JOB_STATES)[number];
  * The overnight gate moves a drafted job to `released` (it may be applied to
  * unattended) or `queued` (held for Harsh, with the reasons). A queued job Harsh
  * approves is released. A job in `applying` goes back to `released` only when an
- * attempt is abandoned before anything was submitted (for example after a crash).
+ * attempt is abandoned before anything was submitted (for example after a crash), and
+ * to `skipped` when the open check finds the posting closed or a dry run reaches Submit.
  */
 export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = {
   discovered: ["filtered", "selected", "skipped"],
@@ -46,7 +47,7 @@ export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = 
   drafted: ["released", "queued", "skipped"],
   released: ["applying", "skipped"],
   queued: ["released", "skipped"],
-  applying: ["submitted", "needs-you", "failed", "released"],
+  applying: ["submitted", "needs-you", "failed", "released", "skipped"],
   "needs-you": ["released", "submitted", "skipped"],
   submitted: [],
   failed: ["released", "queued", "skipped"],

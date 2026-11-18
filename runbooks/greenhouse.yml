@@ -1,0 +1,54 @@
+# Runbook for Greenhouse job boards (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every Greenhouse job from
+# next_application; the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+
+system: greenhouse
+# Hosts whose apply URLs this runbook covers.
+hosts:
+  - job-boards.greenhouse.io
+  - boards.greenhouse.io
+  - job-boards.eu.greenhouse.io
+
+# The open check: a posting is closed when its apply URL answers with one of these
+# statuses, or redirects to a URL with one of these query parameters (Greenhouse sends
+# a closed posting to the board with ?error=true).
+closed:
+  statuses: [404, 410]
+  redirect_query:
+    error: "true"
+
+# How a submission is recognised: never by the page's wording ("Thank you for applying"
+# also appears on pages that are not the confirmation). The final URL matching
+# url_pattern, or the page carrying the page-state attribute, means submitted.
+success:
+  url_pattern: "/confirmation(\\?|$)"
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# Pages the agent may go through for one application (each record_step counts one).
+# Greenhouse is a single form page plus the confirmation, so more means it is lost.
+step_cap: 6
+
+# Upload the files before typing into fields: a failed validation re-renders the form
+# and asks for the files again, so upload once more after any error message.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible Submit Application button (id submit_app on most boards).
+  - Ignore hidden or aria-hidden duplicates; one posts to a legacy endpoint that answers with thank-you wording and submits nothing.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - Voluntary self-identification questions (gender, race, veteran, disability) are optional; look each up with resolve_questions, which answers an uncovered optional one "Prefer not to say" by rule. Pick the form's equivalent, such as "Decline to self-identify".
+
+captcha:
+  - Some boards show a reCAPTCHA above the Submit button. Never solve it; flag the job with kind captcha.
+
+notes:
+  - The cover letter slot takes a file; when a board has a text field instead, paste the letter text from staging.letter.text.
+  - Questions marked with an asterisk are required.
