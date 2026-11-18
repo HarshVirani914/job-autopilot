@@ -444,7 +444,7 @@ function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status
 }
 
 /** The application `agent` holds for `jobId`; refused otherwise. */
-function held(store: RunStore, agent: string, jobId: string): Application {
+export function held(store: RunStore, agent: string, jobId: string): Application {
   const app = store.application(jobId);
   const run = store.runningRunIn("applying");
   if (!app) throw new StateError(`Job ${jobId} was not handed out for applying in run ${run.id}; ask next_application for one.`);
@@ -454,7 +454,7 @@ function held(store: RunStore, agent: string, jobId: string): Application {
   return app;
 }
 
-function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
+export function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
   const runbook = loadRunbook(deps.applying.runbooksDir, app.system);
   if (!runbook) throw new ApplyingError(`There is no runbook for ${app.system}.`);
   return runbook;

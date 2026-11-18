@@ -148,6 +148,14 @@ test("each secret reaches only the container that needs it, passed through from 
   }
 });
 
+test("the agent reaches Playwright MCP only through the pipeline's browser proxy, which forwards to the browser container", () => {
+  const env = service("agent").environment ?? {};
+  // The proxy removes vault passwords from what the agent reads (#23).
+  assert.equal(env["PLAYWRIGHT_MCP_URL"], "http://127.0.0.1:8932/mcp");
+  assert.equal(env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8932");
+  assert.equal(env["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
+});
+
 test("published ports listen on the Mac's loopback only", () => {
   const published = Object.entries(compose.services).flatMap(([name, s]) => (s.ports ?? []).map((p) => ({ name, p })));
   assert.deepEqual(published.map((x) => x.name).sort(), ["browser", "ingress"]);
