@@ -586,6 +586,34 @@ its model provider, so every model call passes the controller, whatever the harn
 `get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
 Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
+## Hermes adapter
+
+The agent container's gateway serves a Hermes profile, `job-autopilot`, that the
+container writes at every start (`src/hermes/main.ts`, from a cont-init hook): Harsh
+starts, resumes, stops or checks the night from a chat in Hermes.app connected to the
+gateway, and the `job-autopilot-run` skill
+([`hermes/skills/`](hermes/skills/job-autopilot-run/SKILL.md)) drives the run through the
+pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
+time. It starts a dry run unless Harsh asks for a live one.
+
+- **Model**: LISA through the pipeline's LISA proxy (`lisa-pro`, falling back to
+  `lisa-vision`, 300 s per call); the profile holds no key.
+- **Tools**: the pipeline server (stdio) and Playwright MCP through the pipeline's
+  browser proxy, nothing else. Every built-in Hermes toolset that drives a browser, the
+  desktop, a terminal, files, code, the web, memory or other services is disabled, for
+  delegated agents too; the installer refuses a Playwright URL that bypasses the proxy.
+- **Approvals**: nothing is approved by default, every terminal command is denied, and
+  a prompt nobody answers is denied after 30 s.
+- **Skills**: the orchestration skill from this repository and the Resumes apply skill,
+  bind-mounted read-only from `Resumes/.claude/skills/apply`, never copied.
+- The container's default profile is written inert (no model, tools or MCP servers).
+
+[`docs/hermes.md`](docs/hermes.md) records each setting, what was verified against
+Hermes 0.23.1 (all built-in browser and computer-use tools can be disabled; Keychain
+secrets reach the pipeline server through the launcher's environment, as `${NAME}`
+references in the profile) and how. `test/hermes-profile.test.ts` checks the profile the
+installer writes from the container's environment.
+
 ## Mock application site
 
 `npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
@@ -610,7 +638,7 @@ scripts/autopilot.sh down                # stop; volumes are kept
 
 | Container | Runs | Network | Host files |
 | --- | --- | --- | --- |
-| `agent` | `hermes serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
+| `agent` | `hermes -p job-autopilot serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only; the Resumes apply skill read-only |
 | `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
 | `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it through the pipeline's browser proxy), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
 | `ingress` | forwards `127.0.0.1:9119` on the Mac to the gateway | internal and a published bridge | none |
@@ -621,7 +649,8 @@ browser) and the Chrome profile. The launcher reads the LISA, Mailflare, vault a
 secrets from the login Keychain (`security find-generic-password`) and passes them to
 `docker compose` as environment variables, which hand them to the agent container only;
 the noVNC password goes to the browser container only.
-`AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one).
+`AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
+`AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
 
 The agent container reaches LISA and Mailflare only, so the job boards are never read
 from it. Before starting the stack, `up` fetches the newest collected set (dispatching
