@@ -40,6 +40,9 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_form_values",
   "get_application",
   "stage_documents",
+  // Replies come days after a run: read in the morning, never competing with the night.
+  "classify_replies",
+  "get_replies",
 ]);
 
 export interface PacingOptions {

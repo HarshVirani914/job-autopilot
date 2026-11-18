@@ -30,6 +30,7 @@ import { defaultApplyingConfig, type ApplyingConfig } from "../applying/apply.ts
 import { registerApplyingTools } from "../applying/tools.ts";
 import type { AccountsDeps } from "../accounts/accounts.ts";
 import { registerAccountTools } from "../accounts/tools.ts";
+import { registerReplyTools } from "../replies/tools.ts";
 import { Vault } from "../accounts/vault.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
@@ -733,12 +734,14 @@ export function createPipelineServer(
     now: discovery.now,
   };
   registerApplyingTools(server, store, applyingDeps);
-  registerAccountTools(server, store, {
+  const accountsDeps = {
     ...accounts,
     config: () => loadPipelineConfig(pacing.configPath),
     applying: applyingDeps,
     now: discovery.now,
-  });
+  };
+  registerAccountTools(server, store, accountsDeps);
+  registerReplyTools(server, store, accountsDeps);
   registerSiteTools(server, store, pacing);
   server.registerTool(
     "get_lisa",

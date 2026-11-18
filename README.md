@@ -433,6 +433,8 @@ touch them.
 | `fill_password` | Type the site's password into the focused password field; on first use make a new unique password and store it with the email. Never returns it |
 | `use_reserve_address` | Move a site that refused the address to the reserve address with a new password; once |
 | `get_verification` | The links (to the job's own site only) and codes in mail from the system's sender to the account address since a time at most 30 minutes back; nothing else of the mail |
+| `classify_replies` | Read employer replies in the dedicated mailbox, classify them, set Rejected or Interviewing in the tracker, match confirmations (see Replies) |
+| `get_replies` | The replies read so far, with the interview invites and the replies that need Harsh |
 
 The site is always the host of the page open in the agent's browser, and it must belong
 to the job the agent holds (the apply URL's host or one of its runbook's hosts), so a
@@ -473,6 +475,46 @@ mock site's mailbox: the account is created and verified with what the tools typ
 returned, mail from other senders, to other addresses or before the window is never
 opened, and no password appears in any tool result, browser answer or server log.
 
+### Replies
+
+`classify_replies()` reads the dedicated mailbox (the account address, and the reserve
+address when it is set and Mailflare allows it) for replies to submitted applications of
+any run in the last 30 days, and classifies each one:
+
+| Class | Read from | Tracker |
+| --- | --- | --- |
+| `rejection` | "unfortunately we", "not moving forward", "other candidates", "leider müssen wir", "Absage", "andere Bewerber" and similar | `Rejected` |
+| `interview-invite` | "invite you to an interview", "schedule a call", "book a slot", "Einladung zum Gespräch", "Vorstellungsgespräch" and similar; a sentence with "if", "should", "falls", "wenn" is a promise, not an invite | `Interviewing` |
+| `confirmation` | "we received your application", "thank you for applying", "Eingang Ihrer Bewerbung" and similar | unchanged (`Submitted`) |
+| `other` | everything else, and a mail that reads as a rejection and an invite at once (then `needsReview`) | unchanged |
+
+The rules are plain patterns over subject and text in English and German (no model),
+since a class decides a tracker status. The status is set only through the tracker
+script, `node cv/tracker.mjs set {folder} {Status}`; an older reply that arrives late
+never undoes the status a newer rejection or invite set, and a write that failed is
+recorded on the reply and tried again by the next call, without opening the mail again.
+
+A reply is matched to the application it answers: the application was submitted before
+the mail, and the mail comes from a domain carrying the company's name (a recruiter
+writing from `@acme.com`), or from the application system's sender (`mail_from` in the
+runbook, or `AUTOPILOT_{SYSTEM}_MAIL_FROM`) and names the company. Two applications at
+one company are told apart by the role's title in the mail; when that does not settle it,
+the mail matches none and is flagged `needsReview`, and nothing is written. A confirmation
+matched to its application deletes that application's saved confirmation screenshot (the
+confirmation page stays); a confirmation matching none leaves every screenshot alone.
+
+Privacy stays as for verification mail: a body is opened only for mail to the account
+address, inside the window since the earliest submission, from a sender that can be an
+employer of a submitted application, and never twice (the Mailflare mail id is
+recorded). Neither tool returns a mail's text or subject; the store keeps class, sender
+address, times, the application and the tracker result only.
+
+`get_replies` lists what was read, newest first, with `interviewInvites` (never to be
+missed) and `needsReview`; it is the view the review UI shows. Both tools work at any
+hour and without an open run: replies arrive days after a night, and reading the mailbox
+touches neither a job board nor the browser, so they are in the daytime tool list of the
+run window gate.
+
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
@@ -481,8 +523,9 @@ These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 **Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
 `get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
-(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application` and `stage_documents` (to
-re-stage a job Harsh fixes in the day); a tool added later is inside the window
+(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
+re-stage a job Harsh fixes in the day), and `classify_replies` and `get_replies` (replies
+arrive days later and are read in the morning); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
 its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
