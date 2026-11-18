@@ -12,3 +12,5 @@
 !documents.yml
 !answers.yml
 !docker/agent/
+!runbooks/
+!hermes/
