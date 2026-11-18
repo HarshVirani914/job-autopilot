@@ -1,0 +1,51 @@
+# Runbook for Lever-hosted job sites (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every Lever job from next_application;
+# the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the success and Submit rules are checked against the mock site's
+# decoy pages (test/runbooks.test.ts). The mock site has no Lever flow, and no rule here
+# has been checked against a live submission yet.
+
+system: lever
+hosts:
+  - jobs.lever.co
+  - jobs.eu.lever.co
+
+# A closed posting answers 404 on its job page and its /apply page.
+closed:
+  statuses: [404, 410]
+
+# Lever's hosted form posts to /apply and lands on the posting's /thanks page. A company
+# with LeverTRM for Enterprise can send applicants to a success page of its own instead;
+# that page carries no rule here, so such a submission is flagged (see notes).
+success:
+  url_pattern: "/[^/]+/[0-9a-f-]{36}/thanks(\\?|$)"
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# One form page (job page, /apply form, confirmation), so more means it is lost.
+step_cap: 4
+
+# Upload the CV first: Lever parses it and fills name, email, phone and current company,
+# overwriting what was typed. Then check and correct those fields, then fill the rest.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible Submit application button at the bottom of the form (id btn-submit on most sites).
+  - Ignore hidden or aria-hidden duplicates and any button outside the application form.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - Postings for US roles add an optional EEO survey (gender, race, veteran status, disability) under "U.S. Equal Employment Opportunity information". Look each question up with resolve_questions and pick the form's equivalent of the answer, such as "Decline to self-identify" when it says prefer not to say.
+
+captcha:
+  - Lever runs an invisible hCaptcha on Submit. When a challenge appears (an image grid or a checkbox), never solve it; flag the job with kind captcha.
+
+notes:
+  - The "Additional information" box takes free text; paste the cover letter text from staging.letter.text there only when the form has no cover letter upload.
+  - Links (LinkedIn, GitHub, portfolio) come from get_personal_field; leave a link field empty when it has no value.
+  - When Submit went through but the page matches no success rule (a company's own success page), do not click again; flag the job with kind unknown-page and say it looks submitted.

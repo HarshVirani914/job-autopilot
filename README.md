@@ -373,13 +373,30 @@ returns them), the personal fields resolved from the profile for its role type a
 language, and its system's runbook.
 
 Runbooks live in [`runbooks/`](runbooks/) (`AUTOPILOT_RUNBOOKS`), one `{system}.yml` per
-application system; this first one is Greenhouse's. Each names the closed-posting rules,
-the success rule (a URL pattern or a page-state attribute, never the page's wording), the
-step cap, the upload order, the Submit-button rules (ignore hidden duplicates), the
-demographic questions and the CAPTCHA points. A job whose system has no runbook yet is
-flagged for Harsh. `AUTOPILOT_GREENHOUSE_BOARDS` puts another origin in place of the
-Greenhouse job-board hosts in apply URLs, so tests and the acceptance run reach the mock
-application site.
+application system: Greenhouse, Lever, Ashby, Personio, Recruitee, SmartRecruiters,
+Workday, SuccessFactors and JOIN. Each names the hosts it covers (`*.myworkdayjobs.com`
+covers every subdomain), the closed-posting rules, the success rule (a URL pattern, one or
+more page-state attributes, or both; never the page's wording), the step cap, the upload
+order, the Submit-button rules (ignore hidden duplicates), the demographic questions and
+the CAPTCHA or bot-wall points. A page-state rule matches an attribute's whole value or
+one of its space-separated tokens, so a class such as Ashby's
+`ashby-application-form-success-container` works. A job gets the runbook named after its
+source, else the one whose hosts cover its apply URL (a Bundesagentur posting that
+applies on SuccessFactors gets that runbook); a job with neither is flagged for Harsh.
+
+Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
+are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
+Workday job through the pipeline tools: the review page is refused, the page after its
+Submit is recorded, and the endless questions step hits the step cap); every runbook is
+checked to refuse the mock site's Workday review page and hidden-Submit page. No runbook
+has been checked against a live submission yet. Where a system's real confirmation page
+is not known, the runbook has only the mock site's page-state rule, so a real submission
+there is refused as proof and the agent flags the job (`unknown-page`, "looks
+submitted") without clicking again; Harsh confirms it in the morning.
+
+`AUTOPILOT_{SYSTEM}_BOARDS` (`AUTOPILOT_GREENHOUSE_BOARDS`, `AUTOPILOT_WORKDAY_BOARDS`,
+...) puts another origin in place of that runbook's hosts in apply URLs, so tests and the
+acceptance run reach the mock application site.
 
 While filling the form the agent calls `record_step` for every page (past the step cap
 the job is flagged, `stop` true), `resolve_questions` with every screening question

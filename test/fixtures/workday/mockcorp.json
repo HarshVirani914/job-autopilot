@@ -1,0 +1,50 @@
+{
+  "jobPostings": [
+    {
+      "title": "Working Student AI Engineering (f/m/d)",
+      "externalPath": "/job/Nuremberg/Working-Student-AI-Engineering_2001",
+      "locationsText": "Nuremberg",
+      "postedOn": "Posted 3 Days Ago",
+      "remoteType": "Hybrid",
+      "bulletFields": ["2001"]
+    },
+    {
+      "title": "Werkstudent Machine Learning (m/w/d)",
+      "externalPath": "/job/Nuremberg/Werkstudent-Machine-Learning_2002",
+      "locationsText": "Nuremberg",
+      "postedOn": "Posted 3 Days Ago",
+      "remoteType": "Hybrid",
+      "bulletFields": ["2002"]
+    }
+  ],
+  "details": {
+    "/job/Nuremberg/Working-Student-AI-Engineering_2001": {
+      "jobPostingInfo": {
+        "id": "mc2001",
+        "title": "Working Student AI Engineering (f/m/d)",
+        "jobDescription": "<p>Build LLM agents in Python for 20 hours per week.</p>",
+        "location": "Nuremberg",
+        "startDate": "2026-11-12",
+        "timeType": "Part time",
+        "remoteType": "Hybrid",
+        "jobReqId": "2001",
+        "externalUrl": "https://mockcorp.wd3.myworkdayjobs.com/External/job/2001/apply"
+      },
+      "hiringOrganization": { "name": "MockCorp", "url": "" }
+    },
+    "/job/Nuremberg/Werkstudent-Machine-Learning_2002": {
+      "jobPostingInfo": {
+        "id": "mc2002",
+        "title": "Werkstudent Machine Learning (m/w/d)",
+        "jobDescription": "<p>Train machine learning models in Python for 20 hours per week.</p>",
+        "location": "Nuremberg",
+        "startDate": "2026-11-12",
+        "timeType": "Part time",
+        "remoteType": "Hybrid",
+        "jobReqId": "2002",
+        "externalUrl": "https://mockcorp.wd3.myworkdayjobs.com/External/job/2002/apply"
+      },
+      "hiringOrganization": { "name": "MockCorp", "url": "" }
+    }
+  }
+}

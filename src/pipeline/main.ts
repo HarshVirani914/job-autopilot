@@ -26,9 +26,10 @@
 //   profile at AUTOPILOT_PROFILE is also read for its application_details.
 // AUTOPILOT_RUNBOOKS sets the runbooks folder, one {system}.yml per application system
 //   (default: runbooks), and AUTOPILOT_PROOF where submission proof and flag screenshots
-//   are saved (default: runs/proof). AUTOPILOT_GREENHOUSE_BOARDS replaces the Greenhouse
-//   job-board origin in apply URLs, for the open check and the URL the browser opens
-//   (tests and the acceptance run point it at the mock application site's /greenhouse).
+//   are saved (default: runs/proof). AUTOPILOT_{SYSTEM}_BOARDS (AUTOPILOT_GREENHOUSE_BOARDS,
+//   AUTOPILOT_WORKDAY_BOARDS, ...) replaces that runbook's hosts in apply URLs, for the open
+//   check and the URL the browser opens (tests and the acceptance run point them at the
+//   mock application site's /greenhouse, /workday/mockcorp and /personio/mockgmbh).
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
 //   (default: pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
@@ -48,7 +49,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
-import { defaultApplyingConfig } from "../applying/apply.ts";
+import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
@@ -97,7 +98,7 @@ const server = createPipelineServer(store, {
 }, {
   runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,
   proofDir: env["AUTOPILOT_PROOF"] ?? defaultApplyingConfig.proofDir,
-  origins: { greenhouse: env["AUTOPILOT_GREENHOUSE_BOARDS"] },
+  origins: applyOrigins(env),
 });
 
 const shutdown = async (): Promise<void> => {

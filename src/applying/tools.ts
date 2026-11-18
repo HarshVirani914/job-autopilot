@@ -37,8 +37,8 @@ const runbookShape = z.object({
   hosts: z.array(z.string()),
   closed: z.object({ statuses: z.array(z.number().int()), redirectQuery: z.record(z.string(), z.string()) }),
   success: z.object({
-    urlPattern: z.string(),
-    pageState: z.object({ attribute: z.string(), value: z.string() }).nullable(),
+    urlPattern: z.string().nullable(),
+    pageStates: z.array(z.object({ attribute: z.string(), value: z.string() })),
   }),
   stepCap: z.number().int(),
   uploadOrder: z.array(z.string()),
