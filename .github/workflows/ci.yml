@@ -19,3 +19,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # The review UI's web app (web/): its own dependencies, type check and build.
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build

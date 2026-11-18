@@ -209,6 +209,21 @@ export interface Application {
   flag: Record<string, unknown> | null;
   /** The last tracker write for the job: written, dry-run or failed with the error. */
   tracker: Record<string, unknown> | null;
+  /** Since when Harsh holds the job's browser tab (issue #24); agents leave the browser alone meanwhile. */
+  heldSince: string | null;
+  /** How the agent takes the job back from Harsh: continue from his page, or refill up to the blocking step. */
+  handoff: Handoff | null;
+}
+
+/** What Harsh's Resolve or Done left for the agent (issue #24). */
+export interface Handoff {
+  /** continue: carry on from the page Harsh left the tab on. refill: fill the form up to the blocking page, then hand_over. */
+  mode: "continue" | "refill";
+  /** continue: the page Harsh left the tab on. refill: the blocking page. */
+  url: string | null;
+  /** The flag the job had when Harsh took it, restored by hand_over after a refill. */
+  flag: Record<string, unknown> | null;
+  at: string;
 }
 
 interface ApplicationRow {
@@ -224,6 +239,8 @@ interface ApplicationRow {
   submission: string | null;
   flag: string | null;
   tracker: string | null;
+  held_since: string | null;
+  handoff: string | null;
 }
 
 /** A submitted application, from any run: what an employer's reply is matched against (issue #28). */
@@ -1038,8 +1055,9 @@ export class RunStore {
       if (this.otherApplication(agent) || this.heldApplication(agent)) return undefined;
       const released = this.#db
         .prepare(
-          `${JOB_SELECT} WHERE j.run_id = ? AND j.state = 'released'
-           ORDER BY j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id`,
+          `${JOB_SELECT} LEFT JOIN applications a ON a.run_id = j.run_id AND a.job_id = j.job_id
+           WHERE j.run_id = ? AND j.state = 'released'
+           ORDER BY a.handoff IS NULL, j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id`,
         )
         .all(run.id) as unknown as JobRow[];
       let next: JobRow | undefined;
@@ -1108,6 +1126,39 @@ export class RunStore {
 
   setApplicationTracker(jobId: string, tracker: object): Application {
     return this.#updateApplication(jobId, "tracker = ?", JSON.stringify(tracker));
+  }
+
+  /** Sets or clears what Harsh left for the agent when it takes the job back. */
+  setHandoff(jobId: string, handoff: Omit<Handoff, "at"> | null): Application {
+    const value = handoff === null ? null : JSON.stringify({ ...handoff, at: this.#timestamp() });
+    const run = this.#openRun();
+    this.#db.prepare("UPDATE applications SET handoff = ? WHERE run_id = ? AND job_id = ?").run(value, run.id, jobId);
+    return this.#mustGetApplication(run.id, jobId);
+  }
+
+  /** Marks the job's browser tab as held by Harsh, from now; agents leave the browser alone until releaseTab. */
+  holdTab(jobId: string): Application {
+    const run = this.#openRun();
+    this.#db
+      .prepare("UPDATE applications SET held_since = coalesce(held_since, ?) WHERE run_id = ? AND job_id = ?")
+      .run(this.#timestamp(), run.id, jobId);
+    return this.#mustGetApplication(run.id, jobId);
+  }
+
+  releaseTab(jobId: string): Application {
+    const run = this.#openRun();
+    this.#db.prepare("UPDATE applications SET held_since = NULL WHERE run_id = ? AND job_id = ?").run(run.id, jobId);
+    return this.#mustGetApplication(run.id, jobId);
+  }
+
+  /** The application whose tab Harsh holds in the latest run, if any. */
+  heldTab(): Application | undefined {
+    const run = this.latestRun();
+    if (!run) return undefined;
+    const row = this.#db
+      .prepare("SELECT * FROM applications WHERE run_id = ? AND held_since IS NOT NULL ORDER BY held_since LIMIT 1")
+      .get(run.id) as ApplicationRow | undefined;
+    return row && toApplication(row);
   }
 
   /** Every submitted application of every run, oldest submission first. */
@@ -1338,6 +1389,8 @@ export class RunStore {
     add("postings", "canonical_id", "TEXT");
     add("postings", "removed_at", "TEXT");
     add("postings", "detail_read_at", "TEXT");
+    add("applications", "held_since", "TEXT");
+    add("applications", "handoff", "TEXT");
     // Built after the columns exist. Without them every posting insert (twin lookup),
     // board sweep and job listing scans the whole postings table.
     this.#db.exec(`
@@ -1557,6 +1610,8 @@ function toApplication(r: ApplicationRow): Application {
     submission: json(r.submission),
     flag: json(r.flag),
     tracker: json(r.tracker),
+    heldSince: r.held_since ?? null,
+    handoff: (json(r.handoff ?? null) as Handoff | null) ?? null,
   };
 }
 

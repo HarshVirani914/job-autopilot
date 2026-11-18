@@ -419,6 +419,35 @@ progress (URL, pages, recorded form values, whether Submit was clicked, the scre
 and a `NeedsYou` tracker row; a dry run leaves the tracker alone. `get_application` reads
 a job's application back.
 
+### Needs-you handoff and the review UI
+
+A flagged job waits in the review UI's needs-you queue (`npm run review`, or the
+`review` container on `http://127.0.0.1:6090`) with its reason, the screenshot and the
+page it stopped on. **Resolve** takes the job's browser tab over: when the tab is still
+open (the agent opens every job in a new tab and leaves a flagged one open) it is brought
+to the front for noVNC with a "your turn" banner; when it is gone the job is released with
+a refill request, `next_application` hands it out first with `handoff.mode` `refill`, and
+the agent fills the recorded form values up to the blocking page and calls `hand_over`,
+which puts the job back in needs-you with the banner up. While Harsh holds a tab, the
+browser proxy answers every agent browser call with a refusal and `next_application`
+waits (`wait.reason` `held`). **Done** takes the banner down, hands the tab back and
+releases the job with `handoff.mode` `continue` and the page Harsh left it on; the agent
+takes it first and finishes from that page. **Stop** (or `scripts/autopilot.sh stop`,
+which runs `src/review/stop.ts` in the agent container) stops the run: every run tool and
+every agent browser call is refused until `resume_run`.
+
+When a job needs Harsh while the run window is not open (Harsh is likely awake), the
+pipeline server posts a chat message with the reason, the noVNC link and the review link
+through `AUTOPILOT_CHAT_COMMAND`, a shell command that gets the message on its stdin
+(the Hermes adapter plugs in there); without it the message goes to the server's log.
+
+The review UI is a small JSON API (`src/review/server.ts`) and a React app built with
+shadcn/ui and Tailwind in [`web/`](web/) (`npm run build:web` builds it into `web/dist`).
+It listens on loopback (or the internal Docker network), answers only to the host names
+it is reached by, takes actions only as same-origin JSON requests and never reads the
+vault. Its other views (run summary, provisional text, queued jobs, answers, vault,
+tracker history) come with the morning review.
+
 ### Accounts and verification mail
 
 Sites such as Workday and SuccessFactors need a candidate account per company site. The
@@ -702,6 +731,7 @@ bash scripts/keychain-setup.sh gateway   # once: Hermes.app's sign-in to the gat
 bash scripts/keychain-setup.sh vnc       # once: the noVNC password
 scripts/autopilot.sh up                  # collected set, build, start, keep the Mac awake until 07:00
 scripts/autopilot.sh check               # egress rules, from inside the agent container
+scripts/autopilot.sh stop                # stop the run now (as the review UI's Stop button)
 scripts/autopilot.sh down                # stop; volumes are kept
 ```
 
@@ -710,7 +740,8 @@ scripts/autopilot.sh down                # stop; volumes are kept
 | `agent` | `hermes -p job-autopilot serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only; the Resumes apply skill read-only |
 | `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
 | `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it through the pipeline's browser proxy), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
-| `ingress` | forwards `127.0.0.1:9119` on the Mac to the gateway | internal and a published bridge | none |
+| `review` | the review UI on 6090 (same image as `agent`, its own process; no secrets) | internal only | none; the state volume |
+| `ingress`, `review-ingress` | forward `127.0.0.1:9119` to the gateway and `127.0.0.1:6090` to the review UI | internal and a published bridge | none |
 
 Docker volumes hold Hermes data (`/opt/data`), the run state, logs and outage summaries
 (`/data/state`), the vault (`/data/vault`), the staged uploads (`/staging`, shared with the
@@ -733,6 +764,23 @@ copies the set into the state volume. The check that a posting is still open
 right before applying happens in the browser container, which visits the posting anyway.
 
 ## Credits
+
+- The review UI (`web/`) is built with [shadcn/ui](https://github.com/shadcn-ui/ui)
+  (MIT License, Copyright (c) 2023 shadcn; its component sources were added to
+  `web/src/components/ui/` with the `shadcn` CLI and its `base-nova` style),
+  [Base UI](https://github.com/mui/base-ui) (MIT License),
+  [React and React DOM](https://github.com/facebook/react) (MIT License, Copyright (c)
+  Meta Platforms, Inc. and affiliates), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)
+  and `@tailwindcss/vite` (MIT License, Copyright (c) Tailwind Labs, Inc.),
+  [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) (MIT License),
+  [class-variance-authority](https://github.com/joe-bell/cva) (Apache License 2.0),
+  [cn](https://www.npmjs.com/package/cn) (MIT License),
+  [Lucide](https://github.com/lucide-icons/lucide) icons (ISC License), the
+  [Geist](https://github.com/vercel/geist-font) font through Fontsource (SIL Open Font
+  License 1.1), and built with [Vite](https://github.com/vitejs/vite) and
+  `@vitejs/plugin-react` (MIT License) and TypeScript (Apache License 2.0). All are
+  dependencies of `web/` only; the font is bundled, so the page loads nothing from
+  elsewhere.
 
 - The vault is encrypted with [age-encryption](https://github.com/FiloSottile/typage)
   (typage), BSD 3-Clause License, Copyright 2023 The age Authors; used as a dependency,

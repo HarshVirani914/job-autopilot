@@ -11,7 +11,9 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "pipeline": "node src/pipeline/main.ts",
     "collect": "node src/collect/main.ts",
-    "mock-site": "node src/mock-site/main.ts"
+    "mock-site": "node src/mock-site/main.ts",
+    "review": "node src/review/main.ts",
+    "build:web": "npm --prefix web ci && npm --prefix web run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

@@ -38,6 +38,8 @@ const repo = join(here, "../..");
 const PIPELINE_PASSTHROUGH = [
   "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy", "NODE_USE_ENV_PROXY",
   "PLAYWRIGHT_BROWSERS_PATH", "TZ",
+  // For `hermes send`, the out-of-window needs-you message (AUTOPILOT_CHAT_TARGET, #24).
+  "HERMES_HOME",
 ];
 
 const HEADER = "# Written by job-autopilot (src/hermes/main.ts) at every start of the agent container;\n# edit the generator, not this file.\n";

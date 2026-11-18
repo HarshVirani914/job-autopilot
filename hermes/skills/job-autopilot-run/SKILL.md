@@ -86,9 +86,23 @@ Delegate one applying task (agent `applier-1`) with this brief:
 The job comes with its apply URL, staged documents, personal fields and runbook. Follow
 the runbook: its upload order, step cap, Submit-button rules and CAPTCHA points.
 
+Tabs: open every job in a **new tab** (`browser_tabs` with `action` new, then
+`browser_navigate` to the apply URL), and **leave a flagged job's tab open**: never close
+it or navigate it elsewhere, so Harsh can take it over from the review UI. While Harsh
+holds a tab, every browser call is refused and `next_application` returns `wait` with
+`reason` held: do not use the browser at all, wait and ask again.
+
 1. If `job.submitClickedAt` is set, Submit was already clicked: never click it again.
    Look at the page and either record the submission or `flag_job`.
-2. `browser_navigate` to the apply URL and `browser_snapshot`. Call `record_step` with the
+   If `handoff` is set, Harsh handed the job back:
+   - `handoff.mode` continue: his tab is at `handoff.url`. `browser_tabs` with `action`
+     list, select the tab showing that page, and carry on from it (do not open the apply
+     URL again); call `record_step` for it and go on from step 3.
+   - `handoff.mode` refill: his tab is gone. Open the apply URL in a new tab and fill the
+     form page by page with the values `get_form_values` lists, up to `handoff.url`, the
+     page the job was blocked on. There, call `hand_over` with the `url` and stop: do not
+     go further, the tab is Harsh's now. Then ask `next_application` again.
+2. `browser_navigate` to the apply URL (in the new tab) and `browser_snapshot`. Call `record_step` with the
    `url` for every page you reach, the first one included; when it says `stop`, stop.
 3. Account pages: `get_account` for the email to use. Click into the password field,
    then `fill_password` (you never see or type the password). After signing up or when the
@@ -106,7 +120,8 @@ the runbook: its upload order, step cap, Submit-button rules and CAPTCHA points.
    ends the job instead; do not click.
 7. Anything that needs Harsh (a CAPTCHA, a login you cannot do, a question or page you do
    not understand, an error) is `flag_job` with the `kind` and `detail`, then the next
-   job. Never solve a CAPTCHA, never guess an answer, never click around to find out.
+   job, leaving its tab open. Never solve a CAPTCHA, never guess an answer, never click
+   around to find out.
 8. On LinkedIn, XING, StepStone and Indeed call `use_site` before every job-page view or
    application and do it only when allowed; at the first warning, checkpoint or
    verification prompt call `report_site_warning` and leave that site for the night.

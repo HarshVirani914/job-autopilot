@@ -103,8 +103,11 @@ test("the agent is on the internal network only, and only the proxy joins it to 
   assert.deepEqual(networksOf(service("egress")), ["agent", "egress"]);
   assert.deepEqual(networksOf(service("browser")), ["agent", "browser-internet"]);
   assert.deepEqual(networksOf(service("ingress")), ["agent", "ingress"]);
-  // The ingress forwarder only ever connects to the gateway.
+  assert.deepEqual(networksOf(service("review")), ["agent"]);
+  assert.deepEqual(networksOf(service("review-ingress")), ["agent", "ingress"]);
+  // The ingress forwarders only ever connect to the gateway and the review UI.
   assert.deepEqual(service("ingress").command, ["TCP-LISTEN:9119,fork,reuseaddr", "TCP:agent:9119"]);
+  assert.deepEqual(service("review-ingress").command, ["TCP-LISTEN:6090,fork,reuseaddr", "TCP:review:6090"]);
   // The agent's HTTP clients go through the proxy.
   const env = service("agent").environment ?? {};
   assert.equal(env["HTTPS_PROXY"], "http://egress:3128");
@@ -160,11 +163,18 @@ test("the agent reaches Playwright MCP only through the pipeline's browser proxy
 
 test("published ports listen on the Mac's loopback only", () => {
   const published = Object.entries(compose.services).flatMap(([name, s]) => (s.ports ?? []).map((p) => ({ name, p })));
-  assert.deepEqual(published.map((x) => x.name).sort(), ["browser", "ingress"]);
+  assert.deepEqual(published.map((x) => x.name).sort(), ["browser", "ingress", "review-ingress"]);
   for (const { name, p } of published) {
     assert.equal(typeof p, "string");
     assert.match(String(p), /^127\.0\.0\.1:/, `${name} publishes ${String(p)}`);
   }
+});
+
+test("the review UI mounts only the state volume and gets no secrets", () => {
+  const review = service("review");
+  assert.deepEqual(review.volumes, [{ type: "volume", source: "state", target: "/data/state" }]);
+  assert.equal(review.environment?.["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
+  for (const secret of SECRETS) assert.ok(!(secret in (review.environment ?? {})));
 });
 
 test("noVNC needs a password and accepts WebSockets only from its own page", () => {
