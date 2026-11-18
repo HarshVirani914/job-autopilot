@@ -226,6 +226,67 @@ interface ApplicationRow {
   tracker: string | null;
 }
 
+/** A submitted application, from any run: what an employer's reply is matched against (issue #28). */
+export interface SentApplication {
+  runId: string;
+  jobId: string;
+  system: string;
+  applyUrl: string;
+  company: string;
+  role: string;
+  /** The tracker folder the application was written under, for example applications/Acme_AIIntern; null without a draft. */
+  folder: string | null;
+  /** When the submission was recorded. */
+  submittedAt: string;
+  /** The saved confirmation screenshot, or null when it was deleted. */
+  screenshot: string | null;
+}
+
+export const REPLY_CLASSES = ["confirmation", "rejection", "interview-invite", "other"] as const;
+export type ReplyClass = (typeof REPLY_CLASSES)[number];
+
+/** What was done to the tracker for a reply: set to a status, nothing to do, or failed (retried by the next classify_replies). */
+export interface ReplyTracker {
+  status: "set" | "none" | "failed";
+  to: "Rejected" | "Interviewing" | null;
+  error: string | null;
+}
+
+/** An employer reply that classify_replies has read. The mail's text is never kept. */
+export interface Reply {
+  /** The mail's id in Mailflare. */
+  id: string;
+  receivedAt: string;
+  from: string;
+  class: ReplyClass;
+  /** The application it answers, or null when no single application matched. */
+  runId: string | null;
+  jobId: string | null;
+  company: string | null;
+  role: string | null;
+  /** The mail needs Harsh's eyes: it matched several applications, or reads as a rejection and an invite at once. */
+  needsReview: boolean;
+  tracker: ReplyTracker;
+  screenshotDeleted: boolean;
+  /** When it was classified. */
+  at: string;
+}
+
+interface ReplyRow {
+  id: string;
+  received_at: string;
+  sender: string;
+  class: string;
+  run_id: string | null;
+  job_id: string | null;
+  company: string | null;
+  role: string | null;
+  needs_review: number;
+  tracker: string;
+  screenshot_deleted: number;
+  at: string;
+}
+
 /** A request the current state does not allow; reported to the agent as a tool error. */
 export class StateError extends Error {}
 
@@ -399,6 +460,20 @@ CREATE TABLE IF NOT EXISTS applications (
   flag TEXT,
   tracker TEXT,
   PRIMARY KEY (run_id, job_id)
+);
+CREATE TABLE IF NOT EXISTS replies (
+  id TEXT PRIMARY KEY,
+  received_at TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  class TEXT NOT NULL,
+  run_id TEXT,
+  job_id TEXT,
+  company TEXT,
+  role TEXT,
+  needs_review INTEGER NOT NULL,
+  tracker TEXT NOT NULL,
+  screenshot_deleted INTEGER NOT NULL DEFAULT 0,
+  at TEXT NOT NULL
 );
 `;
 
@@ -1025,6 +1100,104 @@ export class RunStore {
     return this.#updateApplication(jobId, "tracker = ?", JSON.stringify(tracker));
   }
 
+  /** Every submitted application of every run, oldest submission first. */
+  sentApplications(): SentApplication[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT a.run_id, a.job_id, a.system, a.apply_url, a.submission, d.app, d.front_matter, p.company AS posting_company, p.title AS posting_title
+         FROM applications a
+         JOIN jobs j ON j.run_id = a.run_id AND j.job_id = a.job_id AND j.state = 'submitted'
+         LEFT JOIN drafts d ON d.run_id = a.run_id AND d.job_id = a.job_id
+         LEFT JOIN postings p ON p.id = a.job_id`,
+      )
+      .all() as unknown as {
+      run_id: string;
+      job_id: string;
+      system: string;
+      apply_url: string;
+      submission: string | null;
+      app: string | null;
+      front_matter: string | null;
+      posting_company: string | null;
+      posting_title: string | null;
+    }[];
+    const sent: SentApplication[] = [];
+    for (const r of rows) {
+      const submission = r.submission ? (JSON.parse(r.submission) as Record<string, unknown>) : {};
+      const fm = r.front_matter ? (JSON.parse(r.front_matter) as Record<string, unknown>) : {};
+      const company = typeof fm["company"] === "string" && fm["company"] ? fm["company"] : r.posting_company;
+      const role = typeof fm["role"] === "string" && fm["role"] ? fm["role"] : r.posting_title;
+      if (!company || typeof submission["at"] !== "string") continue;
+      sent.push({
+        runId: r.run_id,
+        jobId: r.job_id,
+        system: r.system,
+        applyUrl: r.apply_url,
+        company,
+        role: role ?? "",
+        folder: r.app ? `applications/${r.app}` : null,
+        submittedAt: submission["at"],
+        screenshot: typeof submission["screenshot"] === "string" ? submission["screenshot"] : null,
+      });
+    }
+    return sent.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  }
+
+  /** Forgets the screenshot path of a submission whose file was deleted. */
+  clearScreenshot(runId: string, jobId: string): void {
+    const row = this.#db.prepare("SELECT submission FROM applications WHERE run_id = ? AND job_id = ?").get(runId, jobId) as
+      | { submission: string | null }
+      | undefined;
+    if (!row?.submission) return;
+    const submission = { ...(JSON.parse(row.submission) as Record<string, unknown>), screenshot: null, screenshotDeletedAt: this.#timestamp() };
+    this.#db.prepare("UPDATE applications SET submission = ? WHERE run_id = ? AND job_id = ?").run(JSON.stringify(submission), runId, jobId);
+  }
+
+  hasReply(id: string): boolean {
+    return this.#db.prepare("SELECT 1 FROM replies WHERE id = ?").get(id) !== undefined;
+  }
+
+  /** Records a classified reply once; a reply with the same id is left as it was. */
+  addReply(reply: Omit<Reply, "at">): Reply {
+    const at = this.#timestamp();
+    this.#db
+      .prepare(
+        `INSERT OR IGNORE INTO replies (id, received_at, sender, class, run_id, job_id, company, role, needs_review, tracker, screenshot_deleted, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        reply.id,
+        reply.receivedAt,
+        reply.from,
+        reply.class,
+        reply.runId,
+        reply.jobId,
+        reply.company,
+        reply.role,
+        reply.needsReview ? 1 : 0,
+        JSON.stringify(reply.tracker),
+        reply.screenshotDeleted ? 1 : 0,
+        at,
+      );
+    return this.#mustGetReply(reply.id);
+  }
+
+  setReplyTracker(id: string, tracker: ReplyTracker): Reply {
+    this.#db.prepare("UPDATE replies SET tracker = ? WHERE id = ?").run(JSON.stringify(tracker), id);
+    return this.#mustGetReply(id);
+  }
+
+  /** Every reply read so far, newest first. */
+  replies(): Reply[] {
+    return (this.#db.prepare("SELECT * FROM replies ORDER BY received_at DESC, id").all() as unknown as ReplyRow[]).map(toReply);
+  }
+
+  #mustGetReply(id: string): Reply {
+    const row = this.#db.prepare("SELECT * FROM replies WHERE id = ?").get(id) as ReplyRow | undefined;
+    if (!row) throw new Error(`Reply ${id} vanished from the store.`);
+    return toReply(row);
+  }
+
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
   transaction<T>(fn: () => T): T {
     this.#db.exec("BEGIN IMMEDIATE");
@@ -1237,6 +1410,23 @@ function toRun(row: RunRow): Run {
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     stopReason: row.stop_reason,
+  };
+}
+
+function toReply(r: ReplyRow): Reply {
+  return {
+    id: r.id,
+    receivedAt: r.received_at,
+    from: r.sender,
+    class: r.class as ReplyClass,
+    runId: r.run_id,
+    jobId: r.job_id,
+    company: r.company,
+    role: r.role,
+    needsReview: r.needs_review === 1,
+    tracker: JSON.parse(r.tracker) as ReplyTracker,
+    screenshotDeleted: r.screenshot_deleted === 1,
+    at: r.at,
   };
 }
 

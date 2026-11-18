@@ -6,14 +6,14 @@
 // Greenhouse form itself.
 
 import assert from "node:assert/strict";
-import { existsSync, openAsBlob, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, refused, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, PNG, refused, submitForm, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 
 // The mock site's MockCo board: 1001 open, 1002 closed (redirect to ?error=true),
@@ -106,30 +106,6 @@ function trackerRows(resumes: string): { company: string; status: string; channe
   return existsSync(file) ? ((parse(readFileSync(file, "utf8")) ?? []) as { company: string; status: string; channel: string; notes: string }[]) : [];
 }
 
-/** What the browser does on Submit: posts the Greenhouse form with the staged CV, and follows the redirect. */
-async function submitForm(handed: Handed): Promise<{ url: string; page: string }> {
-  assert.ok(handed.job && handed.staging);
-  const cv = handed.staging.documents.find((d) => d.id === "cv");
-  assert.ok(cv, "the CV is staged");
-  const form = new FormData();
-  for (const [name, value] of Object.entries({
-    first_name: "Harsh",
-    last_name: "Virani",
-    email: "applicant@example.test",
-    phone: "+49 000 000000",
-    question_work_authorization: "Yes",
-    question_notice_period: "Two weeks",
-  })) {
-    form.set(name, value);
-  }
-  form.set("resume", await openAsBlob(cv.path, { type: "application/pdf" }), cv.name);
-  const posted = await fetch(handed.job.applyUrl, { method: "POST", body: form, redirect: "manual" });
-  const location = posted.headers.get("location");
-  assert.ok(location, `the form redirects after Submit (HTTP ${posted.status})`);
-  const url = new URL(location, handed.job.applyUrl).toString();
-  const page = await (await fetch(url)).text();
-  return { url, page };
-}
 
 describe("next_application", () => {
   test("hands out open jobs only: closed postings are skipped by status and by the ?error=true redirect", async (t) => {
