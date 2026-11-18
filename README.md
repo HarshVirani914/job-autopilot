@@ -515,6 +515,36 @@ hour and without an open run: replies arrive days after a night, and reading the
 touches neither a job board nor the browser, so they are in the daytime tool list of the
 run window gate.
 
+### Retention
+
+Personal data must not pile up (spec story 79). `run_retention()` deletes what is due
+and lists it (`deleted`, with a `kind` for each: `step-artefact`, `staging`,
+`agent-log`, `failed-draft`, `unselected-job`). The server runs the same sweep when a
+run starts, and `record_submission` deletes the finished application's own artefacts
+right away, so nothing depends on an agent calling the tool.
+
+- **When an application finishes** (submitted, or skipped after the open check or in a
+  dry run): its step screenshots (everything in `{AUTOPILOT_PROOF}/{run}/{job}/` but
+  the two files below) and its staged uploads in `{AUTOPILOT_STAGING}/{job}/`.
+- **After 15 days at the latest**: any step screenshot or flag screenshot in the proof
+  folder, any staged upload folder, any file in `{AUTOPILOT_LOGS}` (default
+  `runs/logs`, where the agent harness writes its logs and step screenshots), the
+  Resumes application folder of a job whose draft failed (never started applying, never
+  sent), and the scraped postings of jobs that were never selected (no draft, no
+  application) that no run touched and no board listed for 15 days. A flag screenshot
+  of a job still waiting for Harsh is kept until then.
+- **Never deleted**: the sent CV and cover letter (the application folder under
+  `Resumes/applications/`), the confirmation page (`confirmation.html`), and the
+  confirmation screenshot (`final.png`) until its confirmation mail is matched;
+  `classify_replies` deletes that one then (see Replies), retention never does.
+
+Age is the file's modification time (a posting's last sighting, a job's last state
+change) against the server clock. Deletion is confined to the proof, staging, agent log
+and `Resumes/applications` folders: every path is resolved first and refused outside its
+folder, and a link is removed itself, never followed. `run_retention` is in the
+daytime tool list of the run window gate: it touches no job board and no browser, and
+Harsh may call it in the morning.
+
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
@@ -524,7 +554,7 @@ These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
 `get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
 (`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
-re-stage a job Harsh fixes in the day), and `classify_replies` and `get_replies` (replies
+re-stage a job Harsh fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
 arrive days later and are read in the morning); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
