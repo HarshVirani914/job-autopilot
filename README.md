@@ -417,6 +417,62 @@ progress (URL, pages, recorded form values, whether Submit was clicked, the scre
 and a `NeedsYou` tracker row; a dry run leaves the tracker alone. `get_application` reads
 a job's application back.
 
+### Accounts and verification mail
+
+Sites such as Workday and SuccessFactors need a candidate account per company site. The
+agent creates it itself with the dedicated Mailflare address, never with Harsh's own:
+`accounts.address` in `pipeline.yml` (default `jobs@harshvirani.dev`), and
+`accounts.reserve` for a site that blocks the first address (null until Harsh creates
+that mailbox and allows it for the Mailflare key). The CV, the letters and the email
+field of application forms keep the profile's own address; the account tools never
+touch them.
+
+| Tool | What it does |
+| --- | --- |
+| `get_account` | The account for the site open in the browser: the email to sign up or sign in with, whether it exists yet |
+| `fill_password` | Type the site's password into the focused password field; on first use make a new unique password and store it with the email. Never returns it |
+| `use_reserve_address` | Move a site that refused the address to the reserve address with a new password; once |
+| `get_verification` | The links (to the job's own site only) and codes in mail from the system's sender to the account address since a time at most 30 minutes back; nothing else of the mail |
+
+The site is always the host of the page open in the agent's browser, and it must belong
+to the job the agent holds (the apply URL's host or one of its runbook's hosts), so a
+page elsewhere can never have a password typed into it. `fill_password` also refuses
+unless the focused element is a password field, and checks afterwards that all 24
+characters landed in it.
+
+**The vault** (`AUTOPILOT_VAULT`, `/data/vault/vault.age` in the stack) is an
+age-encrypted YAML file with one entry per site: login email, password and created date.
+It is encrypted to the age identity in `AUTOPILOT_VAULT_KEY` (from the Keychain), so
+Harsh can read it with `age -d -i <key file> vault.age`. Passwords are 24 random
+characters with an upper- and lower-case letter, a digit and a symbol, unique per site.
+The server removes the vault and Mailflare keys from its environment once read, and no
+tool result or log line holds a password.
+
+**The browser proxy.** Playwright's page snapshots show the value of every text field,
+password fields included, so the agent would read a password in its first snapshot
+after `fill_password`. The agent harness therefore reaches Playwright MCP only through
+the pipeline server's browser proxy (`AUTOPILOT_BROWSER_PROXY`, `127.0.0.1:8932`, in
+front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://browser:8931`). It passes every request
+through and replaces each vault password with `<secret>` in every answer, event streams
+included. It also remembers the browser session the agent works in, and `fill_password`
+presses the keys in that session, so they go to the agent's own tab and the answers come
+to the server only. Not covered: a page that talks the agent into reading a password
+field and transforming its value in `browser_evaluate`.
+
+**Verification mail** is read through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
+`MAILFLARE_MCP_KEY`), with a key limited to the dedicated mailbox and to reading. Only
+the metadata of recent mail is listed (inbox and spam); a body is opened only for mail
+to the site's account address, inside the window, from a sender in the runbook's
+`mail_from` (addresses or `@domain`, subdomains included; `AUTOPILOT_{SYSTEM}_MAIL_FROM`
+replaces it, for the mock site). Workday's and SuccessFactors' senders are not yet
+checked against live mail.
+
+`test/accounts.test.ts` takes a Workday job of the mock application site through these
+tools with a fake Playwright MCP behind the proxy and a fake Mailflare server over the
+mock site's mailbox: the account is created and verified with what the tools typed and
+returned, mail from other senders, to other addresses or before the window is never
+opened, and no password appears in any tool result, browser answer or server log.
+
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
@@ -513,7 +569,7 @@ scripts/autopilot.sh down                # stop; volumes are kept
 | --- | --- | --- | --- |
 | `agent` | `hermes serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
 | `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
-| `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp`, noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
+| `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it through the pipeline's browser proxy), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
 | `ingress` | forwards `127.0.0.1:9119` on the Mac to the gateway | internal and a published bridge | none |
 
 Docker volumes hold Hermes data (`/opt/data`), the run state, logs and outage summaries
@@ -536,6 +592,10 @@ copies the set into the state volume. The check that a posting is still open
 right before applying happens in the browser container, which visits the posting anyway.
 
 ## Credits
+
+- The vault is encrypted with [age-encryption](https://github.com/FiloSottile/typage)
+  (typage), BSD 3-Clause License, Copyright 2023 The age Authors; used as a dependency,
+  no code copied.
 
 - The runbook format in `runbooks/` (success detection, upload order, Submit-button and
   CAPTCHA notes per application system) is modelled on the site notes the AIHawk

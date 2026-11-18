@@ -54,7 +54,12 @@ services:
       NO_PROXY: browser,localhost,127.0.0.1
       no_proxy: browser,localhost,127.0.0.1
       NODE_USE_ENV_PROXY: "1"
-      PLAYWRIGHT_MCP_URL: http://browser:8931/mcp
+      # The agent harness reaches Playwright MCP only through the pipeline server's browser
+      # proxy (#23), which removes vault passwords from every answer and types them for
+      # fill_password; the proxy forwards to the browser container.
+      PLAYWRIGHT_MCP_URL: http://127.0.0.1:8932/mcp
+      AUTOPILOT_BROWSER_UPSTREAM: http://browser:8931
+      AUTOPILOT_BROWSER_PROXY: 127.0.0.1:8932
       # The pipeline server's LISA proxy (#17): Hermes's provider points at
       # http://127.0.0.1:4100/v1 (same container), the proxy calls LISA with the key.
       AUTOPILOT_LISA_API: ${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}

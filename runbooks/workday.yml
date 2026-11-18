@@ -46,10 +46,15 @@ demographics:
   - The Voluntary Disclosures (and, on some sites, Self Identify) step asks gender, ethnicity, veteran status and disability. Look each up with resolve_questions and pick the form's equivalent, such as "I do not wish to answer" when it says prefer not to say.
   - The same step usually has a required terms checkbox; tick it only when it consents to processing this application's data, and flag the job with kind unknown-question otherwise.
 
+# Who sends the account verification mail; get_verification reads mail from these only.
+# Tenants send from their own address on myworkday.com. Not yet checked against live mail.
+mail_from:
+  - "@myworkday.com"
+
 captcha:
   - Account creation can show a CAPTCHA. Never solve it; flag the job with kind captcha.
 
 notes:
-  - Applying needs an account per company site. Create it with the dedicated mailbox address, fill the password with fill_password(site), and verify it through the link or code that get_verification returns. A login wall that needs anything else is flagged with kind login.
+  - Applying needs an account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never Harsh's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
   - Progress is saved per account and job, so after a restart, sign in again and continue at the first open step; steps cannot be skipped.
   - Autofill with Resume fills My Experience from the CV; check every entry it made, or choose Apply Manually.

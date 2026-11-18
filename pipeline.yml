@@ -34,3 +34,11 @@ caps:
 pacing:
   min_gap_seconds: 20
   max_gap_seconds: 60
+
+# The Mailflare addresses the agent creates ATS accounts with (Workday, SuccessFactors
+# and similar). reserve stays null until a portal blocks the first address and Harsh
+# creates a second mailbox (and allows it for the Mailflare key). CVs, letters and the
+# email field of application forms keep the profile's own address.
+accounts:
+  address: jobs@harshvirani.dev
+  reserve: null
