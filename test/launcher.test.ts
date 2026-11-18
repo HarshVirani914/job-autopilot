@@ -56,6 +56,8 @@ function setup(): Setup {
     mkdirSync(join(resumes, dir), { recursive: true });
   }
   writeFileSync(join(resumes, "library/provisional.yml"), "items: []\n");
+  mkdirSync(join(resumes, ".claude/skills/apply"), { recursive: true });
+  writeFileSync(join(resumes, ".claude/skills/apply/SKILL.md"), "---\nname: apply\n---\n");
   writeFileSync(join(resumes, "cv/node_modules/playwright/package.json"), '{\n  "name": "playwright",\n  "version": "1.2.3"\n}\n');
   const stubs = join(tmp, "bin");
   mkdirSync(stubs);
@@ -206,6 +208,14 @@ test("up refuses to start when a mount source is missing, rather than letting Do
     assert.equal(run.status, 1);
     assert.match(run.output, /provisional\.yml/);
     assert.equal(run.docker.length, 0);
+
+    // The apply skill the Hermes job profile links in (#27) is checked the same way.
+    writeFileSync(join(s.resumes, "library/provisional.yml"), "items: []\n");
+    rmSync(join(s.resumes, ".claude/skills/apply"), { recursive: true });
+    const noSkill = launch(s, ["up", "--no-fetch"]);
+    assert.equal(noSkill.status, 1);
+    assert.match(noSkill.output, /no apply skill at .*\.claude\/skills\/apply/);
+    assert.equal(noSkill.docker.length, 0);
   } finally {
     rmSync(s.tmp, { recursive: true, force: true });
   }
