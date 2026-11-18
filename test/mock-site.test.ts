@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
+import { Browser as SiteBrowser } from "./mock-browser.ts";
 
 let site: MockSite;
 let clock = new Date("2026-11-15T23:00:00Z");
@@ -21,31 +22,10 @@ beforeEach(async () => {
   assert.equal(res.status, 204);
 });
 
-/** A browser with a cookie jar that does not follow redirects on its own. */
-class Browser {
-  readonly #cookies = new Map<string, string>();
-
-  async request(path: string, init: RequestInit = {}): Promise<{ status: number; location: string | null; body: string }> {
-    const headers = new Headers(init.headers);
-    if (this.#cookies.size > 0) {
-      headers.set("cookie", [...this.#cookies].map(([k, v]) => `${k}=${v}`).join("; "));
-    }
-    const res = await fetch(new URL(path, site.url), { ...init, headers, redirect: "manual" });
-    for (const cookie of res.headers.getSetCookie()) {
-      const [pair] = cookie.split(";");
-      const at = pair?.indexOf("=") ?? -1;
-      if (pair !== undefined && at > 0) this.#cookies.set(pair.slice(0, at), pair.slice(at + 1));
-    }
-    return { status: res.status, location: res.headers.get("location"), body: await res.text() };
-  }
-
-  get(path: string) {
-    return this.request(path);
-  }
-
-  post(path: string, form: FormData | Record<string, string>) {
-    const body = form instanceof FormData ? form : new URLSearchParams(form);
-    return this.request(path, { method: "POST", body });
+/** A browser on the mock site started for these tests. */
+class Browser extends SiteBrowser {
+  constructor() {
+    super(site.url);
   }
 }
 
