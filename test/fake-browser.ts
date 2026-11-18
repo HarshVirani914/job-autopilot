@@ -1,0 +1,106 @@
+// A fake Playwright MCP server for the account tests: one shared page (as with
+// --shared-browser-context) with a URL and a focused field, served over Streamable HTTP
+// with event-stream answers like the real one. Its answers follow Playwright MCP's:
+// browser_snapshot shows the focused field's value (the real snapshot shows the value
+// of every text field, password fields included), browser_evaluate runs the function
+// against the fake page and prints the result as JSON, and browser_press_key names the
+// key it pressed. So a test sees what the agent would see through the proxy.
+
+import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { z } from "zod";
+
+export interface Field {
+  tagName: string;
+  type: string;
+  label: string;
+  value: string;
+}
+
+export class FakeBrowser {
+  url = "about:blank";
+  focused: Field | null = null;
+  /** Every field typed into since the last reset, in focus order. */
+  readonly fields: Field[] = [];
+  /** Tool names called, in order, by any session. */
+  readonly calls: string[] = [];
+  readonly #sessions = new Map<string, StreamableHTTPServerTransport>();
+  #server: Server | undefined;
+  #origin = "";
+
+  get origin(): string {
+    return this.#origin;
+  }
+
+  /** Focuses a new, empty field, as a click into it would. */
+  focus(type: string, label = type): Field {
+    const field = { tagName: "INPUT", type, label, value: "" };
+    this.focused = field;
+    this.fields.push(field);
+    return field;
+  }
+
+  reset(): void {
+    this.url = "about:blank";
+    this.focused = null;
+    this.fields.length = 0;
+    this.calls.length = 0;
+  }
+
+  async start(): Promise<void> {
+    this.#server = createServer((req, res) => void this.#handle(req, res));
+    await new Promise<void>((resolve) => this.#server?.listen(0, "127.0.0.1", resolve));
+    this.#origin = `http://127.0.0.1:${(this.#server.address() as AddressInfo).port}`;
+  }
+
+  async close(): Promise<void> {
+    for (const transport of this.#sessions.values()) await transport.close();
+    this.#server?.closeAllConnections();
+    await new Promise<void>((resolve) => this.#server?.close(() => resolve()));
+  }
+
+  async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const id = req.headers["mcp-session-id"];
+    const existing = typeof id === "string" ? this.#sessions.get(id) : undefined;
+    if (existing) return existing.handleRequest(req, res);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (sid) => void this.#sessions.set(sid, transport),
+    });
+    await this.#mcp().connect(transport);
+    await transport.handleRequest(req, res);
+  }
+
+  #mcp(): McpServer {
+    const server = new McpServer({ name: "fake-playwright", version: "0.0.0" });
+    const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
+    server.registerTool("browser_navigate", { inputSchema: { url: z.string() } }, ({ url }) => {
+      this.calls.push("browser_navigate");
+      this.url = url;
+      this.focused = null;
+      return text(`### Page\n- Page URL: ${url}`);
+    });
+    server.registerTool("browser_snapshot", {}, () => {
+      this.calls.push("browser_snapshot");
+      const field = this.focused ? `\n- textbox "${this.focused.label}" [active] [ref=e2]: ${this.focused.value}` : "";
+      return text(`### Page\n- Page URL: ${this.url}\n### Snapshot\n\`\`\`yaml\n- generic [ref=e1]:${field}\n\`\`\``);
+    });
+    server.registerTool("browser_evaluate", { inputSchema: { function: z.string() } }, (args) => {
+      this.calls.push("browser_evaluate");
+      const page = { activeElement: this.focused ?? null };
+      const run = new Function("document", "location", `return (${args.function})();`) as (d: unknown, l: unknown) => unknown;
+      const value = run(page, { href: this.url });
+      return text(`### Result\n${JSON.stringify(value, null, 2)}\n### Ran Playwright code\n\`\`\`js\nawait page.evaluate('...');\n\`\`\``);
+    });
+    server.registerTool("browser_press_key", { inputSchema: { key: z.string() } }, ({ key }) => {
+      this.calls.push("browser_press_key");
+      if (this.focused && key.length === 1) this.focused.value += key;
+      return text(`### Ran Playwright code\n\`\`\`js\n// Press ${key}\nawait page.keyboard.press('${key}');\n\`\`\``);
+    });
+    return server;
+  }
+}

@@ -41,7 +41,7 @@ demographics:
   - JOIN forms rarely ask demographic questions; look up any optional one with resolve_questions.
 
 captcha:
-  - JOIN may ask to confirm the email address with a link or code before sending; get it with get_verification. A CAPTCHA is never solved; flag the job with kind captcha.
+  - JOIN may ask to confirm the email address with a link or code before sending. It goes to Harsh's own address, which the agent cannot read, so flag the job with kind login. A CAPTCHA is never solved; flag the job with kind captcha.
 
 notes:
   - JOIN may offer to create a candidate account; apply without one where the form allows, and flag the job with kind login when it insists on a password-based sign-in.

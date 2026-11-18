@@ -28,7 +28,11 @@ import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.
 import { registerAnswerTools } from "../answers/tools.ts";
 import { defaultApplyingConfig, type ApplyingConfig } from "../applying/apply.ts";
 import { registerApplyingTools } from "../applying/tools.ts";
+import type { AccountsDeps } from "../accounts/accounts.ts";
+import { registerAccountTools } from "../accounts/tools.ts";
+import { Vault } from "../accounts/vault.ts";
 import { gateJobs } from "../gate/gate.ts";
+import { loadPipelineConfig } from "../pacing/config.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
@@ -313,6 +317,9 @@ const stagingOutput = {
     .nullable(),
 };
 
+/** What the account tools need from main.ts. */
+export type AccountsSetup = Pick<AccountsDeps, "vault" | "browser" | "mail" | "mailFrom">;
+
 export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
@@ -323,6 +330,8 @@ export function createPipelineServer(
   answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
   staging: StagingConfig = defaultStagingConfig,
   applying: ApplyingConfig = defaultApplyingConfig,
+  // main.ts passes the vault, the browser proxy and Mailflare; without them every account tool is refused.
+  accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
@@ -716,11 +725,18 @@ export function createPipelineServer(
   );
 
   registerAnswerTools(server, store, answers);
-  registerApplyingTools(server, store, {
+  const applyingDeps = {
     applying,
     staging: { ...staging, resumesDir: tailoring.resumesDir },
     answers,
     tracker: tailoring,
+    now: discovery.now,
+  };
+  registerApplyingTools(server, store, applyingDeps);
+  registerAccountTools(server, store, {
+    ...accounts,
+    config: () => loadPipelineConfig(pacing.configPath),
+    applying: applyingDeps,
     now: discovery.now,
   });
   registerSiteTools(server, store, pacing);

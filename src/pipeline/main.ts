@@ -42,9 +42,25 @@
 //   models (default lisa-pro and lisa-vision). AUTOPILOT_SUMMARY_DIR sets where a run
 //   stopped by a LISA outage writes its summary (default: runs/summaries).
 //   AUTOPILOT_LISA_TIME_SCALE runs the controller's clock faster, for tests (default 1).
+// AUTOPILOT_VAULT sets the age-encrypted vault (default: runs/vault.age) and
+//   AUTOPILOT_VAULT_KEY the age identity that opens it (AGE-SECRET-KEY-1...).
+// AUTOPILOT_BROWSER_UPSTREAM sets Playwright MCP's origin (for example http://browser:8931)
+//   and turns on the browser proxy, which the agent harness uses as its Playwright MCP
+//   server; AUTOPILOT_BROWSER_PROXY sets where it listens, host:port (default
+//   127.0.0.1:8932). It removes vault passwords from every answer and lets fill_password
+//   type in the agent's browser session.
+// MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY set the Mailflare MCP server get_verification
+//   reads the dedicated mailbox through. AUTOPILOT_{SYSTEM}_MAIL_FROM (a comma-separated
+//   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
+//   The vault and Mailflare keys are removed from the environment once read, so no cv
+//   command the server starts inherits them.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+
+import { BrowserProxy } from "../accounts/browser-proxy.ts";
+import { MailflareSource } from "../accounts/mailflare.ts";
+import { Vault } from "../accounts/vault.ts";
 
 import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
@@ -70,6 +86,17 @@ const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.r
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const lisa = await lisaFromEnv(env, store);
+const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
+const mailflareUrl = env["MAILFLARE_MCP_URL"];
+const mailflareKey = env["MAILFLARE_MCP_KEY"];
+delete env["AUTOPILOT_VAULT_KEY"];
+delete env["MAILFLARE_MCP_KEY"];
+const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
+const browser = upstream ? new BrowserProxy(upstream, () => vault.secrets()) : null;
+if (browser) {
+  const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932");
+  await browser.listen(port, host);
+}
 const server = createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
@@ -99,11 +126,17 @@ const server = createPipelineServer(store, {
   runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,
   proofDir: env["AUTOPILOT_PROOF"] ?? defaultApplyingConfig.proofDir,
   origins: applyOrigins(env),
+}, {
+  vault,
+  browser,
+  mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
+  mailFrom: mailSenders(env),
 });
 
 const shutdown = async (): Promise<void> => {
   await server.close();
   await lisa?.proxy.close();
+  await browser?.close();
   store.close();
   limits.close();
   process.exit(0);
@@ -112,3 +145,19 @@ process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
 await server.connect(new StdioServerTransport());
+
+/** The senders from AUTOPILOT_{SYSTEM}_MAIL_FROM: AUTOPILOT_WORKDAY_MAIL_FROM sets workday's. */
+function mailSenders(vars: NodeJS.ProcessEnv): Partial<Record<string, string[]>> {
+  const senders: Partial<Record<string, string[]>> = {};
+  for (const [name, value] of Object.entries(vars)) {
+    const m = /^AUTOPILOT_([A-Z0-9]+)_MAIL_FROM$/.exec(name);
+    if (m?.[1] && value) senders[m[1].toLowerCase()] = value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  }
+  return senders;
+}
+
+function splitHostPort(value: string): [string, number] {
+  const m = /^(.*):(\d+)$/.exec(value);
+  if (!m) throw new Error(`AUTOPILOT_BROWSER_PROXY is not host:port: ${value}`);
+  return [(m[1] as string).replace(/^\[(.*)\]$/, "$1"), Number(m[2])];
+}

@@ -39,6 +39,12 @@ export interface PipelineConfig {
   /** The gap after an action on a site before the next one is drawn between these. */
   minGapSeconds: number;
   maxGapSeconds: number;
+  /**
+   * The Mailflare addresses ATS accounts are created with (spec "Accounts and email"):
+   * address for every site, reserve (null until Harsh creates it) for a site that blocks
+   * the first. CVs, letters and application forms keep the profile's own address.
+   */
+  accounts: { address: string; reserve: string | null };
 }
 
 /** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 each. */
@@ -53,6 +59,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   },
   minGapSeconds: 20,
   maxGapSeconds: 60,
+  accounts: { address: "jobs@harshvirani.dev", reserve: null },
 };
 
 export class PipelineConfigError extends Error {}
@@ -81,6 +88,7 @@ const schema = z.object({
   pacing: z
     .object({ min_gap_seconds: z.number().min(0).optional(), max_gap_seconds: z.number().min(0).optional() })
     .optional(),
+  accounts: z.object({ address: z.email().optional(), reserve: z.email().nullable().optional() }).optional(),
 });
 
 /** Reads the config at `path`; a file that does not exist gives the defaults. */
@@ -128,12 +136,20 @@ export function loadPipelineConfig(path: string): PipelineConfig {
       `The pipeline config ${path} is invalid: pacing: max_gap_seconds (${maxGapSeconds}) is less than min_gap_seconds (${minGapSeconds})`,
     );
   }
+  const accounts = {
+    address: raw.accounts?.address ?? d.accounts.address,
+    reserve: raw.accounts?.reserve === undefined ? d.accounts.reserve : raw.accounts.reserve,
+  };
+  if (accounts.reserve !== null && accounts.reserve.toLowerCase() === accounts.address.toLowerCase()) {
+    throw new PipelineConfigError(`The pipeline config ${path} is invalid: accounts: reserve must differ from address`);
+  }
   return {
     timezone: raw.timezone ?? d.timezone,
     runWindow,
     caps,
     minGapSeconds,
     maxGapSeconds,
+    accounts,
   };
 }
 
