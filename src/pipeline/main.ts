@@ -58,6 +58,8 @@
 //   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
 //   The vault and Mailflare keys are removed from the environment once read, so no cv
 //   command the server starts inherits them.
+// AUTOPILOT_LOGS sets the folder the agent harness writes its logs and step screenshots to
+//   (default: runs/logs); retention deletes files in it after 15 days.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -74,6 +76,7 @@ import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
+import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -140,7 +143,7 @@ const server = createPipelineServer(store, {
   browser,
   mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
   mailFrom: mailSenders(env),
-});
+}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir);
 
 const shutdown = async (): Promise<void> => {
   await server.close();

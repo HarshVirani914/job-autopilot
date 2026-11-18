@@ -89,6 +89,12 @@ export class PipelineHarness {
     return tools.map((t) => t.name).sort();
   }
 
+  /** Each tool with the names of its arguments. */
+  async listToolSchemas(): Promise<{ name: string; args: string[] }[]> {
+    const { tools } = await this.#mustClient().listTools();
+    return tools.map((t) => ({ name: t.name, args: Object.keys(t.inputSchema.properties ?? {}) }));
+  }
+
   async call(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
     const raw = (await this.#mustClient().callTool({ name, arguments: args })) as CallToolResult;
     const first = raw.content[0];

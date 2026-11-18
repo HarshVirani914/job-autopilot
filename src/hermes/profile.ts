@@ -1,0 +1,155 @@
+// The Hermes job profile (issue #27): the thin harness adapter. It turns the agent
+// container's settings into Hermes Agent 0.23.1's config.yaml for the `job-autopilot`
+// profile, and an inert config for the container's default profile. The pipeline server
+// and Playwright (through the pipeline's redacting proxy) are the only tools the job
+// profile has; docs/hermes.md records what each setting does in Hermes and how that was
+// checked.
+
+export const PROFILE_NAME = "job-autopilot";
+
+/**
+ * Every Hermes 0.23.1 toolset that drives a browser, the desktop or the Hermes.app window,
+ * runs commands or code, reads or writes files, reaches the web, keeps memory across runs,
+ * schedules work or talks to other services. `agent.disabled_toolsets` is subtracted last,
+ * from every session's tools (desktop, cron, delegated children), whatever turned them on.
+ */
+export const DISABLED_TOOLSETS: readonly string[] = [
+  "browser", "computer_use", "desktop_ui", "project", "catalog", "terminal", "file", "code_execution",
+  "web", "search", "x_search", "vision", "video", "image_gen", "video_gen", "tts", "cronjob", "kanban",
+  "connections", "memory", "session_search", "clarify", "discord", "discord_admin", "feishu_doc", "feishu_drive",
+];
+
+/** The built-in toolsets the job profile keeps: loading skills, a task list, and delegation. */
+export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
+
+/** Playwright MCP tools left out: a page script could read a password back past the proxy's redaction. */
+export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "browser_run_code", "browser_install"];
+
+/** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s, Hermes's own deadline is 420 s. */
+const PIPELINE_TIMEOUT = 400;
+
+/** How Hermes reaches the pipeline server: a stdio subprocess (v1), or its own container over HTTP (#52). */
+export type PipelineServer =
+  | { transport: "stdio"; command: string; args: string[]; env: string[] }
+  | { transport: "http"; url: string; tokenEnv: string };
+
+export interface JobProfileOptions {
+  pipeline: PipelineServer;
+  /** Playwright MCP as the pipeline's browser proxy serves it. */
+  playwrightUrl: string;
+  /** The pipeline's LISA proxy, OpenAI-compatible (`.../v1`). */
+  modelUrl: string;
+  model: string;
+  visionModel: string;
+  /** Read-only skill folders: the orchestration skill's, and the Resumes apply skill's. */
+  skillDirs: string[];
+}
+
+type Config = Record<string, unknown>;
+
+/** Settings both profiles share: no terminal on the host, every command denied, nothing waits for an answer. */
+function lockedDown(toolsets: string[]): Config {
+  return {
+    platform_toolsets: { cli: toolsets, cron: toolsets },
+    agent: { disabled_toolsets: [...DISABLED_TOOLSETS] },
+    terminal: {
+      // No Docker socket reaches the agent container, so this backend cannot run a command;
+      // the terminal toolset is off as well.
+      backend: "docker",
+      docker_mount_cwd_to_workspace: false,
+      docker_forward_env: [],
+    },
+    approvals: {
+      mode: "manual",
+      timeout: 30,
+      cron_mode: "deny",
+      unattended_mode: "deny",
+      single_query_mode: "deny",
+      deny: ["*"],
+    },
+    memory: { memory_enabled: false, user_profile_enabled: false },
+  };
+}
+
+export function jobProfile(o: JobProfileOptions): Config {
+  const base = lockedDown([...BUILTIN_TOOLSETS, "pipeline", "playwright"]);
+  return {
+    model: { provider: "lisa", default: o.model },
+    providers: {
+      lisa: {
+        base_url: o.modelUrl,
+        api_mode: "chat_completions",
+        default_model: o.model,
+        request_timeout_seconds: 300,
+        stale_timeout_seconds: 300,
+      },
+    },
+    fallback_providers: [{ provider: "lisa", model: o.visionModel }],
+    ...base,
+    mcp_servers: {
+      pipeline: pipelineServer(o.pipeline),
+      playwright: {
+        url: o.playwrightUrl,
+        timeout: 120,
+        tools: { exclude: [...PLAYWRIGHT_EXCLUDED] },
+      },
+    },
+    delegation: {
+      max_concurrent_children: 8,
+      max_spawn_depth: 1,
+      orchestrator_enabled: false,
+      subagent_auto_approve: false,
+      inherit_mcp_toolsets: true,
+    },
+    skills: { creation_nudge_interval: 0, external_dirs: o.skillDirs },
+  };
+}
+
+function pipelineServer(p: PipelineServer): Config {
+  if (p.transport === "http") {
+    return { url: p.url, headers: { Authorization: `Bearer \${${p.tokenEnv}}` }, timeout: PIPELINE_TIMEOUT };
+  }
+  // A stdio server gets only the variables listed here (and Hermes's safe defaults). Each is a
+  // reference Hermes resolves from its own environment, so no value is written to the file.
+  return {
+    command: p.command,
+    args: p.args,
+    env: Object.fromEntries(p.env.map((name) => [name, `\${${name}}`])),
+    timeout: PIPELINE_TIMEOUT,
+  };
+}
+
+/** The container's default profile: no model, no tools, no MCP servers, so a chat there can do nothing. */
+export function inertProfile(): Config {
+  return { ...lockedDown([]), mcp_servers: {}, skills: { creation_nudge_interval: 0 } };
+}
+
+/** Why a job profile must not be written: Playwright not behind the proxy, or a host-acting toolset left on. */
+export function checkJobProfile(config: Config, expect: { browserProxy: string; browserUpstream: string | undefined }): string[] {
+  const problems: string[] = [];
+  const servers = (config["mcp_servers"] ?? {}) as Record<string, Config>;
+  const names = Object.keys(servers).sort();
+  if (names.join(",") !== "pipeline,playwright") problems.push(`MCP servers must be pipeline and playwright only, not ${names.join(", ")}`);
+  const url = parseUrl(servers["playwright"]?.["url"]);
+  if (!url) {
+    problems.push("Playwright MCP has no valid URL");
+  } else {
+    if (url.host !== expect.browserProxy) {
+      problems.push(`Playwright MCP must be the pipeline's browser proxy (${expect.browserProxy}), not ${url.host}`);
+    }
+    const upstream = parseUrl(expect.browserUpstream);
+    if (upstream && url.host === upstream.host) problems.push(`Playwright MCP points at the browser container (${url.host}), past the browser proxy`);
+  }
+  const disabled = ((config["agent"] as Config | undefined)?.["disabled_toolsets"] ?? []) as string[];
+  for (const name of DISABLED_TOOLSETS) if (!disabled.includes(name)) problems.push(`toolset ${name} is not disabled`);
+  return problems;
+}
+
+function parseUrl(value: unknown): URL | null {
+  if (typeof value !== "string") return null;
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
