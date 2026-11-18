@@ -122,7 +122,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Use a job board",
       description:
-        "Call before each job-page view (action view) or application (action apply) on LinkedIn, XING, StepStone or Indeed in the logged-in browser; do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
+        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action view: search pages and job pages) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
       inputSchema: { site: z.enum(SITES), action: z.enum(SITE_ACTIONS) },
       outputSchema: { site: siteShape },
     },
@@ -138,7 +138,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Report a site warning",
       description:
-        "Report the first sign that a job board is watching: a warning, a security checkpoint or a verification prompt (CAPTCHA, code, unusual-activity notice). The site is stopped for the rest of the night: use_site refuses it until the next night. Do not try to get past the prompt; leave the page and flag the job for Harsh. Works at any hour; the first report of a night is kept (first false when the site was already stopped).",
+        "Report the first sign that a job board is watching: a warning, a security checkpoint, a verification prompt (CAPTCHA, code, unusual-activity notice) or a login wall (kind login: the session is logged out; never log in yourself). The site is stopped for the rest of the night: use_site refuses it until the next night. Do not try to get past the prompt; leave the page and flag the job for Harsh. Works at any hour; the first report of a night is kept (first false when the site was already stopped).",
       inputSchema: {
         site: z.enum(SITES),
         kind: z.enum(WARNING_KINDS),

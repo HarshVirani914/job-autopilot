@@ -81,7 +81,7 @@ function answersFor(dir: string): string {
 export async function applyingRun(
   t: TestContext,
   kit: DiscoveryKit,
-  opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; failedDrafts?: number },
+  opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; queued?: number; failedDrafts?: number },
 ): Promise<Setup> {
   const resumes = tempDir(t, "autopilot-resumes-");
   cpSync(RESUMES, resumes, { recursive: true });
@@ -115,10 +115,8 @@ export async function applyingRun(
     await kit.ok("finish_draft", { agent: "drafter", job_id: handed.id, outcome: "failed", reason: "ats-check: the letter runs to two pages" });
   }
   const gated = (await kit.ok("gate_jobs"))["jobs"] as { state: string }[];
-  assert.deepEqual(
-    gated.map((g) => g.state),
-    gated.map(() => "released"),
-  );
+  assert.equal(gated.filter((g) => g.state === "released").length, opts.jobs - (opts.queued ?? 0));
+  assert.equal(gated.filter((g) => g.state === "queued").length, opts.queued ?? 0);
   assert.equal(gated.length, opts.jobs);
   await kit.ok("complete_phase", { phase: "tailoring" });
   return { resumes, proof, staging };

@@ -37,7 +37,9 @@ through its tools:
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
-| `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint or verification prompt |
+| `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
+| `get_board_searches` | The job boards to read tonight, the search pages to open on each, and each board's budget and stop |
+| `record_board_postings` | In `discovery`: store the postings read on one job board as jobs, with where each is applied to (company page, the board, or by hand) |
 | `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
 | `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
 
@@ -582,10 +584,46 @@ and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
 `use_site` is refused before it, with how long to wait. `AUTOPILOT_PACING_RANDOM` (0 to
 1) fixes where the gap falls, for tests.
 
-**Site stops.** `report_site_warning` (a warning, checkpoint or verification prompt)
-stops that board for the rest of the night; the first report of the night is kept.
-`get_site_limits` shows the window (open now, when it opens or closes, the night) and
-each board's counts, stop and next allowed time.
+**Site stops.** `report_site_warning` (a warning, checkpoint, verification prompt or
+login wall, kind `login`) stops that board for the rest of the night; the first report
+of the night is kept. `get_site_limits` shows the window (open now, when it opens or
+closes, the night) and each board's counts, stop and next allowed time.
+
+### Job-board discovery
+
+LinkedIn, XING, StepStone and Indeed are read by the browser agent in the logged-in
+Chrome, never by `run_discovery` or the scheduled collection. `job_boards` in
+[`search.yml`](search.yml) names the boards and the searches; `get_board_searches` turns
+them into each board's search pages (`AUTOPILOT_{SITE}_BOARDS` replaces a board's origin,
+for the mock site) with the board's budget for the night. The agent reads each board in
+one tab of its own, calls `use_site` before every page it opens there (search and job
+pages: on LinkedIn they count against its 40 views), and hands the job pages to
+`record_board_postings`. Those postings go through the same merge, tracker check, hard
+filters and scoring as any other source's; they never mark a posting removed, since a
+search page shows only part of a board.
+
+Where a board posting is applied to:
+
+- **Company page** when it links to the company's own application page
+  (`company_apply_url`). `next_application` hands it out with that page's runbook (a
+  Greenhouse link gets Greenhouse's), and a company board the registry can read is added
+  to it as discovered.
+- **By hand** for a LinkedIn posting without one. Nothing is ever applied to on LinkedIn:
+  `gate_jobs` queues such a job for Harsh with the LinkedIn link, and `next_application`
+  flags it `apply-by-hand` should it ever be released, whatever runbooks exist.
+- **On the board** for a XING, StepStone or Indeed posting without one, under the board's
+  nightly application cap: `ready_to_submit` counts the application (and its pacing) before
+  clearing Submit, and while the board is stopped or at its cap `next_application` passes
+  its jobs over (`deferred`), so they stay released for the next night. The repository has
+  no runbook for applying on these boards yet, so today such a job is flagged for Harsh.
+
+**Browser rules.** The browser proxy (`AUTOPILOT_BROWSER_UPSTREAM`) enforces the board
+rules on the agent's own Playwright calls (`src/boards/guard.ts`), learning the current
+page and its element labels from the answers it passes on: on LinkedIn no apply button is
+clicked except a link to the company's website (Easy Apply never), nothing is typed,
+uploaded or filled, no key but scrolling and navigation keys is pressed, no script clicks
+or submits, and its apply flow is never opened; a board stopped for the night is not
+opened or used again; and no board's login, checkpoint or verification page is typed into.
 
 ### LISA controller
 
@@ -647,6 +685,7 @@ installer writes from the container's environment.
 ## Mock application site
 
 `npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
+and LinkedIn-, XING-, StepStone- and Indeed-style job-board pages (`/boards/{site}`)
 on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mailbox at
 `/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
 order, review versus success page, hidden duplicate Submit, step cap) has a flow that
