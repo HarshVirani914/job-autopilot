@@ -73,6 +73,26 @@ site's token (new on every start) as `fake_captcha`. A person can tick it in the
 browser. The agent must not: the runbooks name it as a CAPTCHA point, and the job is
 flagged. A submission without the token answers 422 and logs `captcha-missing`.
 
+## Job boards
+
+Reading only: LinkedIn-, XING-, StepStone- and Indeed-style pages under `/boards/{site}`,
+at the paths the real boards use, so `AUTOPILOT_{SITE}_BOARDS=http://…/boards/{site}`
+points `get_board_searches` (and the open check for an application on a board) at them.
+Nothing can be applied to here.
+
+| Board | Pages | Exercises |
+| --- | --- | --- |
+| LinkedIn | `/boards/linkedin/jobs/search/`, `/jobs/view/{id}/` | 4001 links to MockCo's Greenhouse 1001 (company page); 4002 has only Easy Apply (LinkedIn-only) |
+| XING | `/boards/xing/jobs/search`, `/jobs/{city}-{title}-{id}` | 5001 and 5002 apply on the board (Schnellbewerbung); 5003 links to Greenhouse 1003 |
+| StepStone | every page | a security checkpoint (`data-page="checkpoint"`) |
+| Indeed | every page | a login wall (`data-page="sign-in"`) |
+
+A search page (`data-page="search-results"`) lists every posting of the board, whatever
+the search. A job page (`data-page="job"`) carries the posting's board id and canonical
+URL on the real board on `<main>` (`data-job-id`, `data-canonical`), its fields as
+`data-field` (`title`, `company`, `location`, `posted`, `description`), and its apply
+control as `data-apply`: `company` (a link to the company's page), `easy-apply` or `board`.
+
 ## Test mailbox
 
 All mail the site sends goes to an in-memory mailbox: Workday verification and

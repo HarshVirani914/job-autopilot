@@ -14,6 +14,7 @@ import {
   type AdapterContext,
   type BoardResult,
   type Posting,
+  type PostingSource,
   type Source,
   type SourceApis,
 } from "./posting.ts";
@@ -71,7 +72,7 @@ export interface SourceRef {
 }
 
 export interface BoardReport {
-  system: Source;
+  system: PostingSource;
   board: string;
   /** Where the postings came from: the collected set, or a read of the board now. */
   origin: "collected" | "local";
@@ -94,12 +95,25 @@ export interface BoardReport {
   error: string | null;
 }
 
-interface Context {
+/** What evaluating a posting reads: the profile's logistics and skills, search.yml, the tracker and the clock. */
+export interface DiscoveryContext {
   logistics: Logistics;
   search: SearchConfig;
   skills: string[];
   tracker: TrackerRow[];
   now: Date;
+}
+
+type Context = DiscoveryContext;
+
+export function discoveryContext(config: DiscoveryConfig): DiscoveryContext {
+  return {
+    logistics: loadLogistics(config.profilePath),
+    search: loadSearch(config.searchPath),
+    skills: loadSkills(config.profilePath),
+    tracker: loadTracker(config.trackerPath),
+    now: config.now(),
+  };
 }
 
 /**
@@ -153,13 +167,7 @@ export async function runDiscovery(
   collected: CollectedSet | null = null,
 ): Promise<BoardReport[]> {
   const run = store.runningRunIn("discovery");
-  const ctx: Context = {
-    logistics: loadLogistics(config.profilePath),
-    search: loadSearch(config.searchPath),
-    skills: loadSkills(config.profilePath),
-    tracker: loadTracker(config.trackerPath),
-    now: config.now(),
-  };
+  const ctx = discoveryContext(config);
 
   const complete = new Map<string, CollectedBoard>();
   for (const b of collected?.boards ?? []) if (b.error === null) complete.set(boardKeyOf(b.system, b.board), b);
@@ -221,7 +229,7 @@ function adapterContext(store: RunStore, search: SearchConfig, config: Discovery
  * has it), and which other boards its postings' apply URLs name, which the registry
  * gains as discovered.
  */
-function noteInRegistry(store: RunStore, source: SourceRef, read: BoardResult, pruneAfter: number): BoardReport["discovered"] {
+export function noteInRegistry(store: RunStore, source: { system: PostingSource; board: string }, read: BoardResult, pruneAfter: number): BoardReport["discovered"] {
   if (isBoardSystem(source.system)) store.recordBoardCheck(source.system, source.board, checkOf(read), pruneAfter);
   const own = isBoardSystem(source.system) ? boardKey(source.system, source.board) : null;
   const discovered: BoardReport["discovered"] = [];
@@ -372,13 +380,18 @@ export function fetchInParallel<T, R>(
   };
 }
 
-/** Stores one board's postings as jobs of the run and evaluates the new and changed ones. */
-function storeBoard(
+/**
+ * Stores one board's postings as jobs of the run and evaluates the new and changed ones.
+ * Only a complete read (`complete`, by default when the board gave no error) marks the
+ * board's postings it no longer lists as removed; a job board's search pages never do.
+ */
+export function storeBoard(
   store: RunStore,
-  source: SourceRef,
+  source: { system: PostingSource; board: string },
   board: BoardResult,
   ctx: Context,
   seen: Map<string, { firstSeen: string; lastSeen: string }> | null,
+  complete: boolean = board.error === null,
 ): BoardReport {
   const report: BoardReport = {
     system: source.system,
@@ -413,7 +426,7 @@ function storeBoard(
       evaluate(store, jobId, ctx, report);
     }
     // Only a complete read shows what is gone; a failed or partial one removes nothing.
-    if (board.error === null) {
+    if (complete) {
       report.removed = store.markRemoved(source.system, source.board, new Set(board.postings.map((p) => p.id)));
       for (const id of report.removed) {
         const posting = store.posting(id);

@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 
+import type { Site } from "../pacing/config.ts";
 import type { Fetched, HostLimiter } from "./limiter.ts";
 
 export const SOURCES = [
@@ -21,11 +22,14 @@ export const SOURCES = [
 ] as const;
 export type Source = (typeof SOURCES)[number];
 
+/** Where a posting was found: a source an adapter reads, or a job board the browser reads (issue #26). */
+export type PostingSource = Source | Site;
+
 /** A posting as an adapter returns it, before the store adds first seen and last seen. */
 export interface NormalisedPosting {
   /** Stable id: a hash of the source and the source's own posting id. */
   id: string;
-  source: Source;
+  source: PostingSource;
   /** The source's own id for the posting (Greenhouse: the job id). */
   sourceId: string;
   /** The board or feed the posting was read from (Greenhouse: the board token). */
@@ -136,7 +140,7 @@ export function boardError(failed: Extract<Fetched, { ok: false }>): string {
 
 /** Builds the normalised posting: stable id and content hash from the fields. */
 export function normalised(
-  source: Source,
+  source: PostingSource,
   sourceId: string,
   board: string,
   fields: Pick<NormalisedPosting, "company" | "title" | "location" | "description">,
@@ -146,7 +150,7 @@ export function normalised(
   return { id: stableId(source, sourceId), source, sourceId, board, ...fields, postedAt, applyUrl, contentHash: contentHash(fields) };
 }
 
-export function stableId(source: Source, sourceId: string): string {
+export function stableId(source: PostingSource, sourceId: string): string {
   return `job-${sha256(`${source}:${sourceId}`).slice(0, 20)}`;
 }
 
