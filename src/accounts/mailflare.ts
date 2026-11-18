@@ -10,10 +10,13 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { AccountsError } from "./vault.ts";
 
 export interface Mail {
+  /** Stable across reads: the mailbox and Mailflare's id for the mail. */
+  id: string;
   /** The sender's bare address, lower case. */
   from: string;
   /** ISO timestamp. */
   receivedAt: string;
+  subject: string;
   text: string;
 }
 
@@ -24,6 +27,8 @@ export interface MailQuery {
   until: Date;
   /** Whether a sender's bare address (lower case) is the expected one. */
   from: (address: string) => boolean;
+  /** Mail whose id this accepts is left unread: no body is opened for it. */
+  skip?: (id: string) => boolean;
 }
 
 /** Where verification mail is read from. */
@@ -39,6 +44,7 @@ interface ListedEmail {
   id: string;
   from: string | null;
   to: string | null;
+  subject?: string | null;
   createdAt: string | number;
 }
 
@@ -87,8 +93,16 @@ export class MailflareSource implements MailSource {
             if (!addresses(email.to).includes(query.to.toLowerCase())) continue;
             const from = addresses(email.from)[0];
             if (!from || !query.from(from)) continue;
+            const id = `${box.id}:${email.id}`;
+            if (query.skip?.(id)) continue;
             const full = (await call("get_email", { mailboxId: box.id, emailId: email.id })) as { text?: unknown };
-            found.push({ from, receivedAt: at.toISOString(), text: typeof full.text === "string" ? full.text : "" });
+            found.push({
+              id,
+              from,
+              receivedAt: at.toISOString(),
+              subject: typeof email.subject === "string" ? email.subject : "",
+              text: typeof full.text === "string" ? full.text : "",
+            });
           }
           // Newest first: stop once the page reaches mail older than the window.
           const oldest = listed.emails.at(-1);
