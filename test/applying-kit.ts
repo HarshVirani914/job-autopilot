@@ -2,7 +2,7 @@
 // (every job released) up to phase applying, and short ways to play the browser agent.
 
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -148,4 +148,29 @@ async function draft(kit: DiscoveryKit, agent: string): Promise<void> {
 export function refused(res: ToolResult, pattern: RegExp): void {
   assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
   assert.match(res.text, pattern);
+}
+
+/** What the browser does on Submit: posts the Greenhouse form with the staged CV, and follows the redirect. */
+export async function submitForm(handed: Handed): Promise<{ url: string; page: string }> {
+  assert.ok(handed.job && handed.staging);
+  const cv = handed.staging.documents.find((d) => d.id === "cv");
+  assert.ok(cv, "the CV is staged");
+  const form = new FormData();
+  for (const [name, value] of Object.entries({
+    first_name: "Harsh",
+    last_name: "Virani",
+    email: "applicant@example.test",
+    phone: "+49 000 000000",
+    question_work_authorization: "Yes",
+    question_notice_period: "Two weeks",
+  })) {
+    form.set(name, value);
+  }
+  form.set("resume", await openAsBlob(cv.path, { type: "application/pdf" }), cv.name);
+  const posted = await fetch(handed.job.applyUrl, { method: "POST", body: form, redirect: "manual" });
+  const location = posted.headers.get("location");
+  assert.ok(location, `the form redirects after Submit (HTTP ${posted.status})`);
+  const url = new URL(location, handed.job.applyUrl).toString();
+  const page = await (await fetch(url)).text();
+  return { url, page };
 }
