@@ -1,0 +1,298 @@
+// The applying tools of the pipeline server (issue #21): hand the browser agent the
+// next released job, count its pages, resolve its screening questions, clear it to
+// click Submit once, and record the submission proof or a flag for Harsh.
+
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+import { AnswersError } from "../answers/bank.ts";
+import { PERSONAL_FIELDS } from "../answers/personal.ts";
+import { DocumentsError } from "../documents/config.ts";
+import { StateError, type RunStore } from "../pipeline/store.ts";
+import {
+  FLAG_KINDS,
+  flagJob,
+  nextApplication,
+  readyToSubmit,
+  recordStep,
+  recordSubmission,
+  resolveQuestions,
+  type ApplyingDeps,
+} from "./apply.ts";
+import { ApplyingError } from "./runbook.ts";
+
+const agent = z.string().min(1).describe("The calling agent's own name; a job is applied to only by the agent it was handed to.");
+const jobId = z.string().min(1);
+
+const openCheckShape = z.object({
+  status: z.enum(["open", "closed", "unknown"]),
+  url: z.string(),
+  httpStatus: z.number().int().nullable(),
+  detail: z.string(),
+});
+
+const runbookShape = z.object({
+  system: z.string(),
+  hosts: z.array(z.string()),
+  closed: z.object({ statuses: z.array(z.number().int()), redirectQuery: z.record(z.string(), z.string()) }),
+  success: z.object({
+    urlPattern: z.string(),
+    pageState: z.object({ attribute: z.string(), value: z.string() }).nullable(),
+  }),
+  stepCap: z.number().int(),
+  uploadOrder: z.array(z.string()),
+  submitButton: z.array(z.string()),
+  demographics: z.array(z.string()),
+  captcha: z.array(z.string()),
+  notes: z.array(z.string()),
+});
+
+const stagingShape = z.object({
+  jobId: z.string(),
+  folder: z.string(),
+  language: z.string(),
+  roleType: z.string(),
+  documents: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      path: z.string(),
+      from: z.enum(["documents", "application"]),
+      source: z.string(),
+      language: z.string().nullable(),
+      pages: z.number().int(),
+      bytes: z.number().int(),
+    }),
+  ),
+  skipped: z.array(z.object({ id: z.string(), reason: z.string() })),
+  anlagen: z.object({ name: z.string(), path: z.string(), pages: z.number().int(), order: z.array(z.string()) }),
+  letter: z
+    .object({
+      language: z.string(),
+      salutation: z.string(),
+      paragraphs: z.array(z.string()),
+      closing: z.string(),
+      signature: z.string(),
+      text: z.string(),
+    })
+    .nullable(),
+});
+
+const nextOutput = {
+  job: z
+    .object({
+      id: z.string(),
+      title: z.string().nullable(),
+      company: z.string().nullable(),
+      location: z.string().nullable(),
+      system: z.string(),
+      applyUrl: z.string(),
+      folder: z.string().nullable(),
+      roleType: z.string().nullable(),
+      language: z.string().nullable(),
+      attempts: z.number().int(),
+      submitClickedAt: z.string().nullable(),
+      openCheck: openCheckShape.nullable(),
+    })
+    .nullable(),
+  resumed: z.boolean(),
+  runbook: runbookShape.nullable(),
+  staging: stagingShape.nullable(),
+  personal: z.array(
+    z.object({ field: z.enum(PERSONAL_FIELDS), status: z.enum(["answered", "unknown", "withheld"]), value: z.string().nullable() }),
+  ),
+  setAside: z.array(z.object({ id: z.string(), state: z.enum(["skipped", "needs-you", "failed"]), reason: z.string() })),
+  wait: z.object({ reason: z.literal("busy"), detail: z.string(), retryAfterSeconds: z.number().int() }).nullable(),
+};
+
+const applicationShape = z.object({
+  jobId: z.string(),
+  agent: z.string(),
+  system: z.string(),
+  applyUrl: z.string(),
+  claimedAt: z.string(),
+  attempts: z.number().int(),
+  openCheck: z.record(z.string(), z.unknown()).nullable(),
+  steps: z.array(z.object({ url: z.string(), note: z.string().nullable(), at: z.string() })),
+  submitClickedAt: z.string().nullable(),
+  submission: z.record(z.string(), z.unknown()).nullable(),
+  flag: z.record(z.string(), z.unknown()).nullable(),
+  tracker: z.record(z.string(), z.unknown()).nullable(),
+});
+
+const trackerShape = z.object({ status: z.enum(["written", "dry-run", "failed"]), error: z.string().nullable() });
+const screenshot = z.string().min(1).describe("A PNG screenshot of the page, base64.");
+
+export function registerApplyingTools(server: McpServer, store: RunStore, deps: ApplyingDeps): void {
+  server.registerTool(
+    "next_application",
+    {
+      title: "Next job to apply to",
+      description:
+        "In phase applying: hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left.",
+      inputSchema: { agent },
+      outputSchema: nextOutput,
+    },
+    async ({ agent }) => guardedAsync(async () => result({ ...(await nextApplication(store, deps, agent)) })),
+  );
+
+  server.registerTool(
+    "record_step",
+    {
+      title: "Record a page",
+      description:
+        "Count one page of the application the agent holds (every page it reaches, the first form page included). Past the runbook's step cap the job is flagged for Harsh (step-cap) and stop is true: stop working on it and ask next_application for the next job.",
+      inputSchema: {
+        agent,
+        job_id: jobId,
+        url: z.string().min(1).describe("The page's URL."),
+        note: z.string().min(1).optional().describe("What the page is, for example 'application form' or 'review page'."),
+      },
+      outputSchema: {
+        steps: z.number().int(),
+        stepCap: z.number().int(),
+        stop: z.boolean(),
+        state: z.enum(["applying", "needs-you"]),
+      },
+    },
+    ({ agent, job_id, url, note }) => guarded(() => result({ ...recordStep(store, deps, agent, job_id, url, note ?? null) })),
+  );
+
+  server.registerTool(
+    "resolve_questions",
+    {
+      title: "Resolve screening questions",
+      description:
+        "Look up every screening question the form shows in Harsh's approved answers.yml, before filling any. Each comes back answered (with the entry and match) or unknown; an optional diversity or disability question the bank does not cover is answered \"Prefer not to say\" by rule. When any question is unknown the job is flagged for Harsh with those questions (flagged true, state needs-you): fill nothing more and ask next_application for the next job. Never guess an answer.",
+      inputSchema: {
+        agent,
+        job_id: jobId,
+        questions: z
+          .array(z.object({ question: z.string().min(1).describe("Exactly as the form shows it."), required: z.boolean() }))
+          .min(1),
+        url: z.string().min(1).optional().describe("The page the questions are on, saved with a flag."),
+      },
+      outputSchema: {
+        answers: z.array(
+          z.object({
+            question: z.string(),
+            required: z.boolean(),
+            status: z.enum(["answered", "unknown"]),
+            answer: z.string().nullable(),
+            source: z.enum(["answers", "rule"]).nullable(),
+            ref: z.string().nullable(),
+            match: z.enum(["exact", "normalised"]).nullable(),
+          }),
+        ),
+        flagged: z.boolean(),
+        state: z.enum(["applying", "needs-you"]),
+      },
+    },
+    ({ agent, job_id, questions, url }) =>
+      guarded(() => result({ ...resolveQuestions(store, deps, agent, job_id, questions, url ?? null) })),
+  );
+
+  server.registerTool(
+    "ready_to_submit",
+    {
+      title: "Ready to submit",
+      description:
+        "Call right before clicking the real Submit button, with every field filled and recorded. submit true: click it now, exactly once, then call record_submission with the page you land on (or flag_job if it is not the confirmation). In a dry run submit is false and the job ends here as skipped: do not click. Refused when Submit was already clicked for the job (an earlier attempt or before a crash): never click it again.",
+      inputSchema: { agent, job_id: jobId },
+      outputSchema: {
+        submit: z.boolean(),
+        dryRun: z.boolean(),
+        state: z.enum(["applying", "skipped"]),
+        submitClickedAt: z.string().nullable(),
+      },
+    },
+    ({ agent, job_id }) => guarded(() => result({ ...readyToSubmit(store, agent, job_id) })),
+  );
+
+  server.registerTool(
+    "record_submission",
+    {
+      title: "Record submission",
+      description:
+        "After the Submit click: give the URL and HTML of the page you landed on and a screenshot. Success is decided by the runbook's rule, the URL or the page-state attribute, never by wording: a thank-you text on another page is refused, and then flag the job. On success the screenshot and confirmation page are saved as proof, the job is submitted and the tracker row becomes Submitted (channel autopilot); a tracker failure is reported but the job stays submitted. Refused in a dry run and before ready_to_submit.",
+      inputSchema: {
+        agent,
+        job_id: jobId,
+        url: z.string().min(1),
+        page: z.string().min(1).describe("The page's HTML."),
+        screenshot,
+      },
+      outputSchema: {
+        state: z.literal("submitted"),
+        by: z.enum(["url", "page-state"]),
+        proof: z.object({ folder: z.string(), screenshot: z.string(), page: z.string() }),
+        tracker: trackerShape,
+      },
+    },
+    ({ agent, job_id, url, page, screenshot }) =>
+      guarded(() => result({ ...recordSubmission(store, deps, { agent, jobId: job_id, url, page, screenshot }) })),
+  );
+
+  server.registerTool(
+    "flag_job",
+    {
+      title: "Flag job for Harsh",
+      description:
+        "Stop applying to the job and hand it to Harsh: a CAPTCHA (never solve one), a login, a page you do not understand, an error, or anything else that needs him. The job becomes needs-you with the reason, and its progress is saved: the URL, the pages gone through, the form values recorded so far, whether Submit was clicked, and the screenshot. The tracker row becomes NeedsYou (not in a dry run). Then ask next_application for the next job.",
+      inputSchema: {
+        agent,
+        job_id: jobId,
+        kind: z.enum(FLAG_KINDS),
+        detail: z.string().min(1).describe("What blocks the job, in one line."),
+        url: z.string().min(1).optional(),
+        screenshot: screenshot.optional(),
+      },
+      outputSchema: { application: applicationShape },
+    },
+    ({ agent, job_id, kind, detail, url, screenshot }) =>
+      guarded(() =>
+        result({ application: flagJob(store, deps, agent, job_id, { kind, detail, url: url ?? null, screenshot: screenshot ?? null }) }),
+      ),
+  );
+
+  server.registerTool(
+    "get_application",
+    {
+      title: "Get application",
+      description:
+        "Read a job's application in the latest run: the agent, apply URL, open check, pages recorded, when Submit was clicked, the submission proof or the flag with its saved progress, and the last tracker write. application is null when the job was never handed out for applying.",
+      inputSchema: { job_id: jobId },
+      outputSchema: { application: applicationShape.nullable() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ job_id }) => guarded(() => result({ application: store.application(job_id) ?? null })),
+  );
+}
+
+function result(structuredContent: Record<string, unknown>): CallToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }], structuredContent };
+}
+
+function refusal(error: unknown): CallToolResult {
+  if (error instanceof ApplyingError || error instanceof StateError || error instanceof AnswersError || error instanceof DocumentsError) {
+    return { content: [{ type: "text", text: error.message }], isError: true };
+  }
+  throw error;
+}
+
+function guarded(fn: () => CallToolResult): CallToolResult {
+  try {
+    return fn();
+  } catch (error) {
+    return refusal(error);
+  }
+}
+
+async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
+  try {
+    return await fn();
+  } catch (error) {
+    return refusal(error);
+  }
+}

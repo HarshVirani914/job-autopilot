@@ -184,6 +184,48 @@ interface ProposalRow {
   at: string;
 }
 
+/**
+ * One job's application in the browser (issue #21): which agent holds it, the open
+ * check, the pages it went through, when Submit was clicked, and how it ended.
+ */
+export interface Application {
+  jobId: string;
+  agent: string;
+  /** The application system whose runbook applies, for example greenhouse. */
+  system: string;
+  /** The URL the browser agent opens. */
+  applyUrl: string;
+  claimedAt: string;
+  /** How often the job was handed out; a job Harsh releases again after a flag gets another attempt. */
+  attempts: number;
+  openCheck: Record<string, unknown> | null;
+  /** Every page recorded with record_step in the current attempt, oldest first. */
+  steps: { url: string; note: string | null; at: string }[];
+  /** Set once, when the agent was cleared to click Submit; never reset, so a resumed job is not submitted twice. */
+  submitClickedAt: string | null;
+  /** The proof of a submission: final URL, how success was detected, the saved files. */
+  submission: Record<string, unknown> | null;
+  /** Why the job needs Harsh, with the saved form progress. */
+  flag: Record<string, unknown> | null;
+  /** The last tracker write for the job: written, dry-run or failed with the error. */
+  tracker: Record<string, unknown> | null;
+}
+
+interface ApplicationRow {
+  job_id: string;
+  agent: string;
+  system: string;
+  apply_url: string;
+  claimed_at: string;
+  attempts: number;
+  open_check: string | null;
+  steps: string;
+  submit_clicked_at: string | null;
+  submission: string | null;
+  flag: string | null;
+  tracker: string | null;
+}
+
 /** A request the current state does not allow; reported to the agent as a tool error. */
 export class StateError extends Error {}
 
@@ -341,6 +383,22 @@ CREATE TABLE IF NOT EXISTS form_values (
   resolved TEXT,
   matches_resolved INTEGER,
   at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS applications (
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  job_id TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  system TEXT NOT NULL,
+  apply_url TEXT NOT NULL,
+  claimed_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 1,
+  open_check TEXT,
+  steps TEXT NOT NULL DEFAULT '[]',
+  submit_clicked_at TEXT,
+  submission TEXT,
+  flag TEXT,
+  tracker TEXT,
+  PRIMARY KEY (run_id, job_id)
 );
 `;
 
@@ -868,6 +926,105 @@ export class RunStore {
     }));
   }
 
+  /** The applying job `agent` holds in the running run, if any. */
+  heldApplication(agent: string): Application | undefined {
+    const run = this.runningRunIn("applying");
+    const row = this.#db
+      .prepare(
+        `SELECT a.* FROM applications a JOIN jobs j ON j.run_id = a.run_id AND j.job_id = a.job_id
+         WHERE a.run_id = ? AND a.agent = ? AND j.state = 'applying' ORDER BY a.claimed_at, a.job_id LIMIT 1`,
+      )
+      .get(run.id, agent) as ApplicationRow | undefined;
+    return row && toApplication(row);
+  }
+
+  /** The applying job another agent than `agent` holds, if any: one application runs at a time. */
+  otherApplication(agent: string): Application | undefined {
+    const run = this.runningRunIn("applying");
+    const row = this.#db
+      .prepare(
+        `SELECT a.* FROM applications a JOIN jobs j ON j.run_id = a.run_id AND j.job_id = a.job_id
+         WHERE a.run_id = ? AND a.agent <> ? AND j.state = 'applying' LIMIT 1`,
+      )
+      .get(run.id, agent) as ApplicationRow | undefined;
+    return row && toApplication(row);
+  }
+
+  /**
+   * Moves the best released job to applying and hands it to `agent`, in one transaction
+   * so two server processes never hand out one job. `target` names the job's system and
+   * apply URL. A job handed out before (released again after a flag) keeps the time
+   * Submit was clicked. Undefined when no job is released, or another agent applies now.
+   */
+  claimApplication(agent: string, target: (job: Job) => { system: string; applyUrl: string }): Application | undefined {
+    return this.transaction(() => {
+      const run = this.runningRunIn("applying");
+      if (this.otherApplication(agent) || this.heldApplication(agent)) return undefined;
+      const next = this.#db
+        .prepare(
+          `${JOB_SELECT} WHERE j.run_id = ? AND j.state = 'released'
+           ORDER BY j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id LIMIT 1`,
+        )
+        .get(run.id) as JobRow | undefined;
+      if (!next) return undefined;
+      const { system, applyUrl } = target(this.#toJob(next));
+      this.moveJob(next.job_id, "applying");
+      this.#db
+        .prepare(
+          `INSERT INTO applications (run_id, job_id, agent, system, apply_url, claimed_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (run_id, job_id) DO UPDATE SET agent = excluded.agent, system = excluded.system,
+             apply_url = excluded.apply_url, claimed_at = excluded.claimed_at, attempts = attempts + 1,
+             open_check = NULL, steps = '[]', flag = NULL`,
+        )
+        .run(run.id, next.job_id, agent, system, applyUrl, this.#timestamp());
+      return this.#mustGetApplication(run.id, next.job_id);
+    });
+  }
+
+  /** A job's application in the latest run, or undefined when it was never handed out. */
+  application(jobId: string): Application | undefined {
+    const run = this.latestRun();
+    if (!run) return undefined;
+    const row = this.#db.prepare("SELECT * FROM applications WHERE run_id = ? AND job_id = ?").get(run.id, jobId) as
+      | ApplicationRow
+      | undefined;
+    return row && toApplication(row);
+  }
+
+  setOpenCheck(jobId: string, check: object): Application {
+    return this.#updateApplication(jobId, "open_check = ?", JSON.stringify(check));
+  }
+
+  addStep(jobId: string, url: string, note: string | null): Application {
+    const app = this.#mustGetApplication(this.#openRun().id, jobId);
+    const steps = [...app.steps, { url, note, at: this.#timestamp() }];
+    return this.#updateApplication(jobId, "steps = ?", JSON.stringify(steps));
+  }
+
+  /**
+   * Records that the agent is cleared to click Submit, once. Returns false when it was
+   * recorded before (by an earlier attempt or before a crash), and changes nothing then.
+   */
+  markSubmitClicked(jobId: string): boolean {
+    const run = this.#openRun();
+    const res = this.#db
+      .prepare("UPDATE applications SET submit_clicked_at = ? WHERE run_id = ? AND job_id = ? AND submit_clicked_at IS NULL")
+      .run(this.#timestamp(), run.id, jobId);
+    return Number(res.changes) === 1;
+  }
+
+  setSubmission(jobId: string, submission: object): Application {
+    return this.#updateApplication(jobId, "submission = ?", JSON.stringify(submission));
+  }
+
+  setFlag(jobId: string, flag: object): Application {
+    return this.#updateApplication(jobId, "flag = ?", JSON.stringify(flag));
+  }
+
+  setApplicationTracker(jobId: string, tracker: object): Application {
+    return this.#updateApplication(jobId, "tracker = ?", JSON.stringify(tracker));
+  }
+
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
   transaction<T>(fn: () => T): T {
     this.#db.exec("BEGIN IMMEDIATE");
@@ -1015,6 +1172,20 @@ export class RunStore {
     return this.#toJob(row);
   }
 
+  #mustGetApplication(runId: string, jobId: string): Application {
+    const row = this.#db.prepare("SELECT * FROM applications WHERE run_id = ? AND job_id = ?").get(runId, jobId) as
+      | ApplicationRow
+      | undefined;
+    if (!row) throw new StateError(`Job ${jobId} was not handed out for applying in run ${runId}.`);
+    return toApplication(row);
+  }
+
+  #updateApplication(jobId: string, set: string, value: string): Application {
+    const run = this.#openRun();
+    this.#db.prepare(`UPDATE applications SET ${set} WHERE run_id = ? AND job_id = ?`).run(value, run.id, jobId);
+    return this.#mustGetApplication(run.id, jobId);
+  }
+
   #openRun(): Run {
     const run = this.latestRun();
     if (!run || run.status === "finished") throw new StateError("No run is open; start one first.");
@@ -1066,6 +1237,24 @@ function toRun(row: RunRow): Run {
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     stopReason: row.stop_reason,
+  };
+}
+
+function toApplication(r: ApplicationRow): Application {
+  const json = (s: string | null): Record<string, unknown> | null => (s === null ? null : (JSON.parse(s) as Record<string, unknown>));
+  return {
+    jobId: r.job_id,
+    agent: r.agent,
+    system: r.system,
+    applyUrl: r.apply_url,
+    claimedAt: r.claimed_at,
+    attempts: r.attempts,
+    openCheck: json(r.open_check),
+    steps: JSON.parse(r.steps) as Application["steps"],
+    submitClickedAt: r.submit_clicked_at,
+    submission: json(r.submission),
+    flag: json(r.flag),
+    tracker: json(r.tracker),
   };
 }
 
