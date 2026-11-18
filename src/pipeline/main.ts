@@ -47,8 +47,12 @@
 // AUTOPILOT_BROWSER_UPSTREAM sets Playwright MCP's origin (for example http://browser:8931)
 //   and turns on the browser proxy, which the agent harness uses as its Playwright MCP
 //   server; AUTOPILOT_BROWSER_PROXY sets where it listens, host:port (default
-//   127.0.0.1:8932). It removes vault passwords from every answer and lets fill_password
-//   type in the agent's browser session.
+//   127.0.0.1:8932). It removes vault passwords from every answer, lets fill_password
+//   type in the agent's browser session, and refuses what the job-board rules forbid
+//   (src/boards/guard.ts: nothing applied to on LinkedIn, stopped boards left alone, no
+//   login typed). AUTOPILOT_LINKEDIN_BOARDS, AUTOPILOT_XING_BOARDS, AUTOPILOT_STEPSTONE_BOARDS
+//   and AUTOPILOT_INDEED_BOARDS replace a job board's origin in its search pages (the mock
+//   site's /boards/{site}).
 // MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY set the Mailflare MCP server get_verification
 //   reads the dedicated mailbox through. AUTOPILOT_{SYSTEM}_MAIL_FROM (a comma-separated
 //   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
@@ -72,6 +76,7 @@ import { MailflareSource } from "../accounts/mailflare.ts";
 import { Vault } from "../accounts/vault.ts";
 
 import { defaultAnswersConfig } from "../answers/provenance.ts";
+import { boardGuard } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
@@ -104,7 +109,11 @@ const mailflareKey = env["MAILFLARE_MCP_KEY"];
 delete env["AUTOPILOT_VAULT_KEY"];
 delete env["MAILFLARE_MCP_KEY"];
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
-const browser = upstream ? new BrowserProxy(upstream, () => vault.secrets(), browserGuard(store)) : null;
+const pipelineConfig = env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml";
+const origins = applyOrigins(env);
+const browser = upstream
+  ? new BrowserProxy(upstream, () => vault.secrets(), boardGuard({ limits, configPath: pipelineConfig, origins }), browserGuard(store))
+  : null;
 if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932");
   await browser.listen(port, host);
@@ -124,7 +133,7 @@ const server = createPipelineServer(store, {
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
 }, {
-  configPath: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",
+  configPath: pipelineConfig,
   limits,
   now,
 }, lisa, {
@@ -137,7 +146,7 @@ const server = createPipelineServer(store, {
 }, {
   runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,
   proofDir: env["AUTOPILOT_PROOF"] ?? defaultApplyingConfig.proofDir,
-  origins: applyOrigins(env),
+  origins,
 }, {
   vault,
   browser,

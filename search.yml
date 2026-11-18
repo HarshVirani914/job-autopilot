@@ -630,6 +630,23 @@ bundesagentur:
   # results in November 2026, and 2 pages left the rest unread.
   max_pages: 3
 
+# --- Job boards (logged-in browser) --------------------------------------------------
+# Read by the browser agent in the logged-in Chrome, never by run_discovery or the
+# scheduled collection: get_board_searches hands it these searches on each board, one
+# tab per board, at human speed (use_site before every page, pacing in pipeline.yml),
+# and record_board_postings stores what it read. LinkedIn is read only: a posting that
+# links to the company's own page is applied to there, and one without is queued for
+# Harsh. The caps per night are in pipeline.yml. Leave a board out of sites to skip it.
+job_boards:
+  sites: [linkedin, xing, stepstone, indeed]
+  keywords:
+    - Werkstudent KI
+    - Werkstudent Machine Learning
+    - Working Student AI
+    - Junior AI Engineer
+  location: Deutschland
+  posted_within_days: 7
+
 # --- Scoring -------------------------------------------------------------------------
 scoring:
   # Must sum to 1. The total is the weighted sum of the four parts, each from 0 to 1.

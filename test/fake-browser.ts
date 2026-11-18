@@ -37,6 +37,12 @@ export class FakeBrowser {
   readonly fields: Field[] = [];
   /** Tool names called, in order, by any session. */
   readonly calls: string[] = [];
+  /** Elements the page shows besides the focused field, in the snapshot as refs e10, e11, ... */
+  elements: { role: string; name: string }[] = [];
+  /** The role and name of every element clicked, in order. */
+  readonly clicked: string[] = [];
+  /** Text typed with browser_type, in order. */
+  readonly typed: string[] = [];
   readonly #sessions = new Map<string, StreamableHTTPServerTransport>();
   #server: Server | undefined;
   #origin = "";
@@ -85,6 +91,9 @@ export class FakeBrowser {
     this.focused = null;
     this.fields.length = 0;
     this.calls.length = 0;
+    this.elements = [];
+    this.clicked.length = 0;
+    this.typed.length = 0;
   }
 
   async start(): Promise<void> {
@@ -123,7 +132,8 @@ export class FakeBrowser {
     server.registerTool("browser_snapshot", {}, () => {
       this.calls.push("browser_snapshot");
       const field = this.focused ? `\n- textbox "${this.focused.label}" [active] [ref=e2]: ${this.focused.value}` : "";
-      return text(`### Page\n- Page URL: ${this.url}\n### Snapshot\n\`\`\`yaml\n- generic [ref=e1]:${field}\n\`\`\``);
+      const elements = this.elements.map((e, i) => `\n  - ${e.role} "${e.name}" [ref=e${i + 10}]`).join("");
+      return text(`### Page\n- Page URL: ${this.url}\n### Snapshot\n\`\`\`yaml\n- generic [ref=e1]:${field}${elements}\n\`\`\``);
     });
     server.registerTool(
       "browser_tabs",
@@ -155,6 +165,17 @@ export class FakeBrowser {
       const run = new Function("document", "location", `return (${args.function})();`) as (d: unknown, l: unknown) => unknown;
       const value = run(page, { href: this.url });
       return text(`### Result\n${JSON.stringify(value, null, 2)}\n### Ran Playwright code\n\`\`\`js\nawait page.evaluate('...');\n\`\`\``);
+    });
+    server.registerTool("browser_click", { inputSchema: { element: z.string(), ref: z.string() } }, ({ ref }) => {
+      this.calls.push("browser_click");
+      const e = this.elements[Number(ref.slice(1)) - 10];
+      this.clicked.push(e ? `${e.role} ${e.name}` : ref);
+      return text(`### Ran Playwright code\n\`\`\`js\nawait page.getByRef('${ref}').click();\n\`\`\``);
+    });
+    server.registerTool("browser_type", { inputSchema: { element: z.string(), ref: z.string(), text: z.string() } }, (args) => {
+      this.calls.push("browser_type");
+      this.typed.push(args.text);
+      return text("### Ran Playwright code");
     });
     server.registerTool("browser_press_key", { inputSchema: { key: z.string() } }, ({ key }) => {
       this.calls.push("browser_press_key");

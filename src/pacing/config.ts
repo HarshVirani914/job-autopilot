@@ -15,8 +15,11 @@ export type Site = (typeof SITES)[number];
 export const SITE_ACTIONS = ["view", "apply"] as const;
 export type SiteAction = (typeof SITE_ACTIONS)[number];
 
-/** What a site showed that stops it for the rest of the night. */
-export const WARNING_KINDS = ["warning", "checkpoint", "verification"] as const;
+/**
+ * What a site showed that stops it for the rest of the night. login: a login wall, the
+ * logged-in session is gone (logging in is never automated).
+ */
+export const WARNING_KINDS = ["warning", "checkpoint", "verification", "login"] as const;
 export type WarningKind = (typeof WARNING_KINDS)[number];
 
 /** Daily caps per action; null means no cap. */

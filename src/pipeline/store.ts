@@ -1045,22 +1045,32 @@ export class RunStore {
   /**
    * Moves the best released job to applying and hands it to `agent`, in one transaction
    * so two server processes never hand out one job. `target` names the job's system and
-   * apply URL. A job handed out before (released again after a flag) keeps the time
-   * Submit was clicked. Undefined when no job is released, or another agent applies now.
+   * apply URL, or null to pass the job over for now (it stays released). A job handed out
+   * before (released again after a flag) keeps the time Submit was clicked. Undefined
+   * when no job is released or passed over, or another agent applies now.
    */
-  claimApplication(agent: string, target: (job: Job) => { system: string; applyUrl: string }): Application | undefined {
+  claimApplication(agent: string, target: (job: Job) => { system: string; applyUrl: string } | null): Application | undefined {
     return this.transaction(() => {
       const run = this.runningRunIn("applying");
       if (this.otherApplication(agent) || this.heldApplication(agent)) return undefined;
-      const next = this.#db
+      const released = this.#db
         .prepare(
           `${JOB_SELECT} LEFT JOIN applications a ON a.run_id = j.run_id AND a.job_id = j.job_id
            WHERE j.run_id = ? AND j.state = 'released'
-           ORDER BY a.handoff IS NULL, j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id LIMIT 1`,
+           ORDER BY a.handoff IS NULL, j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id`,
         )
-        .get(run.id) as JobRow | undefined;
-      if (!next) return undefined;
-      const { system, applyUrl } = target(this.#toJob(next));
+        .all(run.id) as unknown as JobRow[];
+      let next: JobRow | undefined;
+      let picked: { system: string; applyUrl: string } | null = null;
+      for (const row of released) {
+        picked = target(this.#toJob(row));
+        if (picked) {
+          next = row;
+          break;
+        }
+      }
+      if (!next || !picked) return undefined;
+      const { system, applyUrl } = picked;
       this.moveJob(next.job_id, "applying");
       this.#db
         .prepare(
