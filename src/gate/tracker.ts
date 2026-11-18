@@ -19,9 +19,12 @@ export interface QueuedApplication {
   folder: string;
   url: string | null;
   verdict: string | null;
-  /** Why the job is held for Harsh; saved as the row's note. */
+  /** Why the job is held for Harsh, or what was sent; saved as the row's note. */
   note: string;
 }
+
+/** The tracker statuses the autopilot writes. */
+export type AutopilotStatus = "Queued" | "NeedsYou" | "Submitted";
 
 /**
  * Adds (or updates) the application's row as Queued with channel autopilot and saves
@@ -29,11 +32,16 @@ export interface QueuedApplication {
  * can be repeated: add updates the row with the same company and role.
  */
 export function writeQueued(script: TrackerScript, app: QueuedApplication): string | null {
+  return writeApplication(script, app, "Queued");
+}
+
+/** As writeQueued, with the given status: NeedsYou for a flagged job, Submitted for a sent one. */
+export function writeApplication(script: TrackerScript, app: QueuedApplication, status: AutopilotStatus): string | null {
   // tracker.mjs reads a value starting with "--" as the next flag, and an empty one as
   // no value; neither occurs in the fields written here except an empty url or verdict.
   const add = ["add", "--company", app.company, "--role", app.role, "--folder", app.folder];
   if (app.url) add.push("--url", app.url);
-  add.push("--status", "Queued");
+  add.push("--status", status);
   if (app.verdict) add.push("--verdict", app.verdict);
   add.push("--channel", "autopilot");
   for (const args of [add, ["note", app.folder, app.note]]) {

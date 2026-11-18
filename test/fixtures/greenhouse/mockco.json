@@ -1,0 +1,183 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/mockco/jobs/1001",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 9000,
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "metadata": null,
+      "id": 1001,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "M1001",
+      "title": "Werkstudent Machine Learning (m/w/d)",
+      "company_name": "MockCo",
+      "first_published": "2026-11-10T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Support our perception team for 16&amp;ndash;20 hours per week during the semester.&lt;br&gt;Start: ab sofort.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Nuremberg, Germany",
+          "location": "Nuremberg, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/mockco/jobs/1002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 9001,
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "metadata": null,
+      "id": 1002,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "M1002",
+      "title": "Werkstudent AI Research (m/w/d)",
+      "company_name": "MockCo",
+      "first_published": "2026-11-10T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Support our perception team for 16&amp;ndash;20 hours per week during the semester.&lt;br&gt;Start: ab sofort.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Nuremberg, Germany",
+          "location": "Nuremberg, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/mockco/jobs/1003",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 9002,
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "metadata": null,
+      "id": 1003,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "M1003",
+      "title": "Werkstudent AI Engineering (m/w/d)",
+      "company_name": "MockCo",
+      "first_published": "2026-11-10T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Support our perception team for 16&amp;ndash;20 hours per week during the semester.&lt;br&gt;Start: ab sofort.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Nuremberg, Germany",
+          "location": "Nuremberg, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/mockco/jobs/1004",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 9003,
+      "location": {
+        "name": "Nuremberg, Germany"
+      },
+      "metadata": null,
+      "id": 1004,
+      "updated_at": "2026-11-12T09:00:00-05:00",
+      "requisition_id": "M1004",
+      "title": "Werkstudent Data Engineering (m/w/d)",
+      "company_name": "MockCo",
+      "first_published": "2026-11-10T08:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;Support our perception team for 16&amp;ndash;20 hours per week during the semester.&lt;br&gt;Start: ab sofort.&lt;/p&gt;&lt;/div&gt;",
+      "departments": [
+        {
+          "id": 1,
+          "name": "AI",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 2,
+          "name": "Nuremberg, Germany",
+          "location": "Nuremberg, Germany",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}
