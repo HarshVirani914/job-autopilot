@@ -6,25 +6,15 @@
 // Greenhouse form itself.
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, openAsBlob, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
-import { parse, stringify } from "yaml";
+import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
+import { applyingRun, PNG, refused, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
-import type { ToolResult } from "./harness.ts";
-
-const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
-const DOCUMENTS = new URL("./fixtures/documents/", import.meta.url).pathname;
-const DOCUMENTS_CONFIG = new URL("./fixtures/documents.yml", import.meta.url).pathname;
-const ANSWERS = new URL("./fixtures/answers.yml", import.meta.url).pathname;
-const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
-
-// A 1×1 PNG, standing in for the browser's screenshots.
-const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 // The mock site's MockCo board: 1001 open, 1002 closed (redirect to ?error=true),
 // 1003 open with a CAPTCHA; 1004 is in the board's listing but the site answers 404.
@@ -45,32 +35,6 @@ afterEach(async () => {
   await kit.afterEach();
 });
 
-interface Handed {
-  job: {
-    id: string;
-    system: string;
-    applyUrl: string;
-    folder: string | null;
-    roleType: string | null;
-    attempts: number;
-    submitClickedAt: string | null;
-    openCheck: { status: string; detail: string } | null;
-  } | null;
-  resumed: boolean;
-  runbook: {
-    system: string;
-    stepCap: number;
-    success: { urlPattern: string; pageState: { attribute: string; value: string } | null };
-    uploadOrder: string[];
-    submitButton: string[];
-    captcha: string[];
-  } | null;
-  staging: { documents: { id: string; name: string; path: string }[]; anlagen: { path: string }; letter: { text: string } | null } | null;
-  personal: { field: string; status: string; value: string | null }[];
-  setAside: { id: string; state: string; reason: string }[];
-  wait: { reason: string; detail: string } | null;
-}
-
 interface Application {
   jobId: string;
   agent: string;
@@ -82,9 +46,17 @@ interface Application {
   tracker: { status: string; wrote: string } | null;
 }
 
-interface Setup {
-  resumes: string;
-  proof: string;
+/**
+ * Starts a run, drafts every MockCo job through the cv commands, gates them (all are
+ * released) and moves to phase applying.
+ */
+function applying(t: TestContext, opts: { dryRun?: boolean } = {}): Promise<Setup> {
+  return applyingRun(t, kit, {
+    env: { AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse` },
+    discover: () => kit.discover("mockco"),
+    jobs: 4,
+    ...opts,
+  });
 }
 
 const MOCK_QUESTIONS = [
@@ -94,91 +66,6 @@ const MOCK_QUESTIONS = [
   { question: "How did you hear about this job?", required: false },
   { question: "Gender (voluntary)", required: false },
 ];
-
-function tempDir(t: TestContext, prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-/** The test answer bank plus approved answers for the mock Greenhouse form's questions. */
-function answersFor(t: TestContext, dir: string): string {
-  const doc = parse(readFileSync(ANSWERS, "utf8")) as { answers: unknown[] };
-  doc.answers.push(
-    { id: "work-authorization", questions: ["Are you legally authorized to work in Germany?"], answer: "Yes" },
-    { id: "earliest-start", questions: ["What is your notice period or earliest start date?"], answer: "Two weeks" },
-    { id: "salary", questions: ["What are your salary expectations (EUR per year)?"], answer: "Negotiable" },
-    { id: "how-heard", questions: ["How did you hear about this job?"], answer: "Company website" },
-  );
-  const path = join(dir, "answers.yml");
-  writeFileSync(path, stringify(doc));
-  void t;
-  return path;
-}
-
-/**
- * Starts a run, drafts every MockCo job through the cv commands, gates them (all are
- * released) and moves to phase applying.
- */
-async function applying(t: TestContext, opts: { dryRun?: boolean } = {}): Promise<Setup> {
-  const resumes = tempDir(t, "autopilot-resumes-");
-  cpSync(RESUMES, resumes, { recursive: true });
-  symlinkSync(NODE_MODULES, join(resumes, "node_modules"));
-  const root = tempDir(t, "autopilot-apply-");
-  const documents = join(root, "documents");
-  cpSync(DOCUMENTS, documents, { recursive: true });
-  const proof = join(root, "proof");
-  await kit.startServer({
-    AUTOPILOT_RESUMES: resumes,
-    AUTOPILOT_DOCUMENTS: documents,
-    AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
-    AUTOPILOT_STAGING: join(root, "staging"),
-    AUTOPILOT_ANSWERS: answersFor(t, root),
-    AUTOPILOT_PROOF: proof,
-    AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
-  });
-  await kit.ok("start_run", { dry_run: opts.dryRun ?? false });
-  await kit.ok("complete_phase", { phase: "warm-up" });
-  await kit.discover("mockco");
-  await kit.ok("complete_phase", { phase: "discovery" });
-  await kit.ok("select_jobs", { limit: 4 });
-  await kit.ok("complete_phase", { phase: "selection" });
-  for (let i = 0; i < 4; i++) await draft("drafter");
-  const gated = (await kit.ok("gate_jobs"))["jobs"] as { state: string }[];
-  assert.deepEqual(gated.map((g) => g.state), ["released", "released", "released", "released"]);
-  await kit.ok("complete_phase", { phase: "tailoring" });
-  return { resumes, proof };
-}
-
-async function draft(agent: string): Promise<void> {
-  const handed = (await kit.ok("next_job", { agent }))["job"] as { id: string } | null;
-  assert.ok(handed, "a job was handed out");
-  const id = handed.id;
-  await kit.ok("record_job_posting", {
-    agent,
-    job_id: id,
-    front_matter: {
-      city: "Nuremberg",
-      work_mode: "hybrid",
-      role_type: "werkstudent",
-      hours_per_week: 20,
-      start: "asap",
-      duration_months: null,
-      german_required: "B2",
-      english_required: "C1",
-      posting_language: "en",
-      must_haves: ["Python experience"],
-      nice_to_haves: [],
-      responsibilities: ["Build ML pipelines"],
-      screener: { who: "Tech lead", worries: ["Python on day one?"] },
-      contact: null,
-    },
-  });
-  await kit.ok("run_cv", { agent, job_id: id, command: "fit" });
-  await kit.ok("record_fit", { agent, job_id: id, judgements: [], verdict: "apply", reason: "Python covered." });
-  for (const command of ["select", "check-truth", "build", "ats-check"]) await kit.ok("run_cv", { agent, job_id: id, command });
-  await kit.ok("finish_draft", { agent, job_id: id, outcome: "drafted" });
-}
 
 const jobOf = (sourceId: string): string => idIn("greenhouse", sourceId);
 
@@ -212,11 +99,6 @@ async function stateOf(jobId: string): Promise<{ state: string; reason: string |
   const job = (await kit.jobs()).get(jobId);
   assert.ok(job, `job ${jobId} is in the run`);
   return { state: job.state, reason: job.reason };
-}
-
-function refused(res: ToolResult, pattern: RegExp): void {
-  assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
-  assert.match(res.text, pattern);
 }
 
 function trackerRows(resumes: string): { company: string; status: string; channel: string; notes: string }[] {
@@ -287,7 +169,7 @@ describe("next_application", () => {
 
     assert.equal(handed.runbook.system, "greenhouse");
     assert.equal(handed.runbook.stepCap, 6);
-    assert.deepEqual(handed.runbook.success.pageState, { attribute: "data-application-state", value: "submitted" });
+    assert.deepEqual(handed.runbook.success.pageStates, [{ attribute: "data-application-state", value: "submitted" }]);
     assert.deepEqual(handed.runbook.uploadOrder, ["resume", "cover_letter"]);
     assert.ok(handed.runbook.submitButton.some((rule) => /hidden/i.test(rule)));
     assert.ok(handed.runbook.captcha.length > 0);

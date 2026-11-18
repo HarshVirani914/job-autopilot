@@ -1,0 +1,51 @@
+# Runbook for Ashby-hosted job boards (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every Ashby job from next_application;
+# the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the success and Submit rules are checked against the mock site's
+# decoy pages (test/runbooks.test.ts). The mock site has no Ashby flow, and no rule here
+# has been checked against a live submission yet.
+
+system: ashby
+hosts:
+  - jobs.ashbyhq.com
+
+# A closed posting answers 404 (the board renders "Job not found").
+closed:
+  statuses: [404, 410]
+
+# The form is a single-page app: Submit does not change the URL. Success is the
+# confirmation container Ashby renders in place of the form (its documented theming class
+# ashby-application-form-success-container), never the "Thank you" heading alone.
+success:
+  page_state:
+    - attribute: class
+      value: ashby-application-form-success-container
+    - attribute: data-application-state
+      value: submitted
+
+# The job page, its Application tab and the confirmation.
+step_cap: 4
+
+# "Autofill from resume" fills fields from the CV and overwrites typed answers, so upload
+# the CV first (in the Resume field, not the autofill box), then fill and check the rest.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible Submit Application button at the end of the form.
+  - Ignore hidden or aria-hidden duplicates; the Autofill from resume button is not Submit.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - Some boards add an optional survey (gender, race, veteran status, disability) after the form questions. Look each question up with resolve_questions and pick the form's equivalent, such as "Decline to self-identify" when it says prefer not to say.
+
+captcha:
+  - Ashby runs an invisible reCAPTCHA and spam check on Submit. When a challenge appears, never solve it; when the page says the application was flagged as spam or could not be submitted, never retry. Either way, flag the job with kind captcha.
+
+notes:
+  - Location fields are autocomplete inputs; type the city and pick the matching suggestion.
+  - Yes/No questions are button pairs, not radio inputs.
+  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

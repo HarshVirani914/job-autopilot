@@ -1,0 +1,55 @@
+# Runbook for Workday career sites (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every Workday job from next_application;
+# the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the mock site's Workday 2001 flow (account and email verification,
+# upload order, review page versus success page) and 2002 (step cap), through the
+# pipeline tools (test/runbooks.test.ts). Not yet checked against a live submission.
+
+system: workday
+hosts:
+  - "*.myworkdayjobs.com"
+  - "*.myworkdaysite.com"
+
+# A closed posting answers 404, or 200 with "The page you are looking for doesn't exist";
+# the second is not caught here, so the browser sees it and flags the job.
+closed:
+  statuses: [404, 410]
+
+# The last step is a Review page with thank-you wording ("Your application is almost
+# complete") that submits nothing: it is never success. Success is the page after the
+# review page's Submit.
+success:
+  url_pattern: "/apply/submitted(\\?|$)"
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# Sign-in, account creation, email verification, then about five steps (My Information,
+# My Experience, Application Questions, Voluntary Disclosures, Self Identify), Review and
+# the confirmation. A questions step that keeps serving new pages is cut off here.
+step_cap: 15
+
+# On My Experience an upload clears every field filled on that step: upload the CV and
+# the cover letter first, then fill school and degree, then Save and Continue.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Every step has Save and Continue; only the Review page has Submit. Call ready_to_submit right before that Submit, and click it at most once.
+  - Ignore hidden or aria-hidden duplicates of Submit and Save and Continue.
+  - A second Submit answers "already applied"; after a restart with job.submitClickedAt set, never click Submit again.
+
+demographics:
+  - The Voluntary Disclosures (and, on some sites, Self Identify) step asks gender, ethnicity, veteran status and disability. Look each up with resolve_questions and pick the form's equivalent, such as "I do not wish to answer" when it says prefer not to say.
+  - The same step usually has a required terms checkbox; tick it only when it consents to processing this application's data, and flag the job with kind unknown-question otherwise.
+
+captcha:
+  - Account creation can show a CAPTCHA. Never solve it; flag the job with kind captcha.
+
+notes:
+  - Applying needs an account per company site. Create it with the dedicated mailbox address, fill the password with fill_password(site), and verify it through the link or code that get_verification returns. A login wall that needs anything else is flagged with kind login.
+  - Progress is saved per account and job, so after a restart, sign in again and continue at the first open step; steps cannot be skipped.
+  - Autofill with Resume fills My Experience from the CV; check every entry it made, or choose Apply Manually.

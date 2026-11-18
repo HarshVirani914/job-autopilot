@@ -1,0 +1,57 @@
+# Runbook for SAP SuccessFactors career sites (spec user story 40a, "Runbooks per
+# application system"). The browser agent receives it with every SuccessFactors job from
+# next_application; the pipeline itself uses closed, success and step_cap. Discovery has
+# no SuccessFactors adapter, so this runbook is picked by the apply URL's host, for
+# postings found through the registry or the Bundesagentur.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the success and Submit rules are checked against the mock site's
+# decoy pages (test/runbooks.test.ts). The mock site has no SuccessFactors flow, and no
+# rule here has been checked against a live submission yet.
+
+system: successfactors
+hosts:
+  - "*.successfactors.com"
+  - "*.successfactors.eu"
+  - "*.sapsf.com"
+  - "*.sapsf.eu"
+
+# A closed posting answers 404, or 200 with "This job is no longer available"; the second
+# is not caught here, so the browser sees it and flags the job.
+closed:
+  statuses: [404, 410]
+
+# Like Workday, the application can end on a review page that submits nothing. Its
+# confirmation has no rule here yet beyond the page state, so a live submission is
+# flagged as unknown-page (see notes) until one is checked.
+success:
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# Sign-in or account creation, email verification, a long application form (sometimes
+# split into pages), a review and the confirmation.
+step_cap: 12
+
+# Upload the CV first: "Import from resume" fills the profile from the file and can
+# replace what was typed. Then the cover letter and other attachments.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible Apply or Submit button at the end of the application; Save as draft and Save and continue do not submit.
+  - Ignore hidden or aria-hidden duplicates.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - Some sites ask optional gender, disability or diversity questions; look each up with resolve_questions and pick the form's equivalent of the answer.
+  - The data privacy statement must be accepted before applying; accept it only when it covers processing this application's data, and flag the job with kind unknown-question otherwise.
+
+captcha:
+  - Account creation and sign-in can show a CAPTCHA. Never solve it; flag the job with kind captcha.
+
+notes:
+  - Applying needs a candidate account per company site. Create it with the dedicated mailbox address, fill the password with fill_password(site), and verify it through get_verification. A login wall that needs anything else is flagged with kind login.
+  - Fields are often marked required only after Submit; read the page after every Save for error messages.
+  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

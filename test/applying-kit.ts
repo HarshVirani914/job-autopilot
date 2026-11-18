@@ -1,0 +1,151 @@
+// Shared setup for the applying tests: a run drafted through the cv commands and gated
+// (every job released) up to phase applying, and short ways to play the browser agent.
+
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+
+import { parse, stringify } from "yaml";
+
+import type { DiscoveryKit } from "./discovery-kit.ts";
+import type { ToolResult } from "./harness.ts";
+
+const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
+const DOCUMENTS = new URL("./fixtures/documents/", import.meta.url).pathname;
+const DOCUMENTS_CONFIG = new URL("./fixtures/documents.yml", import.meta.url).pathname;
+const ANSWERS = new URL("./fixtures/answers.yml", import.meta.url).pathname;
+const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
+
+// A 1×1 PNG, standing in for the browser's screenshots.
+export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+export interface Handed {
+  job: {
+    id: string;
+    system: string;
+    applyUrl: string;
+    folder: string | null;
+    roleType: string | null;
+    attempts: number;
+    submitClickedAt: string | null;
+    openCheck: { status: string; detail: string } | null;
+  } | null;
+  resumed: boolean;
+  runbook: {
+    system: string;
+    stepCap: number;
+    success: { urlPattern: string | null; pageStates: { attribute: string; value: string }[] };
+    uploadOrder: string[];
+    submitButton: string[];
+    captcha: string[];
+  } | null;
+  staging: { documents: { id: string; name: string; path: string }[]; anlagen: { path: string }; letter: { text: string } | null } | null;
+  personal: { field: string; status: string; value: string | null }[];
+  setAside: { id: string; state: string; reason: string }[];
+  wait: { reason: string; detail: string } | null;
+}
+
+export interface Setup {
+  resumes: string;
+  proof: string;
+}
+
+export function tempDir(t: TestContext, prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** The test answer bank plus approved answers for the questions of the mock site's forms. */
+function answersFor(dir: string): string {
+  const doc = parse(readFileSync(ANSWERS, "utf8")) as { answers: unknown[] };
+  doc.answers.push(
+    { id: "work-authorization", questions: ["Are you legally authorized to work in Germany?"], answer: "Yes" },
+    { id: "earliest-start", questions: ["What is your notice period or earliest start date?"], answer: "Two weeks" },
+    { id: "salary", questions: ["What are your salary expectations (EUR per year)?"], answer: "Negotiable" },
+    { id: "how-heard", questions: ["How did you hear about this job?"], answer: "Company website" },
+  );
+  const path = join(dir, "answers.yml");
+  writeFileSync(path, stringify(doc));
+  return path;
+}
+
+/**
+ * Starts a run with `env` (the AUTOPILOT_{SYSTEM}_BOARDS origins), discovers through
+ * `discover`, drafts `jobs` jobs through the cv commands, gates them (all are released)
+ * and moves to phase applying.
+ */
+export async function applyingRun(
+  t: TestContext,
+  kit: DiscoveryKit,
+  opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean },
+): Promise<Setup> {
+  const resumes = tempDir(t, "autopilot-resumes-");
+  cpSync(RESUMES, resumes, { recursive: true });
+  symlinkSync(NODE_MODULES, join(resumes, "node_modules"));
+  const root = tempDir(t, "autopilot-apply-");
+  const documents = join(root, "documents");
+  cpSync(DOCUMENTS, documents, { recursive: true });
+  const proof = join(root, "proof");
+  await kit.startServer({
+    AUTOPILOT_RESUMES: resumes,
+    AUTOPILOT_DOCUMENTS: documents,
+    AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
+    AUTOPILOT_STAGING: join(root, "staging"),
+    AUTOPILOT_ANSWERS: answersFor(root),
+    AUTOPILOT_PROOF: proof,
+    ...opts.env,
+  });
+  await kit.ok("start_run", { dry_run: opts.dryRun ?? false });
+  await kit.ok("complete_phase", { phase: "warm-up" });
+  await opts.discover();
+  await kit.ok("complete_phase", { phase: "discovery" });
+  await kit.ok("select_jobs", { limit: opts.jobs });
+  await kit.ok("complete_phase", { phase: "selection" });
+  for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter");
+  const gated = (await kit.ok("gate_jobs"))["jobs"] as { state: string }[];
+  assert.deepEqual(
+    gated.map((g) => g.state),
+    gated.map(() => "released"),
+  );
+  assert.equal(gated.length, opts.jobs);
+  await kit.ok("complete_phase", { phase: "tailoring" });
+  return { resumes, proof };
+}
+
+async function draft(kit: DiscoveryKit, agent: string): Promise<void> {
+  const handed = (await kit.ok("next_job", { agent }))["job"] as { id: string } | null;
+  assert.ok(handed, "a job was handed out");
+  const id = handed.id;
+  await kit.ok("record_job_posting", {
+    agent,
+    job_id: id,
+    front_matter: {
+      city: "Nuremberg",
+      work_mode: "hybrid",
+      role_type: "werkstudent",
+      hours_per_week: 20,
+      start: "asap",
+      duration_months: null,
+      german_required: "B2",
+      english_required: "C1",
+      posting_language: "en",
+      must_haves: ["Python experience"],
+      nice_to_haves: [],
+      responsibilities: ["Build ML pipelines"],
+      screener: { who: "Tech lead", worries: ["Python on day one?"] },
+      contact: null,
+    },
+  });
+  await kit.ok("run_cv", { agent, job_id: id, command: "fit" });
+  await kit.ok("record_fit", { agent, job_id: id, judgements: [], verdict: "apply", reason: "Python covered." });
+  for (const command of ["select", "check-truth", "build", "ats-check"]) await kit.ok("run_cv", { agent, job_id: id, command });
+  await kit.ok("finish_draft", { agent, job_id: id, outcome: "drafted" });
+}
+
+export function refused(res: ToolResult, pattern: RegExp): void {
+  assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
+  assert.match(res.text, pattern);
+}

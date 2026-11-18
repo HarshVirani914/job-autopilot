@@ -16,7 +16,7 @@ import { stageDocuments, type Staging, type StagingConfig } from "../documents/s
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
 import { StateError, type Application, type Job, type RunStore } from "../pipeline/store.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
-import { ApplyingError, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
+import { ApplyingError, coversHost, describeSuccess, findRunbook, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
 
 export interface ApplyingConfig {
   /** The runbooks folder, one {system}.yml per application system. */
@@ -32,6 +32,16 @@ export interface ApplyingConfig {
 }
 
 export const defaultApplyingConfig: ApplyingConfig = { runbooksDir: "runbooks", proofDir: "runs/proof", origins: {} };
+
+/** The apply-URL origins from AUTOPILOT_{SYSTEM}_BOARDS: AUTOPILOT_WORKDAY_BOARDS sets workday's. */
+export function applyOrigins(env: Record<string, string | undefined>): Partial<Record<string, string>> {
+  const origins: Partial<Record<string, string>> = {};
+  for (const [name, value] of Object.entries(env)) {
+    const m = /^AUTOPILOT_([A-Z0-9]+)_BOARDS$/.exec(name);
+    if (m?.[1] && value) origins[m[1].toLowerCase()] = value;
+  }
+  return origins;
+}
 
 export interface ApplyingDeps {
   applying: ApplyingConfig;
@@ -177,22 +187,29 @@ async function handOut(
   };
 }
 
-/** The system and apply URL of a job: its first source with a runbook, else its first source. */
+/**
+ * The system and apply URL of a job: its first source with a runbook (by the source's
+ * name, or by its apply URL's host, so a registry posting that applies on Workday gets
+ * Workday's), else its first source.
+ */
 function target(config: ApplyingConfig, job: Job): { system: string; applyUrl: string } {
   const sources = job.sources.filter((s) => !s.removed);
-  const pick = sources.find((s) => loadRunbook(config.runbooksDir, s.source)) ?? sources[0] ?? job.sources[0];
+  for (const s of sources) {
+    const runbook = findRunbook(config.runbooksDir, s.source, s.applyUrl);
+    if (runbook) return { system: runbook.system, applyUrl: rewrite(config, runbook, s.applyUrl) };
+  }
+  const pick = sources[0] ?? job.sources[0];
   if (!pick) return { system: "unknown", applyUrl: "" };
-  return { system: pick.source, applyUrl: rewrite(config, pick.source, pick.applyUrl) };
+  return { system: pick.source, applyUrl: pick.applyUrl };
 }
 
 /** Puts the configured origin in place of one of the runbook's hosts. */
-function rewrite(config: ApplyingConfig, system: string, url: string): string {
-  const origin = config.origins[system];
+function rewrite(config: ApplyingConfig, runbook: Runbook, url: string): string {
+  const origin = config.origins[runbook.system];
   if (!origin) return url;
-  const runbook = loadRunbook(config.runbooksDir, system);
   try {
     const u = new URL(url);
-    if (!runbook?.hosts.includes(u.host)) return url;
+    if (!coversHost(runbook, u.host)) return url;
     return `${origin.replace(/\/+$/, "")}${u.pathname}${u.search}`;
   } catch {
     return url;
@@ -331,7 +348,7 @@ export function recordSubmission(store: RunStore, deps: ApplyingDeps, input: Sub
   const success = isSuccess(runbook, input.url, input.page);
   if (!success.success || success.by === null) {
     throw new ApplyingError(
-      `${input.url} is not ${runbook.system}'s confirmation (URL ${runbook.success.urlPattern}${runbook.success.pageState ? ` or ${runbook.success.pageState.attribute}="${runbook.success.pageState.value}"` : ""}); a thank-you text alone is not proof. If the submission did not go through, flag the job.`,
+      `${input.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}); a thank-you text alone is not proof. If the submission did not go through, flag the job.`,
     );
   }
   const png = decodePng(input.screenshot);

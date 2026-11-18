@@ -1,8 +1,8 @@
 # Mock application site
 
 A local site with Greenhouse-, Workday- and Personio-style application flows, a test
-mailbox and an inspection API (issue #19). The runbooks (#21) and the acceptance run
-are checked against it, and it records every submission so a test can see what an
+mailbox and an inspection API (issue #19). The runbooks (#21, #22) and the acceptance
+run are checked against it, and it records every submission so a test can see what an
 agent sent. It uses only `node:http`, keeps everything in memory and never sends mail
 or contacts another host.
 

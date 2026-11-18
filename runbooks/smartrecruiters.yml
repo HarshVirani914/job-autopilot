@@ -1,0 +1,50 @@
+# Runbook for SmartRecruiters job ads (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every SmartRecruiters job from
+# next_application; the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the success and Submit rules are checked against the mock site's
+# decoy pages (test/runbooks.test.ts). The mock site has no SmartRecruiters flow, and no
+# rule here has been checked against a live submission yet.
+
+system: smartrecruiters
+hosts:
+  - jobs.smartrecruiters.com
+  - careers.smartrecruiters.com
+
+# A closed posting answers 404 or 410 on the job ad.
+closed:
+  statuses: [404, 410]
+
+# "I'm interested" opens the one-click application (/oneclick-ui/...), a single-page app
+# whose confirmation has no rule here yet beyond the page state, so a live submission is
+# flagged as unknown-page (see notes) until one is checked.
+success:
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# The job ad, the application form (sometimes split into a few screens) and the confirmation.
+step_cap: 8
+
+# Upload the CV first: the form parses it into experience and education entries, which
+# replace anything typed before. Check the parsed entries afterwards.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible Apply or Submit button of the application (not "I'm interested", which only opens the form).
+  - Ignore hidden or aria-hidden duplicates.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - Some companies add screening and diversity questions after the profile; look each up with resolve_questions and pick the form's equivalent of the answer.
+
+captcha:
+  - The application may show a reCAPTCHA or a bot check. Never solve it; flag the job with kind captcha.
+
+notes:
+  - Never use Apply with LinkedIn or Apply with Indeed, which need a login; fill the form instead.
+  - The cover letter is often a text box (Message to the hiring team); paste staging.letter.text there.
+  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

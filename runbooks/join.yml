@@ -1,0 +1,48 @@
+# Runbook for JOIN job pages (spec user story 40a, "Runbooks per application system").
+# The browser agent receives it with every JOIN job from next_application; the pipeline
+# itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the success and Submit rules are checked against the mock site's
+# decoy pages (test/runbooks.test.ts). The mock site has no JOIN flow, and no rule here
+# has been checked against a live submission yet.
+
+system: join
+hosts:
+  - join.com
+
+# A closed posting answers 404 or 410 at /companies/{company}/{id}.
+closed:
+  statuses: [404, 410]
+
+# Applying opens a short multi-screen form; its confirmation has no rule here yet beyond
+# the page state, so a live submission is flagged as unknown-page (see notes) until one
+# is checked.
+success:
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# The posting, a few application screens (contact, CV, questions) and the confirmation.
+step_cap: 6
+
+# Upload the CV on its screen before answering the questions; the cover letter is
+# optional and goes in its own slot or as text.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible submit button on the last screen; Continue buttons on earlier screens do not submit.
+  - Ignore hidden or aria-hidden duplicates.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - JOIN forms rarely ask demographic questions; look up any optional one with resolve_questions.
+
+captcha:
+  - JOIN may ask to confirm the email address with a link or code before sending; get it with get_verification. A CAPTCHA is never solved; flag the job with kind captcha.
+
+notes:
+  - JOIN may offer to create a candidate account; apply without one where the form allows, and flag the job with kind login when it insists on a password-based sign-in.
+  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

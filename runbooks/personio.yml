@@ -1,0 +1,50 @@
+# Runbook for Personio job pages (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every Personio job from next_application;
+# the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the mock site's Personio 3001 flow (one attachments slot, cover letter
+# as text, Turnstile, success by page state on the same URL) and its decoy pages
+# (test/runbooks.test.ts). Not yet checked against a live submission.
+
+system: personio
+hosts:
+  - "*.jobs.personio.de"
+  - "*.jobs.personio.com"
+
+# A closed posting answers 404 or sends the visitor to the account's job list.
+closed:
+  statuses: [404, 410]
+
+# Submit keeps the URL: the same page answers with the confirmation in place of the form.
+success:
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# One page with the posting and the form, and the confirmation.
+step_cap: 4
+
+# Many forms have one attachments slot ("Anlagen", one file): upload the merged Anlagen
+# PDF from staging.anlagen there. When the form has separate slots, upload the CV, then
+# the cover letter. Upload before typing: a failed validation can empty the file slots.
+upload_order:
+  - anlagen
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible submit button of the application form ("Bewerbung absenden" or "Send application").
+  - Ignore hidden or aria-hidden duplicates.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - German forms rarely ask demographic questions; a salutation (Anrede) or gender field is a personal field, resolved with get_personal_field. An optional question about gender, disability or origin is looked up with resolve_questions like any other.
+
+captcha:
+  - Some pages show a Cloudflare Turnstile above the submit button. Never solve it; flag the job with kind captcha.
+
+notes:
+  - The cover letter is often a text field ("Anschreiben" or "Message"); paste staging.letter.text there.
+  - The privacy consent checkbox (Datenschutzerklärung) needed to send the application may be ticked. Leave talent-pool and marketing consents unticked.
+  - The form language follows the posting; German labels are normal on an English posting.

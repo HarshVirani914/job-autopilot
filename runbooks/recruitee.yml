@@ -1,0 +1,48 @@
+# Runbook for Recruitee career sites (spec user story 40a, "Runbooks per application
+# system"). The browser agent receives it with every Recruitee job from next_application;
+# the pipeline itself uses closed, success and step_cap.
+#
+# The format is modelled on the site notes the AIHawk project published; no text was copied.
+# Checked against: the success and Submit rules are checked against the mock site's
+# decoy pages (test/runbooks.test.ts). The mock site has no Recruitee flow, and no rule
+# here has been checked against a live submission yet.
+
+system: recruitee
+hosts:
+  - "*.recruitee.com"
+
+# A closed posting answers 404 at /o/{slug}.
+closed:
+  statuses: [404, 410]
+
+# The form (/o/{slug}/c/new) is a single-page app; its confirmation has no rule here yet
+# beyond the page state, so a live submission is flagged as unknown-page (see notes)
+# until one is checked.
+success:
+  page_state:
+    attribute: data-application-state
+    value: submitted
+
+# The posting, the form and the confirmation.
+step_cap: 4
+
+# Upload the CV first: the CV field can fill name, email and phone from the file.
+upload_order:
+  - resume
+  - cover_letter
+
+submit_button:
+  - Click only the visible Apply or Submit button at the end of the form.
+  - Ignore hidden or aria-hidden duplicates.
+  - Call ready_to_submit right before clicking, and click at most once.
+
+demographics:
+  - Optional diversity questions are looked up with resolve_questions; pick the form's equivalent of the answer.
+
+captcha:
+  - Some sites run a reCAPTCHA on Submit. When a challenge appears, never solve it; flag the job with kind captcha.
+
+notes:
+  - The cover letter slot may be a text field; paste staging.letter.text there.
+  - Tick the privacy consent needed to apply; leave talent-pool consent ("keep my data for future openings") unticked.
+  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.
