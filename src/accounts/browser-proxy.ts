@@ -10,8 +10,9 @@
 // session that called a tool last is the applying agent's.
 //
 // While Harsh holds a tab (Resolve in the review UI, issue #24) or after the run was
-// stopped, the guard answers every tool call itself and nothing reaches the browser:
-// Playwright MCP acts on the current tab, which is then Harsh's.
+// stopped, the hold check answers every tool call itself and nothing reaches the
+// browser: Playwright MCP acts on the current tab, which is then Harsh's. It comes before
+// the job-board guard (#26) and also covers the pipeline's own calls (fill_password).
 //
 // Not covered: an agent told by a page to read a password field and transform it (say,
 // reverse it) in browser_evaluate would get past the replacement. The browser has no
@@ -20,6 +21,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import type { BrowserGuard, PageState } from "../boards/guard.ts";
 import { AccountsError } from "./vault.ts";
 
 export const SECRET_PLACEHOLDER = "<secret>";
@@ -43,21 +45,31 @@ interface Session {
 export class BrowserProxy {
   readonly #upstream: string;
   readonly #secrets: () => Promise<string[]>;
-  readonly #guard: () => string | null;
+  readonly #hold: () => string | null;
   #server: Server | undefined;
   #url: string | null = null;
   #session: Session | null = null;
   #calls = 0;
+  readonly #guard: BrowserGuard | null;
+  /** The agent's current page, as the answers passed on show it. */
+  readonly #page: PageState = { url: null, refs: new Map() };
 
   /**
    * `upstream` is Playwright MCP's origin (http://browser:8931); `secrets` lists the
-   * passwords to remove; `guard` returns why agents may not act in the browser now
-   * (Harsh holds a tab, the run was stopped), or null.
+   * passwords to remove; `guard` refuses calls the job-board rules forbid (src/boards/guard.ts);
+   * `hold` returns why agents may not use the browser at all now (Harsh holds a tab, the
+   * run was stopped; src/review/handoff.ts), or null.
    */
-  constructor(upstream: string, secrets: () => Promise<string[]>, guard: () => string | null = () => null) {
+  constructor(
+    upstream: string,
+    secrets: () => Promise<string[]>,
+    guard: BrowserGuard | null = null,
+    hold: () => string | null = () => null,
+  ) {
     this.#upstream = upstream.replace(/\/+$/, "");
     this.#secrets = secrets;
     this.#guard = guard;
+    this.#hold = hold;
   }
 
   get url(): string | null {
@@ -93,7 +105,7 @@ export class BrowserProxy {
    * the pipeline only; the agent never sees it.
    */
   async callTool(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
-    const blocked = this.#guard();
+    const blocked = this.#hold();
     if (blocked) throw new AccountsError(blocked);
     const session = this.#session;
     if (!session) {
@@ -137,7 +149,7 @@ export class BrowserProxy {
       headers.set(name, Array.isArray(value) ? value.join(", ") : value);
     }
     const sessionId = header(req, "mcp-session-id");
-    const blocked = body && callsTool(body) ? this.#guard() : null;
+    const blocked = body && callsTool(body) ? this.#hold() : null;
     if (body && blocked) {
       const text = JSON.stringify(refuseCalls(body, blocked));
       res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) }).end(text);
@@ -147,6 +159,13 @@ export class BrowserProxy {
       this.#session = { id: sessionId, path: path.split("?")[0] ?? "/", protocolVersion: header(req, "mcp-protocol-version") };
     }
     if (method === "DELETE" && sessionId && this.#session?.id === sessionId) this.#session = null;
+
+    const refusals = body ? this.#refusals(body) : null;
+    if (refusals) {
+      const text = JSON.stringify(refusals.length === 1 ? refusals[0] : refusals);
+      res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) }).end(text);
+      return;
+    }
 
     const upstream = await fetch(`${this.#upstream}${path}`, {
       method,
@@ -165,10 +184,11 @@ export class BrowserProxy {
     if (type.includes("text/event-stream")) {
       res.writeHead(upstream.status, out);
       res.flushHeaders();
-      await this.#stream(upstream.body, res);
+      this.#observe(await this.#stream(upstream.body, res), type);
       return;
     }
     const text = redact(await upstream.text(), await this.#secrets());
+    this.#observe(text, type);
     res.writeHead(upstream.status, { ...out, "content-length": String(Buffer.byteLength(text)) }).end(text);
   }
 
@@ -177,9 +197,10 @@ export class BrowserProxy {
    * chunks is caught by holding back the last (longest password − 1) characters until
    * the next chunk, except at the end of an event, where nothing is pending.
    */
-  async #stream(body: ReadableStream<Uint8Array>, res: ServerResponse): Promise<void> {
+  async #stream(body: ReadableStream<Uint8Array>, res: ServerResponse): Promise<string> {
     const decoder = new TextDecoder();
     let pending = "";
+    let seen = "";
     const reader = body.getReader();
     res.on("close", () => void reader.cancel().catch(() => undefined));
     for (;;) {
@@ -188,15 +209,80 @@ export class BrowserProxy {
       pending = redact(pending + (done ? decoder.decode() : decoder.decode(value, { stream: true })), secrets);
       if (done) {
         res.end(pending);
-        return;
+        return seen + pending;
       }
       const hold = /\r?\n\r?\n$/.test(pending) ? 0 : Math.max(0, ...secrets.map((s) => s.length - 1));
       const cut = Math.max(0, pending.length - hold);
-      if (cut > 0) res.write(pending.slice(0, cut));
+      if (cut > 0) {
+        res.write(pending.slice(0, cut));
+        // Kept to learn the current page from; a stream far larger than a snapshot is not.
+        if (seen.length < MAX_OBSERVED) seen += pending.slice(0, cut);
+      }
       pending = pending.slice(cut);
     }
   }
+
+  /**
+   * The JSON-RPC answers for the tool calls in `body` the guard refuses, or null when it
+   * refuses none (a batch with any refused call is refused whole).
+   */
+  #refusals(body: Buffer): object[] | null {
+    if (!this.#guard) return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body.toString("utf8"));
+    } catch {
+      return null;
+    }
+    const messages = (Array.isArray(parsed) ? parsed : [parsed]) as { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } }[];
+    const calls = messages.filter((m) => m?.method === "tools/call");
+    let refusal: string | null = null;
+    for (const m of calls) {
+      const name = typeof m.params?.name === "string" ? m.params.name : "";
+      const args = typeof m.params?.arguments === "object" && m.params.arguments !== null ? (m.params.arguments as Record<string, unknown>) : {};
+      refusal ??= this.#guard(name, args, this.#page);
+    }
+    if (refusal === null) return null;
+    return messages
+      .filter((m) => m?.id !== undefined)
+      .map((m) => ({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: refusal }], isError: true } }));
+  }
+
+  /** Learns the current page from an answer: its "Page URL" line and, from a snapshot, the element refs. */
+  #observe(body: string, type: string): void {
+    const texts: string[] = [];
+    const chunks = type.includes("text/event-stream")
+      ? body.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim())
+      : [body];
+    for (const chunk of chunks) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(chunk);
+      } catch {
+        continue;
+      }
+      for (const m of (Array.isArray(parsed) ? parsed : [parsed]) as RpcMessage[]) {
+        for (const c of m?.result?.content ?? []) if (c.type === "text" && typeof c.text === "string") texts.push(c.text);
+      }
+    }
+    for (const text of texts) {
+      const urls = [...text.matchAll(/Page URL:\s*(\S+)/g)];
+      const url = urls.at(-1)?.[1];
+      const refs = new Map<string, string>();
+      for (const m of text.matchAll(/^\s*-\s+([\w-]+)(?:\s+"((?:[^"\\]|\\.)*)")?[^\n]*\[ref=([\w-]+)\]/gm)) {
+        refs.set(m[3] as string, `${m[1] ?? ""} ${m[2] ?? ""}`.trim());
+      }
+      if (url !== undefined && url !== this.#page.url) {
+        this.#page.url = url;
+        this.#page.refs = refs;
+      } else if (refs.size > 0) {
+        this.#page.refs = refs;
+      }
+    }
+  }
 }
+
+const MAX_OBSERVED = 4 * 1024 * 1024;
 
 /** `text` with every secret replaced by the placeholder, longest first. */
 export function redact(text: string, secrets: string[]): string {

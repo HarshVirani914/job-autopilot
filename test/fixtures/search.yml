@@ -32,3 +32,8 @@ rate_limit:
   max_attempts: 3
   base_delay_ms: 40
   max_delay_ms: 200
+job_boards:
+  sites: [linkedin, xing, stepstone, indeed]
+  keywords: [Werkstudent Machine Learning]
+  location: Deutschland
+  posted_within_days: 7

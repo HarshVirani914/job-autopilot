@@ -327,6 +327,36 @@ describe("Resolve and Done", () => {
     refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: blocking }), /no longer applying/);
   });
 
+  test("the hold and the job-board guard are both active in the browser proxy", async (t) => {
+    const n = await night(t);
+    const browser = await agentBrowser(t, n.proxy);
+    const linkedInApply = "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true";
+    await flag(n, n.job.applyUrl);
+    // With no hold, the board guard refuses LinkedIn's apply flow and lets other pages through.
+    const before = fake.calls.length;
+    const board = await browser("browser_navigate", { url: linkedInApply });
+    assert.equal(board.isError, true);
+    assert.match(board.text, /apply flow is never opened/);
+    assert.equal(fake.calls.length, before, "the board guard kept it from the browser");
+    assert.equal((await browser("browser_navigate", { url: "about:blank" })).isError, false);
+
+    // While Harsh holds the tab, the hold refuses everything, board pages included, first.
+    fake.openTab(n.job.applyUrl);
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "live-tab");
+    const held = fake.calls.length;
+    for (const url of [linkedInApply, "https://www.linkedin.com/jobs/view/4002/", n.job.applyUrl]) {
+      const res = await browser("browser_navigate", { url });
+      assert.equal(res.isError, true);
+      assert.match(res.text, /Harsh holds the browser/);
+    }
+    assert.equal(fake.calls.length, held, "nothing reached the browser while held");
+
+    // Done lifts the hold; the board guard still applies.
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
+    assert.match((await browser("browser_navigate", { url: linkedInApply })).text, /apply flow is never opened/);
+    assert.equal((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/" })).isError, false);
+  });
+
   test("hand_over is refused for a job without a refill request", async (t) => {
     const n = await night(t);
     refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: n.job.applyUrl }), /no refill to hand over/);
