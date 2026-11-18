@@ -153,6 +153,61 @@ describe("collection", () => {
     assert.ok(discovered.includes("personio acme"));
   });
 
+  test("a skipped system is listed as not read, and complete reads what the set lacks", async (t) => {
+    const dir = tempDir(t);
+    const env = { AUTOPILOT_SEARCH: searchWithLinks(dir) };
+    const WORKDAY = "https://acme.wd3.myworkdayjobs.com/External";
+    const first = join(dir, "first.json.gz");
+    const second = join(dir, "second.json.gz");
+    const ci = join(dir, "ci.json.gz");
+    // The first collection discovers the Workday board, the second reads it.
+    await collect(first, "2026-11-15T02:00:00.000Z", env);
+    const read = board(await collect(second, "2026-11-15T08:00:00.000Z", env, first), "workday", WORKDAY);
+    assert.equal(read.error, null);
+    assert.ok(read.postings.length > 0);
+
+    // The Collect workflow skips Workday: no request reaches it, and the board stays discovered.
+    const requests = (): Record<string, number> =>
+      Object.fromEntries(Object.entries(kit.servers).map(([system, server]) => [system, server.requests.length]));
+    const reset = (): void => {
+      for (const server of Object.values(kit.servers)) server.reset();
+    };
+    reset();
+    const res = await cli(["collect", "--out", ci, "--previous", second, "--skip", "workday"], { AUTOPILOT_NOW: "2026-11-15T14:00:00.000Z", ...env });
+    assert.equal(res.code, 0, res.stderr);
+    assert.match(res.stdout, /1 sources skipped \(workday\)/);
+    assert.equal(requests()["workday"], 0);
+    assert.ok((requests()["greenhouse"] ?? 0) > 0);
+    const skipped = readSet(ci);
+    assert.match(board(skipped, "workday", WORKDAY).error ?? "", /^skipped: workday/);
+    assert.deepEqual(board(skipped, "workday", WORKDAY).postings, []);
+    assert.equal(board(skipped, "greenhouse", "acme").error, null);
+    assert.ok(skipped.discovered.some((d) => d.system === "workday" && d.board === WORKDAY));
+
+    // On the Mac, complete reads only the Workday board; the set keeps its collection time.
+    reset();
+    const done = await cli(["complete", ci, "--previous", second], { AUTOPILOT_NOW: "2026-11-15T20:00:00.000Z", ...env });
+    assert.equal(done.code, 0, done.stderr);
+    assert.match(done.stdout, /Reading the 1 sources/);
+    assert.ok((requests()["workday"] ?? 0) > 0);
+    for (const [system, n] of Object.entries(requests())) if (system !== "workday") assert.equal(n, 0, system);
+    const completed = readSet(ci);
+    assert.equal(completed.collectedAt, "2026-11-15T14:00:00.000Z");
+    const workday = board(completed, "workday", WORKDAY);
+    assert.equal(workday.error, null);
+    assert.equal(workday.postings.length, read.postings.length);
+    for (const p of workday.postings) assert.deepEqual([p.firstSeen, p.lastSeen], ["2026-11-15T08:00:00.000Z", "2026-11-15T20:00:00.000Z"]);
+    assert.deepEqual(board(completed, "greenhouse", "acme"), board(skipped, "greenhouse", "acme"));
+    assert.deepEqual(completed.discovered, skipped.discovered);
+  });
+
+  test("--skip names systems the collection knows", async (t) => {
+    const dir = tempDir(t);
+    const res = await cli(["collect", "--out", join(dir, "set.json.gz"), "--skip", "workday,nope"], { AUTOPILOT_NOW: NOW });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /unknown system nope/);
+  });
+
   test("a previous set that cannot be read starts the collection fresh", async (t) => {
     const dir = tempDir(t);
     const previous = join(dir, "previous.json.gz");
