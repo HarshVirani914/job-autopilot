@@ -14,6 +14,8 @@
 #       Mailflare only). Then build and start the stack, copy the set in, and keep the
 #       Mac awake until the end of the run window (07:00 unless --until says otherwise).
 #       --no-fetch skips both fetch and collection.
+#   scripts/autopilot.sh stop      Stop the run now, as the review UI's Stop button does:
+#       every agent tool and browser call is refused until the run is resumed.
 #   scripts/autopilot.sh down      Stop the stack (volumes are kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Containers, and whether the Mac is being kept awake.
 #   scripts/autopilot.sh check [--reach]
@@ -22,7 +24,7 @@
 #       only the HTTP status.
 #
 # Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
-# GATEWAY_PORT (9119) and NOVNC_PORT (6080) on the Mac's 127.0.0.1.
+# GATEWAY_PORT (9119), NOVNC_PORT (6080) and REVIEW_PORT (6090) on the Mac's 127.0.0.1.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -36,7 +38,7 @@ die() { echo "autopilot: $*" >&2; exit 1; }
 # From the repository root: Docker reads the seccomp profile path in compose.yaml from there.
 compose() { (cd "$root" && docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"); }
 
-usage() { sed -n '7,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '7,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → environment variable, for every secret the stack needs.
 SECRETS=(
@@ -187,9 +189,15 @@ cmd_up() {
 Stack is up.
   Gateway for Hermes.app (Settings → Gateways → Remote gateway): http://127.0.0.1:${GATEWAY_PORT:-9119}
     user: harsh, password: security find-generic-password -a "\$USER" -s job-autopilot.gateway -w | pbcopy
+  Review (needs-you queue, Stop): http://127.0.0.1:${REVIEW_PORT:-6090}/
   Browser (noVNC): http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
     password: security find-generic-password -a "\$USER" -s job-autopilot.vnc -w | pbcopy
 EOF
+}
+
+# Halts the run inside the agent container; the stack keeps running so it can be resumed.
+cmd_stop() {
+  compose exec -T agent node /opt/autopilot/src/review/stop.ts
 }
 
 cmd_down() {
@@ -243,6 +251,7 @@ EOF
 
 case "${1:-}" in
   up) shift; cmd_up "$@" ;;
+  stop) cmd_stop ;;
   down) cmd_down ;;
   status) cmd_status ;;
   check) shift; cmd_check "$@" ;;

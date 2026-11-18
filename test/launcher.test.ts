@@ -210,3 +210,17 @@ test("up refuses to start when a mount source is missing, rather than letting Do
     rmSync(s.tmp, { recursive: true, force: true });
   }
 });
+
+test("stop halts the run inside the agent container, without reading the Keychain or stopping the stack", () => {
+  const s = setup();
+  try {
+    const run = launch(s, ["stop"], { KEYCHAIN_MISSING: Object.keys(SECRETS).join(" ") });
+    assert.equal(run.status, 0, run.output);
+    assert.equal(run.docker.length, 1);
+    const argv = run.docker[0]?.argv ?? [];
+    assert.deepEqual(argv.slice(argv.indexOf("exec")), ["exec", "-T", "agent", "node", "/opt/autopilot/src/review/stop.ts"]);
+    assert.equal(run.caffeinate, "");
+  } finally {
+    rmSync(s.tmp, { recursive: true, force: true });
+  }
+});

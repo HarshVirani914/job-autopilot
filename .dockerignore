@@ -12,3 +12,6 @@
 !documents.yml
 !answers.yml
 !docker/agent/
+!web/
+web/node_modules
+web/dist

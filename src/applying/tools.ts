@@ -13,6 +13,7 @@ import { StateError, type RunStore } from "../pipeline/store.ts";
 import {
   FLAG_KINDS,
   flagJob,
+  handOver,
   nextApplication,
   readyToSubmit,
   recordStep,
@@ -104,7 +105,8 @@ const nextOutput = {
     z.object({ field: z.enum(PERSONAL_FIELDS), status: z.enum(["answered", "unknown", "withheld"]), value: z.string().nullable() }),
   ),
   setAside: z.array(z.object({ id: z.string(), state: z.enum(["skipped", "needs-you", "failed"]), reason: z.string() })),
-  wait: z.object({ reason: z.literal("busy"), detail: z.string(), retryAfterSeconds: z.number().int() }).nullable(),
+  wait: z.object({ reason: z.enum(["busy", "held"]), detail: z.string(), retryAfterSeconds: z.number().int() }).nullable(),
+  handoff: z.object({ mode: z.enum(["continue", "refill"]), url: z.string().nullable(), at: z.string() }).nullable(),
 };
 
 const applicationShape = z.object({
@@ -120,6 +122,8 @@ const applicationShape = z.object({
   submission: z.record(z.string(), z.unknown()).nullable(),
   flag: z.record(z.string(), z.unknown()).nullable(),
   tracker: z.record(z.string(), z.unknown()).nullable(),
+  heldSince: z.string().nullable(),
+  handoff: z.record(z.string(), z.unknown()).nullable(),
 });
 
 const trackerShape = z.object({ status: z.enum(["written", "dry-run", "failed"]), error: z.string().nullable() });
@@ -131,7 +135,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Next job to apply to",
       description:
-        "In phase applying: hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left.",
+        "In phase applying: hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left. Open each job in a new browser tab and leave a flagged job's tab open, so Harsh can take it over. While Harsh holds a tab (wait.reason held) no agent may use the browser at all: wait and ask again. handoff set means Harsh handed the job back: mode continue, the form is where he left it at handoff.url, so select that tab (do not open the apply URL again) and finish from the current page; mode refill, his tab is gone, so open the apply URL, fill the recorded form values (get_form_values) page by page up to handoff.url, the blocking page, and call hand_over there instead of going further.",
       inputSchema: { agent },
       outputSchema: nextOutput,
     },
@@ -255,6 +259,18 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
       guarded(() =>
         result({ application: flagJob(store, deps, agent, job_id, { kind, detail, url: url ?? null, screenshot: screenshot ?? null }) }),
       ),
+  );
+
+  server.registerTool(
+    "hand_over",
+    {
+      title: "Hand a refilled job to Harsh",
+      description:
+        "For a job handed out with handoff.mode refill only: once the form is filled up to the blocking page (handoff.url), call this instead of going further. The job goes back to needs-you with its flag, the tab gets the your-turn banner and becomes Harsh's: from then on no agent uses the browser until he presses Done. Then ask next_application, which waits while he holds the tab.",
+      inputSchema: { agent, job_id: jobId, url: z.string().min(1).describe("The page the tab shows now, the blocking page.") },
+      outputSchema: { application: applicationShape },
+    },
+    async ({ agent, job_id, url }) => guardedAsync(async () => result({ application: await handOver(store, deps, agent, job_id, url) })),
   );
 
   server.registerTool(

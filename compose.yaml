@@ -11,8 +11,13 @@
 #            the only files it sees are the uploads the agent stages in the `staging`
 #            volume, mounted read-only at the same path (/staging) as in the agent, so
 #            the absolute paths the pipeline hands out work in both.
+#   review   The review UI (#24): the needs-you queue, Resolve/Done and the Stop button.
+#            Same image as the agent, its own process and container: no secrets, only
+#            the state volume. On the internal network only; it reaches Playwright MCP
+#            in the browser container directly, to bring a flagged job's tab to the front.
 #   ingress  Forwards 127.0.0.1:9119 on the Mac to the gateway, since a container on an
-#            internal network cannot publish ports.
+#            internal network cannot publish ports. review-ingress does the same for the
+#            review UI on 127.0.0.1:6090.
 #
 # Host files reach the agent container only through the bind mounts below, each named
 # in the spec: Resumes profile, stories, library, config and cv read-only; applications
@@ -65,6 +70,9 @@ services:
       AUTOPILOT_LISA_API: ${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}
       AUTOPILOT_LISA_PROXY: 127.0.0.1:4100
       MAILFLARE_MCP_URL: ${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev/mcp}
+      # The links a needs-you chat message carries (#24), as the Mac sees them.
+      AUTOPILOT_NOVNC_URL: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
+      AUTOPILOT_REVIEW_URL: http://127.0.0.1:${REVIEW_PORT:-6090}/
       HERMES_DASHBOARD_BASIC_AUTH_USERNAME: harsh
       # Secrets: passed through from the launcher's environment, never written here.
       AUTOPILOT_LISA_KEY:
@@ -121,6 +129,31 @@ services:
     volumes:
       - { type: volume, source: browser-profile, target: /home/browser/profile }
       - { type: volume, source: staging, target: /staging, read_only: true }
+
+  review:
+    # The image the agent service builds; never pulled from a registry.
+    image: job-autopilot-agent
+    pull_policy: never
+    entrypoint: ["node", "/opt/autopilot/src/review/main.ts"]
+    user: hermes
+    networks: [agent]
+    depends_on: [agent]
+    restart: unless-stopped
+    environment:
+      AUTOPILOT_REVIEW_LISTEN: 0.0.0.0:6090
+      AUTOPILOT_BROWSER_UPSTREAM: http://browser:8931
+      AUTOPILOT_NOVNC_URL: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
+    volumes:
+      - { type: volume, source: state, target: /data/state }
+
+  review-ingress:
+    image: alpine/socat:1.8.1.1
+    command: ["TCP-LISTEN:6090,fork,reuseaddr", "TCP:review:6090"]
+    networks: [agent, ingress]
+    depends_on: [review]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REVIEW_PORT:-6090}:6090"
 
   ingress:
     image: alpine/socat:1.8.1.1
