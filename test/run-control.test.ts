@@ -78,6 +78,7 @@ describe("run control tools", () => {
       "resume_run",
       "run_cv",
       "run_discovery",
+      "run_retention",
       "select_jobs",
       "stage_documents",
       "start_run",
