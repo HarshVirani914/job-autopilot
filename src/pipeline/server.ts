@@ -1,5 +1,7 @@
 // The pipeline MCP server: the tools an agent uses to drive a run.
 
+import { join } from "node:path";
+
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -31,6 +33,8 @@ import { registerApplyingTools } from "../applying/tools.ts";
 import type { AccountsDeps } from "../accounts/accounts.ts";
 import { registerAccountTools } from "../accounts/tools.ts";
 import { registerReplyTools } from "../replies/tools.ts";
+import { defaultLogsDir, finishApplication, runRetention, type RetentionConfig } from "../retention/retention.ts";
+import { registerRetentionTools } from "../retention/tools.ts";
 import { Vault } from "../accounts/vault.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
@@ -333,11 +337,19 @@ export function createPipelineServer(
   applying: ApplyingConfig = defaultApplyingConfig,
   // main.ts passes the vault, the browser proxy and Mailflare; without them every account tool is refused.
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
+  // Where the agent harness writes its logs and step screenshots; retention deletes them after 15 days.
+  logsDir: string = defaultLogsDir,
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
   gateByRunWindow(server, store, pacing);
   const limiters = new RunLimiters();
+  const retention: RetentionConfig = {
+    proofDir: applying.proofDir,
+    stagingDir: staging.stagingDir,
+    logsDir,
+    applicationsDir: join(tailoring.resumesDir, "applications"),
+  };
 
   server.registerTool(
     "start_run",
@@ -351,6 +363,12 @@ export function createPipelineServer(
     ({ dry_run }) =>
       guarded(() => {
         const run = store.startRun(dry_run);
+        // Overnight housekeeping; a failed sweep must never keep a run from starting.
+        try {
+          runRetention(store, retention, discovery.now());
+        } catch (error) {
+          console.error(`retention cleanup failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
         void lisa?.controller.warmUp();
         return runResult(run);
       }),
@@ -732,8 +750,17 @@ export function createPipelineServer(
     answers,
     tracker: tailoring,
     now: discovery.now,
+    // An application that finished: its step screenshots and staged uploads go at once.
+    onSubmitted: (runId: string, jobId: string) => {
+      try {
+        finishApplication(store, retention, runId, jobId);
+      } catch (error) {
+        console.error(`retention cleanup failed: ${error instanceof Error ? error.name : typeof error}`);
+      }
+    },
   };
   registerApplyingTools(server, store, applyingDeps);
+  registerRetentionTools(server, store, retention, discovery.now);
   const accountsDeps = {
     ...accounts,
     config: () => loadPipelineConfig(pacing.configPath),
