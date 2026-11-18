@@ -188,11 +188,13 @@ account that does not exist has no host, so its failed read is not counted as a 
 
 ### Scheduled collection
 
-The [Collect workflow](.github/workflows/collect.yml) reads the public sources every 6
-hours (01:17, 07:17, 13:17 and 19:17 UTC, so the last lands before the 22:00 night run
-in winter and summer time; and on manual dispatch) in GitHub Actions: `search.yml`'s boards, the boards in
-`companies.yml`, the boards earlier collections discovered from apply URLs, and the
-Bundesagentur searches. It uses no secrets, no logins, no job boards and none of
+The [Collect workflow](.github/workflows/collect.yml) reads the public sources four
+times a day (02:43, 08:43, 14:43 and 17:43 UTC; GitHub starts scheduled runs late or
+drops them, so the night run does not rely on these) and on dispatch in GitHub Actions:
+`search.yml`'s boards, the boards in `companies.yml`, the boards earlier collections
+discovered from apply URLs, and the Bundesagentur searches. It skips Workday
+(`--skip workday`): every Workday host answers GitHub's runners with a Cloudflare bot
+wall, so those boards are listed as skipped and read on the Mac instead. It uses no secrets, no logins, no job boards and none of
 Harsh's files, and does no filtering or scoring. It writes the normalised postings,
 each with first seen and last seen, as one gzip-compressed JSON set, kept as the
 workflow artefact `collected-set` for 3 days and never committed. Each collection
@@ -214,11 +216,18 @@ bash scripts/keychain-setup.sh guard
 ```
 
 Before the nightly run, `scripts/fetch-collection.sh` waits for a collection still
-queued or running (up to `FETCH_WAIT_MINUTES`, default 30), then downloads the newest set to
+queued or running; when there is none and the newest set is `FETCH_MAX_AGE_HOURS`
+(default 3) or more hours old, it starts one (`gh workflow run`, which takes about 5
+minutes; `FETCH_DISPATCH=0` turns this off) and waits for that, up to
+`FETCH_WAIT_MINUTES` (default 30) in all. Then it downloads the newest set to
 `runs/collected/collected.json.gz` with Harsh's own `gh` login on the host, so no GitHub
-token enters the Docker stack. A default `run_discovery` stores each source the set read
+token enters the Docker stack. The launcher then reads on the Mac every source the set
+did not read completely, the skipped Workday boards first among them
+(`npm run collect -- complete FILE --previous FILE`); the set keeps its collection time.
+A default `run_discovery` stores each source the set read
 completely from it (origin `collected`, with the collection's first-seen and last-seen
-times) and reads the rest now (origin `local`): sources the set lacks or failed to read.
+times) and reads the rest now (origin `local`): sources the set lacks, skipped or failed
+to read.
 When the set is missing, unreadable or more than 12 hours old, every source is read now;
 `collection` in the result says which. `run_discovery` with given sources always reads
 them now. `AUTOPILOT_COLLECTED` sets the set's path.
@@ -499,10 +508,14 @@ the noVNC password goes to the browser container only.
 `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one).
 
 The agent container reaches LISA and Mailflare only, so the job boards are never read
-from it. Before starting the stack, `up` fetches the newest collected set and, when it
-is missing or more than 12 hours old (`npm run collect -- fresh FILE`), reads the public
-boards on the Mac with the same adapters (`npm run collect -- collect`, Node 26 on the
-Mac), then copies the set into the state volume. The check that a posting is still open
+from it. Before starting the stack, `up` fetches the newest collected set (dispatching
+a collection first when the newest is 3 or more hours old) and reads the sources it
+skipped or could not read on the Mac (`npm run collect -- complete`); when the set is
+missing or more than 12 hours old (`npm run collect -- fresh FILE`), it reads every
+public board on the Mac with the same adapters (`npm run collect -- collect`, Node 26
+on the Mac) instead. The set the Mac had before is kept as
+`runs/collected/previous.json.gz` for first-seen times and reusable details. Then `up`
+copies the set into the state volume. The check that a posting is still open
 right before applying happens in the browser container, which visits the posting anyway.
 
 ## Credits

@@ -1,11 +1,17 @@
 # Scheduled collection of public postings (spec, "Scheduled collection").
 #
-# Every 6 hours, and on manual dispatch, reads the public sources (the ATS boards in
+# Four times a day, and on manual dispatch, reads the public sources (the ATS boards in
 # search.yml and companies.yml, the boards earlier collections discovered, and the
 # Bundesagentur searches) headless: no secrets, no logins, no job boards, and none of
 # Harsh's files (profile, tracker). The normalised set is checked for secrets and
 # personal data (only the check gets a secret, the guard key), then kept as a workflow
-# artefact for 3 days; it is never committed. The nightly run downloads the newest one with scripts/fetch-collection.sh.
+# artefact for 3 days; it is never committed. The nightly run downloads the newest one
+# with scripts/fetch-collection.sh, which dispatches this workflow itself first when the
+# newest set is 3 or more hours old.
+#
+# Workday is skipped: every Workday host answers GitHub's runners with a Cloudflare bot
+# wall (HTTP 429). Its boards are listed as skipped, so the set does not hold them as
+# read, and the launcher reads them on the Mac (npm run collect -- complete).
 #
 # The adapter tests run here before each collection and, with the rest of the suite,
 # on every push in ci.yml.
@@ -13,13 +19,13 @@
 name: Collect
 
 on:
-  # Every 6 hours, timed so one collection lands just before the night run starts
-  # at 22:00 in Germany: 19:17 UTC is 20:17 CET and 21:17 CEST, which leaves room for
-  # GitHub's schedule delays and a collection of 10 to 15 minutes. Cron is UTC only.
-  # If that run is late, fetch-collection.sh waits for it; if it fails, the 13:17
-  # set is still under 12 hours old at 22:00 and is used instead.
+  # GitHub starts scheduled runs late (1 to 2.5 hours in November 2026) and drops some,
+  # most often at busy times, so the slots avoid the full hour and the night run does
+  # not depend on them: fetch-collection.sh dispatches a run when the newest set is 3
+  # or more hours old at 22:00 in Germany (21:00 UTC in winter, 20:00 in summer). The
+  # 17:43 slot usually lands before that. Cron is UTC only.
   schedule:
-    - cron: "17 1,7,13,19 * * *"
+    - cron: "43 2,8,14,17 * * *"
   workflow_dispatch:
 
 permissions:
@@ -62,7 +68,7 @@ jobs:
           fi
 
       - name: Collect
-        run: npm run collect -- collect --out out/collected.json.gz --previous previous/collected.json.gz
+        run: npm run collect -- collect --out out/collected.json.gz --previous previous/collected.json.gz --skip workday
 
       # The only step that gets a secret: the key collection-guard.json's hashes were
       # made with. Without it the check fails and nothing is uploaded.
