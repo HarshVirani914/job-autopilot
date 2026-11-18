@@ -7,11 +7,13 @@
 #
 # Usage:
 #   scripts/autopilot.sh up [--until HH:MM] [--no-fetch]
-#       Fetch the newest collected set; when it is missing or more than 12 hours old,
-#       read the public boards here on the Mac instead (the agent container cannot:
-#       its egress reaches LISA and Mailflare only). Then build and start the stack,
-#       copy the set in, and keep the Mac awake until the end of the run window (07:00
-#       unless --until says otherwise). --no-fetch skips both fetch and collection.
+#       Fetch the newest collected set (starting a Collect run first when the newest
+#       is 3 or more hours old) and read the sources it skipped or could not read here
+#       on the Mac; when it is missing or more than 12 hours old, read every public
+#       board here instead (the agent container cannot: its egress reaches LISA and
+#       Mailflare only). Then build and start the stack, copy the set in, and keep the
+#       Mac awake until the end of the run window (07:00 unless --until says otherwise).
+#       --no-fetch skips both fetch and collection.
 #   scripts/autopilot.sh down      Stop the stack (volumes are kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Containers, and whether the Mac is being kept awake.
 #   scripts/autopilot.sh check [--reach]
@@ -34,7 +36,7 @@ die() { echo "autopilot: $*" >&2; exit 1; }
 # From the repository root: Docker reads the seccomp profile path in compose.yaml from there.
 compose() { (cd "$root" && docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"); }
 
-usage() { sed -n '7,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '7,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → environment variable, for every secret the stack needs.
 SECRETS=(
@@ -124,13 +126,24 @@ keep_awake() {
 
 # The set GitHub Actions collected, or, when there is none fresh, one collected here with
 # the same public-source adapters (no secrets, no logins). On the Mac this needs Node 26.
+# A fresh set is completed here: the sources it skipped (Workday, whose hosts block
+# GitHub's runners) or could not read are read from this Mac. The set the Mac had
+# before is kept as previous.json.gz, for first-seen times and reusable details.
 refresh_collection() {
-  local set="$runs/collected/collected.json.gz"
-  "$root/scripts/fetch-collection.sh" || echo "Could not fetch the collected set." >&2
-  if (cd "$root" && node src/collect/main.ts fresh "$set"); then return 0; fi
-  echo "Reading the public boards on this Mac (the container cannot reach them)…"
+  local set="$runs/collected/collected.json.gz" prev="$runs/collected/previous.json.gz"
   mkdir -p "$runs/collected"
-  if (cd "$root" && node src/collect/main.ts collect --out "$set.new" --previous "$set"); then
+  if [ -f "$set" ]; then cp "$set" "$prev"; fi
+  "$root/scripts/fetch-collection.sh" || echo "Could not fetch the collected set." >&2
+  if (cd "$root" && node src/collect/main.ts fresh "$set"); then
+    echo "Reading the sources the collection skipped or could not read on this Mac…"
+    (cd "$root" && node src/collect/main.ts complete "$set" --previous "$prev") \
+      || echo "Completing the set failed; tonight's discovery lacks the sources it could not read." >&2
+    return 0
+  fi
+  echo "Reading the public boards on this Mac (the container cannot reach them)…"
+  local from="$set"
+  [ -f "$prev" ] && from="$prev"
+  if (cd "$root" && node src/collect/main.ts collect --out "$set.new" --previous "$from"); then
     mv "$set.new" "$set"
   else
     rm -f "$set.new"

@@ -137,7 +137,7 @@ if (args[0] === "collect") writeFileSync(args[args.indexOf("--out") + 1], "set")
 `);
 }
 
-test("up collects the public boards on the Mac when the fetched set is missing or stale, and copies it in", () => {
+test("up collects the public boards on the Mac when the fetched set is missing or stale, completes a fresh one, and copies it in", () => {
   const s = setup();
   try {
     fakeCollection(s);
@@ -153,11 +153,20 @@ test("up collects the public boards on the Mac when the fetched set is missing o
     assert.equal(readFileSync(set, "utf8"), "set");
     assert.ok(run.docker.some((c) => c.argv.includes("cp")), "the collected set is copied in");
 
-    // A fresh set is used as it is.
+    // A fresh set is completed on the Mac: the sources it skipped or could not read are
+    // read here, with the set the Mac had before as the previous one.
+    const prev = join(s.repo, "runs/collected/previous.json.gz");
     rmSync(log);
     const again = launch(s, ["up"], { COLLECT_LOG: log, SET_FRESH: "1" });
     assert.equal(again.status, 0, again.output);
-    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", `fresh ${set}`]);
+    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", `fresh ${set}`, `complete ${set} --previous ${prev}`]);
+    assert.equal(readFileSync(prev, "utf8"), "set");
+
+    // When the set is stale, the local collection starts from the Mac's previous set.
+    rmSync(log);
+    const stale = launch(s, ["up"], { COLLECT_LOG: log, SET_FRESH: "0" });
+    assert.equal(stale.status, 0, stale.output);
+    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", `fresh ${set}`, `collect --out ${set}.new --previous ${prev}`]);
   } finally {
     rmSync(s.tmp, { recursive: true, force: true });
   }

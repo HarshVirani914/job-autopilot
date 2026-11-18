@@ -195,7 +195,7 @@ sources:
   - { system: greenhouse, board: n26 }
   - { system: greenhouse, board: traderepublicbank }
   - { system: greenhouse, board: sumup }
-  - { system: greenhouse, board: blackforestlabs }
+  - { system: ashby, board: black-forest-labs, company: "Black Forest Labs" }  # moved from Greenhouse
   # Europe and remote
   - { system: greenhouse, board: intercom }
   - { system: greenhouse, board: polyai }
@@ -211,9 +211,9 @@ sources:
   - { system: greenhouse, board: humeai }
   - { system: greenhouse, board: airtable }
   - { system: greenhouse, board: vercel }
-  - { system: greenhouse, board: temporal }
+  - { system: ashby, board: temporal, company: "Temporal" }  # moved from Greenhouse
   - { system: greenhouse, board: arizeai }
-  - { system: greenhouse, board: runpod }
+  - { system: ashby, board: runpod, company: "Runpod" }  # moved from Greenhouse
   - { system: greenhouse, board: coreweave }
   - { system: greenhouse, board: gleanwork }
   - { system: greenhouse, board: boomilp }
@@ -221,7 +221,7 @@ sources:
   - { system: greenhouse, board: safariai }
   - { system: greenhouse, board: hootsuite }
   - { system: greenhouse, board: runwayml }
-  - { system: greenhouse, board: hightouch }
+  - { system: ashby, board: hightouch, company: "Hightouch" }  # moved from Greenhouse
   - { system: greenhouse, board: planetscale }
   # German startups, scale-ups and Mittelstand (2026-11-15 scan)
   - { system: greenhouse, board: agilerobotsse }        # Agile Robots, Munich: robotics
@@ -626,7 +626,9 @@ bundesagentur:
   places: [Hof, Nürnberg, München]
   radius_km: 100
   germany_wide: true
-  max_pages: 2
+  # 3: the Germany-wide "Werkstudent KI" and "Praktikum KI" searches had about 270
+  # results in November 2026, and 2 pages left the rest unread.
+  max_pages: 3
 
 # --- Scoring -------------------------------------------------------------------------
 scoring:
