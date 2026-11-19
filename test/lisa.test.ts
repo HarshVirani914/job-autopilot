@@ -43,6 +43,13 @@ interface LisaView {
   warmUp: { state: string; latencySeconds: number | null; error: string | null } | null;
   outage: { forSeconds: number; checks: number; nextCheckInSeconds: number | null; lastError: string; stoppedRun: boolean } | null;
   calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
+  models: { text: ChainView; vision: ChainView } | null;
+}
+
+interface ChainView {
+  chain: string[];
+  active: string | null;
+  missing: string[];
 }
 
 interface NextJobView {
@@ -82,14 +89,14 @@ const real = (seconds: number, scale = SCALE): number => (seconds * 1000) / scal
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** One model call through the proxy, as the agent harness makes it. */
-async function chat(proxyUrl: string, options: { image?: boolean; auth?: string } = {}): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
+async function chat(proxyUrl: string, options: { image?: boolean; auth?: string; model?: string } = {}): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
   const content = options.image
     ? [{ type: "text", text: "What does this say?" }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }]
     : "Hello";
   const res = await fetch(`${proxyUrl}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: options.auth ?? "Bearer from-the-harness" },
-    body: JSON.stringify({ model: "lisa-pro", messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model: options.model ?? "lisa-pro", messages: [{ role: "user", content }] }),
   });
   return { status: res.status, body: await res.json(), retryAfter: res.headers.get("retry-after") };
 }
@@ -391,5 +398,114 @@ describe("LISA controller", () => {
     const back = await nextJob("agent-a");
     assert.equal(back.job?.id, a.job.id);
     assert.equal(back.resumed, true);
+  });
+});
+
+describe("LISA model chains (#83)", () => {
+  test("a model LISA does not have falls through to the next, which is kept for the run and shown", async (t) => {
+    const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
+    t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
+    const proxy = await startWithLisa({ AUTOPILOT_SUMMARY_DIR: summaries });
+    let view = await getLisa();
+    assert.deepEqual(view.models?.text, { chain: ["lisa-pro", "lisa-flash"], active: "lisa-pro", missing: [] });
+    assert.deepEqual(view.models?.vision, { chain: ["lisa-vision"], active: "lisa-vision", missing: [] });
+
+    lisa.missing.add("lisa-pro");
+    const first = await chat(proxy);
+    assert.equal(first.status, 200);
+    assert.equal((first.body as { model: string }).model, "lisa-flash");
+    const second = await chat(proxy);
+    assert.equal((second.body as { model: string }).model, "lisa-flash");
+    assert.deepEqual(
+      lisa.requests.map((r) => r.model),
+      ["lisa-pro", "lisa-flash", "lisa-flash"],
+      "lisa-pro is asked once, then the run keeps lisa-flash",
+    );
+    view = await getLisa();
+    assert.equal(view.state, "up");
+    assert.deepEqual(view.models?.text, { chain: ["lisa-pro", "lisa-flash"], active: "lisa-flash", missing: ["lisa-pro"] });
+    assert.equal(view.calls.rejected, 0);
+
+    // The warm-up at the next run start checks lisa-pro again; it is still missing.
+    await kit.ok("start_run");
+    view = await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+    assert.equal(view.models?.text.active, "lisa-flash");
+    assert.deepEqual(lisa.requests.slice(-2).map((r) => r.model), ["lisa-pro", "lisa-flash"]);
+    const text = (await kit.ok("get_run_summary"))["text"] as string;
+    assert.match(text, /- Models: text lisa-flash \(not found: lisa-pro\), vision lisa-vision/);
+  });
+
+  test("the warm-up goes back to the first model once LISA has it again", async () => {
+    const proxy = await startWithLisa();
+    lisa.missing.add("lisa-pro");
+    assert.equal((await chat(proxy)).status, 200);
+    assert.equal((await getLisa()).models?.text.active, "lisa-flash");
+    lisa.missing.clear();
+    await kit.ok("start_run");
+    const view = await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+    assert.equal(view.models?.text.active, "lisa-pro");
+  });
+
+  test("AUTOPILOT_LISA_MODELS sets the chain, and any model name the harness sends is mapped to it", async () => {
+    const proxy = await startWithLisa({ AUTOPILOT_LISA_MODELS: "lisa-next, lisa-flash" });
+    lisa.missing.add("lisa-next");
+    const res = await chat(proxy, { model: "lisa-pro" });
+    assert.equal((res.body as { model: string }).model, "lisa-flash");
+    assert.deepEqual((await getLisa()).models?.text.chain, ["lisa-next", "lisa-flash"]);
+  });
+
+  test("a 5xx does not move along the chain; it stays the busy and down policy", async () => {
+    const proxy = await startWithLisa();
+    lisa.script({ status: 500 });
+    assert.equal((await chat(proxy)).status, 500);
+    const view = await getLisa();
+    assert.equal(view.models?.text.active, "lisa-pro");
+    assert.equal(view.calls.busy, 1);
+    assert.equal(view.parallelism.limit, 4);
+
+    lisa.down = "503";
+    assert.equal((await chat(proxy)).status, 503);
+    const down = await getLisa();
+    assert.equal(down.state, "down");
+    assert.equal(down.outage?.lastError, "HTTP 503");
+    assert.deepEqual(down.models?.text.missing, []);
+  });
+
+  test("when no model in the chain exists LISA is down with a clear reason, and recovers when one returns", async (t) => {
+    const proxy = await tailoring(t, 2);
+    lisa.missing.add("lisa-pro");
+    lisa.missing.add("lisa-flash");
+    const res = await chat(proxy);
+    assert.equal(res.status, 503);
+    assert.equal((res.body as { error: { type: string } }).error.type, "lisa_down");
+    let view = await getLisa();
+    assert.equal(view.state, "down");
+    assert.match(view.outage?.lastError ?? "", /no model in the chain exists on LISA \(Model not found: lisa-pro, lisa-flash\)/);
+    assert.equal(view.models?.text.active, null);
+    assert.equal((await nextJob("agent-a")).wait?.reason, "lisa-down");
+
+    lisa.missing.delete("lisa-flash");
+    view = await until("LISA up", getLisa, (v) => v.state === "up");
+    assert.equal(view.models?.text.active, "lisa-flash");
+    assert.ok((await nextJob("agent-a")).job);
+  });
+
+  test("an image call with no vision model gets a clear error and does not stop the session", async () => {
+    const proxy = await startWithLisa({ AUTOPILOT_LISA_VISION_MODELS: "lisa-vision,lisa-vision-2" });
+    lisa.missing.add("lisa-vision");
+    const fell = await chat(proxy, { image: true });
+    assert.equal(fell.status, 200);
+    assert.equal((fell.body as { model: string }).model, "lisa-vision-2");
+
+    lisa.missing.add("lisa-vision-2");
+    const res = await chat(proxy, { image: true, model: "lisa-vision" });
+    assert.equal(res.status, 400);
+    const error = (res.body as { error: { type: string; message: string } }).error;
+    assert.equal(error.type, "vision_model_unavailable");
+    assert.match(error.message, /No vision model is available on LISA/);
+    const view = await getLisa();
+    assert.equal(view.state, "up");
+    assert.equal(view.models?.vision.active, null);
+    assert.equal((await chat(proxy)).status, 200, "text calls go on");
   });
 });

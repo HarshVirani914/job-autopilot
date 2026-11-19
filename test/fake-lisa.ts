@@ -7,6 +7,8 @@
 //   requests get, one each, before the default answer.
 // - A request with an image_url part to a model in `blind` (default lisa-pro) answers
 //   400 "image input is not supported", as lisa-flash does on the live server.
+// - A request to a model in `missing` answers 400 {"detail":"Model not found"}, as LISA
+//   did for lisa-pro after renaming its models (#83).
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -31,6 +33,7 @@ export class FakeLisa {
   delayMs = 0;
   down: false | "503" | "drop" = false;
   readonly blind = new Set(["lisa-pro"]);
+  readonly missing = new Set<string>();
   #script: LisaAnswer[] = [];
   #server: Server | undefined;
 
@@ -45,6 +48,7 @@ export class FakeLisa {
     this.#script = [];
     this.blind.clear();
     this.blind.add("lisa-pro");
+    this.missing.clear();
   }
 
   async start(): Promise<string> {
@@ -84,6 +88,8 @@ export class FakeLisa {
     if (this.down === "503") return json(503, { detail: "Service Unavailable" });
 
     if (req.method === "GET" && req.url === "/api/models") return json(200, { data: [{ id: "lisa-pro" }, { id: "lisa-vision" }] });
+
+    if (body.model && this.missing.has(body.model)) return json(400, { detail: "Model not found" });
 
     const scripted = this.#script.shift();
     const delay = scripted?.delayMs ?? this.delayMs;

@@ -6,6 +6,7 @@
 // down. It never asks the model for anything; the rules below decide.
 
 import type { Clock } from "./clock.ts";
+import type { ChainView } from "./models.ts";
 
 export const LISA_POLICY = {
   /** Every request to LISA is given up after this long (LISA's cold start took 137 s). */
@@ -66,6 +67,8 @@ export interface LisaSnapshot {
     stoppedRun: boolean;
   } | null;
   calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
+  /** The model chains (#83): which model text and image calls go to now. */
+  models: { text: ChainView; vision: ChainView } | null;
 }
 
 export interface ControllerOptions {
@@ -75,6 +78,8 @@ export interface ControllerOptions {
   policy?: Partial<LisaPolicy>;
   /** Called once per outage when it passes the outage limit. */
   onOutageLimit?: (snapshot: LisaSnapshot) => void;
+  /** The model chains' state, for the snapshot. */
+  models?: () => { text: ChainView; vision: ChainView };
 }
 
 interface Outage {
@@ -91,6 +96,7 @@ export class LisaController {
   readonly #clock: Clock;
   readonly #probe: () => Promise<Outcome>;
   readonly #onOutageLimit: (snapshot: LisaSnapshot) => void;
+  readonly #models: (() => { text: ChainView; vision: ChainView }) | null;
 
   #state: LisaState = "unknown";
   #limit: number;
@@ -109,6 +115,7 @@ export class LisaController {
     this.#clock = options.clock;
     this.#probe = options.probe;
     this.#onOutageLimit = options.onOutageLimit ?? (() => undefined);
+    this.#models = options.models ?? null;
     this.#limit = this.policy.parallelMax;
   }
 
@@ -226,6 +233,7 @@ export class LisaController {
         stoppedRun: outage.limitReached,
       },
       calls: { ...this.#calls },
+      models: this.#models ? this.#models() : null,
     };
   }
 

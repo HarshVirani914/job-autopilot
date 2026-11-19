@@ -332,9 +332,12 @@ listed is used.)
 The documents are copied under their upload names into `{AUTOPILOT_STAGING}/{job id}/`
 (default `runs/staging`), with `staging.json` recording what was staged. A path that leaves
 the documents folder or the application folder, through `..`, an absolute path or a link,
-is refused, as is a file that is not a readable, unencrypted PDF, or a missing CV or
-cover letter (built for the job, so the job fails at staging). A missing curated document
-is not a failure: it is left out of the uploads and the merged PDF, and recorded as a
+is refused, as is a CV or cover letter that is missing or not a readable PDF (built for
+the job, so the job fails at staging). An owner-encrypted PDF (it opens without a
+password but restricts editing, as an enrollment certificate may) is decrypted for the
+merge and copied as it is (#83); one that needs a password, or keeps its objects in
+compressed object streams, cannot be merged. A curated document that is missing or
+cannot be read is not a failure: it is left out of the uploads and the merged PDF, and recorded as a
 warning (`staging.warnings`, `documentWarnings` in `get_application`, and the tracker
 note), so the job goes on with what exists. If the portal then shows an upload slot or
 question that needs a skipped document, the agent flags the job `unknown-page`
@@ -812,10 +815,25 @@ its model provider, so every model call passes the controller, whatever the harn
   each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
   fewer jobs are drafting than the limit (`wait.reason` `parallel-limit`); an agent
   always gets its own drafting job back.
-- A call with an image that `lisa-pro` refuses (an error naming the image) is sent again
-  to `lisa-vision` (`AUTOPILOT_LISA_MODEL`, `AUTOPILOT_LISA_VISION_MODEL`).
+- Model chains (#83): text calls go to the first model of `AUTOPILOT_LISA_MODELS` (a
+  comma list, default `lisa-pro,lisa-flash`) that LISA has, image calls to the first of
+  `AUTOPILOT_LISA_VISION_MODELS` (default `lisa-vision`). Without the lists the chains are
+  `AUTOPILOT_LISA_MODEL` (default `lisa-pro`) then `lisa-flash`, and
+  `AUTOPILOT_LISA_VISION_MODEL` (default `lisa-vision`). compose passes all four. Whatever
+  model the harness names, the proxy sends the call to its chain's working model: the
+  vision chain when the name is in it, the text chain otherwise. When LISA answers a model
+  with 400 or 404 "Model not found", the call goes to the next model, and the run keeps
+  that one; the warm-up at each run start tries the chain from the first model again. A
+  5xx never moves along the chain (it is the busy or down policy above). When no text
+  model exists, LISA counts as down with the reason `no model in the chain exists on
+  LISA`, and the checks go on until one answers; when no vision model exists, an image
+  call gets 400 `vision_model_unavailable` and the session goes on.
+- A call with an image that the text model refuses (an error naming the image) is sent
+  again to the vision chain.
 
-`get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
+`get_lisa` shows the state, proxy URL, limit, median latency, warm-up, outage and the
+model chains (`models.text` and `models.vision`: chain, active model, models not found);
+the run summary names the models in use.
 Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
 ### Over HTTP (the pipeline container)
@@ -839,8 +857,9 @@ gateway, and the `job-autopilot-run` skill
 pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
 time. It starts a dry run unless Harsh asks for a live one.
 
-- **Model**: LISA through the pipeline's LISA proxy (`lisa-pro`, falling back to
-  `lisa-vision`, 300 s per call); the profile holds no key.
+- **Model**: LISA through the pipeline's LISA proxy (the first model of each chain,
+  `lisa-pro` falling back to `lisa-vision`, which the proxy maps to the chain's working
+  model; 300 s per call); the profile holds no key.
 - **Tools**: the pipeline server (the pipeline container over HTTP, with the launcher's
   bearer token) and Playwright MCP through the pipeline's browser proxy, nothing else. Every built-in Hermes toolset that drives a browser, the
   desktop, a terminal, files, code, the web, memory or other services is disabled, for

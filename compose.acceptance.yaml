@@ -94,6 +94,12 @@ services:
       AUTOPILOT_PIPELINE_LISTEN: 10.252.53.2:8930
       AUTOPILOT_BROWSER_PROXY: 10.252.53.2:8932
       AUTOPILOT_LISA_PROXY: 10.252.53.2:4100
+      # The LISA model chains (#83): a call goes to the first model LISA has; one LISA says
+      # does not exist ("Model not found") is skipped for the rest of the run.
+      AUTOPILOT_LISA_MODEL: ${AUTOPILOT_LISA_MODEL:-lisa-pro}
+      AUTOPILOT_LISA_VISION_MODEL: ${AUTOPILOT_LISA_VISION_MODEL:-lisa-vision}
+      AUTOPILOT_LISA_MODELS: ${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}
+      AUTOPILOT_LISA_VISION_MODELS: ${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}
       AUTOPILOT_ACCEPTANCE_DIR: /data/state/acceptance
       # No collected set: discovery reads the mock site's APIs itself.
       AUTOPILOT_COLLECTED: /data/state/acceptance/no-collected-set.json.gz
