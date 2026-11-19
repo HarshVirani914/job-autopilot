@@ -22,15 +22,17 @@ through its tools:
 | `import_registry` | Read the vendored seed lists and `companies.yml` into the company registry, each board with the lists that name it |
 | `validate_registry` | Read registry boards to mark them live or dead; prune a board not found on `prune_after` separate days |
 | `get_registry` | Counts per status and source, and the registry entries matching a filter |
+| `start_discovery` | In `discovery`: read the default sources in the background and return at once; boards are stored, scored and (with `early_select_score`) selected as they come in; stops at `discovery_budget_minutes` |
+| `get_discovery` | Progress of the background discovery read: state, sources read and left, jobs added and selected, errors, sources carried over |
 | `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest |
-| `next_job` | In `tailoring`: hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
+| `next_job` | In `tailoring` (or from `discovery` on, in the pipelined run): hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
 | `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
 | `run_cv` | Run `fit`, `select`, `check-truth`, `build` or `ats-check` from `Resumes/cv/`; return the exit code, output and files |
 | `record_fit` | Write the agent's fit rows and verdict into `fit.md` and record each must-have's final status |
 | `propose_provisional` | Add a sentence for this one application to `library/provisional.yml`, classed critical or not |
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
-| `gate_jobs` | In `tailoring` or `applying`: release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
+| `gate_jobs` | In `tailoring` or `applying` (or from `discovery` on): release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
 | `stage_documents` | For a released job: stage its uploads by `documents.yml`, merge them into one Anlagen PDF, and return the approved letter text |
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
@@ -41,6 +43,8 @@ through its tools:
 | `get_board_searches` | The job boards to read tonight, the search pages to open on each, and each board's budget and stop |
 | `record_board_postings` | In `discovery`: store the postings read on one job board as jobs, with where each is applied to (company page, the board, or by hand) |
 | `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
+| `get_run_timings` | Wall-clock times per stage of the latest run: phases, discovery reads, first and last job per state, time to a full batch of drafts |
+| `wait` | Wait up to 300 seconds without touching anything, for an agent told to ask again later |
 | `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
@@ -653,6 +657,37 @@ clicked except a link to the company's website (Easy Apply never), nothing is ty
 uploaded or filled, no key but scrolling and navigation keys is pressed, no script clicks
 or submits, and its apply flow is never opened; a board stopped for the night is not
 opened or used again; and no board's login, checkpoint or verification page is typed into.
+
+### Pipelined run
+
+Each job moves through its own states while the run is still discovering (issue #39),
+so discovery, tailoring and applying overlap in one night:
+
+- `start_discovery` reads the default sources in the background of the server process
+  and returns at once; `get_discovery` shows its progress. Boards on different hosts are
+  read at once through the same per-host limiter as before (no more requests per host),
+  and each board is stored and scored as soon as its read finishes.
+- **Running selection.** With `early_select_score` in `search.yml`, a job scoring at
+  least that is selected as soon as it is scored, never more than `batch_size` in all.
+  `select_jobs` at the end gives the slots left to the best of the rest; jobs already
+  selected count wherever they are now. Without the setting, selection is as before.
+- **Drafting and applying during discovery.** The tailoring and applying tools (and
+  `gate_jobs`, `stage_documents`) also work from phase `discovery` on, so jobs selected
+  early are drafted (still bounded by LISA's parallelism limit) and released jobs applied
+  to while discovery reads. The run's phase is the earliest stage still open; a stage's
+  tools never work after its phase is completed. Applying stays one job at a time with
+  the boards' caps and pacing. Before its phase, `next_job` and `next_application` answer
+  `wait` with reason `upstream` while earlier stages may still hand them work, instead of
+  ending the agent's loop; `wait` lets an agent wait without touching the browser.
+- **Time budget.** A discovery read stops after `discovery_budget_minutes` (default 75);
+  reads still running are dropped, and the sources not read carry over to the next run,
+  read first. `run_discovery` keeps to the same budget and reports `unread`.
+- **Stop and restart.** `stop_run` halts the background read. Jobs keep their states,
+  and after `resume_run` (also after a restart) `start_discovery` reads only the sources
+  the run has not read yet.
+- `get_run_timings` reports wall-clock times per stage: when each phase began, each
+  discovery read, the first and last job to enter each state, and when the `batch_size`-th
+  job was drafted.
 
 ### LISA controller
 
