@@ -6,8 +6,8 @@
 // agent's browser, and it must belong to the job the agent holds: a page elsewhere can
 // never have a password typed into it or see another site's mail.
 
-import { held, mustRunbook, type ApplyingDeps } from "../applying/apply.ts";
-import { coversHost, fromSender, type Runbook } from "../applying/runbook.ts";
+import { belongs, held, mustRunbook, type ApplyingDeps } from "../applying/apply.ts";
+import { fromSender, type Runbook } from "../applying/runbook.ts";
 import type { PipelineConfig } from "../pacing/config.ts";
 import type { Application, RunStore } from "../pipeline/store.ts";
 import type { BrowserProxy } from "./browser-proxy.ts";
@@ -165,17 +165,6 @@ async function siteOfPage(
     throw new AccountsError(`The page open in the browser (${page.host}) is not on job ${jobId}'s site; accounts are used only there.`);
   }
   return { site: page.host, page, app, runbook };
-}
-
-/** Whether `host` is the job's apply host or one of its runbook's hosts. */
-function belongs(app: Application, runbook: Runbook, host: string): boolean {
-  if (host === "") return false;
-  try {
-    if (new URL(app.applyUrl).host.toLowerCase() === host) return true;
-  } catch {
-    // No usable apply URL: only the runbook's hosts.
-  }
-  return coversHost(runbook, host);
 }
 
 // Run in the page: what is focused, and how many characters it holds, never its value.
