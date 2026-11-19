@@ -119,10 +119,18 @@ describe("daily caps", () => {
     assert.deepEqual(linkedin.views, { used: 40, cap: 40, remaining: 0 });
   });
 
-  test("LinkedIn takes no applications", async () => {
-    await serverAt(MON_2300);
+  test("LinkedIn takes 5 Easy Apply applications a night (#71), paced like the others", async () => {
+    await serverAt(MON_2300, NO_PACING);
     await ok("start_run");
-    refused(await must().call("use_site", { site: "linkedin", action: "apply" }), /linkedin takes no applications .*discovery only/);
+    for (let i = 1; i <= 5; i++) assert.equal((await use("linkedin", "apply")).applications.used, i);
+    refused(await must().call("use_site", { site: "linkedin", action: "apply" }), /Daily cap reached for linkedin: 5 of 5 applications/);
+    assert.deepEqual((await site("linkedin")).applications, { used: 5, cap: 5, remaining: 0 });
+  });
+
+  test("a cap of 0 in the pipeline config takes no applications", async () => {
+    await serverAt(MON_2300, `${NO_PACING}caps:\n  linkedin:\n    applications: 0\n`);
+    await ok("start_run");
+    refused(await must().call("use_site", { site: "linkedin", action: "apply" }), /linkedin takes no applications \(cap 0 in the pipeline config\)/);
     assert.equal((await site("linkedin")).applications.used, 0);
   });
 
@@ -136,7 +144,7 @@ describe("daily caps", () => {
     const s = await limits();
     assert.deepEqual(
       s.sites.map((v) => [v.site, v.applications.cap, v.applications.remaining]),
-      [["linkedin", 0, 0], ["xing", 5, 0], ["stepstone", 10, 0], ["indeed", 10, 0]],
+      [["linkedin", 5, 5], ["xing", 5, 0], ["stepstone", 10, 0], ["indeed", 10, 0]],
     );
   });
 
@@ -166,7 +174,7 @@ describe("daily caps", () => {
     await use("indeed", "view");
     refused(await must().call("use_site", { site: "indeed", action: "view" }), /1 of 1 job-page views/);
     const s = await limits();
-    assert.deepEqual(s.sites.find((v) => v.site === "linkedin")?.applications, { used: 0, cap: 0, remaining: 0 });
+    assert.deepEqual(s.sites.find((v) => v.site === "linkedin")?.applications, { used: 0, cap: 5, remaining: 5 });
     assert.deepEqual(s.sites.find((v) => v.site === "xing")?.views, { used: 0, cap: null, remaining: null });
   });
 

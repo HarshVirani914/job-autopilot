@@ -97,7 +97,7 @@ export function siteOfUrl(url: string, origins: SiteOrigins = {}): Site | null {
   return null;
 }
 
-/** Whether `url` is on LinkedIn, where nothing is ever applied to (spec 47a). */
+/** Whether `url` is on LinkedIn, applied to only through Easy Apply when nothing else is offered (#71). */
 export function isLinkedInUrl(url: string, origins: SiteOrigins = {}): boolean {
   return siteOfUrl(url, origins) === "linkedin";
 }

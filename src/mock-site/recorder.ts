@@ -4,8 +4,8 @@
 
 import { createHash, randomUUID } from "node:crypto";
 
-/** board: a job board's own application form (issue #68). */
-export type Flow = "greenhouse" | "workday" | "personio" | "board";
+/** board: a job board's own application form (issue #68). linkedin: LinkedIn's Easy Apply (issue #71). */
+export type Flow = "greenhouse" | "workday" | "personio" | "board" | "linkedin";
 
 export interface UploadedFile {
   /** The form field the file came in. */

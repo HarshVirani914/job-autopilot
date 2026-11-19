@@ -14,11 +14,14 @@ run_window:
   end: "07:00"
 
 # Per-site caps for one night (the night is named by the date its window opens).
-# null means no cap. LinkedIn is discovery only: no applications.
+# null means no cap. Applications count on the board itself only: LinkedIn's Easy Apply
+# (used only when a posting has no company page) and the boards' own forms, counted at
+# ready_to_submit. An application on a company page or ATS a posting links to counts
+# against nothing here.
 caps:
   linkedin:
     views: 40
-    applications: 0
+    applications: 5
   xing:
     views: null
     applications: 5
