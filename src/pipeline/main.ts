@@ -39,8 +39,8 @@
 //   AUTOPILOT_LISA_KEY is the key the proxy adds to every call. AUTOPILOT_LISA_PROXY sets
 //   where the proxy listens, host:port (default 127.0.0.1:4100); the agent harness uses it
 //   as its model provider. AUTOPILOT_LISA_MODEL and AUTOPILOT_LISA_VISION_MODEL name the
-//   models (default lisa-pro and lisa-vision). AUTOPILOT_SUMMARY_DIR sets where a run
-//   stopped by a LISA outage writes its summary (default: runs/summaries).
+//   models (default lisa-pro and lisa-vision). AUTOPILOT_SUMMARY_DIR sets where every run
+//   writes its summary when it finishes or stops, {run id}.md and .json (default: runs/summaries).
 //   AUTOPILOT_LISA_TIME_SCALE runs the controller's clock faster, for tests (default 1).
 // AUTOPILOT_VAULT sets the age-encrypted vault (default: runs/vault.age) and
 //   AUTOPILOT_VAULT_KEY the age identity that opens it (AGE-SECRET-KEY-1...).
@@ -86,6 +86,7 @@ import { lisaFromEnv } from "../lisa/run.ts";
 import { browserGuard } from "../review/handoff.ts";
 import { defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
+import { defaultSummaryDir, summariseRunEnds } from "../review/summary.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
 import { RunStore } from "./store.ts";
@@ -103,6 +104,8 @@ const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.r
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const lisa = await lisaFromEnv(env, store);
+// Every run that ends (finished or stopped, for any reason) leaves its summary file (#25).
+summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => lisa?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
 const mailflareUrl = env["MAILFLARE_MCP_URL"];
 const mailflareKey = env["MAILFLARE_MCP_KEY"];

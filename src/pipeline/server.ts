@@ -37,8 +37,10 @@ import { registerReplyTools } from "../replies/tools.ts";
 import { defaultLogsDir, finishApplication, runRetention, type RetentionConfig } from "../retention/retention.ts";
 import { registerRetentionTools } from "../retention/tools.ts";
 import { Vault } from "../accounts/vault.ts";
-import { gateJobs } from "../gate/gate.ts";
+import { gateJobs, linkedInOnlyReason } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
+import { openingOf } from "../pacing/window.ts";
+import { buildSummary, renderSummary } from "../review/summary.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
@@ -452,6 +454,27 @@ export function createPipelineServer(
   );
 
   server.registerTool(
+    "get_run_summary",
+    {
+      title: "Run summary",
+      description:
+        "Read a run's summary (the latest run by default), as the summary file written at the end of every run has it: submitted jobs with their proof, jobs queued for Harsh with the reasons, flagged jobs, errors, form values that differ from their source, and the tokens and minutes used. text is the Markdown file's content; use it to explain the night to Harsh. Works at any hour.",
+      inputSchema: { run_id: z.string().min(1).optional() },
+      outputSchema: { runId: z.string().nullable(), text: z.string() },
+      annotations: { readOnlyHint: true },
+    },
+    ({ run_id }) =>
+      guarded(() => {
+        const run = run_id === undefined ? store.latestRun() : store.run(run_id);
+        if (!run) {
+          if (run_id !== undefined) throw new StateError(`No run ${run_id}.`);
+          return result({ runId: null, text: "No run yet." });
+        }
+        return result({ runId: run.id, text: renderSummary(buildSummary(store, run, discovery.now())) });
+      }),
+  );
+
+  server.registerTool(
     "run_discovery",
     {
       title: "Run discovery",
@@ -794,6 +817,16 @@ export function createPipelineServer(
     needsYou: chatOutsideWindow(chat.notifier, chat.links, pacing.configPath, discovery.now),
     browser: accounts.browser,
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
+    // Queued jobs Harsh approved in the morning review go out on a later night (#25); a
+    // LinkedIn-only one stays his to apply to by hand.
+    releaseApproved: () => {
+      const config = loadPipelineConfig(pacing.configPath);
+      return store.releaseApproved(
+        openingOf(config, discovery.now()),
+        (iso) => openingOf(config, new Date(iso)),
+        (job) => linkedInOnlyReason(job, applying.origins) === null,
+      );
+    },
     // An application that finished: its step screenshots and staged uploads go at once.
     onSubmitted: (runId: string, jobId: string) => {
       try {

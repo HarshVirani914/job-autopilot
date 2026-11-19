@@ -1,11 +1,7 @@
 // How the LISA controller acts on the run: next_job hands out no new job while LISA is
 // down or while the parallelism limit is reached, and an outage over 60 minutes stops
-// the running run and writes its summary, so resume_run on the next start continues it.
+// the running run (its summary is written as for any run end), so resume_run on the next start continues it.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { JOB_STATES, type JobState } from "../pipeline/states.ts";
 import type { RunStore } from "../pipeline/store.ts";
 import { scaledClock } from "./clock.ts";
 import { LISA_POLICY, LisaController, type LisaSnapshot } from "./controller.ts";
@@ -53,43 +49,15 @@ export function nextJobWait(store: RunStore, lisa: LisaController, agent: string
   return null;
 }
 
-/** Stops the running run after an outage over the limit and writes its summary. */
-export function stopRunForOutage(store: RunStore, summaryDir: string, lisa: LisaSnapshot): void {
+/**
+ * Stops the running run after an outage over the limit. The run's summary is written by
+ * the store's run-end listener (src/review/summary.ts), with the outage in it.
+ */
+export function stopRunForOutage(store: RunStore, lisa: LisaSnapshot): void {
   const open = store.latestRun();
   if (!open || open.status !== "running") return;
   const minutes = Math.floor((lisa.outage?.forSeconds ?? 0) / 60);
-  const run = store.stopRun(
-    `LISA unreachable for ${minutes} minutes (${lisa.outage?.lastError ?? "no answer"}); resume_run continues the run.`,
-  );
-  const counts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
-  for (const job of store.jobs(run.id)) counts[job.state] += 1;
-  const lines = [
-    `# Run summary: ${run.id}`,
-    "",
-    `- Started: ${run.startedAt}`,
-    `- Stopped: ${run.updatedAt}`,
-    `- Dry run: ${run.dryRun ? "yes" : "no"}`,
-    `- Status: ${run.status} in phase ${run.phase}`,
-    `- Reason: ${run.stopReason ?? ""}`,
-    "",
-    "The run stopped cleanly because LISA did not answer for more than an hour. Its phase",
-    "and jobs are kept; resume_run on the next start continues from here.",
-    "",
-    "## Jobs",
-    "",
-    "| State | Jobs |",
-    "| --- | --- |",
-    ...JOB_STATES.filter((s) => counts[s] > 0).map((s) => `| ${s} | ${counts[s]} |`),
-    "",
-    "## LISA",
-    "",
-    `- Outage: ${lisa.outage?.forSeconds ?? 0} s, ${lisa.outage?.checks ?? 0} checks, last error: ${lisa.outage?.lastError ?? ""}`,
-    `- Model calls: ${lisa.calls.total} (${lisa.calls.ok} ok, ${lisa.calls.busy} busy, ${lisa.calls.failed} failed, ${lisa.calls.fallbacks} sent to the vision model)`,
-    `- Parallelism at the stop: ${lisa.parallelism.limit} of ${lisa.parallelism.max}`,
-    "",
-  ];
-  mkdirSync(summaryDir, { recursive: true });
-  writeFileSync(join(summaryDir, `${run.id}.md`), lines.join("\n"));
+  store.stopRun(`LISA unreachable for ${minutes} minutes (${lisa.outage?.lastError ?? "no answer"}); resume_run continues the run.`);
 }
 
 /**
@@ -109,13 +77,12 @@ export async function lisaFromEnv(
     model: env["AUTOPILOT_LISA_MODEL"] ?? "lisa-pro",
     visionModel: env["AUTOPILOT_LISA_VISION_MODEL"] ?? "lisa-vision",
   };
-  const summaryDir = env["AUTOPILOT_SUMMARY_DIR"] ?? "runs/summaries";
   const controller = new LisaController({
     clock,
     probe: probeLisa(upstream, clock, LISA_POLICY.callTimeoutMs),
-    onOutageLimit: (snapshot) => stopRunForOutage(store, summaryDir, snapshot),
+    onOutageLimit: (snapshot) => stopRunForOutage(store, snapshot),
   });
-  const proxy = new LisaProxy(controller, upstream);
+  const proxy = new LisaProxy(controller, upstream, (usage) => store.addUsage(usage));
   const [host, port] = splitHostPort(env["AUTOPILOT_LISA_PROXY"] ?? "127.0.0.1:4100");
   await proxy.listen(port, host);
   return { controller, proxy };

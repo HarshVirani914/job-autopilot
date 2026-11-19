@@ -24,6 +24,7 @@ import { applyingRun, refused, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, NOW } from "./discovery-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
 import { Browser } from "./mock-browser.ts";
+import { startReviewUi } from "./review-kit.ts";
 
 const RUNBOOKS = new URL("../runbooks/", import.meta.url).pathname;
 
@@ -264,6 +265,27 @@ describe("job-board discovery", () => {
 });
 
 describe("applying to job-board postings", () => {
+  test("the morning review lists a LinkedIn-only queued job as apply-by-hand and refuses to approve it (#25)", async (t) => {
+    const env = boardEnv(t);
+    const { resumes } = await applyingRun(t, kit, {
+      env,
+      discover: async () => record("linkedin", (await readBoard("linkedin")).pages),
+      jobs: 2,
+      queued: 1,
+    });
+    const review = await startReviewUi(t, { ...env, AUTOPILOT_STATE_DB: kit.h.dbPath, AUTOPILOT_RESUMES: resumes });
+    const items = (await review.json<{ items: { id: string; applyByHand: string | null }[] }>("/api/queued")).items;
+    assert.equal(items.length, 1);
+    const item = items[0];
+    assert.ok(item);
+    assert.match(item.applyByHand ?? "", /apply by hand on LinkedIn/);
+    const res = await review.post(`/api/queued/${encodeURIComponent(item.id)}/approve`);
+    assert.equal(res.status, 409);
+    assert.match(String(res.data["error"]), /Apply on LinkedIn yourself/);
+    assert.equal((await kit.jobs()).get(item.id)?.state, "queued");
+    assert.equal((await review.post(`/api/queued/${encodeURIComponent(item.id)}/skip`)).status, 200);
+  });
+
   test("a LinkedIn posting with a company page is applied to there; a LinkedIn-only one is queued for Harsh", async (t) => {
     const env = boardEnv(t);
     await applyingRun(t, kit, {
@@ -303,7 +325,7 @@ describe("applying to job-board postings", () => {
     });
     refused(await kit.h.call("use_site", { site: "linkedin", action: "apply" }), /linkedin takes no applications .*discovery only/);
 
-    // Seeded through the store: no tool releases a queued job yet (Harsh's morning review, #25).
+    // Seeded through the store: no tool releases a LinkedIn-only queued job (the morning review refuses to approve one, #25).
     const jobId = [...(await kit.jobs()).values()][0]?.id;
     assert.ok(jobId);
     const store = new RunStore(kit.h.dbPath);

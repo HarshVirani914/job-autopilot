@@ -101,6 +101,7 @@ export class FakeLisa {
       object: "chat.completion",
       model: body.model ?? null,
       choices: [{ index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 20, completion_tokens: 3, total_tokens: 23 },
     });
   }
 }
