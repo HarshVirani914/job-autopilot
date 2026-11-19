@@ -56,7 +56,9 @@ into `/data/state/acceptance/`:
 - `search.yml`: Harsh's titles, scoring and filters, with the sources replaced by the
   three mock boards, no Bundesagentur searches, "Computer Vision" and "Robotics" added as
   topics and "Computer Vision" dropped from the exclusions (so Workday 2002 and Personio
-  3001 are selected), a ten-year freshness window (the board postings carry fixed
+  3001 are selected), `batch_size` raised to the number of mock postings (so Greenhouse 1003,
+  Personio 3001 and Workday 2001 and 2002 are never cut by rank; `early_select_score` is
+  the real one), a ten-year freshness window (the board postings carry fixed
   dates), and one search per job board (the mock boards list everything).
 - `pipeline.yml`: the run window off, the same caps (LinkedIn Easy Apply 5), pacing of 5
   to 15 seconds, and the ATS account address on the fake Mailflare's mailbox.

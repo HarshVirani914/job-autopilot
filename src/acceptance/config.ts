@@ -6,6 +6,7 @@
 //                 a freshness window wide enough for the board postings' fixed dates; one
 //                 job-board search per board (the mock boards list every posting whatever
 //                 the search).
+//   batch_size    every mock posting is selected, so the special ones are never cut by rank.
 //   pipeline.yml  run window off (the acceptance runs at any hour), the same caps, shorter
 //                 pacing, and the ATS account address on the fake Mailflare's mailbox.
 //   companies.yml no hand-added companies.
@@ -15,7 +16,8 @@ import { join } from "node:path";
 
 import { parse, stringify } from "yaml";
 
-import { DISCOVERY_SOURCES } from "../mock-site/discovery.ts";
+import { BOARD_POSTINGS } from "../mock-site/boards.ts";
+import { DISCOVERY_POSTINGS, DISCOVERY_SOURCES } from "../mock-site/discovery.ts";
 
 /** The mailbox ATS accounts are created with in the acceptance run; the fake Mailflare reads it. */
 export const ACCEPTANCE_MAILBOX = "autopilot@mailflare.mock";
@@ -26,6 +28,14 @@ const EXTRA_TITLES = ["Computer Vision", "Robotics"];
 const DROPPED_EXCLUSIONS = ["Computer Vision"];
 /** Days: the board postings carry fixed dates (November 2026). */
 const FRESHNESS_DAYS = 3650;
+
+/**
+ * Every mock posting is selected (issue #78): the criteria need Greenhouse 1003, Personio
+ * 3001 and Workday 2001 and 2002 in the run, and the real batch_size of 15 cut some of
+ * them by rank. early_select_score keeps its meaning; only the cap is lifted.
+ */
+export const ACCEPTANCE_BATCH_SIZE =
+  Object.values(DISCOVERY_POSTINGS).flat().length + BOARD_POSTINGS.linkedin.length + BOARD_POSTINGS.xing.length;
 
 type Doc = Record<string, unknown>;
 
@@ -46,6 +56,7 @@ export function acceptanceSearch(realYaml: string): Doc {
   doc["freshness_days"] = Math.max(Number(doc["freshness_days"]) || 0, FRESHNESS_DAYS);
   doc["sources"] = DISCOVERY_SOURCES.map((s) => ({ ...s }));
   delete doc["bundesagentur"];
+  doc["batch_size"] = Math.max(Number(doc["batch_size"]) || 0, ACCEPTANCE_BATCH_SIZE);
   const boards = record(doc["job_boards"]);
   const keywords = strings(boards["keywords"]);
   doc["job_boards"] = {

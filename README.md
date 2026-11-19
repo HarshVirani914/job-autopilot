@@ -332,9 +332,14 @@ listed is used.)
 The documents are copied under their upload names into `{AUTOPILOT_STAGING}/{job id}/`
 (default `runs/staging`), with `staging.json` recording what was staged. A path that leaves
 the documents folder or the application folder, through `..`, an absolute path or a link,
-is refused, as is a missing file or one that is not a readable, unencrypted PDF; every
-document is checked before anything is written, and staging again replaces the job's
-folder. Every staged document is also merged into one Anlagen PDF in `anlagen.order`, for
+is refused, as is a file that is not a readable, unencrypted PDF, or a missing CV or
+cover letter (built for the job, so the job fails at staging). A missing curated document
+is not a failure: it is left out of the uploads and the merged PDF, and recorded as a
+warning (`staging.warnings`, `documentWarnings` in `get_application`, and the tracker
+note), so the job goes on with what exists. If the portal then shows an upload slot or
+question that needs a skipped document, the agent flags the job `unknown-page`
+(needs-you) naming the document. Every document is checked before anything is written,
+and staging again replaces the job's folder. Every staged document is also merged into one Anlagen PDF in `anlagen.order`, for
 portals with a single upload slot; the order must list every document, so none is dropped.
 For portals with a text field instead of an upload, the result carries the letter as text
 (salutation, paragraphs, closing and signature), read from the `cover-letter.html` the

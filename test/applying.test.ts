@@ -6,7 +6,7 @@
 // Greenhouse form itself.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
@@ -44,6 +44,7 @@ interface Application {
   submission: { url: string; by: string; screenshot: string; page: string } | null;
   flag: { kind: string; detail: string; url: string | null; steps: number; formValues: number; screenshot: string | null; questions: string[] } | null;
   tracker: { status: string; wrote: string } | null;
+  documentWarnings: string[];
 }
 
 /**
@@ -159,6 +160,41 @@ describe("next_application", () => {
     assert.equal(city?.status, "answered");
     assert.ok(city?.value);
     assert.equal(handed.personal.find((p) => p.field === "date_of_birth")?.status, "withheld");
+  });
+
+  test("a missing curated document is left out with a warning on the job and in the tracker note; the job still applies", async (t) => {
+    const run = await applying(t);
+    const documents = join(run.staging, "..", "documents");
+    rmSync(join(documents, "transcript_en.pdf"));
+    rmSync(join(documents, "deans-list.pdf"));
+    const { handed } = await applyingTo(OPEN);
+    assert.ok(handed.job && handed.staging);
+    assert.equal((await stateOf(handed.job.id)).state, "applying");
+
+    const ids = handed.staging.documents.map((d) => d.id);
+    assert.ok(ids.includes("cv") && ids.includes("cover-letter") && !ids.includes("transcript") && !ids.includes("deans-list"), ids.join(", "));
+    assert.equal(handed.staging.warnings?.length, 2);
+    const warnings = (await application(handed.job.id)).documentWarnings;
+    assert.match(warnings.join("\n"), /transcript.*transcript_en\.pdf.*not found/);
+    assert.match(warnings.join("\n"), /deans-list.*deans-list\.pdf.*not found/);
+
+    // The portal asks for the skipped document: the job is flagged needs-you, and the note says what was left out.
+    await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "unknown-page", detail: "the form has an upload slot for the transcript" });
+    assert.equal((await stateOf(handed.job.id)).state, "needs-you");
+    const row = trackerRows(run.resumes).find((r) => r.notes.includes("transcript.pdf") || r.notes.includes("transcript_en.pdf"));
+    assert.ok(row, "the tracker note names the skipped document");
+  });
+
+  test("a missing CV still fails the job at staging", async (t) => {
+    const run = await applying(t);
+    for (const dir of readdirSync(join(run.resumes, "applications"), { withFileTypes: true })) {
+      if (dir.isDirectory()) rmSync(join(run.resumes, "applications", dir.name, "cv.pdf"), { force: true });
+    }
+    const handed = await next();
+    assert.equal(handed.job, null);
+    const failed = handed.setAside.filter((s) => s.state === "failed");
+    assert.ok(failed.length > 0, "jobs without a CV are failed");
+    assert.match(failed[0]?.reason ?? "", /staging failed: Document cv: cv\.pdf is not found/);
   });
 
   test("applications run one at a time: another agent waits while one applies", async (t) => {

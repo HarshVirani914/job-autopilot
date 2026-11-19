@@ -239,6 +239,8 @@ async function handOut(
   const language = typeof fm["posting_language"] === "string" ? fm["posting_language"] : null;
   const runbook = app.landing?.status === "pending" ? null : mustRunbook(deps, app);
   const staging = await stageDocuments(store, deps.staging, app.jobId);
+  // A curated document missing from the documents folder is a warning on the job, not a failure.
+  store.setDocumentWarnings(app.jobId, staging.warnings ?? []);
   const lang = language === "de" || language === "en" ? (language as FormLang) : undefined;
   const personal = PERSONAL_FIELDS.map((field): PersonalAnswer => {
     const v = personalField(details, { field, required: false, lang, roleType: (roleType ?? undefined) as RoleType | undefined });
@@ -745,6 +747,8 @@ function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status
   const run = store.runningRunIn("applying");
   let tracker: SubmissionResult["tracker"];
   const draft = store.draft(jobId);
+  const warnings = store.application(jobId)?.documentWarnings ?? [];
+  if (warnings.length > 0) note = `${note} [${warnings.join(" ")}]`;
   if (run.dryRun) {
     tracker = { status: "dry-run", error: null };
   } else if (!draft) {

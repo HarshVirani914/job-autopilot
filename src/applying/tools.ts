@@ -139,6 +139,7 @@ const applicationShape = z.object({
   heldSince: z.string().nullable(),
   handoff: z.record(z.string(), z.unknown()).nullable(),
   landing: z.record(z.string(), z.unknown()).nullable(),
+  documentWarnings: z.array(z.string()),
 });
 
 const trackerShape = z.object({ status: z.enum(["written", "dry-run", "failed"]), error: z.string().nullable() });
