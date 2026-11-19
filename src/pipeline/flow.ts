@@ -276,8 +276,11 @@ const timingsShape = {
   batch: z.object({ size: z.number().int(), drafted: z.number().int(), reachedAt: z.string().nullable(), seconds: z.number().int().nullable() }),
 };
 
-/** The longest single wait, below the pipeline tool timeout Hermes uses (400 s). */
-export const MAX_WAIT_SECONDS = 300;
+/**
+ * The longest single wait (#81): a longer wait is several calls, so no blocking pipeline call
+ * comes near the tool timeout Hermes uses (400 s), whose failures trip its circuit breaker.
+ */
+export const MAX_WAIT_SECONDS = 60;
 
 export function registerFlowTools(
   server: McpServer,
@@ -323,7 +326,7 @@ export function registerFlowTools(
     "wait",
     {
       title: "Wait",
-      description: `Wait the given seconds (at most ${MAX_WAIT_SECONDS}) and return, for an agent told to ask again later (wait.retryAfterSeconds of next_job or next_application, or discovery still reading). It touches nothing, the browser included.`,
+      description: `Wait the given seconds (at most ${MAX_WAIT_SECONDS}; wait longer with several calls) and return, for an agent told to ask again later (wait.retryAfterSeconds of next_job or next_application, or discovery still reading). It touches nothing, the browser included.`,
       inputSchema: { seconds: z.number().int().min(1).max(MAX_WAIT_SECONDS) },
       outputSchema: { waitedSeconds: z.number().int() },
     },
