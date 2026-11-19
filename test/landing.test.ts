@@ -159,9 +159,7 @@ describe("classify_landing", () => {
     assert.equal(handed.job.openCheck, null);
 
     // Nothing is filled or submitted before the landing is classified.
-    for (const tool of ["ready_to_submit", "record_step"]) {
-      refused(await kit.h.call(tool, { agent: "browser", job_id: jobId, url: handed.job.applyUrl }), /follow the apply button .*classify_landing first/);
-    }
+    refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: jobId }), /follow the apply button .*classify_landing first/);
     // The agent cannot name the page: the pipeline reads it.
     const schemas = await kit.h.listToolSchemas();
     assert.deepEqual(schemas.find((x) => x.name === "classify_landing")?.args.sort(), ["agent", "job_id"]);
@@ -182,7 +180,6 @@ describe("classify_landing", () => {
     assert.equal((app["landing"] as { kind: string }).kind, "runbook");
     refused(await kit.h.call("classify_landing", { agent: "browser", job_id: jobId }), /already classified/);
 
-    await kit.ok("record_step", { agent: "browser", job_id: jobId, url: landed, note: "application form" });
     assert.equal((await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId }))["submit"], true);
     assert.deepEqual(await xingApplications(), { used: 0, cap: 5 }, "a redirect to an ATS counts against nothing on XING");
 
@@ -359,6 +356,48 @@ describe("classify_landing", () => {
     assert.equal(flag.kind, "apply-by-hand");
     assert.equal(flag.url, landed);
     refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: handed.job.id }), /no longer applying/);
+  });
+
+  test("following the apply button is capped at 8 pages; record_step past it flags the job with the URL", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    for (let i = 1; i <= 8; i++) {
+      const step = await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${handed.job.applyUrl}?hop=${i}` });
+      assert.deepEqual([step["steps"], step["stepCap"], step["stop"]], [i, 8, false]);
+    }
+    const ninth = await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${site.url}/careers/nordlicht/jobs/88` });
+    assert.deepEqual([ninth["stop"], ninth["state"]], [true, "needs-you"]);
+    const flag = (await application(jobId))["flag"] as { kind: string; url: string; detail: string };
+    assert.equal(flag.kind, "step-cap");
+    assert.equal(flag.url, `${site.url}/careers/nordlicht/jobs/88`);
+    assert.match(flag.detail, /before classify_landing/);
+    assert.deepEqual(browser.fake.typed, []);
+  });
+
+  test("classify_landing counts the page it reads: past 8 pages the job is flagged step-cap; after it the runbook's cap counts from it", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5004", "5006"]), jobs: 2 });
+    for (let handed = await next(); handed.job; handed = await next()) {
+      const jobId = handed.job.id;
+      if (handed.job.applyUrl.endsWith("-5006")) {
+        for (let i = 1; i <= 8; i++) await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${handed.job.applyUrl}?hop=${i}` });
+        const landed = await follow(browser, handed.job.applyUrl);
+        const c = await classify(jobId);
+        assert.deepEqual([c.kind, c.state], ["step-cap", "needs-you"]);
+        const flag = (await application(jobId))["flag"] as { kind: string; url: string };
+        assert.deepEqual([flag.kind, flag.url], ["step-cap", landed]);
+      } else {
+        for (let i = 1; i <= 3; i++) await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${handed.job.applyUrl}?hop=${i}` });
+        const landed = await follow(browser, handed.job.applyUrl);
+        const c = await classify(jobId);
+        assert.equal(c.system, "greenhouse");
+        // The landing page is greenhouse's page 1; the next one is page 2 of its cap.
+        const step = await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${landed}#review` });
+        assert.deepEqual([step["steps"], step["stepCap"]], [2, c.runbook?.stepCap]);
+        await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "error", detail: "test: not submitted" });
+      }
+    }
   });
 
   test("a landing on a page another job of the run applies on is skipped: one application per posting", async (t) => {

@@ -242,6 +242,11 @@ export interface Landing {
   /** The page classify_landing read; null while pending. */
   url: string | null;
   detail: string | null;
+  /**
+   * How many pages were recorded before the page classify_landing read; the runbook's
+   * step cap counts from that page on. Null while pending.
+   */
+  steps: number | null;
   at: string;
 }
 

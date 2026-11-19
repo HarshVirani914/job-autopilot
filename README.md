@@ -710,11 +710,14 @@ Where a board posting is applied to:
     job board the board also stops for the night, as `report_site_warning` would.
   - anything else: flagged `unknown-page` with the URL.
 
-  `classify_landing` takes only the job id, and `record_step`, `ready_to_submit`,
-  `record_submission` and the account tools are refused until it has run. No open check
-  is made for such a job: a request from the pipeline to a board could look like a bot,
-  and the agent sees a closed posting on screen. A runbook named after a board (none is in
-  the repository) would skip the landing and apply on the board directly.
+  `classify_landing` takes only the job id, and `ready_to_submit`, `record_submission`
+  and the account tools are refused until it has run. Following the button is capped:
+  `record_step` counts each page on the way and `classify_landing` records the page it
+  reads, and past 8 pages the job is flagged `step-cap` with the current URL; the
+  runbook's own step cap then counts from the classified page. No open check is made for
+  such a job: a request from the pipeline to a board could look like a bot, and the agent
+  sees a closed posting on screen. Every board posting is classified: a runbook named
+  after a board is never used for its pages.
 
 **Browser rules.** The browser proxy (`AUTOPILOT_BROWSER_UPSTREAM`) enforces the board
 rules on the agent's own Playwright calls (`src/boards/guard.ts`), learning the current
