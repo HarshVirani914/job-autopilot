@@ -26,6 +26,25 @@ import { AccountsError } from "./vault.ts";
 
 export const SECRET_PLACEHOLDER = "<secret>";
 
+/**
+ * The Playwright MCP 0.0.84 tools the agent may use through the proxy (defence in depth next to the
+ * Hermes profile's exclude list). Left out on purpose: browser_evaluate, browser_run_code(_unsafe)
+ * and browser_install (a page script reads a password field back past the redaction, or acts past
+ * the job-board guard); browser_drop (drops files or data onto the page, past the guard's upload
+ * rule); browser_network_requests and browser_network_request (raw request bodies and headers, where
+ * a form-encoded password no longer matches the redaction); and any tool a newer Playwright adds,
+ * until someone has reviewed it. The pipeline's own callTool is not limited by this list.
+ */
+export const AGENT_TOOLS: ReadonlySet<string> = new Set([
+  "browser_close", "browser_resize", "browser_console_messages", "browser_handle_dialog", "browser_emulate_media",
+  "browser_file_upload", "browser_find", "browser_fill_form", "browser_press_key", "browser_type", "browser_navigate",
+  "browser_navigate_back", "browser_take_screenshot", "browser_snapshot", "browser_click", "browser_drag",
+  "browser_hover", "browser_select_option", "browser_tabs", "browser_wait_for",
+]);
+
+const NOT_ALLOWED = (name: string) =>
+  `Refused by the autopilot: ${name || "this tool"} is not one of the browser tools the agent may use.`;
+
 /** Request headers not passed on: hop-by-hop ones, and compression, which would hide the text from the redaction. */
 const DROP_REQUEST = new Set(["host", "connection", "content-length", "accept-encoding", "keep-alive", "transfer-encoding", "upgrade"]);
 const DROP_RESPONSE = new Set(["content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive"]);
@@ -190,6 +209,12 @@ export class BrowserProxy {
       res.writeHead(upstream.status, out).end();
       return;
     }
+    if (body && listsTools(body)) {
+      // The answer to tools/list is held back whole so the tools the agent may not use can be removed.
+      const text = redact(onlyAgentTools(await upstream.text(), type), await this.#secrets());
+      res.writeHead(upstream.status, { ...out, "content-length": String(Buffer.byteLength(text)) }).end(text);
+      return;
+    }
     if (type.includes("text/event-stream")) {
       res.writeHead(upstream.status, out);
       res.flushHeaders();
@@ -236,7 +261,6 @@ export class BrowserProxy {
    * refuses none (a batch with any refused call is refused whole).
    */
   #refusals(body: Buffer): object[] | null {
-    if (!this.#guard) return null;
     let parsed: unknown;
     try {
       parsed = JSON.parse(body.toString("utf8"));
@@ -249,7 +273,7 @@ export class BrowserProxy {
     for (const m of calls) {
       const name = typeof m.params?.name === "string" ? m.params.name : "";
       const args = typeof m.params?.arguments === "object" && m.params.arguments !== null ? (m.params.arguments as Record<string, unknown>) : {};
-      refusal ??= this.#guard(name, args, this.#page);
+      refusal ??= AGENT_TOOLS.has(name) ? (this.#guard ? this.#guard(name, args, this.#page) : null) : NOT_ALLOWED(name);
     }
     if (refusal === null) return null;
     return messages
@@ -362,6 +386,34 @@ function callsTool(body: Buffer): boolean {
   } catch {
     return false;
   }
+}
+
+function listsTools(body: Buffer): boolean {
+  try {
+    const parsed: unknown = JSON.parse(body.toString("utf8"));
+    return (Array.isArray(parsed) ? parsed : [parsed]).some((m) => (m as { method?: unknown } | null)?.method === "tools/list");
+  } catch {
+    return false;
+  }
+}
+
+/** A JSON or event-stream body with every tools list in it cut down to AGENT_TOOLS. */
+function onlyAgentTools(body: string, type: string): string {
+  const filter = (chunk: string): string => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(chunk);
+    } catch {
+      return chunk;
+    }
+    for (const m of (Array.isArray(parsed) ? parsed : [parsed]) as { result?: { tools?: unknown } }[]) {
+      const tools = m?.result?.tools;
+      if (Array.isArray(tools) && m.result) m.result.tools = tools.filter((t) => AGENT_TOOLS.has((t as { name?: string } | null)?.name ?? ""));
+    }
+    return JSON.stringify(parsed);
+  };
+  if (!type.includes("text/event-stream")) return filter(body);
+  return body.replace(/^data:(.*)$/gm, (_line, data: string) => `data: ${filter(data.trim())}`);
 }
 
 /** A JSON-RPC answer to each tool call in `body`: an error result with `reason`, as the agent's tool output. */

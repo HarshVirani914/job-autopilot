@@ -22,8 +22,8 @@ export const DISABLED_TOOLSETS: readonly string[] = [
 /** The built-in toolsets the job profile keeps: loading skills, a task list, and delegation. */
 export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
 
-/** Playwright MCP tools left out: a page script could read a password back past the proxy's redaction. */
-export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "browser_run_code", "browser_install"];
+/** Playwright MCP tools left out (0.0.84 renamed browser_run_code to browser_run_code_unsafe): a page script could read a password back past the proxy's redaction. */
+export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"];
 
 /** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s, Hermes's own deadline is 420 s. */
 const PIPELINE_TIMEOUT = 400;
@@ -103,6 +103,21 @@ export function jobProfile(o: JobProfileOptions): Config {
     },
     skills: { creation_nudge_interval: 0, external_dirs: o.skillDirs },
   };
+}
+
+/**
+ * The environment variables the profile's `${NAME}` references name: Hermes 0.23.1 resolves
+ * them from the profile's own `.env`, so the installer writes those, from the container env.
+ */
+export function referencedVariables(config: Config): string[] {
+  const names = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") for (const m of value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)) names.add(m[1] as string);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === "object") Object.values(value).forEach(walk);
+  };
+  walk(config["mcp_servers"]);
+  return [...names].sort();
 }
 
 function pipelineServer(p: PipelineServer): Config {

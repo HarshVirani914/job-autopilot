@@ -179,9 +179,7 @@ describe("vault and ATS accounts", () => {
     // What the agent reads of the page through the proxy has <secret> in its place.
     const snapshot = await browser("browser_snapshot");
     assert.match(snapshot, /textbox "Verify Password" \[active\] \[ref=e2\]: <secret>/);
-    const evaluated = await browser("browser_evaluate", { function: "() => document.activeElement.value" });
-    assert.match(evaluated, /<secret>/);
-    seen.push(snapshot, evaluated);
+    seen.push(snapshot);
     assert.equal((await ok("get_account"))["exists"], true);
 
     // The account is created on the site with that email and password; the site mails

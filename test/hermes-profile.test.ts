@@ -133,7 +133,7 @@ test("Hermes reaches Playwright MCP only through the pipeline server's redacting
   assert.equal(new URL(playwright["url"]).host, env["AUTOPILOT_BROWSER_PROXY"]);
   assert.notEqual(new URL(playwright["url"]).host, new URL(env["AUTOPILOT_BROWSER_UPSTREAM"] as string).host);
   // The proxy cannot hide a password the page script reads back: those tools are left out.
-  assert.deepEqual(playwright["tools"]["exclude"], ["browser_evaluate", "browser_run_code", "browser_install"]);
+  assert.deepEqual(playwright["tools"]["exclude"], ["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"]);
 
   // Pointed at the browser container directly, or at anything but the proxy in the pipeline
   // container, the installer refuses and writes nothing, even when AUTOPILOT_BROWSER_PROXY
@@ -179,6 +179,24 @@ test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling bac
   }
 });
 
+test("the profile's .env holds the variables the profile references, from the container env, readable only by its owner", () => {
+  const path = join(home, "profiles/job-autopilot/.env");
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  // Exactly the ${NAME} references of mcp_servers, no other variable.
+  assert.equal(readFileSync(path, "utf8"), `AUTOPILOT_PIPELINE_TOKEN=${env["AUTOPILOT_PIPELINE_TOKEN"]}\n`);
+  assert.ok(!installOutput.includes(env["AUTOPILOT_PIPELINE_TOKEN"] as string));
+  assert.equal(existsSync(join(home, ".env")), false, "the default profile gets no .env");
+
+  // The token changes on every `up`: the next start rewrites the file, and the mode stays.
+  const rotated = { ...env, AUTOPILOT_PIPELINE_TOKEN: "rotated token with spaces" };
+  const run = install(home, rotated);
+  assert.equal(run.status, 0, run.output);
+  assert.equal(readFileSync(path, "utf8"), 'AUTOPILOT_PIPELINE_TOKEN="rotated token with spaces"\n');
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  assert.ok(!run.output.includes("rotated token"));
+  assert.equal(install(home, env).status, 0);
+});
+
 test("delegation: up to 8 children, depth 1, children auto-approve (the approvals deny rules still bind them)", () => {
   const d = job["delegation"];
   assert.equal(d["max_concurrent_children"], 8);
@@ -190,7 +208,7 @@ test("delegation: up to 8 children, depth 1, children auto-approve (the approval
 test("the agent container holds no LISA, Mailflare or vault secret; the token is written only as a reference", () => {
   for (const secret of PIPELINE_SECRETS) assert.ok(!(secret in env), `the agent container receives ${secret}`);
   assert.equal(job["mcp_servers"]["pipeline"]["headers"]["Authorization"], "Bearer ${AUTOPILOT_PIPELINE_TOKEN}");
-  for (const file of files(home)) {
+  for (const file of files(home).filter((f) => !f.endsWith("/.env"))) {
     const text = readFileSync(file, "utf8");
     for (const secret of SECRETS) assert.ok(!text.includes(`fake-secret-${secret}`), `${secret} written to ${file}`);
   }
@@ -264,7 +282,12 @@ test("outside Docker (development) the pipeline server is a stdio subprocess, it
     assert.deepEqual(pipeline["args"], ["/opt/autopilot/src/pipeline/main.ts"]);
     assert.deepEqual(pipeline["env"], { AUTOPILOT_APP: "${AUTOPILOT_APP}", AUTOPILOT_BROWSER_UPSTREAM: "${AUTOPILOT_BROWSER_UPSTREAM}", AUTOPILOT_LISA_KEY: "${AUTOPILOT_LISA_KEY}", HTTPS_PROXY: "${HTTPS_PROXY}" });
     assert.equal(config["providers"]["lisa"]["base_url"], "http://127.0.0.1:4100/v1");
-    for (const file of files(other)) assert.ok(!readFileSync(file, "utf8").includes("fake-secret-lisa"));
+    // The values live only in the profile's .env (0600), where Hermes resolves the references.
+    for (const file of files(other).filter((f) => !f.endsWith("/.env"))) assert.ok(!readFileSync(file, "utf8").includes("fake-secret-lisa"));
+    const dotenv = join(other, "profiles/job-autopilot/.env");
+    assert.equal(statSync(dotenv).mode & 0o777, 0o600);
+    assert.match(readFileSync(dotenv, "utf8"), /^AUTOPILOT_LISA_KEY=fake-secret-lisa$/m);
+    assert.ok(!run.output.includes("fake-secret-lisa"));
   } finally {
     rmSync(other, { recursive: true, force: true });
   }
@@ -282,7 +305,7 @@ test("the orchestration skill drives the run only through pipeline tools", async
     assert.ok(named.length > 20, "the skill names the tools it uses");
     for (const name of named) {
       // A pipeline tool, one of its arguments, or a Playwright page tool through the proxy.
-      const ok = names.has(name) || args.has(name) || (name.startsWith("browser_") && !["browser_evaluate", "browser_run_code", "browser_install"].includes(name));
+      const ok = names.has(name) || args.has(name) || (name.startsWith("browser_") && !["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"].includes(name));
       assert.ok(ok, `the skill names ${name}, which is not a pipeline tool or argument`);
     }
     for (const tool of ["start_run", "resume_run", "next_job", "gate_jobs", "next_application", "complete_phase", "flag_job"]) {

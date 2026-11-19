@@ -22,16 +22,18 @@
 //                               the pipeline server and the orchestration skill are there
 //   AUTOPILOT_APPLY_SKILLS      the folder the Resumes apply skill is mounted in, read-only
 //                               (default /skills/resumes)
-// No secret is read or written: the pipeline server's secrets are passed on as ${NAME}
-// references, which Hermes resolves from its own environment when it starts the server.
+// The config names the pipeline server's secrets as ${NAME} references. Hermes 0.23.1
+// resolves those from the profile's own .env, not the process environment, so the installer
+// also writes {home}/profiles/job-autopilot/.env (0600, owned by whoever runs it: the hermes
+// user) with each referenced variable taken from this environment. Values are never printed.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { stringify } from "yaml";
 
-import { checkJobProfile, inertProfile, jobProfile, PROFILE_NAME, type PipelineServer } from "./profile.ts";
+import { checkJobProfile, inertProfile, jobProfile, PROFILE_NAME, referencedVariables, type PipelineServer } from "./profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
@@ -85,7 +87,15 @@ function install(home: string, env: NodeJS.ProcessEnv): string[] {
   if (problems.length > 0) throw new InstallError(`refusing to write the job profile:\n  ${problems.join("\n  ")}`);
 
   const profileDir = join(home, "profiles", PROFILE_NAME);
+  // Hermes resolves ${NAME} in mcp_servers from the profile's .env, not the process environment.
+  const dotenv = referencedVariables(config).map((name) => {
+    const value = env[name];
+    if (value === undefined || value === "") throw new InstallError(`the profile references \${${name}}, which is not set in the container environment`);
+    if (/[\r\n\0]/.test(value)) throw new InstallError(`${name} contains a line break and cannot be written to the profile's .env`);
+    return `${name}=${/^[A-Za-z0-9_.\-+\/=:@]+$/.test(value) ? value : JSON.stringify(value)}\n`;
+  });
   const written = [
+    writeAtomic(join(profileDir, ".env"), dotenv.join(""), 0o600),
     writeAtomic(join(profileDir, "config.yaml"), HEADER + stringify(config, { aliasDuplicateObjects: false })),
     writeAtomic(join(profileDir, "SOUL.md"), readFileSync(join(repo, "hermes/SOUL.md"), "utf8")),
     writeAtomic(join(home, "config.yaml"), HEADER + "# The default profile does nothing; use the job-autopilot profile.\n" + stringify(inertProfile(), { aliasDuplicateObjects: false })),
@@ -93,10 +103,11 @@ function install(home: string, env: NodeJS.ProcessEnv): string[] {
   return written;
 }
 
-function writeAtomic(path: string, content: string): string {
+function writeAtomic(path: string, content: string, mode = 0o644): string {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, content, { mode: 0o644 });
+  writeFileSync(tmp, content, { mode });
+  chmodSync(tmp, mode);
   renameSync(tmp, path);
   return path;
 }
