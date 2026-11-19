@@ -1,4 +1,10 @@
-// Starts the pipeline MCP server on stdio.
+// Starts the pipeline MCP server: on stdio, or over Streamable HTTP when it runs in its own
+// container (#52).
+// AUTOPILOT_PIPELINE_LISTEN (host:port, for example 0.0.0.0:8930) serves MCP at
+//   http://host:port/mcp instead of stdio; every request must carry
+//   `Authorization: Bearer $AUTOPILOT_PIPELINE_TOKEN` (at least 32 characters, made by the
+//   launcher), and the server refuses to start without it. The token is removed from the
+//   environment once read. It logs `pipeline MCP listening on <url>` to stderr.
 // AUTOPILOT_STATE_DB sets the state database path (default: runs/state.db).
 // AUTOPILOT_PROFILE sets Harsh's profile, read for its logistics and skills
 //   (default: ../Resumes/profile/personal_profile.yml).
@@ -88,11 +94,21 @@ import { defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultSummaryDir, summariseRunEnds } from "../review/summary.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
-import { createPipelineServer } from "./server.ts";
+import { MIN_TOKEN_LENGTH, servePipelineHttp, type PipelineHttp } from "./http.ts";
+import { createPipelineServer, newProcessState } from "./server.ts";
 import { RunStore } from "./store.ts";
 
 const env = process.env;
 const now = clockFromEnv(env);
+
+// Checked before anything listens: the HTTP endpoint never runs without its token.
+const listen = env["AUTOPILOT_PIPELINE_LISTEN"];
+const pipelineToken = env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
+delete env["AUTOPILOT_PIPELINE_TOKEN"];
+if (listen && pipelineToken.length < MIN_TOKEN_LENGTH) {
+  console.error(`pipeline: AUTOPILOT_PIPELINE_LISTEN is set but AUTOPILOT_PIPELINE_TOKEN is missing or shorter than ${MIN_TOKEN_LENGTH} characters; refusing to serve MCP over HTTP without it`);
+  process.exit(1);
+}
 
 const statePath = env["AUTOPILOT_STATE_DB"] ?? "runs/state.db";
 const store = new RunStore(statePath, now);
@@ -118,10 +134,14 @@ const browser = upstream
   ? new BrowserProxy(upstream, () => vault.secrets(), boardGuard({ limits, configPath: pipelineConfig, origins }), browserGuard(store))
   : null;
 if (browser) {
-  const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932");
+  const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932", "AUTOPILOT_BROWSER_PROXY");
   await browser.listen(port, host);
 }
-const server = createPipelineServer(store, {
+// One server per MCP session: over HTTP each session (Hermes, a reconnect) gets its own.
+// They share the store, the LISA controller, the browser proxy and the process state (the
+// per-host limiters and the background discovery read).
+const processState = newProcessState();
+const makeServer =() => createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
   trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
@@ -161,10 +181,14 @@ const server = createPipelineServer(store, {
     novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
     review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
   },
-});
+}, processState);
+
+let http: PipelineHttp | null = null;
+const stdio = listen ? null : makeServer();
 
 const shutdown = async (): Promise<void> => {
-  await server.close();
+  await stdio?.close();
+  await http?.close();
   await lisa?.proxy.close();
   await browser?.close();
   store.close();
@@ -174,7 +198,13 @@ const shutdown = async (): Promise<void> => {
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
-await server.connect(new StdioServerTransport());
+if (listen) {
+  const [host, port] = splitHostPort(listen, "AUTOPILOT_PIPELINE_LISTEN");
+  http = await servePipelineHttp({ host, port, token: pipelineToken, makeServer });
+  console.error(`pipeline MCP listening on ${http.url}`);
+} else {
+  await stdio?.connect(new StdioServerTransport());
+}
 
 /** The senders from AUTOPILOT_{SYSTEM}_MAIL_FROM: AUTOPILOT_WORKDAY_MAIL_FROM sets workday's. */
 function mailSenders(vars: NodeJS.ProcessEnv): Partial<Record<string, string[]>> {
@@ -186,8 +216,8 @@ function mailSenders(vars: NodeJS.ProcessEnv): Partial<Record<string, string[]>>
   return senders;
 }
 
-function splitHostPort(value: string): [string, number] {
+function splitHostPort(value: string, name: string): [string, number] {
   const m = /^(.*):(\d+)$/.exec(value);
-  if (!m) throw new Error(`AUTOPILOT_BROWSER_PROXY is not host:port: ${value}`);
+  if (!m) throw new Error(`${name} is not host:port: ${value}`);
   return [(m[1] as string).replace(/^\[(.*)\]$/, "$1"), Number(m[2])];
 }

@@ -24,7 +24,9 @@ that version: `website/docs/...` is its published documentation, the rest is its
    profile has no model, no tools and no MCP servers, so a chat there can do nothing.
 4. It refuses to write the job profile, and the container does not start, when
    `PLAYWRIGHT_MCP_URL` is not the pipeline's browser proxy (`AUTOPILOT_BROWSER_PROXY`),
-   or names the browser container (`AUTOPILOT_BROWSER_UPSTREAM`).
+   names the browser container (`AUTOPILOT_BROWSER_UPSTREAM`), or, with the pipeline over
+   HTTP, is not on the pipeline container's host; when the model URL is not the LISA proxy
+   in the pipeline container; or when `AUTOPILOT_PIPELINE_TOKEN` is missing.
 
 ## Verified: every built-in browser and computer-use tool can be disabled
 
@@ -85,17 +87,22 @@ Residual points:
 ## Verified: Keychain secrets reach Hermes through the launcher's environment
 
 **Through the launcher's environment, yes; through the `command` secrets provider, no.**
+Since #52 the pipeline's secrets never reach Hermes at all.
 
 - `scripts/autopilot.sh` reads the Keychain on the Mac and passes the values to
-  `docker compose` as environment variables; compose gives them to the agent container,
-  and `hermes serve` inherits them (`docker/main-wrapper.sh` runs it under
-  `with-contenv`).
-- Hermes passes a stdio MCP server only the variables listed in its `env` (plus safe
-  defaults) (`cli-config.yaml.example`, "MCP Servers"). The profile lists every
-  `AUTOPILOT_*` and `MAILFLARE_*` variable and the egress proxy settings as `${NAME}`
-  references, which Hermes resolves from its environment when it starts the server
-  (`website/docs/reference/mcp-config-reference.md`, "Environment variable references").
-  No value is written to a file; the test checks this with fake secrets.
+  `docker compose` as environment variables. compose gives LISA, Mailflare and the vault
+  key to the pipeline container only; the agent container gets the gateway sign-in and
+  the pipeline token, and `hermes serve` inherits them (`docker/main-wrapper.sh` runs it
+  under `with-contenv`).
+- The pipeline is an HTTP MCP server in its own container (`http://pipeline:8930/mcp`).
+  The profile sends `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`, a reference
+  Hermes resolves from its environment (`website/docs/reference/mcp-config-reference.md`,
+  "Environment variable references"); the value is never written to a file. The token is
+  random for each `up`, not a Keychain secret.
+- Outside Docker (development) the installer still writes a stdio server when
+  `AUTOPILOT_PIPELINE_MCP_URL` is unset: Hermes passes a stdio MCP server only the
+  variables listed in its `env`, and the profile lists every `AUTOPILOT_*` and
+  `MAILFLARE_*` variable and the proxy settings as `${NAME}` references.
 - The `command` provider (`secrets.command`, `website/docs/user-guide/secrets/command.md`)
   runs a helper inside the Hermes process at startup. Hermes runs in the container, which
   cannot reach the Mac's Keychain, so a helper there would need the secrets in a file or a
@@ -107,19 +114,17 @@ Residual points:
 
 | Setting | Value | Notes |
 | --- | --- | --- |
-| Model | `providers.lisa`: `http://127.0.0.1:4100/v1` (the pipeline's LISA proxy), `lisa-pro`; `fallback_providers`: `lisa-vision` | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked) |
+| Model | `providers.lisa`: `http://pipeline:4100/v1` (the pipeline's LISA proxy), `lisa-pro`; `fallback_providers`: `lisa-vision` | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked) |
 | Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `lisa` (checked) |
-| Terminal | `backend: docker`, no forwarded variables, no cwd mount | the agent container has no Docker socket, so it fails closed; the toolset is off too |
+| Terminal | `backend: docker`, no forwarded variables, no cwd mount | the agent container has no Docker socket, so it fails closed; the toolset is off too; and it holds no pipeline secret to leak |
 | Approvals | `mode: manual`, `timeout: 30`, `cron_mode`/`unattended_mode`/`single_query_mode: deny`, `deny: ["*"]` | nothing is approved by default and nothing waits long; `deny` blocks every terminal command before any mode is consulted (`website/docs/user-guide/security.md`) |
 | Delegation | 8 children, depth 1, `orchestrator_enabled: false`, `subagent_auto_approve: false` | a child's approval prompt is denied |
-| Pipeline server | stdio `node /opt/autopilot/src/pipeline/main.ts`, tool timeout 400 s | a cv command may take 300 s; Hermes's own tool deadline is 420 s |
-| Playwright | `http://127.0.0.1:8932/mcp` (the browser proxy), `browser_evaluate`, `browser_run_code` and `browser_install` excluded | a page script could read a password field back past the redaction |
+| Pipeline server | `http://pipeline:8930/mcp` with `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`, tool timeout 400 s | a cv command may take 300 s; Hermes's own tool deadline is 420 s |
+| Playwright | `http://pipeline:8932/mcp` (the browser proxy in the pipeline container), `browser_evaluate`, `browser_run_code` and `browser_install` excluded | a page script could read a password field back past the redaction |
 | Skills | `external_dirs`: `/opt/autopilot/hermes/skills`, `/skills/resumes` | the apply skill is bind-mounted read-only from `Resumes/.claude/skills/apply` (`AUTOPILOT_APPLY_SKILL`) |
 
-For #52 the installer already takes `AUTOPILOT_PIPELINE_MCP_URL` (the pipeline over HTTP
-with `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`) and `AUTOPILOT_MODEL_URL`
-(`http://pipeline:4100/v1`); setting those and `PLAYWRIGHT_MCP_URL` /
-`AUTOPILOT_BROWSER_PROXY` to the pipeline container switches the profile over.
+compose sets `AUTOPILOT_PIPELINE_MCP_URL`, `AUTOPILOT_MODEL_URL`, `PLAYWRIGHT_MCP_URL`
+and `AUTOPILOT_BROWSER_PROXY` to the pipeline container (#52).
 
 ## Needs-you chat message (#24)
 
@@ -135,12 +140,14 @@ for a Hermes.app chat. The only way into a desktop session is a Hermes plugin ca
 as a *prompt* in the live session and starts a turn: a prompt channel into the agent,
 and no plugin is installed here.
 
-So `AUTOPILOT_CHAT_TARGET` (compose, passed on to the pipeline server like every
-`AUTOPILOT_*` variable, with `HERMES_HOME`) names a `hermes send` target, and the server
-runs `hermes send --to <target> --quiet` with the message on stdin. It is empty by
-default: no platform is configured, and the egress proxy reaches LISA and Mailflare only,
-so a platform needs its host added to `docker/egress/allowlist.txt` and its credentials
-in the Hermes home first. Until then the message is in the pipeline server's log, and the
+So `AUTOPILOT_CHAT_TARGET` (compose, on the pipeline container) names a `hermes send`
+target, and the server runs `hermes send --to <target> --quiet` with the message on
+stdin. It is empty by default: no platform is configured, and the egress proxy reaches
+LISA and Mailflare only, so a platform needs its host added to
+`docker/egress/allowlist.txt` and its credentials in the Hermes home first. Since #52 the
+pipeline runs in its own container, which has neither the `hermes` command nor the Hermes
+home; a target needs a delivery path there first (`AUTOPILOT_CHAT_COMMAND`, or `hermes`
+and the platform's credentials in the pipeline image). Until then the message is in the pipeline server's log, and the
 job is in the review UI's queue either way.
 
 The browser agent's Playwright tools exclude `browser_evaluate`. The your-turn banner is
@@ -164,5 +171,8 @@ list Hermes builds; the agent never sees or calls it.
     profile and lists its 39 tools; `mcp list` shows Playwright at the proxy with 3 tools
     excluded. The `${AUTOPILOT_LISA_KEY}` reference resolves to the container's value,
     and no secret appears anywhere under `/opt/data`.
+- #52 (pipeline in its own container): `test/pipeline-http.test.ts` drives the real
+  server over Streamable HTTP with and without the token; `test/docker-stack.test.ts`
+  checks which secrets, mounts and networks each service gets.
 - Not checked: a chat from Hermes.app on the Mac against this gateway with real LISA and
   the browser container (the acceptance run, #30).
