@@ -120,7 +120,7 @@ Since #52 the pipeline's secrets never reach Hermes at all.
 
 | Setting | Value | Notes |
 | --- | --- | --- |
-| Model | `providers.lisa`: `http://pipeline:4100/v1` (the pipeline's LISA proxy), `lisa-pro`; `fallback_providers`: `lisa-vision` | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked) |
+| Model | `providers.lisa`: `http://pipeline:4100/v1` (the pipeline's LISA proxy), `lisa-pro`; `fallback_providers`: `lisa-vision` (the first model of `AUTOPILOT_LISA_MODELS` and `AUTOPILOT_LISA_VISION_MODELS`) | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked). The proxy sends a call naming a vision-chain model to the vision chain's working model and any other name to the text chain's, so a model LISA renamed or retired never fails Hermes on its name (#83) |
 | Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `lisa` (checked) |
 | Terminal | `backend: docker`, no forwarded variables, no cwd mount | the agent container has no Docker socket, so it fails closed; the toolset is off too; and it holds no pipeline secret to leak |
 | Approvals | `mode: manual`, `timeout: 30`, `cron_mode`/`unattended_mode`/`single_query_mode: deny`, `deny: ["*"]` | nothing is approved by default and nothing waits long; `deny` blocks every terminal command before any mode is consulted (`website/docs/user-guide/security.md`) |

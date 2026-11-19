@@ -11,7 +11,9 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { EncryptedPDFError, PDFDocument } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
+
+import { decryptPdf } from "./decrypt.ts";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { DocumentsError, loadDocuments, pick, type Language } from "./config.ts";
@@ -121,7 +123,16 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
       continue;
     }
     const bytes = readFileSync(path);
-    const pdf = await loadPdf(rule.id, file.value, bytes);
+    let pdf: PDFDocument;
+    try {
+      pdf = await loadPdf(rule.id, file.value, bytes);
+    } catch (error) {
+      // #78: a curated document that cannot be read is left out with a warning; a built one fails the job.
+      if (rule.from !== "documents" || !(error instanceof DocumentsError)) throw error;
+      skipped.push({ id: rule.id, reason: `${file.value} cannot be read as a PDF` });
+      warnings.push(`${error.message}; left out of the upload.`);
+      continue;
+    }
     picked.push({
       id: rule.id,
       name,
@@ -213,14 +224,21 @@ function within(base: string, path: string): boolean {
   return rel !== "" && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
 }
 
+/**
+ * The PDF in `bytes`. An owner-encrypted PDF (it opens without a password but restricts
+ * editing) is decrypted so its pages merge; one that needs a password is refused.
+ */
 async function loadPdf(id: string, file: string, bytes: Buffer): Promise<PDFDocument> {
-  if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new DocumentsError(`Document ${id}: ${file} is not a PDF.`);
+  if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new DocumentsError(`Document ${id}: ${file} is not a PDF`);
+  let pdf: PDFDocument;
   try {
-    return await PDFDocument.load(bytes, { updateMetadata: false });
+    pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   } catch (error) {
-    if (error instanceof EncryptedPDFError) {
-      throw new DocumentsError(`Document ${id}: ${file} is encrypted and cannot be merged; put an unencrypted copy in the documents folder.`);
-    }
     throw new DocumentsError(`Document ${id}: ${file} cannot be read as a PDF: ${error instanceof Error ? error.message : String(error)}`);
   }
+  if (!pdf.isEncrypted) return pdf;
+  // pdf-lib reads compressed object streams while it parses, before they could be decrypted.
+  const why = bytes.includes("/ObjStm") ? "it keeps objects in compressed object streams" : decryptPdf(pdf);
+  if (why) throw new DocumentsError(`Document ${id}: ${file} is encrypted and cannot be merged (${why}); put an unencrypted copy in the documents folder`);
+  return pdf;
 }

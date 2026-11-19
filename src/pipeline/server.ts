@@ -482,7 +482,7 @@ export function createPipelineServer(
           if (run_id !== undefined) throw new StateError(`No run ${run_id}.`);
           return result({ runId: null, text: "No run yet." });
         }
-        return result({ runId: run.id, text: renderSummary(buildSummary(store, run, discovery.now())) });
+        return result({ runId: run.id, text: renderSummary(buildSummary(store, run, discovery.now(), lisa?.controller.snapshot() ?? null)) });
       }),
   );
 
@@ -864,7 +864,7 @@ export function createPipelineServer(
     {
       title: "LISA status",
       description:
-        "Read the LISA controller: whether LISA is up or down, the proxy URL the agent harness uses as its model provider, the parallelism limit (8 at the start of each run, halved when the median latency of recent calls passes 30 s or a call gets 429 or 5xx, one more after each 5 healthy calls) with the jobs drafting now, the warm-up request's result, and while LISA is down the outage: how long, how many checks, the next check (30 s, then doubling up to 10 min) and the last error. An outage over 60 minutes stops the running run and writes its summary to the summary folder; resume_run continues it. configured is false when the server has no LISA endpoint (AUTOPILOT_LISA_API).",
+        "Read the LISA controller: whether LISA is up or down, the proxy URL the agent harness uses as its model provider, the parallelism limit (8 at the start of each run, halved when the median latency of recent calls passes 30 s or a call gets 429 or 5xx, one more after each 5 healthy calls) with the jobs drafting now, the warm-up request's result, and while LISA is down the outage: how long, how many checks, the next check (30 s, then doubling up to 10 min) and the last error, and the model chains (models.text and models.vision: the chain, the active model calls go to now, and the models LISA said do not exist; a call skips those, and the warm-up at each run start tries the first again). An outage over 60 minutes stops the running run and writes its summary to the summary folder; resume_run continues it. configured is false when the server has no LISA endpoint (AUTOPILOT_LISA_API).",
       outputSchema: {
         configured: z.boolean(),
         state: z.enum(["off", "unknown", "up", "down"]),
@@ -892,6 +892,12 @@ export function createPipelineServer(
           failed: z.number().int(),
           fallbacks: z.number().int(),
         }),
+        models: z
+          .object({
+            text: z.object({ chain: z.array(z.string()), active: z.string().nullable(), missing: z.array(z.string()) }),
+            vision: z.object({ chain: z.array(z.string()), active: z.string().nullable(), missing: z.array(z.string()) }),
+          })
+          .nullable(),
       },
       annotations: { readOnlyHint: true },
     },
@@ -910,6 +916,7 @@ export function createPipelineServer(
             warmUp: null,
             outage: null,
             calls: { total: 0, ok: 0, busy: 0, rejected: 0, failed: 0, fallbacks: 0 },
+            models: null,
           });
         }
         const snapshot = lisa.controller.snapshot();
