@@ -6,7 +6,11 @@
 // - while LISA is down a call waits for it to recover (up to 240 s, inside the
 //   harness's own 300 s timeout) and is then sent again, or answered 503 with
 //   Retry-After when LISA is still down;
-// - a call with an image that lisa-pro refuses is sent again to lisa-vision;
+// - every call goes to the working model of a model chain (models.ts): the vision chain
+//   when it names a vision model, the text chain otherwise; a model LISA says does not
+//   exist is skipped for the rest of the run (#83), and when no model in the text chain
+//   exists LISA counts as down;
+// - a call with an image that the text model refuses is sent again to the vision model;
 // - the LISA key is added here, so the harness never holds it;
 // - the token use LISA reports with each answer is counted for the run summary (#25).
 
@@ -16,36 +20,53 @@ import { Readable } from "node:stream";
 
 import type { Clock } from "./clock.ts";
 import { classify, type LisaController, type Outcome } from "./controller.ts";
+import { isModelNotFound, type ModelChain } from "./models.ts";
 
 export interface LisaUpstream {
   /** Base URL the request path is appended to, for example https://lisa.example/api. */
   api: string;
   key: string | null;
-  model: string;
-  visionModel: string;
+  models: ModelChain;
+  visionModels: ModelChain;
 }
 
-/** The small request the warm-up and the outage checks send. */
+/** Why LISA counts as down when no model in a chain exists. */
+export function noModelError(chain: ModelChain): string {
+  return `no model in the chain exists on LISA (Model not found: ${chain.models.join(", ")})`;
+}
+
+/**
+ * The small request the warm-up and the outage checks send. It tries the text chain from
+ * its first model, so a model that is back is used again, and settles on the first that
+ * exists; when none does, LISA counts as down.
+ */
 export function probeLisa(upstream: LisaUpstream, clock: Clock, timeoutMs: number): () => Promise<Outcome> {
   return async () => {
-    const started = clock.now();
-    try {
-      const res = await fetch(`${upstream.api}/chat/completions`, {
-        method: "POST",
-        headers: upstreamHeaders(upstream, { "content-type": "application/json" }),
-        body: JSON.stringify({
-          model: upstream.model,
-          messages: [{ role: "user", content: "Reply with OK." }],
-          max_tokens: 5,
-          stream: false,
-        }),
-        signal: clock.timeout(timeoutMs),
-      });
-      await res.arrayBuffer();
-      return outcomeOf(res.status, clock.now() - started);
-    } catch (error) {
-      return { kind: "down", error: failure(error) };
+    const chain = upstream.models;
+    chain.reset();
+    for (let model = chain.active; model !== null; model = chain.notFound(model)) {
+      const started = clock.now();
+      try {
+        const res = await fetch(`${upstream.api}/chat/completions`, {
+          method: "POST",
+          headers: upstreamHeaders(upstream, { "content-type": "application/json" }),
+          body: JSON.stringify({
+            model,
+            messages: [{ role: "user", content: "Reply with OK." }],
+            max_tokens: 5,
+            stream: false,
+          }),
+          signal: clock.timeout(timeoutMs),
+        });
+        const text = await res.text();
+        if (isModelNotFound(res.status, text)) continue;
+        chain.use(model);
+        return outcomeOf(res.status, clock.now() - started);
+      } catch (error) {
+        return { kind: "down", error: failure(error) };
+      }
     }
+    return { kind: "down", error: noModelError(chain) };
   };
 }
 
@@ -107,9 +128,13 @@ export class LisaProxy {
       return pipe(upstream, res);
     }
 
-    let payload = body;
+    const request = parseRequest(body);
+    let chain = request && this.#upstream.visionModels.has(String(request.model)) ? this.#upstream.visionModels : this.#upstream.models;
     for (;;) {
       if (!(await c.waitUntilUp(deadline))) return this.#sendDown(res);
+      const model = chain.active;
+      if (model === null) return this.#noModel(res, chain);
+      const payload = request ? Buffer.from(JSON.stringify({ ...request, model })) : body;
       const started = c.clock.now();
       const upstream = await this.#attempt(path, headers, payload);
       if (!upstream) {
@@ -124,19 +149,41 @@ export class LisaProxy {
           if (usage) this.#onUsage?.(usage);
         });
       }
-      // LISA answered with an error: an image lisa-pro cannot read goes to lisa-vision,
-      // anything else goes back to the caller as LISA said it.
       const text = await upstream.text();
-      const vision = upstream.status === 429 ? null : this.#visionRetry(payload, text);
-      if (vision) {
+      // A model LISA does not have: the next one in the chain, for this call and the rest of the run.
+      if (request && isModelNotFound(upstream.status, text)) {
+        chain.notFound(model);
+        continue;
+      }
+      // An image the text model cannot read goes to the vision chain; anything else goes
+      // back to the caller as LISA said it.
+      if (upstream.status !== 429 && chain !== this.#upstream.visionModels && request && wantsVision(request, text)) {
         c.countFallback();
-        payload = vision;
+        chain = this.#upstream.visionModels;
         continue;
       }
       c.observe(kind === "busy" ? { kind, status: upstream.status } : { kind: "rejected", status: upstream.status });
       res.writeHead(upstream.status, responseHeaders(upstream)).end(text);
       return;
     }
+  }
+
+  /**
+   * Every model in `chain` was not found. For text calls LISA counts as down (the checks
+   * go on, and a model that comes back ends the outage); an image call gets a clear error
+   * so the agent can go on without the image.
+   */
+  #noModel(res: ServerResponse, chain: ModelChain): void {
+    if (chain === this.#upstream.visionModels) {
+      return sendJson(res, 400, {
+        error: {
+          message: `No vision model is available on LISA (Model not found: ${chain.models.join(", ")}); this call cannot read images. Go on without the image.`,
+          type: "vision_model_unavailable",
+        },
+      });
+    }
+    this.#controller.observe({ kind: "down", error: noModelError(chain) });
+    return this.#sendDown(res);
   }
 
   /** One call to LISA. Null when LISA did not answer or answered with a gateway error (it is down). */
@@ -152,19 +199,6 @@ export class LisaProxy {
       return null;
     }
     return upstream;
-  }
-
-  /** The request again with the vision model, when it carries an image and LISA refused it for that. */
-  #visionRetry(payload: Buffer | null, errorText: string): Buffer | null {
-    if (!payload || !/image|vision|multimodal/i.test(errorText)) return null;
-    try {
-      const request = JSON.parse(payload.toString("utf8")) as { model?: unknown; messages?: unknown };
-      if (request.model === this.#upstream.visionModel) return null;
-      if (!JSON.stringify(request.messages ?? null).includes('"image_url"')) return null;
-      return Buffer.from(JSON.stringify({ ...request, model: this.#upstream.visionModel }));
-    } catch {
-      return null;
-    }
   }
 
   async #send(method: string, path: string, headers: Record<string, string>, body: Buffer | null): Promise<Response | Error> {
@@ -188,6 +222,27 @@ export class LisaProxy {
       error: { message: `LISA is down (${c.snapshot().outage?.lastError ?? "no answer"}); the pipeline paused the queue.`, type: "lisa_down" },
     });
   }
+}
+
+interface ChatRequest {
+  model?: unknown;
+  messages?: unknown;
+  [key: string]: unknown;
+}
+
+/** The model call's JSON body, or null when it is not a JSON object. */
+function parseRequest(body: Buffer): ChatRequest | null {
+  try {
+    const value: unknown = JSON.parse(body.toString("utf8"));
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as ChatRequest) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether LISA refused the request for an image it carries. */
+function wantsVision(request: ChatRequest, errorText: string): boolean {
+  return /image|vision|multimodal/i.test(errorText) && JSON.stringify(request.messages ?? null).includes('"image_url"');
 }
 
 function outcomeOf(status: number, latencyMs: number): Outcome {

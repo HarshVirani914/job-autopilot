@@ -93,6 +93,9 @@ services:
       AUTOPILOT_PIPELINE_MCP_URL: http://pipeline:8930/mcp
       # Hermes's model provider is the pipeline's LISA proxy, which adds the key (#17).
       AUTOPILOT_MODEL_URL: http://pipeline:4100/v1
+      # The profile names the first model of each chain; the proxy maps it to the working one.
+      AUTOPILOT_LISA_MODELS: ${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}
+      AUTOPILOT_LISA_VISION_MODELS: ${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}
       # Hermes reaches Playwright MCP only through the pipeline's browser proxy (#23), which
       # removes vault passwords from every answer and types them for fill_password. The
       # installer refuses a profile that names anything else, the browser container above all.
@@ -147,6 +150,12 @@ services:
       # proxy calls LISA with the key.
       AUTOPILOT_LISA_API: ${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}
       AUTOPILOT_LISA_PROXY: 10.252.52.2:4100
+      # The LISA model chains (#83): a call goes to the first model LISA has; one LISA says
+      # does not exist ("Model not found") is skipped for the rest of the run.
+      AUTOPILOT_LISA_MODEL: ${AUTOPILOT_LISA_MODEL:-lisa-pro}
+      AUTOPILOT_LISA_VISION_MODEL: ${AUTOPILOT_LISA_VISION_MODEL:-lisa-vision}
+      AUTOPILOT_LISA_MODELS: ${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}
+      AUTOPILOT_LISA_VISION_MODELS: ${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}
       MAILFLARE_MCP_URL: ${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev/mcp}
       # The links a needs-you chat message carries (#24), as the Mac sees them.
       AUTOPILOT_NOVNC_URL: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html

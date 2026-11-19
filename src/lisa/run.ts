@@ -5,6 +5,7 @@
 import type { RunStore } from "../pipeline/store.ts";
 import { scaledClock } from "./clock.ts";
 import { LISA_POLICY, LisaController, type LisaSnapshot } from "./controller.ts";
+import { chainsFromEnv, ModelChain } from "./models.ts";
 import { LisaProxy, probeLisa } from "./proxy.ts";
 
 export interface Lisa {
@@ -71,16 +72,18 @@ export async function lisaFromEnv(
   const api = env["AUTOPILOT_LISA_API"];
   if (!api) return null;
   const clock = scaledClock(env["AUTOPILOT_LISA_TIME_SCALE"] ? Number(env["AUTOPILOT_LISA_TIME_SCALE"]) : 1);
+  const chains = chainsFromEnv(env);
   const upstream = {
     api: api.replace(/\/+$/, ""),
     key: env["AUTOPILOT_LISA_KEY"] || null,
-    model: env["AUTOPILOT_LISA_MODEL"] ?? "lisa-pro",
-    visionModel: env["AUTOPILOT_LISA_VISION_MODEL"] ?? "lisa-vision",
+    models: new ModelChain(chains.models),
+    visionModels: new ModelChain(chains.visionModels),
   };
   const controller = new LisaController({
     clock,
     probe: probeLisa(upstream, clock, LISA_POLICY.callTimeoutMs),
     onOutageLimit: (snapshot) => stopRunForOutage(store, snapshot),
+    models: () => ({ text: upstream.models.view(), vision: upstream.visionModels.view() }),
   });
   const proxy = new LisaProxy(controller, upstream, (usage) => store.addUsage(usage));
   const [host, port] = splitHostPort(env["AUTOPILOT_LISA_PROXY"] ?? "127.0.0.1:4100");
