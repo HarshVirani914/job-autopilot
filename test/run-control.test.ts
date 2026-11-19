@@ -61,6 +61,7 @@ describe("run control tools", () => {
       "get_personal_field",
       "get_registry",
       "get_replies",
+      "get_run_summary",
       "get_run_timings",
       "get_site_limits",
       "get_status",

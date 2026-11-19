@@ -77,7 +77,7 @@ interface Run {
  */
 async function applied(t: TestContext, opts: { jobs?: number; failedDrafts?: number } = {}): Promise<Run> {
   const logs = join(tempDir(t, "autopilot-logs-"), "logs");
-  const { resumes, proof, staging } = await applyingRun(t, kit, {
+  const { browser, resumes, proof, staging } = await applyingRun(t, kit, {
     env: { AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`, AUTOPILOT_LOGS: logs },
     discover: () => kit.discover("mockco"),
     jobs: 4,
@@ -114,7 +114,8 @@ async function applied(t: TestContext, opts: { jobs?: number; failedDrafts?: num
     });
     await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
     const final = await submitForm(handed);
-    await kit.ok("record_submission", { agent: "browser", job_id: jobId, ...final, screenshot: PNG });
+    await browser.show(final.url, final.page);
+    await kit.ok("record_submission", { agent: "browser", job_id: jobId });
   }
   for (const j of jobs) {
     const flag = ((await kit.ok("get_application", { job_id: j.id }))["application"] as { flag: { screenshot: string | null } | null } | null)?.flag;

@@ -412,9 +412,12 @@ questions; an uncovered optional diversity question is answered by rule), and
 Submit button once: the time is stored before the click, a job is never cleared twice,
 and a job handed out again after a crash carries `submitClickedAt`, so the agent checks
 the page instead of submitting again. In a dry run `ready_to_submit` ends the job as
-`skipped` and Submit is never clicked. `record_submission` takes the final URL, the page
-and a screenshot: only the runbook's success rule makes it a submission. The screenshot
-and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
+`skipped` and Submit is never clicked. `record_submission` takes only the job id: the
+pipeline reads the URL and HTML of the page open in the agent's browser and takes a
+full-page PNG itself, through the agent's own session in the browser proxy (the page must
+be on the job's apply host or a runbook host, and the stored HTML has vault passwords
+replaced by `<secret>`). Only the runbook's success rule makes it a submission. The
+screenshot and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
 `runs/proof`), the job is `submitted`, and the tracker row becomes `Submitted` (channel
 `autopilot`) through the tracker script; a tracker failure is reported and the job stays
 submitted. `flag_job` hands a job to Harsh (`captcha`, `login`, `unknown-question`,
@@ -449,8 +452,39 @@ The review UI is a small JSON API (`src/review/server.ts`) and a React app built
 shadcn/ui and Tailwind in [`web/`](web/) (`npm run build:web` builds it into `web/dist`).
 It listens on loopback (or the internal Docker network), answers only to the host names
 it is reached by, takes actions only as same-origin JSON requests and never reads the
-vault. Its other views (run summary, provisional text, queued jobs, answers, vault,
-tracker history) come with the morning review.
+vault.
+
+### Morning review
+
+The review UI's other views are the morning review (issue #25):
+
+- **Run summary.** Every run writes `AUTOPILOT_SUMMARY_DIR/{run id}.md` and `.json`
+  (default `runs/summaries`) whenever it ends: finished, or stopped by `stop_run`, the
+  Stop button, `autopilot stop`, the run window or a LISA outage. It lists the submitted
+  jobs with their proof, the queued jobs and flagged jobs with the reasons, errors, form
+  values that differ from their source, and the minutes and LISA tokens used (the LISA
+  proxy counts the `usage` each answer reports). `get_run_summary` gives the agent the
+  same text at any hour, to explain the night.
+- **Provisional text.** Each item of `Resumes/library/provisional.yml` with the reasons
+  it was held. Approve (as it is or edited) and Reject run the Resumes promote command,
+  `node cv/provisional.mjs approve <id> [--en …] [--de …]` or `reject <id>`, as a black box.
+- **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out on
+  a later night: `next_application` releases it into the first live (not dry) run after
+  the next opening of the run window, with its draft. A LinkedIn-only job cannot be
+  approved; it stays Harsh's to apply to by hand.
+- **Answers.** The screening questions flagged jobs asked that `answers.yml` does not
+  answer. An answer is saved into `answers.yml` (as a new entry, or as another wording of
+  an entry) and the next lookup uses it; the file is checked to load before it is written.
+- **Vault.** The review server has no vault key: the view shows
+  `scripts/autopilot.sh vault`, which decrypts the vault on the Mac with the Keychain key
+  and prints it in the terminal.
+- **Tracker history.** The tracker's rows (read only), the employer replies with interview
+  invites called out, and the provisional decisions.
+
+In Docker the review container mounts, besides the state volume, the Resumes `cv`
+(read-only) and `library` (read-write, for the promote command), the tracker file
+(read-only) and the repository's `answers.yml` (read-write); the pipeline container reads
+the same `answers.yml` read-only. The agent container mounts none of them (#52).
 
 ### Accounts and verification mail
 
@@ -704,8 +738,8 @@ its model provider, so every model call passes the controller, whatever the harn
   as long each time, at most 10 minutes apart. A model call that finds LISA down waits up
   to 240 s (inside the harness's own 300 s timeout) and is sent again once LISA answers,
   else it gets 503 with `Retry-After`.
-- An outage over 60 minutes stops the running run (`stopReason` says why) and writes
-  its summary to `AUTOPILOT_SUMMARY_DIR/{run id}.md` (default `runs/summaries`). Its
+- An outage over 60 minutes stops the running run (`stopReason` says why), whose
+  summary is written as at any run end (see the morning review). Its
   phase and jobs are kept; `resume_run` on the next start continues it.
 - Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
   burst), and so does a median latency over 30 s across the last calls (at least 5);
@@ -786,14 +820,15 @@ scripts/autopilot.sh down                # stop; volumes are kept
 | Container | Runs | Network | Host files |
 | --- | --- | --- | --- |
 | `agent` | `hermes -p job-autopilot serve` on 9119, nothing else | `agent` (the pipeline only) and `gateway` (the ingress forwarder); no egress | the Resumes apply skill read-only |
-| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932, Node and the `Resumes/cv` scripts (Playwright Chromium, poppler) | `agent` at a fixed address (10.252.52.2), the only one it listens on; `outbound` to `egress`; `browser` to Playwright MCP | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
+| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932, Node and the `Resumes/cv` scripts (Playwright Chromium, poppler) | `agent` at a fixed address (10.252.52.2), the only one it listens on; `outbound` to `egress`; `browser` to Playwright MCP | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` and `answers.yml` read-only |
 | `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | `outbound` (the pipeline only) and internet | none |
 | `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it only through the pipeline's browser proxy; it shares no network with the agent), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | `browser` and internet | none; profile in a volume, staged uploads read-only at `/staging` |
-| `review` | the review UI on 6090 (the pipeline image, its own process; no secrets) | `browser` and `review` (its forwarder) | none; the state volume |
+| `review` | the review UI on 6090 with the morning review (the pipeline image, its own process; no secrets, no vault) | `browser` and `review` (its forwarder) | Resumes `cv` and the tracker file read-only, `library` and `answers.yml` read-write (#25); the state volume |
 | `ingress`, `review-ingress` | forward `127.0.0.1:9119` to the gateway and `127.0.0.1:6090` to the review UI | internal and a published bridge | none |
 
-Docker volumes hold Hermes data (`/opt/data`, agent), the run state, logs and outage
-summaries (`/data/state`), the vault (`/data/vault`) and the staged uploads (`/staging`,
+Docker volumes hold Hermes data (`/opt/data`, agent), the run state, logs and run
+summaries (`/data/state`, written by the pipeline, the review UI and `autopilot.sh stop`,
+which runs in the pipeline container), the vault (`/data/vault`) and the staged uploads (`/staging`,
 shared read-only with the browser), all three in the pipeline container, and the Chrome
 profile. The launcher reads the LISA, Mailflare, vault and gateway secrets from the login
 Keychain (`security find-generic-password`) and passes them to `docker compose` as

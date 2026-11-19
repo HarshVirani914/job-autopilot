@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { AccountsError } from "../accounts/vault.ts";
 import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts";
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type PersonalField, type RoleType } from "../answers/personal.ts";
 import type { AnswersConfig } from "../answers/provenance.ts";
@@ -60,6 +61,11 @@ export interface ApplyingDeps {
    * handed out.
    */
   sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
+  /**
+   * Releases the queued jobs Harsh approved in an earlier morning review into the running
+   * run (#25), before a job is handed out; returns their ids.
+   */
+  releaseApproved?: () => string[];
   /** Called once a submission is recorded (retention deletes the application's step artefacts). */
   onSubmitted?: (runId: string, jobId: string) => void;
   /**
@@ -68,7 +74,10 @@ export interface ApplyingDeps {
    */
   needsYou?: (event: NeedsYouEvent) => void;
   /** Calls a Playwright MCP tool in the agent's browser session (the browser proxy), for the your-turn banner. */
-  browser?: { callTool(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> } | null;
+  browser?: {
+    callTool(name: string, args: Record<string, unknown>, options?: { redact?: boolean }): Promise<{ isError: boolean; text: string; images: string[] }>;
+    scrub(text: string): Promise<string>;
+  } | null;
 }
 
 export interface NeedsYouEvent {
@@ -127,6 +136,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
   // Read before a job is claimed, so a profile without application_details refuses the call
   // instead of stranding a job in applying.
   const details = loadApplicationDetails(deps.answers.profilePath);
+  deps.releaseApproved?.();
   const setAside: NextApplication["setAside"] = [];
   const deferredById = new Map<string, NextApplication["deferred"][number]>();
   const deferred = (): NextApplication["deferred"] => [...deferredById.values()];
@@ -431,12 +441,6 @@ export function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: string
 export interface SubmissionInput {
   agent: string;
   jobId: string;
-  /** The URL of the page after Submit. */
-  url: string;
-  /** The page's HTML, saved as the confirmation page. */
-  page: string;
-  /** A PNG screenshot of that page, base64. */
-  screenshot: string;
 }
 
 export interface SubmissionResult {
@@ -448,40 +452,103 @@ export interface SubmissionResult {
 
 /**
  * Records a submission once the final page shows success by the runbook's rule (URL or
- * page state, never wording): saves the screenshot and confirmation page as proof,
- * moves the job to submitted and writes the tracker row as Submitted.
+ * page state, never wording). The pipeline takes the proof itself: the page's URL and
+ * HTML and a full-page PNG, read through the agent's own browser session in the proxy
+ * (a model cannot reproduce either byte for byte). The page must be on the job's own
+ * site, and the stored HTML has the vault's passwords replaced by <secret>. Then the job
+ * moves to submitted and the tracker row is written as Submitted.
  */
-export function recordSubmission(store: RunStore, deps: ApplyingDeps, input: SubmissionInput): SubmissionResult {
+export async function recordSubmission(store: RunStore, deps: ApplyingDeps, input: SubmissionInput): Promise<SubmissionResult> {
   const run = store.runningRunIn("applying");
   if (run.dryRun) throw new ApplyingError("This is a dry run: nothing is submitted, so no submission is recorded.");
   const app = held(store, input.agent, input.jobId);
   if (!app.submitClickedAt) throw new ApplyingError(`Job ${input.jobId} was never cleared to submit; call ready_to_submit before clicking Submit.`);
   const runbook = mustRunbook(deps, app);
-  const success = isSuccess(runbook, input.url, input.page);
-  if (!success.success || success.by === null) {
-    throw new ApplyingError(
-      `${input.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}); a thank-you text alone is not proof. If the submission did not go through, flag the job.`,
-    );
+  const browser = deps.browser;
+  if (!browser) throw new ApplyingError("The browser proxy is not configured (AUTOPILOT_BROWSER_UPSTREAM), so no proof can be taken.");
+  try {
+    const page = await capturePage(browser);
+    let host = "";
+    try {
+      host = new URL(page.url).host.toLowerCase();
+    } catch {
+      // about:blank and the like: no site.
+    }
+    if (!belongs(app, runbook, host)) {
+      throw new ApplyingError(
+        `The page open in the browser (${host || page.url}) is not on job ${input.jobId}'s site; proof is taken only there. Open the page you landed on after Submit in the same tab.`,
+      );
+    }
+    const success = isSuccess(runbook, page.url, page.html);
+    if (!success.success || success.by === null) {
+      throw new ApplyingError(
+        `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}); a thank-you text alone is not proof. If the submission did not go through, flag the job.`,
+      );
+    }
+    const shot = await browser.callTool("browser_take_screenshot", { type: "png", fullPage: true }, { redact: false });
+    const data = shot.images[0];
+    if (shot.isError || !data) throw new ApplyingError("The browser gave no screenshot of the page.");
+    return finishSubmission(store, deps, input, run.id, page, decodePng(data), success.by);
+  } catch (error) {
+    if (error instanceof AccountsError) throw new ApplyingError(error.message);
+    throw error;
   }
-  const png = decodePng(input.screenshot);
-  const folder = proofFolder(deps, run.id, input.jobId);
+}
+
+function finishSubmission(
+  store: RunStore,
+  deps: ApplyingDeps,
+  input: SubmissionInput,
+  runId: string,
+  page: { url: string; html: string },
+  png: Buffer,
+  by: "url" | "page-state",
+): SubmissionResult {
+  const folder = proofFolder(deps, runId, input.jobId);
   const screenshot = join(folder, "final.png");
-  const page = join(folder, "confirmation.html");
+  const html = join(folder, "confirmation.html");
   writeFileSync(screenshot, png);
-  writeFileSync(page, input.page);
+  writeFileSync(html, page.html);
 
   const done = store.transaction(() => {
     held(store, input.agent, input.jobId);
     const submittedAt = deps.now().toISOString();
-    store.setSubmission(input.jobId, { url: input.url, by: success.by, folder, screenshot, page, at: submittedAt });
+    store.setSubmission(input.jobId, { url: page.url, by, folder, screenshot, page: html, at: submittedAt });
     store.moveJob(input.jobId, "submitted");
     return true;
   });
   if (!done) throw new StateError(`Job ${input.jobId} could not be recorded.`);
   // After the move: a submitted job stays submitted even when the tracker cannot be written.
   const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (proof: ${folder})`);
-  deps.onSubmitted?.(run.id, input.jobId);
-  return { state: "submitted", by: success.by, proof: { folder, screenshot, page }, tracker };
+  deps.onSubmitted?.(runId, input.jobId);
+  return { state: "submitted", by, proof: { folder, screenshot, page: html }, tracker };
+}
+
+// Run in the page: its URL and HTML. The answer is base64 so no JSON escaping can break
+// it on the way back; it is decoded and redacted here, not in the proxy.
+const CAPTURE = `() => {
+  const info = { url: String(location.href), html: document.documentElement.outerHTML };
+  return "AUTOPILOT_PAGE_" + btoa(unescape(encodeURIComponent(JSON.stringify(info))));
+}`;
+
+/** The URL and HTML of the page open in the agent's browser, with the vault's passwords replaced. */
+async function capturePage(browser: NonNullable<ApplyingDeps["browser"]>): Promise<{ url: string; html: string }> {
+  const res = await browser.callTool("browser_evaluate", { function: CAPTURE }, { redact: false });
+  const encoded = /AUTOPILOT_PAGE_([A-Za-z0-9+/=]+)/.exec(res.text)?.[1];
+  if (res.isError || !encoded) throw new ApplyingError("Cannot read the page open in the browser.");
+  const info = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as { url: string; html: string };
+  return { url: await browser.scrub(info.url), html: await browser.scrub(info.html) };
+}
+
+/** Whether `host` is the job's apply host or one of its runbook's hosts. */
+export function belongs(app: Application, runbook: Runbook, host: string): boolean {
+  if (host === "") return false;
+  try {
+    if (new URL(app.applyUrl).host.toLowerCase() === host) return true;
+  } catch {
+    // No usable apply URL: only the runbook's hosts.
+  }
+  return coversHost(runbook, host);
 }
 
 export interface FlagInput {

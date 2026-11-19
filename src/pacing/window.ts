@@ -51,6 +51,18 @@ export function nightOf(config: PipelineConfig, now: Date): string {
   return local.date;
 }
 
+/**
+ * The date of the latest window opening at or before `now` (local date of the window's
+ * start time). Two moments with the same value lie between the same two openings: a
+ * queued job approved in the morning review goes out once a later opening has passed
+ * (issue #25), whatever the hour of the approval.
+ */
+export function openingOf(config: PipelineConfig, now: Date): string {
+  const local = localTime(now, config.timezone);
+  const minute = Math.floor(local.seconds / 60);
+  return minute >= config.runWindow.start ? local.date : addDays(local.date, -1);
+}
+
 /** The next moment after `now` whose local time of day is `target` seconds after midnight. */
 function nextLocal(now: Date, timezone: string, target: number): Date {
   const from = localTime(now, timezone).seconds;

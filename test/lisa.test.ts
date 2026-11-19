@@ -321,6 +321,22 @@ describe("LISA controller", () => {
     assert.equal(resumed.wait, null);
   });
 
+  test("the token use LISA reports is counted for the run and shows in its summary (#25)", async (t) => {
+    const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
+    t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
+    const proxy = await startWithLisa({ AUTOPILOT_SUMMARY_DIR: summaries });
+    const run = (await kit.ok("start_run"))["run"] as { id: string };
+    await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+    for (let i = 0; i < 3; i++) assert.equal((await chat(proxy)).status, 200);
+    const text = (await kit.ok("get_run_summary"))["text"] as string;
+    assert.match(text, /Model use: 3 calls, 69 tokens \(60 prompt, 9 completion\)/);
+
+    await kit.ok("stop_run", { reason: "Harsh is done for tonight" });
+    const json = JSON.parse(readFileSync(join(summaries, `${run.id}.json`), "utf8")) as { usage: { totalTokens: number; calls: number } };
+    assert.deepEqual({ calls: json.usage.calls, tokens: json.usage.totalTokens }, { calls: 3, tokens: 69 });
+    assert.match(readFileSync(join(summaries, `${run.id}.md`), "utf8"), /69 tokens/);
+  });
+
   test("an outage over 60 minutes stops the run, writes its summary, and the next start resumes it", async (t) => {
     const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
     t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));

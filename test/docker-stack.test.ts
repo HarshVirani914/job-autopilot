@@ -59,9 +59,10 @@ const PIPELINE_IP = "10.252.52.2";
 
 // The spec's mount list, all in the pipeline container: Resumes profile, stories, library,
 // config and cv read-only; applications and library/provisional.yml read-write; documents
-// read-only. The agent container mounts only the Resumes apply skill read-only, which the
-// Hermes job profile links in (#27).
+// and answers.yml read-only (the review UI writes answers.yml, #25). The agent container
+// mounts only the Resumes apply skill read-only, which the Hermes job profile links in (#27).
 const PIPELINE_BINDS = [
+  { source: "./answers.yml", target: "/config/answers.yml", read_only: true },
   { source: "./documents", target: "/documents", read_only: true },
   { source: "${AUTOPILOT_RESUMES_DIR}/applications", target: "/resumes/applications", read_only: false },
   { source: "${AUTOPILOT_RESUMES_DIR}/config", target: "/resumes/config", read_only: true },
@@ -107,9 +108,31 @@ test("the agent container keeps only Hermes data and the apply skill", () => {
   assert.match(pipeline, /ENTRYPOINT \["node", "\/opt\/autopilot\/src\/pipeline\/main\.ts"\]/);
 });
 
-test("no container but the agent and the pipeline mounts anything from the host", () => {
+test("the review UI bind-mounts only what the morning review needs", () => {
+  // The promote command (cv read-only, library read-write), the tracker file for the
+  // history, and answers.yml to save answers into (#25). No profile, stories, documents or vault.
+  assert.deepEqual(binds(service("review")), [
+    { source: "./answers.yml", target: "/config/answers.yml", read_only: false },
+    { source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: "/resumes/applications/tracker.yml", read_only: true },
+    { source: "${AUTOPILOT_RESUMES_DIR}/cv", target: "/resumes/cv", read_only: true },
+    { source: "${AUTOPILOT_RESUMES_DIR}/library", target: "/resumes/library", read_only: false },
+  ]);
+  assert.equal(service("review").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
+  // The pipeline reads answers.yml; the agent container never sees it (#52).
+  assert.equal(service("pipeline").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
+  assert.ok(!("AUTOPILOT_ANSWERS" in (service("agent").environment ?? {})));
+  // Run summaries (#25) are written by the pipeline, the review UI and `autopilot.sh stop`
+  // (in the pipeline container), all from the pipeline image, into the state volume.
+  assert.equal((service("review") as Service & { image?: string }).image, "job-autopilot-pipeline");
+  const dockerfile = readFileSync(join(root, "docker/pipeline/Dockerfile"), "utf8");
+  assert.match(dockerfile, /AUTOPILOT_SUMMARY_DIR=\/data\/state\/summaries/);
+  assert.match(readFileSync(join(root, "scripts/autopilot.sh"), "utf8"), /compose exec -T pipeline node \/opt\/autopilot\/src\/review\/stop\.ts/);
+  assert.match(readFileSync(join(root, "scripts/autopilot.sh"), "utf8"), /compose exec -T pipeline cat \/data\/vault\/vault\.age/);
+});
+
+test("no container but the agent, the pipeline and the review UI mounts anything from the host", () => {
   for (const [name, s] of Object.entries(compose.services)) {
-    if (name === "agent" || name === "pipeline") continue;
+    if (name === "agent" || name === "pipeline" || name === "review") continue;
     for (const m of s.volumes ?? []) assert.equal(m.type, "volume", `${name} mounts ${m.target} from a ${m.type}`);
   }
   // The browser keeps its profile, and sees the staged uploads read-only at the pipeline's
@@ -230,9 +253,12 @@ test("published ports listen on the Mac's loopback only", () => {
   }
 });
 
-test("the review UI mounts only the state volume and gets no secrets", () => {
+test("the review UI mounts only the state volume of the Docker volumes and gets no secrets", () => {
   const review = service("review");
-  assert.deepEqual(review.volumes, [{ type: "volume", source: "state", target: "/data/state" }]);
+  assert.deepEqual(
+    (review.volumes ?? []).filter((m) => m.type === "volume"),
+    [{ type: "volume", source: "state", target: "/data/state" }],
+  );
   assert.equal(review.environment?.["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
   assert.equal((review as Service & { image?: string }).image, "job-autopilot-pipeline");
   for (const secret of SECRETS) assert.ok(!(secret in (review.environment ?? {})));
@@ -292,6 +318,7 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
     assert.ok(pipeline);
     const resolved = (pipeline.volumes ?? []).filter((m) => m.type === "bind").map((m) => `${m.source}:${m.target}:${m.read_only === true ? "ro" : "rw"}`).sort();
     assert.deepEqual(resolved, [
+      `${join(root, "answers.yml")}:/config/answers.yml:ro`,
       `${join(root, "documents")}:/documents:ro`,
       `${resumes}/applications:/resumes/applications:rw`,
       `${resumes}/config:/resumes/config:ro`,

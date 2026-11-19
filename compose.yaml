@@ -10,9 +10,10 @@
 #             the pipeline token.
 #   pipeline  The pipeline MCP server over Streamable HTTP (pipeline:8930/mcp, bearer
 #             token required), its LISA proxy (pipeline:4100) and redacting browser proxy
-#             (pipeline:8932), all bound to its address on `agent` only, and Node with the Resumes cv scripts. Holds the LISA,
-#             Mailflare and vault secrets, the Resumes mounts, documents/ and the state,
-#             vault and staging volumes. Its one way out is the egress proxy.
+#             (pipeline:8932), all bound to its address on `agent` only, and Node with the
+#             Resumes cv scripts. Holds the LISA, Mailflare and vault secrets, the Resumes
+#             mounts, documents/, answers.yml (read-only) and the state, vault and staging
+#             volumes. Its one way out is the egress proxy.
 #   egress    Squid. Tunnels TLS to the hosts in docker/egress/allowlist.txt, denies the
 #             rest. Only the pipeline container reaches it (network `outbound`).
 #   browser   Google Chrome (headed, on Xvfb) with a persistent profile volume, Playwright
@@ -21,10 +22,12 @@
 #             the pipeline stages in the `staging` volume, mounted read-only at the same
 #             path (/staging) as in the pipeline, so the absolute paths the pipeline hands
 #             out work in both.
-#   review    The review UI (#24): the needs-you queue, Resolve/Done and the Stop button.
-#             The pipeline image, its own process and container: no secrets, only the
-#             state volume. It reaches Playwright MCP in the browser container directly
-#             (network `browser`), to bring a flagged job's tab to the front.
+#   review    The review UI (#24, #25): the needs-you queue, Resolve/Done, the Stop button
+#             and the morning review (summary, provisional text, queued jobs, answers).
+#             The pipeline image, its own process and container: no secrets and no vault;
+#             the state volume, plus the cv scripts, library, tracker file and answers.yml
+#             the morning review needs. It reaches Playwright MCP in the browser container
+#             directly (network `browser`), to bring a flagged job's tab to the front.
 #   ingress   Forwards 127.0.0.1:9119 on the Mac to the gateway, since a container on an
 #             internal network cannot publish ports. review-ingress does the same for the
 #             review UI on 127.0.0.1:6090.
@@ -36,8 +39,9 @@
 #
 # Host files reach the pipeline container only through the bind mounts below, each named
 # in the spec: Resumes profile, stories, library, config and cv read-only; applications
-# and library/provisional.yml read-write; job-autopilot/documents read-only. The agent
-# container mounts the Resumes apply skill read-only (AUTOPILOT_APPLY_SKILL, default
+# and library/provisional.yml read-write; job-autopilot/documents and answers.yml
+# read-only. The review container mounts what the morning review needs (#25). The agent
+# container mounts only the Resumes apply skill read-only (AUTOPILOT_APPLY_SKILL, default
 # Resumes/.claude/skills/apply), which the Hermes job profile links in.
 
 name: job-autopilot
@@ -151,6 +155,8 @@ services:
       # the pipeline's log only. The pipeline image has no Hermes, so a target needs a
       # delivery path first (docs/hermes.md).
       AUTOPILOT_CHAT_TARGET: ${AUTOPILOT_CHAT_TARGET:-}
+      # answers.yml (#15, #25), mounted read-only below; only the review UI writes it.
+      AUTOPILOT_ANSWERS: /config/answers.yml
       # Secrets: passed through from the launcher's environment, never written here.
       AUTOPILOT_PIPELINE_TOKEN:
       AUTOPILOT_LISA_KEY:
@@ -165,6 +171,9 @@ services:
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications", target: /resumes/applications }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library/provisional.yml", target: /resumes/library/provisional.yml }
       - { type: bind, source: ./documents, target: /documents, read_only: true }
+      # answers.yml from the repository, read on every lookup, so an answer Harsh saves in
+      # the review UI (#25) takes effect at once. Read-only here; only the review UI writes it.
+      - { type: bind, source: ./answers.yml, target: /config/answers.yml, read_only: true }
       - { type: volume, source: state, target: /data/state }
       - { type: volume, source: vault, target: /data/vault }
       - { type: volume, source: staging, target: /staging }
@@ -218,8 +227,17 @@ services:
       AUTOPILOT_REVIEW_LISTEN: 0.0.0.0:6090
       AUTOPILOT_BROWSER_UPSTREAM: http://browser:8931
       AUTOPILOT_NOVNC_URL: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
+      AUTOPILOT_ANSWERS: /config/answers.yml
+    # The morning review (#25) needs, besides the state volume: the cv scripts (read-only)
+    # and the library (read-write) for the promote command, which moves an approved
+    # provisional item into the library; the tracker file (read-only) for the history;
+    # and answers.yml (read-write) to save Harsh's answers. No vault, no key, no secret.
     volumes:
       - { type: volume, source: state, target: /data/state }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/cv", target: /resumes/cv, read_only: true }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library", target: /resumes/library }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: /resumes/applications/tracker.yml, read_only: true }
+      - { type: bind, source: ./answers.yml, target: /config/answers.yml }
 
   review-ingress:
     image: alpine/socat:1.8.1.1

@@ -139,7 +139,9 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    `lookup_answer` and the staged letter text, and call `record_form_value` for every
    value you write, with its `source`.
 6. When everything is filled and recorded, `ready_to_submit`. If it says `submit` true,
-   click the real Submit button exactly once, then `record_submission`. In a dry run it
+   click the real Submit button exactly once, then, with the page you landed on still
+   open in the same tab, `record_submission` with only the job id: the pipeline takes the
+   page HTML and a full-page screenshot itself, so never send either. In a dry run it
    ends the job instead; do not click.
 7. Anything that needs Harsh (a CAPTCHA, a login you cannot do, a question or page you do
    not understand, an error) is `flag_job` with the `kind` and `detail`, then the next
@@ -153,7 +155,9 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
 
 Call `get_status` and write Harsh a short summary in the chat: submitted (with dry-run
 noted), queued for him with the reasons, flagged jobs with their reasons, failures, and
-anything you could not do. Then `complete_phase` with `phase` reporting.
+anything you could not do. Then `complete_phase` with `phase` reporting. The run's summary
+file is written when it ends; when Harsh asks about a night later, read it with
+`get_run_summary`.
 
 ## Waiting
 
