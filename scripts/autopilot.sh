@@ -165,6 +165,26 @@ refresh_collection() {
   fi
 }
 
+# #52 moved the agent network to a fixed subnet, and `docker compose up` refuses a network
+# whose config differs from compose.yaml. An older stack left one with another subnet: remove
+# it when no container is attached, otherwise tell Harsh to take the old stack down first.
+fix_stale_agent_network() {
+  local want net have
+  want="$(compose config 2>/dev/null | awk '/subnet:/ { print $NF; exit }')" || true
+  [ -n "$want" ] || return 0
+  net="$(docker network ls --filter label=com.docker.compose.project=job-autopilot \
+    --filter label=com.docker.compose.network=agent --format '{{.Name}}' | head -n 1)" || true
+  [ -n "$net" ] || return 0
+  # Prints the attached container count, then the subnets.
+  have="$(docker network inspect "$net" --format '{{len .Containers}} {{range .IPAM.Config}}{{.Subnet}} {{end}}')" || return 0
+  case " ${have#* } " in *" $want "*) return 0 ;; esac
+  if [ "${have%% *}" != 0 ]; then
+    die "network $net has subnet ${have#* } but compose.yaml wants $want, and containers are still attached. Run scripts/autopilot.sh down first, then up again."
+  fi
+  echo "Removing the stale network $net (subnet ${have#* }; compose.yaml wants $want)."
+  docker network rm "$net" >/dev/null || die "could not remove the stale network $net"
+}
+
 cmd_up() {
   local until="07:00" fetch=1 version
   while [ $# -gt 0 ]; do
@@ -186,6 +206,7 @@ cmd_up() {
 
   if [ "$fetch" = 1 ]; then refresh_collection; fi
 
+  fix_stale_agent_network
   compose up --detach --build --wait
   # The secrets are in the containers now; drop them from this shell.
   local entry

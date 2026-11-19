@@ -2,8 +2,9 @@
 // queue. Provisional library items are approved (as they are or edited) or rejected
 // through the Resumes promote command, `node cv/provisional.mjs approve|reject`, called as
 // a black box. Queued jobs are approved (released on a later night's run, never a
-// LinkedIn-only one) or skipped. Answers Harsh gives to flagged questions are saved into
-// answers.yml. Tracker history is read from the tracker file, never written. The vault is
+// LinkedIn-only one) or skipped; a skip sets the tracker row to Skipped through the Resumes
+// tracker script (`cv/tracker.mjs set`), the one tracker write the review makes. Answers Harsh gives to flagged questions are saved into
+// answers.yml. Tracker history is read from the tracker file. The vault is
 // not opened here: the review server never holds its key, and the UI shows how to open
 // it on the Mac (scripts/autopilot.sh vault).
 
@@ -17,6 +18,7 @@ import { parse, parseDocument, isMap, isSeq } from "yaml";
 import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
 import type { SiteOrigins } from "../boards/sites.ts";
 import { linkedInOnlyReason } from "../gate/gate.ts";
+import { setStatus } from "../gate/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 
 export interface MorningConfig {
@@ -173,6 +175,13 @@ export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string,
   if (!view) throw new ReviewError(404, `No queued job ${jobId}.`);
   if (decision === "approved" && view.applyByHand) {
     throw new ReviewError(409, `${view.applyByHand}. Apply on LinkedIn yourself, or skip it here.`);
+  }
+  // The row is written first, so a failed write leaves the job undecided and Skip can be
+  // retried. A dry run never wrote a row, and a job without a draft has no folder.
+  if (decision === "skipped" && !view.dryRun && view.folder) {
+    if (!cfg.resumesDir) throw new ReviewError(503, "The review server has no Resumes repository (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
+    const failure = setStatus({ resumesDir: cfg.resumesDir, node: cfg.node, timeoutMs: cfg.timeoutMs }, view.folder, "Skipped");
+    if (failure) throw new ReviewError(502, `The job was not skipped: the tracker could not be set to Skipped (${failure}).`);
   }
   try {
     store.decideQueued(view.runId, jobId, decision);
