@@ -94,7 +94,7 @@ import { defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { MIN_TOKEN_LENGTH, servePipelineHttp, type PipelineHttp } from "./http.ts";
-import { createPipelineServer } from "./server.ts";
+import { createPipelineServer, newProcessState } from "./server.ts";
 import { RunStore } from "./store.ts";
 
 const env = process.env;
@@ -134,9 +134,11 @@ if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932", "AUTOPILOT_BROWSER_PROXY");
   await browser.listen(port, host);
 }
-// One server per MCP session (over HTTP each session gets its own, as each stdio
-// subprocess did); they share the store, the LISA controller and the browser proxy.
-const makeServer = () => createPipelineServer(store, {
+// One server per MCP session: over HTTP each session (Hermes, a reconnect) gets its own.
+// They share the store, the LISA controller, the browser proxy and the process state (the
+// per-host limiters and the background discovery read).
+const processState = newProcessState();
+const makeServer =() => createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
   trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
@@ -176,7 +178,7 @@ const makeServer = () => createPipelineServer(store, {
     novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
     review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
   },
-});
+}, processState);
 
 let http: PipelineHttp | null = null;
 const stdio = listen ? null : makeServer();

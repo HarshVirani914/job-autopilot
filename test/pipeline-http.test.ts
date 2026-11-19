@@ -3,13 +3,35 @@
 // MCP client with the bearer token, and refused without it.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { parse, stringify } from "yaml";
 
+import { DiscoveryKit, SEARCH } from "./discovery-kit.ts";
 import { PipelineHarness } from "./harness.ts";
+
+/** A second MCP client on the same endpoint, as a reconnected Hermes or a delegated agent. */
+async function secondClient(h: PipelineHarness): Promise<{ call: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>; close: () => Promise<void> }> {
+  const client = new Client({ name: "hermes-second", version: "0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(h.url as string), {
+    requestInit: { headers: { Authorization: `Bearer ${h.token}` } },
+  }));
+  return {
+    call: async (name, args = {}) => {
+      const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      const first = res.content[0];
+      assert.notEqual(res.isError, true, first?.type === "text" ? first.text : name);
+      return res.structuredContent ?? {};
+    },
+    close: () => client.close(),
+  };
+}
 
 const INITIALIZE = {
   jsonrpc: "2.0",
@@ -39,13 +61,10 @@ test("with the token, an MCP client lists and calls the pipeline tools over HTTP
     assert.equal((status.data["run"] as { dryRun: boolean }).dryRun, true);
 
     // A second client (Hermes reconnecting) gets its own session over the same state.
-    const again = new Client({ name: "hermes-reconnected", version: "0" });
-    await again.connect(new StreamableHTTPClientTransport(new URL(h.url as string), {
-      requestInit: { headers: { Authorization: `Bearer ${h.token}` } },
-    }));
+    const again = await secondClient(h);
     try {
-      const seen = (await again.callTool({ name: "get_status", arguments: {} })) as CallToolResult;
-      assert.equal((seen.structuredContent?.["run"] as { id: string }).id, (status.data["run"] as { id: string }).id);
+      const seen = await again.call("get_status");
+      assert.equal((seen["run"] as { id: string }).id, (status.data["run"] as { id: string }).id);
     } finally {
       await again.close();
     }
@@ -100,5 +119,33 @@ test("the server refuses to serve HTTP without a token, or with a short one", as
     } finally {
       await h.dispose();
     }
+  }
+});
+
+test("every session shares the process's background discovery: a read one session started is seen, not restarted, from another", async (t) => {
+  const kit = new DiscoveryKit();
+  await kit.before();
+  const dir = mkdtempSync(join(tmpdir(), "autopilot-http-search-"));
+  t.after(async () => {
+    await kit.afterEach();
+    await kit.after();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  // One Lever board, held, so the read stays in flight.
+  const search = join(dir, "search.yml");
+  writeFileSync(search, stringify({ ...(parse(readFileSync(SEARCH, "utf8")) as Record<string, unknown>), sources: [{ system: "lever", board: "acme" }] }));
+  await kit.startServer({ AUTOPILOT_SEARCH: search }, { transport: "http" });
+  const release = kit.servers.lever.hold();
+  t.after(release);
+
+  await kit.startInDiscovery();
+  assert.equal((await kit.ok("start_discovery"))["state"], "reading");
+
+  const other = await secondClient(kit.h);
+  try {
+    assert.equal((await other.call("get_discovery"))["state"], "reading");
+    assert.equal((await other.call("start_discovery"))["state"], "reading", "the read in flight is followed, not started twice");
+  } finally {
+    await other.close();
   }
 });
