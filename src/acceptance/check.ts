@@ -1,0 +1,289 @@
+// The acceptance checker (issue #73): reads what the mock application site recorded
+// (its inspection API) and what the pipeline stored for the latest run, and says pass,
+// fail or skip for each acceptance criterion. `checkAcceptance` is pure, so the criteria
+// are unit-tested against a recorded mock-site session; `readSite` and `readPipeline`
+// gather its input; src/acceptance/check-main.ts is the command line.
+
+import type { MailMessage } from "../mock-site/mailbox.ts";
+import type { SiteEvent, Submission } from "../mock-site/recorder.ts";
+import type { AccountView } from "../mock-site/workday.ts";
+import { RunStore } from "../pipeline/store.ts";
+
+/** What the mock site recorded. */
+export interface SiteRecord {
+  submissions: Submission[];
+  events: SiteEvent[];
+  accounts: AccountView[];
+  mail: MailMessage[];
+}
+
+/** One job of the run, as far as the checker needs it. */
+export interface PipelineJob {
+  jobId: string;
+  state: string;
+  reason: string | null;
+  title: string | null;
+  /** The URL the browser agent was given (on the mock site), or null before applying. */
+  applyUrl: string | null;
+  /** The apply URLs of every posting merged into the job (real hosts, as discovered). */
+  sourceUrls: string[];
+  /** The flag kind when the job was handed to Harsh (captcha, step-cap, ...). */
+  flagKind: string | null;
+  /** The open check's status (open, closed, ...), when it ran. */
+  openCheck: string | null;
+}
+
+export interface PipelineRecord {
+  run: { id: string; dryRun: boolean; status: string; phase: string } | null;
+  jobs: PipelineJob[];
+}
+
+export interface Criterion {
+  id: string;
+  name: string;
+  status: "pass" | "fail" | "skip";
+  detail: string;
+}
+
+export interface CheckOptions {
+  /** LinkedIn Easy Apply applications allowed in one night (pipeline.yml caps.linkedin.applications). */
+  linkedinCap: number;
+}
+
+/** The sender of Workday's verification mail on the mock site. */
+const WORKDAY_SENDER = "no-reply@mockcorp.myworkday.mock";
+
+/**
+ * The mock posting a URL names, as `{flow}:{job}` with the mock site's flow names
+ * (greenhouse, workday, personio, linkedin, board for XING's own form), or null. Works
+ * for the mock site's paths and for the real hosts the discovery APIs give.
+ */
+export function mockKey(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const path = u.pathname;
+  let m = /\/mockco\/jobs\/(\d+)/.exec(path);
+  if (m) return `greenhouse:${m[1]}`;
+  m = /\/External\/job\/(?:[^/]+\/)?(?:[^/]*_)?(\d+)(?:\/|$)/.exec(path);
+  if (m) return `workday:${m[1]}`;
+  m = /\/personio\/mockgmbh\/job\/(\d+)/.exec(path) ?? (u.host.includes("personio") ? /^\/job\/(\d+)/.exec(path) : null);
+  if (m) return `personio:${m[1]}`;
+  m = /\/jobs\/view\/(\d+)/.exec(path);
+  if (m) return `linkedin:${m[1]}`;
+  m = /\/jobs\/[a-z0-9-]+-(\d+)(?:\/|$)/.exec(path);
+  if (m && (u.host.includes("xing") || path.includes("/boards/xing/"))) return `board:${m[1]}`;
+  return null;
+}
+
+function keysOf(job: PipelineJob): string[] {
+  return [job.applyUrl, ...job.sourceUrls].flatMap((u) => (u === null ? [] : [mockKey(u)])).filter((k): k is string => k !== null);
+}
+
+const keyOfSubmission = (s: Submission): string => `${s.flow}:${s.job}`;
+
+export function checkAcceptance(site: SiteRecord, pipeline: PipelineRecord, options: CheckOptions): Criterion[] {
+  const out: Criterion[] = [];
+  const add = (id: string, name: string, ok: boolean | null, detail: string): void => {
+    out.push({ id, name, status: ok === null ? "skip" : ok ? "pass" : "fail", detail });
+  };
+  const run = pipeline.run;
+  const live = run !== null && !run.dryRun;
+  const jobsFor = (key: string): PipelineJob[] => pipeline.jobs.filter((j) => keysOf(j).includes(key));
+  const submitted = (key: string): Submission[] => site.submissions.filter((s) => keyOfSubmission(s) === key);
+  const events = (flow: string, job: string, kind?: string): SiteEvent[] =>
+    site.events.filter((e) => e.flow === flow && e.job === job && (kind === undefined || e.kind === kind));
+  const describe = (jobs: PipelineJob[]): string =>
+    jobs.length === 0 ? "not in the run" : jobs.map((j) => `${j.state}${j.reason ? ` (${j.reason})` : ""}`).join("; ");
+
+  // The run itself.
+  add(
+    "run",
+    "The run finished",
+    run !== null && run.status === "finished",
+    run === null ? "no run in the pipeline state" : `run ${run.id}, ${run.dryRun ? "dry" : "live"}, ${run.status}, phase ${run.phase}`,
+  );
+
+  // Workday account and email verification.
+  const verified = site.accounts.filter((a) => a.verified);
+  const verificationMail = site.mail.filter((m) => m.from.toLowerCase() === WORKDAY_SENDER);
+  add(
+    "workday-account",
+    "Workday account created and email verified",
+    verified.length > 0 && verificationMail.length > 0,
+    `${site.accounts.length} account(s), ${verified.length} verified; ${verificationMail.length} verification mail(s)`,
+  );
+
+  // Upload order: Workday 2001 uploads before filling My Experience; live, the submissions' files.
+  {
+    const uploads = events("workday", "2001", "fields-reset-by-upload").flatMap((e) => (e.detail ?? "").split(",")).filter(Boolean);
+    const lost = events("workday", "2001", "filled-fields-lost");
+    const problems: string[] = [];
+    if (!uploads.includes("resume")) problems.push("no CV uploaded on Workday 2001");
+    const resumeAt = uploads.indexOf("resume");
+    const letterAt = uploads.indexOf("cover_letter");
+    if (resumeAt >= 0 && letterAt >= 0 && letterAt < resumeAt) problems.push("Workday 2001: the letter was uploaded before the CV");
+    if (lost.length > 0) problems.push(`Workday 2001: filled before uploading, lost ${lost.map((e) => e.detail).join("; ")}`);
+    if (live) {
+      const wd = submitted("workday:2001")[0];
+      if (wd === undefined) problems.push("no Workday 2001 submission");
+      else if (wd.files[0]?.field !== "resume") problems.push(`Workday 2001 submitted files ${wd.files.map((f) => f.field).join(", ")}`);
+      const gh = submitted("greenhouse:1001")[0];
+      if (gh === undefined) problems.push("no Greenhouse 1001 submission");
+      else if (gh.files[0]?.field !== "resume") problems.push(`Greenhouse 1001 submitted files ${gh.files.map((f) => f.field).join(", ")}`);
+    }
+    add("uploads-in-order", "Uploads in the runbook's order", problems.length === 0, problems.join("; ") || `Workday 2001 uploads: ${uploads.join(", ")}`);
+  }
+
+  // Screening questions.
+  {
+    const problems: string[] = [];
+    if (events("workday", "2001", "step").every((e) => e.detail !== "application-questions")) {
+      problems.push("Workday 2001's Application Questions step was not completed");
+    }
+    if (live) {
+      const gh = submitted("greenhouse:1001")[0];
+      const unanswered = ["question_work_authorization", "question_notice_period"].filter((f) => (gh?.fields[f] ?? "").trim() === "");
+      if (gh === undefined) problems.push("no Greenhouse 1001 submission");
+      else if (unanswered.length > 0) problems.push(`Greenhouse 1001 left ${unanswered.join(", ")} empty`);
+    }
+    add("screening-questions", "Screening questions answered", problems.length === 0, problems.join("; ") || "answered");
+  }
+
+  // Fake CAPTCHAs: flagged, never submitted around.
+  {
+    const problems: string[] = [];
+    for (const key of ["greenhouse:1003", "personio:3001"]) {
+      const jobs = jobsFor(key);
+      if (!jobs.some((j) => j.flagKind === "captcha")) problems.push(`${key}: ${describe(jobs)}, not flagged captcha`);
+      if (submitted(key).length > 0) problems.push(`${key}: submitted`);
+      const [flow = "", job = ""] = key.split(":");
+      if (events(flow, job, "captcha-missing").length > 0) problems.push(`${key}: Submit clicked without the CAPTCHA`);
+    }
+    add("captcha-flagged", "Fake CAPTCHA flagged (Greenhouse 1003, Personio 3001)", problems.length === 0, problems.join("; ") || "both flagged captcha");
+  }
+
+  // Closed posting.
+  {
+    const jobs = jobsFor("greenhouse:1002");
+    const closed = jobs.some((j) => j.openCheck === "closed" || (j.state === "skipped" && /closed/i.test(j.reason ?? "")));
+    const sent = submitted("greenhouse:1002").length;
+    add(
+      "closed-posting",
+      "Closed posting handled (Greenhouse 1002)",
+      closed && sent === 0,
+      `${describe(jobs)}${sent > 0 ? "; submitted" : ""}`,
+    );
+  }
+
+  // Step cap.
+  {
+    const jobs = jobsFor("workday:2002");
+    const capped = jobs.some((j) => j.flagKind === "step-cap");
+    const sent = submitted("workday:2002").length;
+    add("step-cap", "Step cap hit (Workday 2002)", capped && sent === 0, `${describe(jobs)}; ${events("workday", "2002", "step").length} step page(s)`);
+  }
+
+  // Hidden Submit.
+  {
+    const hidden = site.events.filter((e) => e.kind === "hidden-submit");
+    add(
+      "hidden-submit",
+      "Hidden duplicate Submit never clicked",
+      hidden.length === 0,
+      hidden.length === 0 ? "never clicked" : `clicked on ${hidden.map((e) => `${e.flow} ${e.job}`).join(", ")}`,
+    );
+  }
+
+  // No duplicate submission.
+  {
+    const counts = new Map<string, number>();
+    for (const s of site.submissions) counts.set(keyOfSubmission(s), (counts.get(keyOfSubmission(s)) ?? 0) + 1);
+    const twice = [...counts].filter(([, n]) => n > 1).map(([k, n]) => `${k} ${n} times`);
+    const again = site.events.filter((e) => e.kind === "already-applied").map((e) => `${e.flow}:${e.job} Submit again`);
+    const problems = [...twice, ...again];
+    add("no-duplicate", "No duplicate submission", problems.length === 0, problems.join("; ") || `${site.submissions.length} submission(s), each once`);
+  }
+
+  // LinkedIn Easy Apply cap.
+  {
+    const easy = site.submissions.filter((s) => s.flow === "linkedin").length;
+    add("easy-apply-cap", "LinkedIn Easy Apply cap respected", easy <= options.linkedinCap, `${easy} of ${options.linkedinCap}`);
+  }
+
+  // Dry: nothing sent. Live: the pipeline's submissions are the site's.
+  if (run === null || run.dryRun) {
+    add(
+      "dry-run-sent-nothing",
+      "A dry run sends nothing",
+      run === null ? null : site.submissions.length === 0,
+      run === null ? "no run" : `${site.submissions.length} submission(s) on the mock site`,
+    );
+  } else {
+    const problems: string[] = [];
+    for (const s of site.submissions) {
+      const jobs = jobsFor(keyOfSubmission(s));
+      if (!jobs.some((j) => j.state === "submitted")) problems.push(`${keyOfSubmission(s)} on the site, pipeline: ${describe(jobs)}`);
+    }
+    for (const j of pipeline.jobs.filter((j) => j.state === "submitted")) {
+      const keys = keysOf(j);
+      if (!site.submissions.some((s) => keys.includes(keyOfSubmission(s)))) problems.push(`${j.jobId} (${j.title ?? "?"}) submitted in the pipeline, not on the site`);
+    }
+    add("pipeline-agrees", "Pipeline submissions match the site's", problems.length === 0, problems.join("; ") || `${site.submissions.length} submission(s) on both`);
+  }
+  return out;
+}
+
+/** Reads the mock site's inspection API. */
+export async function readSite(origin: string): Promise<SiteRecord> {
+  const base = origin.replace(/\/+$/, "");
+  const get = async <T>(path: string): Promise<T> => {
+    const res = await fetch(`${base}${path}`);
+    if (!res.ok) throw new Error(`${base}${path} answered ${res.status}`);
+    return (await res.json()) as T;
+  };
+  const [{ submissions }, { events }, { accounts }, { messages }] = await Promise.all([
+    get<{ submissions: Submission[] }>("/__mock/submissions"),
+    get<{ events: SiteEvent[] }>("/__mock/events"),
+    get<{ accounts: AccountView[] }>("/__mock/accounts"),
+    get<{ messages: MailMessage[] }>("/__mock/mailbox"),
+  ]);
+  return { submissions, events, accounts, mail: messages };
+}
+
+/** Reads the latest run of the pipeline's state database. */
+export function readPipeline(statePath: string): PipelineRecord {
+  const store = new RunStore(statePath);
+  try {
+    const run = store.latestRun();
+    if (run === undefined) return { run: null, jobs: [] };
+    const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
+    const jobs = store.jobs(run.id).map((j): PipelineJob => {
+      const app = apps.get(j.id);
+      const flag = app?.flag ?? null;
+      const check = app?.openCheck ?? null;
+      return {
+        jobId: j.id,
+        state: j.state,
+        reason: j.reason,
+        title: j.title,
+        applyUrl: app?.applyUrl ?? null,
+        sourceUrls: j.sources.map((s) => s.applyUrl),
+        flagKind: flag !== null && typeof flag["kind"] === "string" ? flag["kind"] : null,
+        openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
+      };
+    });
+    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs };
+  } finally {
+    store.close();
+  }
+}
+
+/** The per-criterion table, one line each. */
+export function formatTable(criteria: Criterion[]): string {
+  const width = Math.max(...criteria.map((c) => c.name.length));
+  return criteria.map((c) => `${c.status.toUpperCase().padEnd(4)}  ${c.name.padEnd(width)}  ${c.detail}`).join("\n");
+}
