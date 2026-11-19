@@ -90,6 +90,7 @@ const landingShape = z.object({
   kind: z.string().nullable(),
   url: z.string().nullable(),
   detail: z.string().nullable(),
+  steps: z.number().int().nullable(),
 });
 
 const nextOutput = {
@@ -161,7 +162,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Classify where the apply button led",
       description:
-        "For a job handed out with job.landing.status pending (a job-board posting): after opening job.applyUrl in your tab and following its apply button to the page it opens, give only the job id. The pipeline reads that page's URL and HTML itself, through your own browser session, and decides how the job is applied to: kind runbook (an ATS or company page with a runbook: the job's system, apply URL and runbook switch to it, or it is skipped when the posting is closed or another job applies on that page), board-form (XING's, StepStone's or Indeed's own form: the generic board-form runbook, under the board's nightly cap; at the cap the job waits, released, for the next night), linkedin-easy-apply-only (only LinkedIn's Easy Apply: flagged apply-by-hand for Harsh, never clicked), login-wall (flagged for Harsh, never logged into; on a job board the board also stops for the night) or unknown (flagged for Harsh with the URL). next apply: carry on from this page with the runbook returned (record_step for this page first); next next-job: leave the tab open and ask next_application. Refused while the tab still shows the posting itself: follow its apply button first.",
+        "For a job handed out with job.landing.status pending (a job-board posting): after opening job.applyUrl in your tab and following its apply button to the page it opens, give only the job id. The pipeline reads that page's URL and HTML itself, through your own browser session, and decides how the job is applied to: kind runbook (an ATS or company page with a runbook: the job's system, apply URL and runbook switch to it, or it is skipped when the posting is closed or another job applies on that page), board-form (XING's, StepStone's or Indeed's own form: the generic board-form runbook, under the board's nightly cap; at the cap the job waits, released, for the next night), linkedin-easy-apply-only (only LinkedIn's Easy Apply: flagged apply-by-hand for Harsh, never clicked), login-wall (flagged for Harsh, never logged into; on a job board the board also stops for the night) or unknown (flagged for Harsh with the URL). The page read is recorded as a step: following the apply button may take 8 pages (call record_step for each page before it, the posting included); past that the job is flagged step-cap (kind step-cap). next apply: carry on from this page with the runbook returned (it is already recorded; the runbook's step cap counts from it); next next-job: leave the tab open and ask next_application. Refused while the tab still shows the posting itself: follow its apply button first.",
       inputSchema: { agent, job_id: jobId },
       outputSchema: {
         kind: z.enum(LANDING_KINDS),
@@ -183,7 +184,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Record a page",
       description:
-        "Count one page of the application the agent holds (every page it reaches, the first form page included). Past the runbook's step cap the job is flagged for Harsh (step-cap) and stop is true: stop working on it and ask next_application for the next job.",
+        "Count one page of the application the agent holds (every page it reaches, the first form page included; for a job-board posting with a pending landing, every page while following its apply button, under a cap of 8). Past the runbook's step cap the job is flagged for Harsh (step-cap) and stop is true: stop working on it and ask next_application for the next job.",
       inputSchema: {
         agent,
         job_id: jobId,

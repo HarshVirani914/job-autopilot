@@ -19,16 +19,16 @@
 import { readdirSync } from "node:fs";
 
 import { AccountsError } from "../accounts/vault.ts";
-import { siteOfUrl, type Site } from "../boards/sites.ts";
+import { siteOfUrl, SITES, type Site } from "../boards/sites.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Application, Job, RunStore } from "../pipeline/store.ts";
-import { capturePage, flagInStore, held, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
+import { capturePage, flagInStore, held, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
 import { ApplyingError, coversHost, findRunbook, loadRunbook, type Runbook } from "./runbook.ts";
 
 /** The runbook for a job-board posting applied to on the board's own form. */
 export const BOARD_FORM = "board-form";
 
-export const LANDING_KINDS = ["runbook", "board-form", "linkedin-easy-apply-only", "login-wall", "unknown"] as const;
+export const LANDING_KINDS = ["runbook", "board-form", "linkedin-easy-apply-only", "login-wall", "unknown", "step-cap"] as const;
 export type LandingKind = (typeof LANDING_KINDS)[number];
 
 export interface LandingResult {
@@ -87,10 +87,20 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   const url = page.url;
   const html = page.html;
   const site = siteOfUrl(url, deps.sites?.origins);
+  // The page read counts as a step of following the apply button, under LANDING_STEP_CAP;
+  // the runbook's step cap then counts from it.
+  const stepsBefore = app.steps.length;
+  const steps = store.transaction(() => {
+    held(store, agent, jobId);
+    return store.addStep(jobId, url, "landing (classify_landing)").steps.length;
+  });
   const login = LOGIN_URL.test(url) || PASSWORD_FIELD.test(html);
   const form = /<form\b/i.test(html) && (FILE_FIELD.test(html) || APPLY_PATH.test(new URL(url).pathname));
   const onPosting = samePage(url, app.applyUrl) && !form;
-  const ctx: Ctx = { store, deps, agent, app, url, site };
+  const ctx: Ctx = { store, deps, agent, app, url, site, stepsBefore };
+  if (steps > LANDING_STEP_CAP) {
+    return flag(ctx, "step-cap", "step-cap", `step cap ${LANDING_STEP_CAP} exceeded following the apply button: page ${steps} at ${url}`);
+  }
 
   if (site === "linkedin") {
     if (login) return loginWall(ctx);
@@ -122,6 +132,8 @@ interface Ctx {
   app: Application;
   url: string;
   site: Site | null;
+  /** Pages recorded before the page read. */
+  stepsBefore: number;
 }
 
 function result(ctx: Ctx, kind: LandingKind, fields: Partial<LandingResult> & Pick<LandingResult, "next" | "state" | "detail">): LandingResult {
@@ -129,7 +141,14 @@ function result(ctx: Ctx, kind: LandingKind, fields: Partial<LandingResult> & Pi
 }
 
 function classified(ctx: Ctx, kind: LandingKind, detail: string): void {
-  ctx.store.setLanding(ctx.app.jobId, { status: "classified", from: ctx.app.landing?.from ?? ctx.app.applyUrl, kind, url: ctx.url, detail });
+  ctx.store.setLanding(ctx.app.jobId, {
+    status: "classified",
+    from: ctx.app.landing?.from ?? ctx.app.applyUrl,
+    kind,
+    url: ctx.url,
+    detail,
+    steps: ctx.stepsBefore,
+  });
 }
 
 /** The job goes to Harsh with the page's URL. */
@@ -221,7 +240,8 @@ function boardForm(ctx: Ctx, site: Site): LandingResult {
 
 /**
  * The runbook whose hosts cover `url`, or whose configured origin (AUTOPILOT_{SYSTEM}_BOARDS,
- * the mock site in tests) it is under. The board-form runbook covers no host.
+ * the mock site in tests) it is under. The board-form runbook covers no host, and a
+ * runbook named after a job board is never used: a board's own form gets board-form.
  */
 export function runbookForUrl(config: ApplyingConfig, url: string): Runbook | undefined {
   const u = new URL(url);
@@ -233,7 +253,7 @@ export function runbookForUrl(config: ApplyingConfig, url: string): Runbook | un
   }
   for (const file of files) {
     const system = file.slice(0, -".yml".length);
-    if (system === BOARD_FORM) continue;
+    if (system === BOARD_FORM || (SITES as readonly string[]).includes(system)) continue;
     const runbook = loadRunbook(config.runbooksDir, system);
     if (!runbook) continue;
     if (coversHost(runbook, u.host) || underOrigin(config.origins[system], u)) return runbook;

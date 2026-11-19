@@ -113,13 +113,15 @@ A job found on a job board may come with `job.landing.status` pending and no run
 where it is applied to depends on what its apply button opens, so check the screen, not
 what discovery recorded. Open the apply URL in a new tab (`use_site` view first when it is
 on a board), click the apply button and follow it to the page it opens (a redirect, a new
-tab: select the tab it opened). On LinkedIn click only an "Apply on company website" link,
+tab: select the tab it opened), calling `record_step` for every page on the way (the
+posting included; after 8 pages the job is flagged). On LinkedIn click only an "Apply on company website" link,
 never Easy Apply. Then `classify_landing` with only the job id; fill nothing before.
 - `next` apply: carry on from this page with the `runbook` it returns (a company or ATS
-  runbook, or `board-form` for the board's own form) from step 2, without navigating to
-  the apply URL again: `record_step` for this page first.
+  runbook, or `board-form` for the board's own form) from step 3, without navigating to
+  the apply URL again. The page is already recorded as a step; `record_step` the pages
+  after it.
 - `next` next-job: the job is flagged for Harsh (Easy Apply only, a login wall, an unknown
-  page), skipped (closed, or another job applies on that page) or waits for the next
+  page, too many pages), skipped (closed, or another job applies on that page) or waits for the next
   night (the board's cap). Leave its tab open and ask `next_application`.
 - Refused because the tab still shows the posting: follow its apply button and call it
   again; if the posting has no apply button, `flag_job` with kind unknown-page.
