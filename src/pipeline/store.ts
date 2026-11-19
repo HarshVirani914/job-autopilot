@@ -1264,6 +1264,23 @@ export class RunStore {
     return row && toApplication(row);
   }
 
+  /**
+   * The job being applied to now in the running run, whichever agent holds it (one
+   * application runs at a time), or undefined: for the browser proxy's guard, which
+   * never refuses a call because no run is going.
+   */
+  applyingNow(): Application | undefined {
+    const run = this.latestRun();
+    if (!run || run.status !== "running") return undefined;
+    const row = this.#db
+      .prepare(
+        `SELECT a.* FROM applications a JOIN jobs j ON j.run_id = a.run_id AND j.job_id = a.job_id
+         WHERE a.run_id = ? AND j.state = 'applying' ORDER BY a.claimed_at, a.job_id LIMIT 1`,
+      )
+      .get(run.id) as ApplicationRow | undefined;
+    return row && toApplication(row);
+  }
+
   /** The applying job another agent than `agent` holds, if any: one application runs at a time. */
   otherApplication(agent: string): Application | undefined {
     const run = this.runningRunIn("applying");
@@ -1765,10 +1782,9 @@ export class RunStore {
    * Releases into the running live run (never a dry run) every job Harsh approved on a
    * night before `night` (`nightOf` gives a decision's night). A job queued in this run
    * moves from queued to released; one from an earlier run joins this run as released,
-   * with its draft. `allow` may still hold a job back (a LinkedIn-only posting is never
-   * applied to). Returns the released job ids.
+   * with its draft. Returns the released job ids.
    */
-  releaseApproved(night: string, nightOf: (iso: string) => string, allow: (job: Job) => boolean): string[] {
+  releaseApproved(night: string, nightOf: (iso: string) => string): string[] {
     return this.transaction(() => {
       const run = this.#openRun();
       if (run.status !== "running" || run.dryRun) return [];
@@ -1781,7 +1797,7 @@ export class RunStore {
       for (const d of pending) {
         if (nightOf(d.at) >= night) continue;
         const queued = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(d.run_id, d.job_id) as JobRow | undefined;
-        if (!queued || !allow(this.#toJob(queued))) continue;
+        if (!queued) continue;
         if (d.run_id === run.id) {
           if (queued.state !== "queued") continue;
           this.#db

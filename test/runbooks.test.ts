@@ -19,6 +19,8 @@ const RUNBOOKS = new URL("../runbooks/", import.meta.url).pathname;
 const SYSTEMS = ["greenhouse", "lever", "ashby", "personio", "recruitee", "smartrecruiters", "workday", "successfactors", "join"];
 /** The generic runbook for a job board's own form (#68): it covers no host. */
 const BOARD_FORM = "board-form";
+/** LinkedIn's Easy Apply (#71): it covers no host either. */
+const EASY_APPLY = "linkedin-easy-apply";
 
 const kit = new DiscoveryKit();
 let site: MockSite;
@@ -117,7 +119,7 @@ async function decoys(): Promise<{ name: string; url: string; page: string }[]> 
 describe("runbook files", () => {
   test("there is one runbook per application system the spec names, and no other", () => {
     const files = readdirSync(RUNBOOKS).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
-    assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM].sort());
+    assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM, EASY_APPLY].sort());
   });
 
   test("board-form: covers no host, so no posting is matched to it by its URL, and keeps the spec's rules", () => {
@@ -131,6 +133,24 @@ describe("runbook files", () => {
     assert.ok(rb.notes.some((r) => /resolve_questions/.test(r) && /unknown question flags/.test(r)), "flags every unknown question");
     assert.equal(findRunbook(RUNBOOKS, "xing", "https://www.xing.com/jobs/hamburg-werkstudent-5001"), undefined);
     assert.equal(isSuccess(rb, "https://www.xing.com/jobs/hamburg-x-5001/apply/confirmation?application=1", "").success, true);
+  });
+
+  test("linkedin-easy-apply: covers no host, uploads the staged CV, flags unknown questions and stops LinkedIn at a warning", () => {
+    const rb = runbook(EASY_APPLY);
+    assert.equal(rb.system, EASY_APPLY);
+    assert.deepEqual(rb.hosts, []);
+    assert.equal(findRunbook(RUNBOOKS, "linkedin", "https://www.linkedin.com/jobs/view/4002/"), undefined);
+    assert.ok(rb.stepCap >= 4 && rb.stepCap <= 20);
+    assert.equal(rb.uploadOrder[0], "resume");
+    assert.ok(rb.submitButton.some((r) => /hidden/i.test(r)) && rb.submitButton.some((r) => /ready_to_submit/.test(r) && /once/.test(r)));
+    assert.ok(rb.captcha.some((r) => /never solve/i.test(r) && /captcha/i.test(r) && /stops LinkedIn/i.test(r)));
+    assert.ok(rb.captcha.some((r) => /never log in/i.test(r)));
+    assert.ok(rb.notes.some((r) => /staged CV/.test(r) && /never pick a CV LinkedIn has stored/.test(r)));
+    assert.ok(rb.notes.some((r) => /resolve_questions/.test(r) && /unknown question flags/.test(r)));
+    assert.equal(isSuccess(rb, "https://www.linkedin.com/jobs/view/4002/post-apply/default/?x=1", "").success, true);
+    for (const url of ["https://www.linkedin.com/jobs/view/4002/", "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true"]) {
+      assert.equal(isSuccess(rb, url, "<p>Your application was sent</p>").success, false, url);
+    }
   });
 
   for (const system of SYSTEMS) {
@@ -165,7 +185,7 @@ describe("runbook files", () => {
 describe("runbooks against the mock site", () => {
   test("no runbook takes the Workday review page, the hidden Submit's page or a form for a submission", async () => {
     for (const decoy of await decoys()) {
-      for (const system of [...SYSTEMS, BOARD_FORM]) {
+      for (const system of [...SYSTEMS, BOARD_FORM, EASY_APPLY]) {
         assert.equal(isSuccess(runbook(system), decoy.url, decoy.page).success, false, `${system} on ${decoy.name}`);
       }
     }

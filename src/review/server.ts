@@ -169,7 +169,7 @@ async function morningRoute(
       ...(de === undefined ? {} : { de }),
     });
   }
-  if (method === "GET" && path === "/api/queued") return { items: queuedJobs(store, cfg) };
+  if (method === "GET" && path === "/api/queued") return { items: queuedJobs(store) };
   const q = /^\/api\/queued\/([^/]+)\/(approve|skip)$/.exec(path);
   if (method === "POST" && q) {
     return { item: decideQueued(store, cfg, decodeURIComponent(q[1] ?? ""), q[2] === "approve" ? "approved" : "skipped") };

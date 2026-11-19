@@ -174,7 +174,7 @@ describe("queued jobs", () => {
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
 
-    type Item = { id: string; runId: string; reason: string | null; folder: string | null; decision: string | null; releasedInRun: string | null; applyByHand: string | null };
+    type Item = { id: string; runId: string; reason: string | null; folder: string | null; decision: string | null; releasedInRun: string | null };
     const listed = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
     assert.equal(listed.length, 4);
     for (const item of listed) {
@@ -182,7 +182,7 @@ describe("queued jobs", () => {
       assert.match(item.reason ?? "", /fit verdict fix-first/);
       assert.match(item.folder ?? "", /^applications\//);
       assert.equal(item.decision, null);
-      assert.equal(item.applyByHand, null);
+      assert.equal("applyByHand" in item, false, "no job is left to apply to by hand (#71)");
     }
     // Of the mock site's postings, 1003 is still open and 1002 is closed.
     const pick = (sourceId: string): Item => listed.find((i) => i.id === idIn("greenhouse", sourceId)) ?? assert.fail(sourceId);

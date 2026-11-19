@@ -37,7 +37,7 @@ through its tools:
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
-| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), or flag it for Harsh (Easy Apply only, a login wall, an unknown page) |
+| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for Harsh (a login wall, an unusual-activity notice, an unknown page) |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
@@ -383,9 +383,10 @@ language, and its system's runbook.
 
 Runbooks live in [`runbooks/`](runbooks/) (`AUTOPILOT_RUNBOOKS`), one `{system}.yml` per
 application system: Greenhouse, Lever, Ashby, Personio, Recruitee, SmartRecruiters,
-Workday, SuccessFactors and JOIN, plus `board-form` for a job board's own form (#68),
-which names no host. Each names the hosts it covers (`*.myworkdayjobs.com`
-covers every subdomain), the closed-posting rules, the success rule (a URL pattern, one or
+Workday, SuccessFactors and JOIN, plus `board-form` for a job board's own form (#68)
+and `linkedin-easy-apply` for LinkedIn's Easy Apply modal (#71), which name no host.
+Each names the hosts it covers (`*.myworkdayjobs.com` covers every subdomain), the
+closed-posting rules, the success rule (a URL pattern, one or
 more page-state attributes, or both; never the page's wording), the step cap, the upload
 order, the Submit-button rules (ignore hidden duplicates), the demographic questions and
 the CAPTCHA or bot-wall points. A page-state rule matches an attribute's whole value or
@@ -476,8 +477,8 @@ The review UI's other views are the morning review (issue #25):
   `node cv/provisional.mjs approve <id> [--en …] [--de …]` or `reject <id>`, as a black box.
 - **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out on
   a later night: `next_application` releases it into the first live (not dry) run after
-  the next opening of the run window, with its draft. A LinkedIn-only job cannot be
-  approved; it stays Harsh's to apply to by hand.
+  the next opening of the run window, with its draft. A LinkedIn-only job is approved
+  like any other and applied to through Easy Apply (#71).
 - **Answers.** The screening questions flagged jobs asked that `answers.yml` does not
   answer. An answer is saved into `answers.yml` (as a new entry, or as another wording of
   an entry) and the next lookup uses it; the file is checked to load before it is written.
@@ -643,7 +644,7 @@ action against the board's cap for the night, and is refused once the cap is rea
 
 | Site | Job-page views | Applications |
 | --- | --- | --- |
-| `linkedin` | 40 | 0 (discovery only) |
+| `linkedin` | 40 | 5 (Easy Apply, #71) |
 | `xing` | no cap | 5 |
 | `stepstone` | no cap | 10 |
 | `indeed` | no cap | 10 |
@@ -681,12 +682,11 @@ Where a board posting is applied to:
   (`company_apply_url`). `next_application` hands it out with that page's runbook (a
   Greenhouse link gets Greenhouse's), and a company board the registry can read is added
   to it as discovered.
-- **By hand** for a LinkedIn posting without one. Nothing is ever applied to on LinkedIn:
-  `gate_jobs` queues such a job for Harsh with the LinkedIn link, and `next_application`
-  flags it `apply-by-hand` should it ever be released, whatever runbooks exist.
-- **Where its apply button leads** for a XING, StepStone or Indeed posting without one,
-  and for a board posting whose company page has no runbook (issue #68). The button may
-  open the company's careers page, redirect to an ATS or open the board's own form, so
+- **Where its apply button leads** for a LinkedIn, XING, StepStone or Indeed posting
+  without one, and for a board posting whose company page has no runbook (issue #68). A
+  LinkedIn-only posting is gated like any other job (#71): it is not queued for Harsh.
+  The button may open the company's careers page, redirect to an ATS, open the board's
+  own form or, on LinkedIn, Easy Apply, so
   `next_application` hands the job out with `landing.status` `pending` and no runbook. The
   agent opens the posting, follows the button and calls `classify_landing`, which reads
   the page in the agent's tab itself (URL and HTML, as `record_submission` does) and
@@ -706,8 +706,23 @@ Where a board posting is applied to:
     passes its postings over (`deferred`); at its cap it still hands out postings not
     yet followed (their button may lead to an ATS), and a posting whose button led to the
     board's form goes back to `released` and waits for the next night.
-  - LinkedIn: nothing is applied to there, so a page that offers only Easy Apply flags
-    the job `apply-by-hand` (one that links to the company's site is refused: follow it).
+  - LinkedIn (#71): a posting that links to the company's website is refused with
+    "follow that link", so the employer's own channel is used. One whose only way to apply
+    is Easy Apply, read on its own `/jobs/view/{id}/` page before anything is clicked, gets
+    the [`linkedin-easy-apply`](runbooks/linkedin-easy-apply.yml) runbook on that posting:
+    contact fields from the personal fields, the job's own staged CV uploaded (never a CV
+    LinkedIn has stored) and the letter where the modal asks for one, every screening
+    question through `resolve_questions` (an unknown one flags the job with its text), and
+    the review step checked. `ready_to_submit` reads that review step itself and is refused
+    unless it shows the staged CV's file name; then it counts the application against
+    LinkedIn's cap (5 a night) and pacing (20 to 60 s), as for a board's own form. At the
+    cap, and while LinkedIn is stopped, `next_application` passes LinkedIn postings over
+    before they are opened (`deferred`), so they wait for the next night without spending
+    one of LinkedIn's 40 views. A posting another job of the run already stands for is
+    skipped.
+  - an unusual-activity notice or security check on LinkedIn (kind `site-warning`):
+    flagged `captcha`, and LinkedIn stops for the night. `flag_job` with kind `captcha` or
+    `login` on any job board's page stops that board too, as `report_site_warning` would.
   - a login page (by URL or a password field): flagged `login`, never logged into; on a
     job board the board also stops for the night, as `report_site_warning` would.
   - anything else: flagged `unknown-page` with the URL.
@@ -723,11 +738,20 @@ Where a board posting is applied to:
 
 **Browser rules.** The browser proxy (`AUTOPILOT_BROWSER_UPSTREAM`) enforces the board
 rules on the agent's own Playwright calls (`src/boards/guard.ts`), learning the current
-page and its element labels from the answers it passes on: on LinkedIn no apply button is
-clicked except a link to the company's website (Easy Apply never), nothing is typed,
-uploaded or filled, no key but scrolling and navigation keys is pressed, no script clicks
-or submits, and its apply flow is never opened; a board stopped for the night is not
-opened or used again; and no board's login, checkpoint or verification page is typed into.
+page, its element labels and the dialog each element sits in from the answers it passes
+on. LinkedIn is read only: no apply button is clicked except a link to the company's
+website, nothing is typed, uploaded or filled, no connect, message, follow or profile
+button is clicked, messaging, network and profile pages are not opened, no key but
+scrolling and navigation keys is pressed, no script clicks or submits, and the apply flow
+is not opened. The one exception (#71) is the job being applied to through Easy Apply,
+while its landing is `linkedin-easy-apply`, and only on its own posting page: there the
+Easy Apply button may be clicked (or its apply flow opened), elements inside the dialog
+labelled "Apply to …" may be typed into, filled, selected and clicked, and only the job's
+own staged files may be uploaded; the modal's Submit button only after `ready_to_submit`
+cleared it. Other postings, the search box, messaging overlays and anything outside the
+modal stay refused, and so does the job's own posting once it is no longer applied to. A
+board stopped for the night is not opened or used again, and no board's login,
+checkpoint or verification page is typed into.
 
 ### Pipelined run
 

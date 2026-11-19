@@ -1,8 +1,8 @@
 // Postings the browser agent read on a job board (issue #26), stored like any other
 // source's: normalised, merged with the same posting from other sources, checked
 // against the tracker and the hard filters, and scored. A posting that links to a
-// company's own application page is applied to there; a LinkedIn posting without one is
-// left for Harsh to apply to by hand (spec 12 and 47b).
+// company's own application page is applied to there (the employer's channel); one without
+// is applied to where its apply button leads, on LinkedIn through Easy Apply (#68, #71).
 
 import { discoveryContext, noteInRegistry, storeBoard, type DiscoveryConfig } from "../discovery/discover.ts";
 import { normalised, type BoardResult, type NormalisedPosting } from "../discovery/posting.ts";
@@ -24,8 +24,8 @@ export interface BoardPostingInput {
   companyApplyUrl: string | null;
 }
 
-/** Where a board posting is applied to: the company's page, the board itself (under its cap), or by Harsh. */
-export type ApplyOn = "company" | "board" | "manual";
+/** Where a board posting is applied to: the company's page, or the board itself (under its cap). */
+export type ApplyOn = "company" | "board";
 
 export interface RecordedPosting {
   /** The board's own id, as given. */
@@ -83,7 +83,7 @@ export function recordBoardPostings(
       postedAt = new Date(t).toISOString();
     }
     const company = companyPage(input.companyApplyUrl, origins);
-    const on: ApplyOn = company.url !== null ? "company" : site === "linkedin" ? "manual" : "board";
+    const on: ApplyOn = company.url !== null ? "company" : "board";
     const posting = normalised(
       site,
       input.id,

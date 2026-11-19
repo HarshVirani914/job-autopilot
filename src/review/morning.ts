@@ -1,8 +1,8 @@
 // The morning review (issue #25): what the review UI shows and does besides the needs-you
 // queue. Provisional library items are approved (as they are or edited) or rejected
 // through the Resumes promote command, `node cv/provisional.mjs approve|reject`, called as
-// a black box. Queued jobs are approved (released on a later night's run, never a
-// LinkedIn-only one) or skipped; a skip sets the tracker row to Skipped through the Resumes
+// a black box. Queued jobs are approved (released on a later night's run, a LinkedIn-only
+// one included since #71) or skipped; a skip sets the tracker row to Skipped through the Resumes
 // tracker script (`cv/tracker.mjs set`), the one tracker write the review makes. Answers Harsh gives to flagged questions are saved into
 // answers.yml. Tracker history is read from the tracker file. The vault is
 // not opened here: the review server never holds its key, and the UI shows how to open
@@ -16,8 +16,6 @@ import { join } from "node:path";
 import { parse, parseDocument, isMap, isSeq } from "yaml";
 
 import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
-import type { SiteOrigins } from "../boards/sites.ts";
-import { linkedInOnlyReason } from "../gate/gate.ts";
 import { setStatus } from "../gate/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 
@@ -29,7 +27,6 @@ export interface MorningConfig {
   answersPath: string;
   node: string;
   timeoutMs: number;
-  origins: SiteOrigins;
 }
 
 /** A request the morning review refuses; `status` is the HTTP status. */
@@ -136,15 +133,13 @@ export interface QueuedView {
   reason: string | null;
   folder: string | null;
   applyUrl: string | null;
-  /** Set for a LinkedIn-only posting: Harsh applies by hand, the autopilot never does. */
-  applyByHand: string | null;
   decision: "approved" | "skipped" | null;
   decidedAt: string | null;
   releasedInRun: string | null;
   releasedAt: string | null;
 }
 
-export function queuedJobs(store: RunStore, cfg: MorningConfig): QueuedView[] {
+export function queuedJobs(store: RunStore): QueuedView[] {
   const dry = new Map(store.runs().map((r) => [r.id, r.dryRun]));
   return store.queuedJobs().map((q) => {
     const fm = q.draft?.frontMatter ?? {};
@@ -161,7 +156,6 @@ export function queuedJobs(store: RunStore, cfg: MorningConfig): QueuedView[] {
       reason: q.decision === "skipped" ? null : q.job.reason,
       folder: q.draft ? `applications/${q.draft.app}` : null,
       applyUrl: live?.applyUrl ?? null,
-      applyByHand: linkedInOnlyReason(q.job, cfg.origins),
       decision: q.decision,
       decidedAt: q.decidedAt,
       releasedInRun: q.releasedInRun,
@@ -171,11 +165,8 @@ export function queuedJobs(store: RunStore, cfg: MorningConfig): QueuedView[] {
 }
 
 export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string, decision: "approved" | "skipped"): QueuedView {
-  const view = queuedJobs(store, cfg).find((q) => q.id === jobId);
+  const view = queuedJobs(store).find((q) => q.id === jobId);
   if (!view) throw new ReviewError(404, `No queued job ${jobId}.`);
-  if (decision === "approved" && view.applyByHand) {
-    throw new ReviewError(409, `${view.applyByHand}. Apply on LinkedIn yourself, or skip it here.`);
-  }
   // The row is written first, so a failed write leaves the job undecided and Skip can be
   // retried. A dry run never wrote a row, and a job without a draft has no folder.
   if (decision === "skipped" && !view.dryRun && view.folder) {
@@ -189,7 +180,7 @@ export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string,
     if (error instanceof StateError) throw new ReviewError(409, error.message);
     throw error;
   }
-  const after = queuedJobs(store, cfg).find((q) => q.id === jobId);
+  const after = queuedJobs(store).find((q) => q.id === jobId);
   if (!after) throw new Error(`Queued job ${jobId} vanished.`);
   return after;
 }
