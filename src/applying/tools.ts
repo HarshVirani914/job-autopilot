@@ -71,6 +71,8 @@ const stagingShape = z.object({
     }),
   ),
   skipped: z.array(z.object({ id: z.string(), reason: z.string() })),
+  /** Curated documents left out (missing or unreadable), see #78. */
+  warnings: z.array(z.string()).optional(),
   anlagen: z.object({ name: z.string(), path: z.string(), pages: z.number().int(), order: z.array(z.string()) }),
   letter: z
     .object({
