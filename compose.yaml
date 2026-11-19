@@ -230,13 +230,13 @@ services:
       AUTOPILOT_ANSWERS: /config/answers.yml
     # The morning review (#25) needs, besides the state volume: the cv scripts (read-only)
     # and the library (read-write) for the promote command, which moves an approved
-    # provisional item into the library; the tracker file (read-only) for the history;
+    # provisional item into the library; the tracker file (read-write) for the history and for Skip, which sets the row to Skipped through cv/tracker.mjs;
     # and answers.yml (read-write) to save Harsh's answers. No vault, no key, no secret.
     volumes:
       - { type: volume, source: state, target: /data/state }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/cv", target: /resumes/cv, read_only: true }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library", target: /resumes/library }
-      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: /resumes/applications/tracker.yml, read_only: true }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: /resumes/applications/tracker.yml }
       - { type: bind, source: ./answers.yml, target: /config/answers.yml }
 
   review-ingress:
