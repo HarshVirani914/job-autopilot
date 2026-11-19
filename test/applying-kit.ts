@@ -73,6 +73,29 @@ function answersFor(dir: string): string {
   return path;
 }
 
+/** The server environment for drafting and applying: a copy of the Resumes fixture, documents, staging, answers and proof folders. */
+export function applyingEnv(t: TestContext): { env: Record<string, string>; setup: Setup } {
+  const resumes = tempDir(t, "autopilot-resumes-");
+  cpSync(RESUMES, resumes, { recursive: true });
+  symlinkSync(NODE_MODULES, join(resumes, "node_modules"));
+  const root = tempDir(t, "autopilot-apply-");
+  const documents = join(root, "documents");
+  cpSync(DOCUMENTS, documents, { recursive: true });
+  const proof = join(root, "proof");
+  const staging = join(root, "staging");
+  return {
+    env: {
+      AUTOPILOT_RESUMES: resumes,
+      AUTOPILOT_DOCUMENTS: documents,
+      AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
+      AUTOPILOT_STAGING: staging,
+      AUTOPILOT_ANSWERS: answersFor(root),
+      AUTOPILOT_PROOF: proof,
+    },
+    setup: { resumes, proof, staging },
+  };
+}
+
 /**
  * Starts a run with `env` (the AUTOPILOT_{SYSTEM}_BOARDS origins), discovers through
  * `discover`, drafts `jobs` jobs through the cv commands, gates them (all are released)
@@ -83,23 +106,9 @@ export async function applyingRun(
   kit: DiscoveryKit,
   opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; queued?: number; failedDrafts?: number },
 ): Promise<Setup> {
-  const resumes = tempDir(t, "autopilot-resumes-");
-  cpSync(RESUMES, resumes, { recursive: true });
-  symlinkSync(NODE_MODULES, join(resumes, "node_modules"));
-  const root = tempDir(t, "autopilot-apply-");
-  const documents = join(root, "documents");
-  cpSync(DOCUMENTS, documents, { recursive: true });
-  const proof = join(root, "proof");
-  const staging = join(root, "staging");
-  await kit.startServer({
-    AUTOPILOT_RESUMES: resumes,
-    AUTOPILOT_DOCUMENTS: documents,
-    AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
-    AUTOPILOT_STAGING: staging,
-    AUTOPILOT_ANSWERS: answersFor(root),
-    AUTOPILOT_PROOF: proof,
-    ...opts.env,
-  });
+  const { env, setup } = applyingEnv(t);
+  await kit.startServer({ ...env, ...opts.env });
+  const { resumes, proof, staging } = setup;
   await kit.ok("start_run", { dry_run: opts.dryRun ?? false });
   await kit.ok("complete_phase", { phase: "warm-up" });
   await opts.discover();
@@ -122,7 +131,8 @@ export async function applyingRun(
   return { resumes, proof, staging };
 }
 
-async function draft(kit: DiscoveryKit, agent: string): Promise<void> {
+/** Drafts the next selected job as `agent` through the cv commands, to drafted; returns its id. */
+export async function draft(kit: DiscoveryKit, agent: string): Promise<string> {
   const handed = (await kit.ok("next_job", { agent }))["job"] as { id: string } | null;
   assert.ok(handed, "a job was handed out");
   const id = handed.id;
@@ -150,6 +160,7 @@ async function draft(kit: DiscoveryKit, agent: string): Promise<void> {
   await kit.ok("record_fit", { agent, job_id: id, judgements: [], verdict: "apply", reason: "Python covered." });
   for (const command of ["select", "check-truth", "build", "ats-check"]) await kit.ok("run_cv", { agent, job_id: id, command });
   await kit.ok("finish_draft", { agent, job_id: id, outcome: "drafted" });
+  return id;
 }
 
 export function refused(res: ToolResult, pattern: RegExp): void {

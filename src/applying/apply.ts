@@ -18,6 +18,7 @@ import { writeApplication, type AutopilotStatus, type TrackerScript } from "../g
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { StateError, type Application, type Job, type RunStore } from "../pipeline/store.ts";
+import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { ApplyingError, coversHost, describeSuccess, findRunbook, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
 
@@ -98,7 +99,7 @@ export interface NextApplication {
   setAside: { id: string; state: "skipped" | "needs-you" | "failed"; reason: string }[];
   /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for the next night. */
   deferred: { id: string; site: Site; reason: string }[];
-  wait: { reason: "busy"; detail: string; retryAfterSeconds: number } | null;
+  wait: { reason: "busy" | "upstream"; detail: string; retryAfterSeconds: number } | null;
 }
 
 export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent: string): Promise<NextApplication> {
@@ -139,7 +140,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
       return null;
     });
-    if (!app) return none(null);
+    if (!app) return none(applyingUpstreamWait(store));
 
     // Nothing is ever applied to on LinkedIn (spec 47a): a job with no other page to apply
     // on goes to Harsh, whatever runbooks exist.
