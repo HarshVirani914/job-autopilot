@@ -8,8 +8,11 @@
 // Each MCP session gets its own server from `makeServer`, as each stdio subprocess did:
 // they share the state database, the LISA controller, the browser proxy and the process
 // state (per-host limiters, the background discovery read; main.ts). A session
-// ends when the client deletes it; the oldest sessions are closed when there are more
-// than MAX_SESSIONS, so a harness that reconnects without deleting cannot pile them up.
+// ends when the client deletes it. When there are more than MAX_SESSIONS, the least
+// recently used idle sessions are closed, so a harness that reconnects without deleting
+// cannot pile them up. A session with a call in flight is never closed (issue #81):
+// closing it dropped the call's answer, and the client then waited out its whole tool
+// timeout (Hermes: 400 s) for a `wait` or `next_job` the server had long finished.
 
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -22,7 +25,7 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 export const MCP_PATH = "/mcp";
 /** A shorter token is refused: the launcher makes 64 hex characters. */
 export const MIN_TOKEN_LENGTH = 32;
-const MAX_SESSIONS = 16;
+const MAX_SESSIONS = 64;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 export interface PipelineHttpOptions {
@@ -41,6 +44,8 @@ export interface PipelineHttp {
 interface Session {
   transport: StreamableHTTPServerTransport;
   server: McpServer;
+  /** Calls (POSTs) of this session whose response is not finished yet. */
+  inFlight: number;
 }
 
 export class PipelineHttpError extends Error {}
@@ -50,7 +55,8 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     throw new PipelineHttpError(`AUTOPILOT_PIPELINE_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters; the HTTP endpoint never runs without one`);
   }
   const expected = digest(o.token);
-  // Insertion order is age order: the first entry is the oldest session.
+  // Insertion order is use order: a session is moved to the end on every request, so the
+  // first entry is the least recently used one.
   const sessions = new Map<string, Session>();
 
   const closeSession = async (id: string): Promise<void> => {
@@ -58,6 +64,33 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     if (!s) return;
     sessions.delete(id);
     await s.server.close().catch(() => undefined);
+  };
+
+  /** Closes the least recently used idle sessions until at most MAX_SESSIONS are left, or none is idle. */
+  const evict = (): void => {
+    for (const [id, s] of sessions) {
+      if (sessions.size <= MAX_SESSIONS) return;
+      if (s.inFlight === 0) void closeSession(id);
+    }
+  };
+
+  /**
+   * Hands one request to the session's transport. A POST (a call) counts as in flight until
+   * its response is done; the standalone GET stream does not, as a client may hold it open
+   * for the whole session.
+   */
+  const dispatch = async (s: Session, req: IncomingMessage, res: ServerResponse, body: unknown): Promise<void> => {
+    if (req.method !== "POST") return s.transport.handleRequest(req, res, body);
+    s.inFlight++;
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      s.inFlight--;
+    };
+    res.once("close", finish);
+    res.once("finish", finish);
+    await s.transport.handleRequest(req, res, body);
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -75,7 +108,9 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
       if (!s) return reply(res, 404, "unknown or expired session; initialize a new one");
       const body = req.method === "POST" ? await readJson(req) : undefined;
       if (body instanceof Error) return reply(res, 400, body.message);
-      await s.transport.handleRequest(req, res, body);
+      sessions.delete(sessionId);
+      sessions.set(sessionId, s);
+      await dispatch(s, req, res, body);
       if (req.method === "DELETE") await closeSession(sessionId);
       return;
     }
@@ -89,19 +124,16 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (id) => {
-        sessions.set(id, { transport, server });
-        while (sessions.size > MAX_SESSIONS) {
-          const oldest = sessions.keys().next().value;
-          if (oldest === undefined) break;
-          void closeSession(oldest);
-        }
+        sessions.set(id, session);
+        evict();
       },
     });
     transport.onclose = () => {
       if (transport.sessionId) sessions.delete(transport.sessionId);
     };
+    const session: Session = { transport, server, inFlight: 0 };
     await server.connect(transport);
-    await transport.handleRequest(req, res, body);
+    await dispatch(session, req, res, body);
   };
 
   const http: Server = createServer((req, res) => {

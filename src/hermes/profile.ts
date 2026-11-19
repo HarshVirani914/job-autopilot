@@ -25,7 +25,7 @@ export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegatio
 /** Playwright MCP tools left out (0.0.84 renamed browser_run_code to browser_run_code_unsafe): a page script could read a password back past the proxy's redaction. */
 export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"];
 
-/** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s, Hermes's own deadline is 420 s. */
+/** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s and a wait 60 s (#81), Hermes's own deadline is 420 s. */
 const PIPELINE_TIMEOUT = 400;
 
 /** How Hermes reaches the pipeline server: a stdio subprocess (v1), or its own container over HTTP (#52). */

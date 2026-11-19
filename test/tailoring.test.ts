@@ -116,8 +116,8 @@ async function recordFit(agent: string, jobId: string): Promise<Record<string, u
 }
 
 /** Runs every step a drafted job needs. */
-async function draftFully(agent: string, jobId: string): Promise<void> {
-  await recordPosting(agent, jobId);
+async function draftFully(agent: string, jobId: string, overrides: Record<string, unknown> = {}): Promise<void> {
+  await recordPosting(agent, jobId, { front_matter: frontMatter(overrides) });
   assert.equal((await cv(agent, jobId, "fit")).ok, true);
   await recordFit(agent, jobId);
   for (const command of ["select", "check-truth", "build", "ats-check"]) {
@@ -505,6 +505,17 @@ describe("finish_draft", () => {
     const next = await nextJob("agent-1");
     assert.notEqual(next.job?.id, job.id);
     assert.equal(next.resumed, false);
+  });
+
+  test("a posting that does not state its work mode drafts like any other (#81)", async (t) => {
+    // Harsh is suitable for any work mode: work_mode unknown neither fails nor flags a job.
+    await tailoring(t);
+    const job = await mustNextJob("agent-1");
+    await draftFully("agent-1", job.id, { work_mode: "unknown" });
+    const draft = (await kit.ok("get_draft", { job_id: job.id }))["draft"] as Record<string, unknown>;
+    assert.equal((draft["frontMatter"] as Record<string, unknown>)["work_mode"], "unknown");
+    const done = await kit.ok("finish_draft", { agent: "agent-1", job_id: job.id, outcome: "drafted" });
+    assert.deepEqual(done["job"], { id: job.id, state: "drafted", reason: null });
   });
 
   test("refuses drafted while a command's latest run failed", async (t) => {
