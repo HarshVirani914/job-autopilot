@@ -113,7 +113,7 @@ test("the review UI bind-mounts only what the morning review needs", () => {
   // history, and answers.yml to save answers into (#25). No profile, stories, documents or vault.
   assert.deepEqual(binds(service("review")), [
     { source: "./answers.yml", target: "/config/answers.yml", read_only: false },
-    { source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: "/resumes/applications/tracker.yml", read_only: true },
+    { source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: "/resumes/applications/tracker.yml", read_only: false },
     { source: "${AUTOPILOT_RESUMES_DIR}/cv", target: "/resumes/cv", read_only: true },
     { source: "${AUTOPILOT_RESUMES_DIR}/library", target: "/resumes/library", read_only: false },
   ]);

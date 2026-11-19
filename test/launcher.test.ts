@@ -36,6 +36,14 @@ printf 's3cret-%s-value\\n' "$(printf '%s' "$svc" | sed 's/[^A-Za-z0-9_]/-/g')"
 node -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), env:Object.fromEntries(${JSON.stringify(
     [...Object.values(SECRETS), "AUTOPILOT_PIPELINE_TOKEN", "AUTOPILOT_RESUMES_DIR", "CV_PLAYWRIGHT_VERSION"],
   )}.map(k=>[k,e[k]??null]))}))' -- "$@" >> "$DOCKER_LOG"
+# Answers for the stale-network check: compose's resolved config, and the project's agent
+# network (DOCKER_AGENT_NETWORK: "name|attached containers|subnet"; unset means none).
+case " $* " in
+  *" config "*) printf 'networks:\\n  agent:\\n    ipam:\\n      config:\\n        - subnet: 10.252.52.0/28\\n          ip_range: 10.252.52.8/29\\n' ;;
+  *" network ls "*) [ -n "$DOCKER_AGENT_NETWORK" ] && echo "\${DOCKER_AGENT_NETWORK%%|*}" ;;
+  *" network inspect "*) r="\${DOCKER_AGENT_NETWORK#*|}"; echo "\${r%%|*} \${r#*|} " ;;
+  *" network rm "*) [ -z "$DOCKER_NETWORK_RM_FAILS" ] || exit 1 ;;
+esac
 `,
   caffeinate: `#!/bin/bash
 echo "$*" >> "$CAFFEINATE_LOG"
@@ -241,6 +249,49 @@ test("stop halts the run inside the pipeline container, without reading the Keyc
     const argv = run.docker[0]?.argv ?? [];
     assert.deepEqual(argv.slice(argv.indexOf("exec")), ["exec", "-T", "pipeline", "node", "/opt/autopilot/src/review/stop.ts"]);
     assert.equal(run.caffeinate, "");
+  } finally {
+    rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
+test("up removes an old agent network whose subnet differs from compose's, when nothing is attached to it", () => {
+  const s = setup();
+  try {
+    const run = launch(s, ["up", "--no-fetch"], { DOCKER_AGENT_NETWORK: "job-autopilot_agent|0|172.19.0.0/16" });
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /Removing the stale network job-autopilot_agent/);
+    const calls = run.docker.map((c) => c.argv.join(" "));
+    const rm = calls.findIndex((c) => c.endsWith("network rm job-autopilot_agent"));
+    const up = calls.findIndex((c) => / up --detach/.test(c));
+    assert.ok(rm >= 0, `the network was removed: ${calls.join(" | ")}`);
+    assert.ok(rm < up, "before docker compose up");
+  } finally {
+    rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
+test("up refuses, naming `down`, when an old agent network still has containers attached", () => {
+  const s = setup();
+  try {
+    const run = launch(s, ["up", "--no-fetch"], { DOCKER_AGENT_NETWORK: "job-autopilot_agent|2|172.19.0.0/16" });
+    assert.equal(run.status, 1);
+    assert.match(run.output, /job-autopilot_agent.*172\.19\.0\.0\/16.*10\.252\.52\.0\/28.*scripts\/autopilot\.sh down/s);
+    assert.ok(!run.docker.some((c) => c.argv.includes("rm") || c.argv.includes("up")), "nothing removed or started");
+  } finally {
+    rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
+test("up leaves an agent network that already has compose's subnet, and starts when there is none", () => {
+  const s = setup();
+  try {
+    const same = launch(s, ["up", "--no-fetch"], { DOCKER_AGENT_NETWORK: "job-autopilot_agent|3|10.252.52.0/28" });
+    assert.equal(same.status, 0, same.output);
+    assert.ok(!same.docker.some((c) => c.argv.includes("rm")));
+    assert.ok(same.docker.some((c) => c.argv.includes("up")));
+    const none = launch(s, ["up", "--no-fetch"]);
+    assert.equal(none.status, 0, none.output);
+    assert.ok(!none.docker.some((c) => c.argv.includes("rm")));
   } finally {
     rmSync(s.tmp, { recursive: true, force: true });
   }
