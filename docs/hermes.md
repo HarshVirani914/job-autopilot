@@ -118,7 +118,7 @@ Since #52 the pipeline's secrets never reach Hermes at all.
 | Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `lisa` (checked) |
 | Terminal | `backend: docker`, no forwarded variables, no cwd mount | the agent container has no Docker socket, so it fails closed; the toolset is off too; and it holds no pipeline secret to leak |
 | Approvals | `mode: manual`, `timeout: 30`, `cron_mode`/`unattended_mode`/`single_query_mode: deny`, `deny: ["*"]` | nothing is approved by default and nothing waits long; `deny` blocks every terminal command before any mode is consulted (`website/docs/user-guide/security.md`) |
-| Delegation | 8 children, depth 1, `orchestrator_enabled: false`, `subagent_auto_approve: false` | a child's approval prompt is denied |
+| Delegation | 8 children, depth 1, `orchestrator_enabled: false`, `subagent_auto_approve: true` (as the spec says) | a child never waits on an approval prompt nobody could answer; the `deny: ["*"]` rule and the disabled toolsets are unchanged and still bind it, so auto-approving has nothing dangerous to approve |
 | Pipeline server | `http://pipeline:8930/mcp` with `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`, tool timeout 400 s | a cv command may take 300 s; Hermes's own tool deadline is 420 s |
 | Playwright | `http://pipeline:8932/mcp` (the browser proxy in the pipeline container), `browser_evaluate`, `browser_run_code` and `browser_install` excluded | a page script could read a password field back past the redaction |
 | Skills | `external_dirs`: `/opt/autopilot/hermes/skills`, `/skills/resumes` | the apply skill is bind-mounted read-only from `Resumes/.claude/skills/apply` (`AUTOPILOT_APPLY_SKILL`) |
