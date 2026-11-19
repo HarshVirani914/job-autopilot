@@ -242,6 +242,13 @@ export class FakeBrowser {
       if (this.focused && key.length === 1) this.focused.value += key;
       return text(`### Ran Playwright code\n\`\`\`js\n// Press ${key}\nawait page.keyboard.press('${key}');\n\`\`\``);
     });
+    // Tools Playwright MCP 0.0.84 has that the agent may not use through the proxy.
+    for (const name of ["browser_run_code_unsafe", "browser_drop", "browser_network_requests", "browser_install"]) {
+      server.registerTool(name, { inputSchema: { code: z.string().optional() } }, () => {
+        this.calls.push(name);
+        return text("ran");
+      });
+    }
     return server;
   }
 }

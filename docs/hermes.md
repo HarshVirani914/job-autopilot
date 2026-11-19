@@ -107,6 +107,12 @@ Since #52 the pipeline's secrets never reach Hermes at all.
   runs a helper inside the Hermes process at startup. Hermes runs in the container, which
   cannot reach the Mac's Keychain, so a helper there would need the secrets in a file or a
   socket from the Mac: more exposure than the environment, for nothing gained.
+- Hermes 0.23.1 resolves `${NAME}` in `mcp_servers` from the profile's own `.env`
+  (`$HERMES_HOME/profiles/job-autopilot/.env`, dotenv `NAME=value`) or a secret manager, and
+  fails the server with "is not set in this profile's .env or secret source" otherwise
+  (`tools/mcp_tool_config.py`). The installer therefore writes that file (mode 0600, owned
+  by `hermes`) at every container start from the container environment, for exactly the
+  variables the profile references, and never prints the values.
 - Hermes itself needs no secret: the LISA proxy adds the key, so the model provider has
   none. Its gateway sign-in (`HERMES_DASHBOARD_BASIC_AUTH_*`) comes from the environment.
 
@@ -120,7 +126,7 @@ Since #52 the pipeline's secrets never reach Hermes at all.
 | Approvals | `mode: manual`, `timeout: 30`, `cron_mode`/`unattended_mode`/`single_query_mode: deny`, `deny: ["*"]` | nothing is approved by default and nothing waits long; `deny` blocks every terminal command before any mode is consulted (`website/docs/user-guide/security.md`) |
 | Delegation | 8 children, depth 1, `orchestrator_enabled: false`, `subagent_auto_approve: true` (as the spec says) | a child never waits on an approval prompt nobody could answer; the `deny: ["*"]` rule and the disabled toolsets are unchanged and still bind it, so auto-approving has nothing dangerous to approve |
 | Pipeline server | `http://pipeline:8930/mcp` with `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`, tool timeout 400 s | a cv command may take 300 s; Hermes's own tool deadline is 420 s |
-| Playwright | `http://pipeline:8932/mcp` (the browser proxy in the pipeline container), `browser_evaluate`, `browser_run_code` and `browser_install` excluded | a page script could read a password field back past the redaction |
+| Playwright | `http://pipeline:8932/mcp` (the browser proxy in the pipeline container), `browser_evaluate`, `browser_run_code`, `browser_run_code_unsafe` (the 0.0.84 name) and `browser_install` excluded; the proxy also lists and accepts only a fixed allowlist of tools for the agent (`AGENT_TOOLS` in `src/accounts/browser-proxy.ts`: no `browser_drop`, `browser_network_request(s)`, nothing unreviewed) | a page script could read a password field back past the redaction |
 | Skills | `external_dirs`: `/opt/autopilot/hermes/skills`, `/skills/resumes` | the apply skill is bind-mounted read-only from `Resumes/.claude/skills/apply` (`AUTOPILOT_APPLY_SKILL`) |
 
 compose sets `AUTOPILOT_PIPELINE_MCP_URL`, `AUTOPILOT_MODEL_URL`, `PLAYWRIGHT_MCP_URL`

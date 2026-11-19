@@ -416,7 +416,9 @@ describe("browser proxy job-board rules", () => {
     return port;
   }
 
-  async function proxied(t: TestContext): Promise<(name: string, args?: Record<string, unknown>) => Promise<{ isError: boolean; text: string }>> {
+  type AgentBrowser = ((name: string, args?: Record<string, unknown>) => Promise<{ isError: boolean; text: string }>) & { tools: () => Promise<string[]> };
+
+  async function proxied(t: TestContext): Promise<AgentBrowser> {
     const port = await freePort();
     const root = tempDir(t, "autopilot-proxy-");
     await kit.startServer({
@@ -429,11 +431,31 @@ describe("browser proxy job-board rules", () => {
     const client = new Client({ name: "agent", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
     t.after(() => client.close());
-    return async (name, args = {}) => {
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
       const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
       return { isError: res.isError === true, text: res.content.map((c) => (c.type === "text" ? c.text : "")).join("\n") };
     };
+    return Object.assign(call, { tools: async () => (await client.listTools()).tools.map((x) => x.name) });
   }
+
+  // The pipeline's own browser_evaluate (capture, probe, banner) goes through BrowserProxy.callTool
+  // and is covered by the accounts and Easy Apply tests; the agent's HTTP traffic is limited here.
+  test("the agent sees and may call only the allowed Playwright tools", async (t) => {
+    const browser = await proxied(t);
+    const names = await browser.tools();
+    assert.ok(names.includes("browser_snapshot") && names.includes("browser_click"));
+    for (const gone of ["browser_evaluate", "browser_run_code_unsafe", "browser_drop", "browser_network_requests", "browser_install"]) {
+      assert.ok(!names.includes(gone), `${gone} is listed to the agent`);
+    }
+    fake.calls.length = 0;
+    for (const name of ["browser_evaluate", "browser_run_code_unsafe", "browser_drop", "browser_network_requests", "browser_made_up"]) {
+      const res = await browser(name, { function: "() => 1", code: "x" });
+      assert.equal(res.isError, true, name);
+      assert.match(res.text, /not one of the browser tools the agent may use/);
+    }
+    assert.deepEqual(fake.calls, [], "nothing reached the browser");
+    assert.equal((await browser("browser_snapshot")).isError, false);
+  });
 
   test("with no job applied to through Easy Apply, LinkedIn stays read only: no Easy Apply, typing, messaging or connecting", async (t) => {
     const browser = await proxied(t);
@@ -467,10 +489,6 @@ describe("browser proxy job-board rules", () => {
     assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/in/harsh/edit/intro/" })).text, /messaging, the network and profile pages/);
     assert.match((await browser("browser_press_key", { key: "Enter" })).text, /key Enter on LinkedIn/);
     assert.equal((await browser("browser_press_key", { key: "PageDown" })).isError, false);
-    assert.match(
-      (await browser("browser_evaluate", { function: "() => document.querySelector('.jobs-apply-button').click()" })).text,
-      /acts on a LinkedIn page/,
-    );
     assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true" })).text, /apply flow is opened only for the job you hold/);
 
     // The browser saw only the allowed calls.
