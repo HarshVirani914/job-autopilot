@@ -350,6 +350,6 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
 /** How Harsh opens the vault: on the Mac, never through the review server. */
 export const VAULT_VIEW = {
   command: "scripts/autopilot.sh vault",
-  location: "vault.age in the job-autopilot_vault Docker volume (/data/vault/vault.age in the agent container)",
+  location: "vault.age in the job-autopilot_vault Docker volume (/data/vault/vault.age in the pipeline container)",
   note: "The review server has no vault key and never reads the vault. The command decrypts it on your Mac with the key from your Keychain and prints each site's login email and password in your terminal only.",
 } as const;

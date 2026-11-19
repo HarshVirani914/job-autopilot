@@ -1,5 +1,5 @@
-// Starts the review UI (issue #24). In the agent container it runs next to Hermes and
-// shares the state database with the pipeline server; the ingress container forwards
+// Starts the review UI (issue #24). In its own container (the pipeline image) it
+// shares the state volume with the pipeline server; the review-ingress container forwards
 // the Mac's 127.0.0.1:6090 to it.
 //
 // AUTOPILOT_STATE_DB sets the state database (default runs/state.db).

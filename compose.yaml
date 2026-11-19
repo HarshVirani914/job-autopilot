@@ -1,36 +1,68 @@
-# Job Autopilot Docker stack (issue #20). Start it with `scripts/autopilot.sh up`, which
-# reads the secrets from the macOS Keychain and passes them in as environment variables;
+# Job Autopilot Docker stack (issue #20; the pipeline split out of the agent in #52).
+# Start it with `scripts/autopilot.sh up`, which reads the secrets from the macOS Keychain,
+# generates the pipeline token and passes them in as environment variables;
 # `docker compose` alone works for everything but a real run.
 #
-#   agent    hermes serve (the gateway Hermes.app connects to), the pipeline MCP server
-#            and Node with the Resumes cv scripts. Only on the internal `agent` network:
-#            its one way out is the egress proxy, which allows LISA and Mailflare only.
-#   egress   Squid. Tunnels TLS to the hosts in docker/egress/allowlist.txt, denies the rest.
-#   browser  Google Chrome (headed, on Xvfb) with a persistent profile volume, Playwright
-#            MCP over HTTP for the agent, noVNC for Harsh. Open internet, no host files:
-#            the only files it sees are the uploads the agent stages in the `staging`
-#            volume, mounted read-only at the same path (/staging) as in the agent, so
-#            the absolute paths the pipeline hands out work in both.
-#   review   The review UI (#24, #25): the needs-you queue, Resolve/Done, the Stop button
-#            and the morning review (summary, provisional text, queued jobs, answers).
-#            Same image as the agent, its own process and container: no secrets and no
-#            vault; the state volume, plus the cv scripts, library, tracker file and
-#            answers.yml the morning review needs. On the internal network only; it reaches Playwright MCP
-#            in the browser container directly, to bring a flagged job's tab to the front.
-#   ingress  Forwards 127.0.0.1:9119 on the Mac to the gateway, since a container on an
-#            internal network cannot publish ports. review-ingress does the same for the
-#            review UI on 127.0.0.1:6090.
+#   agent     hermes serve (the gateway Hermes.app connects to) and nothing else: Hermes
+#             data and the Resumes apply skill. Its only peer is the pipeline container
+#             (network `agent`); it has no egress and cannot reach the browser container.
+#             It holds no LISA, Mailflare or vault secret, only the gateway sign-in and
+#             the pipeline token.
+#   pipeline  The pipeline MCP server over Streamable HTTP (pipeline:8930/mcp, bearer
+#             token required), its LISA proxy (pipeline:4100) and redacting browser proxy
+#             (pipeline:8932), all bound to its address on `agent` only, and Node with the
+#             Resumes cv scripts. Holds the LISA, Mailflare and vault secrets, the Resumes
+#             mounts, documents/, answers.yml (read-only) and the state, vault and staging
+#             volumes. Its one way out is the egress proxy.
+#   egress    Squid. Tunnels TLS to the hosts in docker/egress/allowlist.txt, denies the
+#             rest. Only the pipeline container reaches it (network `outbound`).
+#   browser   Google Chrome (headed, on Xvfb) with a persistent profile volume, Playwright
+#             MCP over HTTP for the pipeline's browser proxy and the review UI, noVNC for
+#             Harsh. Open internet, no host files: the only files it sees are the uploads
+#             the pipeline stages in the `staging` volume, mounted read-only at the same
+#             path (/staging) as in the pipeline, so the absolute paths the pipeline hands
+#             out work in both.
+#   review    The review UI (#24, #25): the needs-you queue, Resolve/Done, the Stop button
+#             and the morning review (summary, provisional text, queued jobs, answers).
+#             The pipeline image, its own process and container: no secrets and no vault;
+#             the state volume, plus the cv scripts, library, tracker file and answers.yml
+#             the morning review needs. It reaches Playwright MCP in the browser container
+#             directly (network `browser`), to bring a flagged job's tab to the front.
+#   ingress   Forwards 127.0.0.1:9119 on the Mac to the gateway, since a container on an
+#             internal network cannot publish ports. review-ingress does the same for the
+#             review UI on 127.0.0.1:6090.
 #
-# Host files reach the agent container only through the bind mounts below, each named
+# Networks, all internal but `egress`, `browser-internet` and `ingress`:
+#   gateway   agent, ingress                 agent    agent, pipeline
+#   outbound  pipeline, egress               browser  pipeline, browser, review
+#   review    review, review-ingress
+#
+# Host files reach the pipeline container only through the bind mounts below, each named
 # in the spec: Resumes profile, stories, library, config and cv read-only; applications
-# and library/provisional.yml read-write; job-autopilot/documents read-only; and the
-# Resumes apply skill read-only (AUTOPILOT_APPLY_SKILL, default
+# and library/provisional.yml read-write; job-autopilot/documents and answers.yml
+# read-only. The review container mounts what the morning review needs (#25). The agent
+# container mounts only the Resumes apply skill read-only (AUTOPILOT_APPLY_SKILL, default
 # Resumes/.claude/skills/apply), which the Hermes job profile links in.
 
 name: job-autopilot
 
 networks:
+  # The pipeline has a fixed address here and binds its MCP endpoint and both proxies to
+  # it alone, so the browser and review containers, which share the `browser` network
+  # with it, cannot reach them: a page in Chrome must never call the LISA proxy.
   agent:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.252.52.0/28
+          ip_range: 10.252.52.8/29
+  gateway:
+    internal: true
+  outbound:
+    internal: true
+  browser:
+    internal: true
+  review:
     internal: true
   egress: {}
   browser-internet: {}
@@ -48,49 +80,88 @@ services:
     build:
       context: .
       dockerfile: docker/agent/Dockerfile
-      args:
-        CV_PLAYWRIGHT_VERSION: ${CV_PLAYWRIGHT_VERSION:-1.63.0}
     image: job-autopilot-agent
     # The gateway serves the job-autopilot profile (#27), which the container writes at
     # every start (docker/agent/hermes-profile.sh); the default profile is left inert.
     command: ["-p", "job-autopilot", "serve", "--host", "0.0.0.0", "--port", "9119", "--skip-build"]
-    networks: [agent]
-    depends_on: [egress]
+    networks: [agent, gateway]
+    depends_on:
+      pipeline: { condition: service_healthy }
     restart: unless-stopped
+    environment:
+      # The pipeline server in its own container (#52), with the launcher's token.
+      AUTOPILOT_PIPELINE_MCP_URL: http://pipeline:8930/mcp
+      # Hermes's model provider is the pipeline's LISA proxy, which adds the key (#17).
+      AUTOPILOT_MODEL_URL: http://pipeline:4100/v1
+      # Hermes reaches Playwright MCP only through the pipeline's browser proxy (#23), which
+      # removes vault passwords from every answer and types them for fill_password. The
+      # installer refuses a profile that names anything else, the browser container above all.
+      PLAYWRIGHT_MCP_URL: http://pipeline:8932/mcp
+      AUTOPILOT_BROWSER_PROXY: pipeline:8932
+      AUTOPILOT_BROWSER_UPSTREAM: http://browser:8931
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: harsh
+      # Secrets: passed through from the launcher's environment, never written here.
+      AUTOPILOT_PIPELINE_TOKEN:
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET:
+    volumes:
+      # The Resumes apply skill, linked into the job profile read-only (#27), never copied.
+      - { type: bind, source: "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}", target: /skills/resumes/apply, read_only: true }
+      - { type: volume, source: hermes-data, target: /opt/data }
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: docker/pipeline/Dockerfile
+      args:
+        CV_PLAYWRIGHT_VERSION: ${CV_PLAYWRIGHT_VERSION:-1.63.0}
+    image: job-autopilot-pipeline
+    init: true
+    networks:
+      agent: { ipv4_address: 10.252.52.2 }
+      outbound: {}
+      browser: {}
+    depends_on: [egress, browser]
+    restart: unless-stopped
+    # Healthy once the MCP endpoint answers, with 401 since the check has no token.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.252.52.2:8930/mcp',{method:'POST'}).then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
     environment:
       HTTP_PROXY: http://egress:3128
       HTTPS_PROXY: http://egress:3128
       http_proxy: http://egress:3128
       https_proxy: http://egress:3128
-      NO_PROXY: browser,localhost,127.0.0.1
-      no_proxy: browser,localhost,127.0.0.1
+      NO_PROXY: browser,localhost,127.0.0.1,10.252.52.2
+      no_proxy: browser,localhost,127.0.0.1,10.252.52.2
       NODE_USE_ENV_PROXY: "1"
-      # The agent harness reaches Playwright MCP only through the pipeline server's browser
-      # proxy (#23), which removes vault passwords from every answer and types them for
-      # fill_password; the proxy forwards to the browser container.
-      PLAYWRIGHT_MCP_URL: http://127.0.0.1:8932/mcp
+      # MCP over Streamable HTTP for Hermes, every request with the bearer token (#52).
+      AUTOPILOT_PIPELINE_LISTEN: 10.252.52.2:8930
+      # The redacting browser proxy (#23) in front of the browser container's Playwright MCP.
       AUTOPILOT_BROWSER_UPSTREAM: http://browser:8931
-      AUTOPILOT_BROWSER_PROXY: 127.0.0.1:8932
-      # The pipeline server's LISA proxy (#17): Hermes's provider points at
-      # http://127.0.0.1:4100/v1 (same container), the proxy calls LISA with the key.
+      AUTOPILOT_BROWSER_PROXY: 10.252.52.2:8932
+      # The LISA proxy (#17): Hermes's provider points at http://pipeline:4100/v1, the
+      # proxy calls LISA with the key.
       AUTOPILOT_LISA_API: ${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}
-      AUTOPILOT_LISA_PROXY: 127.0.0.1:4100
+      AUTOPILOT_LISA_PROXY: 10.252.52.2:4100
       MAILFLARE_MCP_URL: ${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev/mcp}
       # The links a needs-you chat message carries (#24), as the Mac sees them.
       AUTOPILOT_NOVNC_URL: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
       AUTOPILOT_REVIEW_URL: http://127.0.0.1:${REVIEW_PORT:-6090}/
       # Where that message goes: a `hermes send` target such as telegram:<chat id>. Empty:
-      # the pipeline's log only (Hermes cannot post into a Hermes.app chat from outside,
-      # and the egress proxy reaches no messaging platform yet; docs/hermes.md).
+      # the pipeline's log only. The pipeline image has no Hermes, so a target needs a
+      # delivery path first (docs/hermes.md).
       AUTOPILOT_CHAT_TARGET: ${AUTOPILOT_CHAT_TARGET:-}
+      # answers.yml (#15, #25), mounted read-only below; only the review UI writes it.
       AUTOPILOT_ANSWERS: /config/answers.yml
-      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: harsh
       # Secrets: passed through from the launcher's environment, never written here.
+      AUTOPILOT_PIPELINE_TOKEN:
       AUTOPILOT_LISA_KEY:
       MAILFLARE_MCP_KEY:
       AUTOPILOT_VAULT_KEY:
-      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:
-      HERMES_DASHBOARD_BASIC_AUTH_SECRET:
     volumes:
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR:?set AUTOPILOT_RESUMES_DIR to the Resumes repository}/profile", target: /resumes/profile, read_only: true }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/stories", target: /resumes/stories, read_only: true }
@@ -103,9 +174,6 @@ services:
       # answers.yml from the repository, read on every lookup, so an answer Harsh saves in
       # the review UI (#25) takes effect at once. Read-only here; only the review UI writes it.
       - { type: bind, source: ./answers.yml, target: /config/answers.yml, read_only: true }
-      # The Resumes apply skill, linked into the job profile read-only (#27), never copied.
-      - { type: bind, source: "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}", target: /skills/resumes/apply, read_only: true }
-      - { type: volume, source: hermes-data, target: /opt/data }
       - { type: volume, source: state, target: /data/state }
       - { type: volume, source: vault, target: /data/vault }
       - { type: volume, source: staging, target: /staging }
@@ -114,7 +182,7 @@ services:
     build:
       context: docker/egress
     image: job-autopilot-egress
-    networks: [agent, egress]
+    networks: [outbound, egress]
     restart: unless-stopped
 
   browser:
@@ -130,7 +198,7 @@ services:
     security_opt:
       - seccomp=docker/browser/seccomp.json
     shm_size: 2gb
-    networks: [agent, browser-internet]
+    networks: [browser, browser-internet]
     restart: unless-stopped
     environment:
       TZ: Europe/Berlin
@@ -147,13 +215,13 @@ services:
       - { type: volume, source: staging, target: /staging, read_only: true }
 
   review:
-    # The image the agent service builds; never pulled from a registry.
-    image: job-autopilot-agent
+    # The image the pipeline service builds; never pulled from a registry.
+    image: job-autopilot-pipeline
     pull_policy: never
     entrypoint: ["node", "/opt/autopilot/src/review/main.ts"]
-    user: hermes
-    networks: [agent]
-    depends_on: [agent]
+    user: autopilot
+    networks: [browser, review]
+    depends_on: [pipeline]
     restart: unless-stopped
     environment:
       AUTOPILOT_REVIEW_LISTEN: 0.0.0.0:6090
@@ -174,7 +242,7 @@ services:
   review-ingress:
     image: alpine/socat:1.8.1.1
     command: ["TCP-LISTEN:6090,fork,reuseaddr", "TCP:review:6090"]
-    networks: [agent, ingress]
+    networks: [review, ingress]
     depends_on: [review]
     restart: unless-stopped
     ports:
@@ -183,7 +251,7 @@ services:
   ingress:
     image: alpine/socat:1.8.1.1
     command: ["TCP-LISTEN:9119,fork,reuseaddr", "TCP:agent:9119"]
-    networks: [agent, ingress]
+    networks: [gateway, ingress]
     depends_on: [agent]
     restart: unless-stopped
     ports:

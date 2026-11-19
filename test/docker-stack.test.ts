@@ -1,6 +1,7 @@
-// The Docker stack (issue #20) checked through its public seam, compose.yaml and the
-// egress proxy's config: what each container mounts, which networks it joins, which
-// hosts the proxy lets the agent reach, and which service receives the secrets. When
+// The Docker stack (issue #20, the pipeline in its own container since #52) checked through
+// its public seam, compose.yaml and the egress proxy's config: what each container mounts,
+// which networks it joins, which hosts the proxy lets the pipeline reach, and which service
+// receives the secrets. When
 // Docker is installed, `docker compose config` must also accept and resolve the file.
 
 import assert from "node:assert/strict";
@@ -17,14 +18,16 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 
 type Mount = { type: string; source: string; target: string; read_only?: boolean };
 type Service = {
-  networks?: string[] | Record<string, unknown>;
+  networks?: string[] | Record<string, { ipv4_address?: string } | null>;
+  healthcheck?: { test: string[] };
+  depends_on?: string[] | Record<string, { condition?: string }>;
   volumes?: Mount[];
   environment?: Record<string, string | null>;
   ports?: (string | { host_ip?: string; published?: string; target: number })[];
   command?: string[];
 };
 type Compose = {
-  networks: Record<string, { internal?: boolean } | null>;
+  networks: Record<string, { internal?: boolean; ipam?: { config?: { subnet?: string; ip_range?: string }[] } } | null>;
   services: Record<string, Service>;
 };
 
@@ -37,22 +40,28 @@ const service = (name: string): Service => {
 const networksOf = (s: Service): string[] =>
   (Array.isArray(s.networks) ? s.networks : Object.keys(s.networks ?? {})).slice().sort();
 
-// Each secret and the one service that may receive it.
-const SECRET_OWNER: Record<string, string> = {
-  AUTOPILOT_LISA_KEY: "agent",
-  MAILFLARE_MCP_KEY: "agent",
-  AUTOPILOT_VAULT_KEY: "agent",
-  HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: "agent",
-  HERMES_DASHBOARD_BASIC_AUTH_SECRET: "agent",
-  VNC_PASSWORD: "browser",
+// Each secret and the services that may receive it. LISA, Mailflare and the vault are the
+// pipeline's alone (#52); the pipeline token, which the launcher generates for each `up`,
+// is shared by the pipeline and the agent that calls it.
+const SECRET_OWNERS: Record<string, string[]> = {
+  AUTOPILOT_LISA_KEY: ["pipeline"],
+  MAILFLARE_MCP_KEY: ["pipeline"],
+  AUTOPILOT_VAULT_KEY: ["pipeline"],
+  AUTOPILOT_PIPELINE_TOKEN: ["agent", "pipeline"],
+  HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ["agent"],
+  HERMES_DASHBOARD_BASIC_AUTH_SECRET: ["agent"],
+  VNC_PASSWORD: ["browser"],
 };
-const SECRETS = Object.keys(SECRET_OWNER);
+const SECRETS = Object.keys(SECRET_OWNERS);
+const PIPELINE_SECRETS = ["AUTOPILOT_LISA_KEY", "MAILFLARE_MCP_KEY", "AUTOPILOT_VAULT_KEY"];
+/** The pipeline's fixed address on the `agent` network, the only one it listens on. */
+const PIPELINE_IP = "10.252.52.2";
 
-// The spec's mount list: Resumes profile, stories, library, config and cv read-only;
-// applications and library/provisional.yml read-write; documents read-only; and the
-// Resumes apply skill read-only, which the Hermes job profile links in (#27).
-const AGENT_BINDS = [
-  // answers.yml, which the review UI saves Harsh's answers into (#25).
+// The spec's mount list, all in the pipeline container: Resumes profile, stories, library,
+// config and cv read-only; applications and library/provisional.yml read-write; documents
+// and answers.yml read-only (the review UI writes answers.yml, #25). The agent container
+// mounts only the Resumes apply skill read-only, which the Hermes job profile links in (#27).
+const PIPELINE_BINDS = [
   { source: "./answers.yml", target: "/config/answers.yml", read_only: true },
   { source: "./documents", target: "/documents", read_only: true },
   { source: "${AUTOPILOT_RESUMES_DIR}/applications", target: "/resumes/applications", read_only: false },
@@ -62,6 +71,8 @@ const AGENT_BINDS = [
   { source: "${AUTOPILOT_RESUMES_DIR}/library/provisional.yml", target: "/resumes/library/provisional.yml", read_only: false },
   { source: "${AUTOPILOT_RESUMES_DIR}/profile", target: "/resumes/profile", read_only: true },
   { source: "${AUTOPILOT_RESUMES_DIR}/stories", target: "/resumes/stories", read_only: true },
+];
+const AGENT_BINDS = [
   { source: "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}", target: "/skills/resumes/apply", read_only: true },
 ];
 
@@ -76,10 +87,25 @@ const binds = (s: Service): { source: string; target: string; read_only: boolean
     }))
     .sort((a, b) => a.target.localeCompare(b.target));
 
-test("the agent container bind-mounts exactly the spec's host folders, read-only where it says", () => {
+const volumesOf = (s: Service): string[] =>
+  (s.volumes ?? []).filter((m) => m.type === "volume").map((m) => `${m.source}:${m.target}`).sort();
+
+test("the pipeline container bind-mounts exactly the spec's host folders, read-only where it says, and holds the run's volumes", () => {
+  assert.deepEqual(binds(service("pipeline")), PIPELINE_BINDS);
+  assert.deepEqual(volumesOf(service("pipeline")), ["staging:/staging", "state:/data/state", "vault:/data/vault"]);
+});
+
+test("the agent container keeps only Hermes data and the apply skill", () => {
   assert.deepEqual(binds(service("agent")), AGENT_BINDS);
-  const volumes = (service("agent").volumes ?? []).filter((m) => m.type === "volume").map((m) => m.target).sort();
-  assert.deepEqual(volumes, ["/data/state", "/data/vault", "/opt/data", "/staging"]);
+  assert.deepEqual(volumesOf(service("agent")), ["hermes-data:/opt/data"]);
+  // The cv toolchain, the run state and the pipeline code are not in the agent image.
+  const dockerfile = readFileSync(join(root, "docker/agent/Dockerfile"), "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+  assert.doesNotMatch(dockerfile, /playwright|poppler|COPY src \.\/src|\/data\/state|\/data\/vault|\/staging/);
+  assert.match(dockerfile, /COPY src\/hermes \.\/src\/hermes/);
+  const pipeline = readFileSync(join(root, "docker/pipeline/Dockerfile"), "utf8");
+  assert.match(pipeline, /playwright@\$\{CV_PLAYWRIGHT_VERSION\}" install --with-deps chromium/);
+  assert.match(pipeline, /poppler-utils/);
+  assert.match(pipeline, /ENTRYPOINT \["node", "\/opt\/autopilot\/src\/pipeline\/main\.ts"\]/);
 });
 
 test("the review UI bind-mounts only what the morning review needs", () => {
@@ -92,41 +118,79 @@ test("the review UI bind-mounts only what the morning review needs", () => {
     { source: "${AUTOPILOT_RESUMES_DIR}/library", target: "/resumes/library", read_only: false },
   ]);
   assert.equal(service("review").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
-  assert.equal(service("agent").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
+  // The pipeline reads answers.yml; the agent container never sees it (#52).
+  assert.equal(service("pipeline").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
+  assert.ok(!("AUTOPILOT_ANSWERS" in (service("agent").environment ?? {})));
+  // Run summaries (#25) are written by the pipeline, the review UI and `autopilot.sh stop`
+  // (in the pipeline container), all from the pipeline image, into the state volume.
+  assert.equal((service("review") as Service & { image?: string }).image, "job-autopilot-pipeline");
+  const dockerfile = readFileSync(join(root, "docker/pipeline/Dockerfile"), "utf8");
+  assert.match(dockerfile, /AUTOPILOT_SUMMARY_DIR=\/data\/state\/summaries/);
+  assert.match(readFileSync(join(root, "scripts/autopilot.sh"), "utf8"), /compose exec -T pipeline node \/opt\/autopilot\/src\/review\/stop\.ts/);
+  assert.match(readFileSync(join(root, "scripts/autopilot.sh"), "utf8"), /compose exec -T pipeline cat \/data\/vault\/vault\.age/);
 });
 
-test("no other container mounts anything from the host", () => {
+test("no container but the agent, the pipeline and the review UI mounts anything from the host", () => {
   for (const [name, s] of Object.entries(compose.services)) {
-    if (name === "agent" || name === "review") continue;
+    if (name === "agent" || name === "pipeline" || name === "review") continue;
     for (const m of s.volumes ?? []) assert.equal(m.type, "volume", `${name} mounts ${m.target} from a ${m.type}`);
   }
-  // The browser keeps its profile, and sees the staged uploads read-only at the agent's
+  // The browser keeps its profile, and sees the staged uploads read-only at the pipeline's
   // path, so the absolute paths the pipeline hands out resolve in both containers.
-  const agentStaging = (service("agent").volumes ?? []).find((m) => m.source === "staging");
-  assert.equal(agentStaging?.target, "/staging");
-  assert.notEqual(agentStaging?.read_only, true);
+  const pipelineStaging = (service("pipeline").volumes ?? []).find((m) => m.source === "staging");
+  assert.equal(pipelineStaging?.target, "/staging");
+  assert.notEqual(pipelineStaging?.read_only, true);
   const browser = (service("browser").volumes ?? []).map((m) => `${m.source}:${m.target}:${m.read_only === true ? "ro" : "rw"}`);
   assert.deepEqual(browser.sort(), ["browser-profile:/home/browser/profile:rw", "staging:/staging:ro"]);
 });
 
-test("the agent is on the internal network only, and only the proxy joins it to the internet for it", () => {
-  assert.equal(compose.networks["agent"]?.internal, true);
+test("networks: the agent reaches only the pipeline, only the pipeline reaches the egress proxy, and the browser never reaches the agent", () => {
+  for (const name of ["agent", "gateway", "outbound", "browser", "review"]) assert.equal(compose.networks[name]?.internal, true, `${name} is internal`);
   for (const name of ["egress", "browser-internet", "ingress"]) {
     assert.notEqual(compose.networks[name]?.internal, true, `${name} has internet`);
   }
-  assert.deepEqual(networksOf(service("agent")), ["agent"]);
-  assert.deepEqual(networksOf(service("egress")), ["agent", "egress"]);
-  assert.deepEqual(networksOf(service("browser")), ["agent", "browser-internet"]);
-  assert.deepEqual(networksOf(service("ingress")), ["agent", "ingress"]);
-  assert.deepEqual(networksOf(service("review")), ["agent"]);
-  assert.deepEqual(networksOf(service("review-ingress")), ["agent", "ingress"]);
+  assert.deepEqual(networksOf(service("agent")), ["agent", "gateway"]);
+  assert.deepEqual(networksOf(service("pipeline")), ["agent", "browser", "outbound"]);
+  assert.deepEqual(networksOf(service("egress")), ["egress", "outbound"]);
+  assert.deepEqual(networksOf(service("browser")), ["browser", "browser-internet"]);
+  assert.deepEqual(networksOf(service("review")), ["browser", "review"]);
+  assert.deepEqual(networksOf(service("ingress")), ["gateway", "ingress"]);
+  assert.deepEqual(networksOf(service("review-ingress")), ["ingress", "review"]);
+
+  // Who shares a network with whom: the agent only with the pipeline and the gateway
+  // forwarder; the egress proxy only with the pipeline; the browser never with the agent.
+  const peers = (name: string): string[] => {
+    const mine = new Set(networksOf(service(name)));
+    return Object.entries(compose.services).filter(([other, s]) => other !== name && networksOf(s).some((n) => mine.has(n))).map(([other]) => other).sort();
+  };
+  assert.deepEqual(peers("agent"), ["ingress", "pipeline"]);
+  assert.deepEqual(peers("egress"), ["pipeline"]);
+  assert.ok(!peers("browser").includes("agent"));
+
   // The ingress forwarders only ever connect to the gateway and the review UI.
   assert.deepEqual(service("ingress").command, ["TCP-LISTEN:9119,fork,reuseaddr", "TCP:agent:9119"]);
   assert.deepEqual(service("review-ingress").command, ["TCP-LISTEN:6090,fork,reuseaddr", "TCP:review:6090"]);
-  // The agent's HTTP clients go through the proxy.
-  const env = service("agent").environment ?? {};
+  // The pipeline's HTTP clients go through the proxy; the agent has no proxy, no way out.
+  const env = service("pipeline").environment ?? {};
   assert.equal(env["HTTPS_PROXY"], "http://egress:3128");
   assert.equal(env["NODE_USE_ENV_PROXY"], "1");
+  for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]) assert.ok(!(name in (service("agent").environment ?? {})), name);
+});
+
+test("the pipeline listens only on its fixed address on the agent network, so the browser and review containers cannot call it", () => {
+  const agentNet = compose.networks["agent"]?.ipam?.config?.[0];
+  assert.deepEqual(agentNet, { subnet: "10.252.52.0/28", ip_range: "10.252.52.8/29" });
+  const nets = service("pipeline").networks as Record<string, { ipv4_address?: string } | null>;
+  assert.equal(nets["agent"]?.ipv4_address, PIPELINE_IP);
+  const env = service("pipeline").environment ?? {};
+  assert.equal(env["AUTOPILOT_PIPELINE_LISTEN"], `${PIPELINE_IP}:8930`);
+  assert.equal(env["AUTOPILOT_LISA_PROXY"], `${PIPELINE_IP}:4100`);
+  assert.equal(env["AUTOPILOT_BROWSER_PROXY"], `${PIPELINE_IP}:8932`);
+  // Healthy once the MCP endpoint refuses a call without the token; the agent waits for it.
+  const health = service("pipeline").healthcheck?.test.join(" ") ?? "";
+  assert.ok(health.includes(`http://${PIPELINE_IP}:8930/mcp`), health);
+  assert.ok(health.includes("401"), health);
+  assert.deepEqual(service("agent").depends_on, { pipeline: { condition: "service_healthy" } });
 });
 
 test("the egress proxy tunnels TLS to LISA and Mailflare only", () => {
@@ -154,11 +218,11 @@ test("the egress proxy tunnels TLS to LISA and Mailflare only", () => {
   assert.ok(conf.includes('acl allowed_sni ssl::server_name "/etc/squid/allowlist.txt"'));
 });
 
-test("each secret reaches only the container that needs it, passed through from the launcher", () => {
+test("each secret reaches only the containers that need it, passed through from the launcher", () => {
   for (const [name, s] of Object.entries(compose.services)) {
     const env = s.environment ?? {};
     for (const secret of SECRETS) {
-      if (SECRET_OWNER[secret] === name) {
+      if (SECRET_OWNERS[secret]?.includes(name)) {
         assert.ok(secret in env, `${name} receives ${secret}`);
         assert.equal(env[secret], null, `${secret} has no value in compose.yaml`);
       } else {
@@ -166,14 +230,18 @@ test("each secret reaches only the container that needs it, passed through from 
       }
     }
   }
+  for (const secret of PIPELINE_SECRETS) assert.ok(!(secret in (service("agent").environment ?? {})), `agent receives ${secret}`);
 });
 
-test("the agent reaches Playwright MCP only through the pipeline's browser proxy, which forwards to the browser container", () => {
+test("the agent reaches the pipeline over HTTP, and Playwright MCP only through the pipeline's browser proxy", () => {
   const env = service("agent").environment ?? {};
+  assert.equal(env["AUTOPILOT_PIPELINE_MCP_URL"], "http://pipeline:8930/mcp");
+  assert.equal(env["AUTOPILOT_MODEL_URL"], "http://pipeline:4100/v1");
   // The proxy removes vault passwords from what the agent reads (#23).
-  assert.equal(env["PLAYWRIGHT_MCP_URL"], "http://127.0.0.1:8932/mcp");
-  assert.equal(env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8932");
+  assert.equal(env["PLAYWRIGHT_MCP_URL"], "http://pipeline:8932/mcp");
+  assert.equal(env["AUTOPILOT_BROWSER_PROXY"], "pipeline:8932");
   assert.equal(env["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
+  assert.equal(service("pipeline").environment?.["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
 });
 
 test("published ports listen on the Mac's loopback only", () => {
@@ -192,6 +260,7 @@ test("the review UI mounts only the state volume of the Docker volumes and gets 
     [{ type: "volume", source: "state", target: "/data/state" }],
   );
   assert.equal(review.environment?.["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
+  assert.equal((review as Service & { image?: string }).image, "job-autopilot-pipeline");
   for (const secret of SECRETS) assert.ok(!(secret in (review.environment ?? {})));
 });
 
@@ -245,9 +314,9 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
     assert.equal(out.status, 0, out.stderr);
     const config = JSON.parse(out.stdout) as Compose;
 
-    const agent = config.services["agent"];
-    assert.ok(agent);
-    const resolved = (agent.volumes ?? []).filter((m) => m.type === "bind").map((m) => `${m.source}:${m.target}:${m.read_only === true ? "ro" : "rw"}`).sort();
+    const pipeline = config.services["pipeline"];
+    assert.ok(pipeline);
+    const resolved = (pipeline.volumes ?? []).filter((m) => m.type === "bind").map((m) => `${m.source}:${m.target}:${m.read_only === true ? "ro" : "rw"}`).sort();
     assert.deepEqual(resolved, [
       `${join(root, "answers.yml")}:/config/answers.yml:ro`,
       `${join(root, "documents")}:/documents:ro`,
@@ -258,15 +327,19 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
       `${resumes}/library:/resumes/library:ro`,
       `${resumes}/profile:/resumes/profile:ro`,
       `${resumes}/stories:/resumes/stories:ro`,
-      `${resumes}/.claude/skills/apply:/skills/resumes/apply:ro`,
     ].sort());
+    const agentBinds = (config.services["agent"]?.volumes ?? []).filter((m) => m.type === "bind").map((m) => `${m.source}:${m.target}`);
+    assert.deepEqual(agentBinds, [`${resumes}/.claude/skills/apply:/skills/resumes/apply`]);
     for (const [name, s] of Object.entries(config.services)) {
       for (const secret of SECRETS) {
-        if (SECRET_OWNER[secret] === name) assert.equal(s.environment?.[secret], `fake-${secret}`);
+        if (SECRET_OWNERS[secret]?.includes(name)) assert.equal(s.environment?.[secret], `fake-${secret}`);
         else assert.equal(s.environment?.[secret], undefined, `${name} must not receive ${secret}`);
       }
     }
     assert.equal(config.networks["agent"]?.internal, true);
+    // What `docker inspect` of the agent container would show: no LISA, Mailflare or vault value.
+    const agentEnv = JSON.stringify(config.services["agent"]?.environment ?? {});
+    for (const secret of PIPELINE_SECRETS) assert.ok(!agentEnv.includes(`fake-${secret}`), `agent gets ${secret}`);
 
     // Without AUTOPILOT_RESUMES_DIR compose refuses rather than mounting a guessed path.
     const bare: NodeJS.ProcessEnv = { ...process.env };

@@ -132,7 +132,8 @@ export class DiscoveryKit {
     return this.#h;
   }
 
-  async startServer(env: Record<string, string> = {}): Promise<void> {
+  /** `transport: "http"` serves the pipeline over Streamable HTTP, as in its container (#52). */
+  async startServer(env: Record<string, string> = {}, options: { transport?: "stdio" | "http" } = {}): Promise<void> {
     this.#h = new PipelineHarness({
       AUTOPILOT_PROFILE: PROFILE,
       AUTOPILOT_SEARCH: SEARCH,
@@ -142,7 +143,7 @@ export class DiscoveryKit {
       ...this.#apis,
       AUTOPILOT_NOW: NOW,
       ...env,
-    });
+    }, options);
     await this.#h.start();
   }
 

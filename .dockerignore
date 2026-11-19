@@ -1,4 +1,5 @@
-# The agent image gets the pipeline's own files only (docker/agent/Dockerfile). Above
+# The agent and pipeline images get the repository's own files only (docker/agent/,
+# docker/pipeline/). Above
 # all, documents/, runs/, vault/, .env files and .git never enter a build context.
 *
 !package.json
@@ -12,6 +13,7 @@
 !documents.yml
 !answers.yml
 !docker/agent/
+!docker/pipeline/
 !runbooks/
 !hermes/
 !web/

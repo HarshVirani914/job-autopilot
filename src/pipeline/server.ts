@@ -334,6 +334,16 @@ const stagingOutput = {
 /** What the account tools need from main.ts. */
 export type AccountsSetup = Pick<AccountsDeps, "vault" | "browser" | "mail" | "mailFrom">;
 
+/** State that belongs to the server process, not to one MCP session. */
+export interface ProcessState {
+  limiters: RunLimiters;
+  background: BackgroundDiscovery;
+}
+
+export function newProcessState(): ProcessState {
+  return { limiters: new RunLimiters(), background: new BackgroundDiscovery() };
+}
+
 export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
@@ -350,12 +360,14 @@ export function createPipelineServer(
   logsDir: string = defaultLogsDir,
   // Where a block outside the run window is announced (#24): the Hermes chat, with links.
   chat: { notifier: ChatNotifier; links: ChatLinks } = { notifier: new LogNotifier(), links: defaultChatLinks },
+  // The process's own state: the per-host limiters and the background discovery read. Over
+  // HTTP (#52) main.ts passes one set to the server of every MCP session.
+  processState: ProcessState = newProcessState(),
 ): McpServer {
   const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
   // Before any tool is registered: outside the run window every tool but a few is refused.
   gateByRunWindow(server, store, pacing);
-  const limiters = new RunLimiters();
-  const background = new BackgroundDiscovery();
+  const { limiters, background } = processState;
   const retention: RetentionConfig = {
     proofDir: applying.proofDir,
     stagingDir: staging.stagingDir,

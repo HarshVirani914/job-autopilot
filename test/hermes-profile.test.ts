@@ -35,7 +35,10 @@ function containerEnv(): Record<string, string> {
   return env;
 }
 
-const SECRETS = ["AUTOPILOT_LISA_KEY", "MAILFLARE_MCP_KEY", "AUTOPILOT_VAULT_KEY", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD", "HERMES_DASHBOARD_BASIC_AUTH_SECRET"];
+// What the agent container holds since #52: the pipeline token and the gateway sign-in.
+const SECRETS = ["AUTOPILOT_PIPELINE_TOKEN", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD", "HERMES_DASHBOARD_BASIC_AUTH_SECRET"];
+// The pipeline container's secrets, which must never reach the agent container.
+const PIPELINE_SECRETS = ["AUTOPILOT_LISA_KEY", "MAILFLARE_MCP_KEY", "AUTOPILOT_VAULT_KEY"];
 
 function install(home: string, env: Record<string, string>) {
   const out = spawnSync(process.execPath, [INSTALLER, "install", "--home", home], {
@@ -110,11 +113,14 @@ test("the job profile has no local terminal: the Docker backend without a socket
   assert.deepEqual(approvals["deny"], ["*"]);
 });
 
-test("MCP servers are the pipeline server and Playwright only, with a timeout that covers a cv command", () => {
+test("MCP servers are the pipeline container over HTTP with the token, and Playwright, with a timeout that covers a cv command", () => {
   assert.deepEqual(Object.keys(job["mcp_servers"]).sort(), ["pipeline", "playwright"]);
   const pipeline = job["mcp_servers"]["pipeline"];
-  assert.equal(pipeline["command"], "node");
-  assert.deepEqual(pipeline["args"], ["/opt/autopilot/src/pipeline/main.ts"]);
+  // #52: the pipeline server is its own container, not a subprocess of Hermes.
+  assert.equal(pipeline["url"], "http://pipeline:8930/mcp");
+  assert.deepEqual(pipeline["headers"], { Authorization: "Bearer ${AUTOPILOT_PIPELINE_TOKEN}" });
+  assert.equal(pipeline["command"], undefined);
+  assert.equal(pipeline["env"], undefined);
   // A cv command may run 300 s (AUTOPILOT_CV_TIMEOUT_MS), under Hermes's 420 s tool deadline.
   assert.ok(pipeline["timeout"] > 300 && pipeline["timeout"] < 420, String(pipeline["timeout"]));
   for (const server of Object.values(job["mcp_servers"]) as Config[]) assert.notEqual(server["trust"], "untrusted");
@@ -122,18 +128,27 @@ test("MCP servers are the pipeline server and Playwright only, with a timeout th
 
 test("Hermes reaches Playwright MCP only through the pipeline server's redacting proxy", () => {
   const playwright = job["mcp_servers"]["playwright"];
-  assert.equal(playwright["url"], "http://127.0.0.1:8932/mcp");
+  assert.equal(playwright["url"], "http://pipeline:8932/mcp");
   assert.equal(playwright["url"], env["PLAYWRIGHT_MCP_URL"]);
   assert.equal(new URL(playwright["url"]).host, env["AUTOPILOT_BROWSER_PROXY"]);
   assert.notEqual(new URL(playwright["url"]).host, new URL(env["AUTOPILOT_BROWSER_UPSTREAM"] as string).host);
   // The proxy cannot hide a password the page script reads back: those tools are left out.
   assert.deepEqual(playwright["tools"]["exclude"], ["browser_evaluate", "browser_run_code", "browser_install"]);
 
-  // Pointed at the browser container directly, the installer refuses and writes nothing.
-  for (const url of ["http://browser:8931/mcp", "http://browser:8932/mcp", "http://127.0.0.1:8931/mcp"]) {
+  // Pointed at the browser container directly, or at anything but the proxy in the pipeline
+  // container, the installer refuses and writes nothing, even when AUTOPILOT_BROWSER_PROXY
+  // is changed to match.
+  const bypasses: Record<string, string>[] = [
+    ...["http://browser:8931/mcp", "http://browser:8932/mcp", "http://127.0.0.1:8931/mcp", "http://127.0.0.1:8932/mcp", "http://pipeline:8931/mcp"].map((url) => ({ PLAYWRIGHT_MCP_URL: url })),
+    { PLAYWRIGHT_MCP_URL: "http://browser:8931/mcp", AUTOPILOT_BROWSER_PROXY: "browser:8931" },
+    { PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp", AUTOPILOT_BROWSER_PROXY: "127.0.0.1:8932" },
+    { PLAYWRIGHT_MCP_URL: "http://browser:8932/mcp", AUTOPILOT_BROWSER_PROXY: "browser:8932" },
+  ];
+  for (const bypass of bypasses) {
+    const url = JSON.stringify(bypass);
     const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
     try {
-      const run = install(other, { ...env, PLAYWRIGHT_MCP_URL: url });
+      const run = install(other, { ...env, ...bypass });
       assert.notEqual(run.status, 0, url);
       assert.match(run.output, /browser proxy/);
       assert.ok(!existsSync(join(other, "profiles/job-autopilot/config.yaml")), url);
@@ -147,11 +162,21 @@ test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling bac
   assert.equal(job["model"]["provider"], "lisa");
   assert.equal(job["model"]["default"], "lisa-pro");
   const lisa = job["providers"]["lisa"];
-  assert.equal(lisa["base_url"], "http://127.0.0.1:4100/v1");
+  assert.equal(lisa["base_url"], "http://pipeline:4100/v1");
   assert.equal(lisa["request_timeout_seconds"], 300);
   assert.equal(lisa["key_env"], undefined);
   assert.deepEqual(job["fallback_providers"], [{ provider: "lisa", model: "lisa-vision" }]);
   assert.deepEqual(Object.keys(job["providers"]), ["lisa"]);
+
+  // Pointed at LISA itself (which would need the key in the agent container), refused.
+  const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
+  try {
+    const run = install(other, { ...env, AUTOPILOT_MODEL_URL: "https://chat-1.ki-awz.iisys.de/api/v1" });
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /LISA proxy in the pipeline container/);
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
 });
 
 test("delegation: up to 8 children, depth 1, a child's approval prompt is denied", () => {
@@ -162,24 +187,27 @@ test("delegation: up to 8 children, depth 1, a child's approval prompt is denied
   assert.equal(d["subagent_auto_approve"], false);
 });
 
-test("secrets reach the pipeline server as references to the container environment, never as values in a file", () => {
-  const forwarded = job["mcp_servers"]["pipeline"]["env"] as Record<string, string>;
-  for (const [name, value] of Object.entries(forwarded)) assert.equal(value, `\${${name}}`, name);
-  // Every pipeline setting the container has, the three pipeline secrets among them, and
-  // the egress proxy for the pipeline's own calls to LISA and Mailflare.
-  for (const name of Object.keys(env).filter((n) => n.startsWith("AUTOPILOT_") || n.startsWith("MAILFLARE_"))) {
-    assert.ok(name in forwarded, `${name} is forwarded to the pipeline server`);
-  }
-  // (PLAYWRIGHT_BROWSERS_PATH, from the Hermes base image, goes too when it is set.)
-  for (const name of ["HTTPS_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY"]) assert.ok(name in forwarded, name);
-  // Hermes's own sign-in secrets are not the pipeline's.
-  assert.ok(!("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD" in forwarded));
-
+test("the agent container holds no LISA, Mailflare or vault secret; the token is written only as a reference", () => {
+  for (const secret of PIPELINE_SECRETS) assert.ok(!(secret in env), `the agent container receives ${secret}`);
+  assert.equal(job["mcp_servers"]["pipeline"]["headers"]["Authorization"], "Bearer ${AUTOPILOT_PIPELINE_TOKEN}");
   for (const file of files(home)) {
     const text = readFileSync(file, "utf8");
     for (const secret of SECRETS) assert.ok(!text.includes(`fake-secret-${secret}`), `${secret} written to ${file}`);
   }
   for (const secret of SECRETS) assert.ok(!installOutput.includes(`fake-secret-${secret}`), `${secret} printed`);
+
+  // Without the token the pipeline would refuse every call: the installer refuses first.
+  const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
+  try {
+    const noToken = { ...env };
+    delete noToken["AUTOPILOT_PIPELINE_TOKEN"];
+    const run = install(other, noToken);
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /AUTOPILOT_PIPELINE_TOKEN/);
+    assert.ok(!existsSync(join(other, "profiles/job-autopilot/config.yaml")));
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
 });
 
 test("skills: the orchestration skill and the Resumes apply skill are linked read-only, never copied", () => {
@@ -218,23 +246,25 @@ test("the gateway serves the job profile, which the container writes at every st
   assert.equal(readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8"), before);
 });
 
-test("the pipeline server can move to its own container (#52): an HTTP MCP endpoint with a token reference", () => {
+test("outside Docker (development) the pipeline server is a stdio subprocess, its settings passed as references", () => {
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
-    const run = install(other, {
-      ...env,
-      AUTOPILOT_PIPELINE_MCP_URL: "http://pipeline:8930/mcp",
-      AUTOPILOT_MODEL_URL: "http://pipeline:4100/v1",
-      PLAYWRIGHT_MCP_URL: "http://pipeline:8932/mcp",
-      AUTOPILOT_BROWSER_PROXY: "pipeline:8932",
-    });
+    const local: Record<string, string> = {
+      AUTOPILOT_APP: "/opt/autopilot",
+      PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp",
+      AUTOPILOT_BROWSER_UPSTREAM: "http://browser:8931",
+      AUTOPILOT_LISA_KEY: "fake-secret-lisa",
+      HTTPS_PROXY: "http://egress:3128",
+    };
+    const run = install(other, local);
     assert.equal(run.status, 0, run.output);
     const config = parse(readFileSync(join(other, "profiles/job-autopilot/config.yaml"), "utf8")) as Config;
-    assert.deepEqual(config["mcp_servers"]["pipeline"]["url"], "http://pipeline:8930/mcp");
-    assert.deepEqual(config["mcp_servers"]["pipeline"]["headers"], { Authorization: "Bearer ${AUTOPILOT_PIPELINE_TOKEN}" });
-    assert.equal(config["mcp_servers"]["pipeline"]["env"], undefined);
-    assert.equal(config["providers"]["lisa"]["base_url"], "http://pipeline:4100/v1");
-    assert.equal(config["mcp_servers"]["playwright"]["url"], "http://pipeline:8932/mcp");
+    const pipeline = config["mcp_servers"]["pipeline"];
+    assert.equal(pipeline["command"], "node");
+    assert.deepEqual(pipeline["args"], ["/opt/autopilot/src/pipeline/main.ts"]);
+    assert.deepEqual(pipeline["env"], { AUTOPILOT_APP: "${AUTOPILOT_APP}", AUTOPILOT_BROWSER_UPSTREAM: "${AUTOPILOT_BROWSER_UPSTREAM}", AUTOPILOT_LISA_KEY: "${AUTOPILOT_LISA_KEY}", HTTPS_PROXY: "${HTTPS_PROXY}" });
+    assert.equal(config["providers"]["lisa"]["base_url"], "http://127.0.0.1:4100/v1");
+    for (const file of files(other)) assert.ok(!readFileSync(file, "utf8").includes("fake-secret-lisa"));
   } finally {
     rmSync(other, { recursive: true, force: true });
   }

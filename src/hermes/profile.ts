@@ -124,7 +124,11 @@ export function inertProfile(): Config {
   return { ...lockedDown([]), mcp_servers: {}, skills: { creation_nudge_interval: 0 } };
 }
 
-/** Why a job profile must not be written: Playwright not behind the proxy, or a host-acting toolset left on. */
+/**
+ * Why a job profile must not be written: Playwright not behind the proxy (over HTTP: not the
+ * proxy in the pipeline container), the model not the pipeline's LISA proxy, the pipeline
+ * called without its token, or a host-acting toolset left on.
+ */
 export function checkJobProfile(config: Config, expect: { browserProxy: string; browserUpstream: string | undefined }): string[] {
   const problems: string[] = [];
   const servers = (config["mcp_servers"] ?? {}) as Record<string, Config>;
@@ -138,7 +142,31 @@ export function checkJobProfile(config: Config, expect: { browserProxy: string; 
       problems.push(`Playwright MCP must be the pipeline's browser proxy (${expect.browserProxy}), not ${url.host}`);
     }
     const upstream = parseUrl(expect.browserUpstream);
-    if (upstream && url.host === upstream.host) problems.push(`Playwright MCP points at the browser container (${url.host}), past the browser proxy`);
+    if (upstream && (url.host === upstream.host || url.hostname === upstream.hostname)) {
+      problems.push(`Playwright MCP points at the browser container (${url.host}), past the browser proxy`);
+    }
+  }
+  // Over HTTP (#52) the browser proxy and the LISA proxy live in the pipeline container,
+  // and every pipeline call carries the token.
+  const pipeline = servers["pipeline"];
+  const pipelineUrl = parseUrl(pipeline?.["url"]);
+  if (pipeline && "url" in pipeline) {
+    if (!pipelineUrl) {
+      problems.push("the pipeline server has no valid URL");
+    } else {
+      if (url && url.hostname !== pipelineUrl.hostname) {
+        problems.push(`Playwright MCP must be the browser proxy in the pipeline container (${pipelineUrl.hostname}), not ${url.hostname}`);
+      }
+      const provider = ((config["providers"] as Record<string, Config> | undefined)?.["lisa"] ?? {}) as Config;
+      const model = parseUrl(provider["base_url"]);
+      if (!model || model.hostname !== pipelineUrl.hostname) {
+        problems.push(`the model must be the LISA proxy in the pipeline container (${pipelineUrl.hostname}), not ${model?.host ?? "nothing"}`);
+      }
+    }
+    const auth = ((pipeline["headers"] ?? {}) as Record<string, unknown>)["Authorization"];
+    if (typeof auth !== "string" || !/^Bearer \$\{[A-Z_][A-Z0-9_]*\}$/.test(auth)) {
+      problems.push("the pipeline server must be called with the bearer token, as a ${NAME} reference");
+    }
   }
   const disabled = ((config["agent"] as Config | undefined)?.["disabled_toolsets"] ?? []) as string[];
   for (const name of DISABLED_TOOLSETS) if (!disabled.includes(name)) problems.push(`toolset ${name} is not disabled`);
