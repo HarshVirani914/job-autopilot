@@ -869,6 +869,16 @@ registry:
 # How many jobs select_jobs keeps when it is called without a limit.
 batch_size: 15
 
+# Running selection (the pipelined run, issue #39): while discovery is still reading, a
+# job scoring at least early_select_score is selected as soon as it is scored, so it can
+# be drafted at once; never more than batch_size in all. select_jobs gives the slots left
+# to the best of the rest at the end. Leave it out to select only at the end.
+early_select_score: 0.9
+
+# Wall-clock minutes one discovery read may take. Sources not read by then carry over
+# to the next run and are read first.
+discovery_budget_minutes: 75
+
 # --- Rate limiting -------------------------------------------------------------------
 # Per-host limits for every adapter's requests. A 403 or 429 is retried after a
 # backoff (Retry-After when sent, else base_delay_ms doubled per attempt, capped at

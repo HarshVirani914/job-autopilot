@@ -54,6 +54,25 @@ export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = 
   skipped: [],
 };
 
+/**
+ * The pipelined run (issue #39): tailoring and applying may start on jobs that are
+ * ready while earlier stages are still open, so their tools also work in the phases
+ * from discovery up to their own. The run's phase is then the earliest stage still
+ * open; a stage's tools never work after its phase is completed.
+ */
+export const PIPELINED_PHASES: readonly Phase[] = ["tailoring", "applying"];
+
+/** The phases a tool of `phases` works in: those, and for a pipelined phase every phase from discovery up to it. */
+export function phasesAllowing(phases: readonly Phase[]): Phase[] {
+  const from = PHASES.indexOf("discovery");
+  const allowed = new Set<Phase>(phases);
+  for (const phase of phases) {
+    if (!PIPELINED_PHASES.includes(phase)) continue;
+    for (const earlier of PHASES.slice(from, PHASES.indexOf(phase))) allowed.add(earlier);
+  }
+  return PHASES.filter((p) => allowed.has(p));
+}
+
 export function nextPhase(phase: Phase): Phase | undefined {
   return PHASES[PHASES.indexOf(phase) + 1];
 }
