@@ -46,7 +46,7 @@ export interface Handed {
     submitButton: string[];
     captcha: string[];
   } | null;
-  staging: { documents: { id: string; name: string; path: string }[]; anlagen: { path: string }; letter: { text: string } | null } | null;
+  staging: { documents: { id: string; name: string; path: string }[]; warnings?: string[]; anlagen: { path: string }; letter: { text: string } | null } | null;
   personal: { field: string; status: string; value: string | null }[];
   setAside: { id: string; state: string; reason: string }[];
   wait: { reason: string; detail: string } | null;

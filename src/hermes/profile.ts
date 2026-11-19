@@ -96,6 +96,7 @@ export function jobProfile(o: JobProfileOptions): Config {
     },
     delegation: {
       max_concurrent_children: 8,
+      oneshot_max_children: 20,
       max_spawn_depth: 1,
       orchestrator_enabled: false,
       subagent_auto_approve: true,

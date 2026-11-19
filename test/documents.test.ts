@@ -54,6 +54,7 @@ interface Staging {
   roleType: string;
   documents: StagedDocument[];
   skipped: { id: string; reason: string }[];
+  warnings: string[];
   anlagen: { name: string; path: string; pages: number; order: string[] };
   letter: {
     language: string;
@@ -374,15 +375,26 @@ describe("stage_documents", () => {
       assert.deepEqual(filesIn(s.staging), []);
     });
 
-    test("refuses a missing document or one that is not a PDF", async (t) => {
+    test("leaves out a missing curated document with a warning, refuses a CV that is missing, and refuses a file that is not a PDF", async (t) => {
       const s = await tailoring(t);
       const id = await released();
       rmSync(join(s.documents, "enrollment.pdf"));
-      refused(await kit.h.call("stage_documents", { job_id: id }), /enrollment.*enrollment\.pdf.*not found/);
+      const staged = await stage(id);
+      assert.deepEqual(staged.documents.map((d) => d.id), ["cv", "cover-letter", "transcript", "deans-list", "techstaunch-letter"]);
+      assert.deepEqual(staged.skipped, [{ id: "enrollment", reason: "enrollment.pdf is not in the documents folder" }]);
+      assert.deepEqual(staged.warnings, ["Document enrollment: enrollment.pdf is not found in the documents folder; left out of the upload."]);
+      assert.ok(!staged.anlagen.order.includes("enrollment"));
 
+      const cv = join(s.resumes, "applications", "AcmeRobotics_WerkstudentMachineLearning", "cv.pdf");
+      const cvBytes = readFileSync(cv);
+      rmSync(cv);
+      refused(await kit.h.call("stage_documents", { job_id: id }), /cv.*cv\.pdf.*not found in the application folder/);
+      writeFileSync(cv, cvBytes);
+
+      cpSync(join(DOCUMENTS, "enrollment.pdf"), join(s.documents, "enrollment.pdf"));
       writeFileSync(join(s.documents, "enrollment.pdf"), "a scan, not a PDF");
       refused(await kit.h.call("stage_documents", { job_id: id }), /enrollment.*enrollment\.pdf.*not a PDF/);
-      assert.deepEqual(filesIn(s.staging), []);
+      assert.deepEqual(filesIn(s.staging), [id], "the refusals leave only the earlier staging");
     });
   });
 

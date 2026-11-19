@@ -350,7 +350,7 @@ acceptance_scratch() {
 }
 
 cmd_acceptance() {
-  local live=0 scratch="$runs/acceptance" message log version entry
+  local live=0 scratch="$runs/acceptance" message log version entry waited
   while [ $# -gt 0 ]; do
     case "$1" in
       --live) live=1; shift ;;
@@ -387,6 +387,14 @@ EOF
   fi
   # Keeps the Mac awake while Hermes works, until this script exits.
   if command -v caffeinate >/dev/null; then (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &); fi
+  # The agent container is healthy before its profile installer (03-job-autopilot-profile)
+  # has finished; wait up to ~60 s for the profile's config and .env.
+  waited=0
+  until acceptance_compose exec -T agent test -f /opt/data/profiles/job-autopilot/config.yaml -a -f /opt/data/profiles/job-autopilot/.env >/dev/null 2>&1; do
+    [ "$waited" -ge "${PROFILE_WAIT_SECONDS:-60}" ] && die "the Hermes profile job-autopilot was not installed within ${PROFILE_WAIT_SECONDS:-60} s"
+    sleep 2
+    waited=$((waited + 2))
+  done
   log="$scratch/hermes-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
   acceptance_compose exec -T -u hermes -e HOME=/opt/data agent \

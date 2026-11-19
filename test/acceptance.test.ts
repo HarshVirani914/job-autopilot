@@ -98,6 +98,9 @@ describe("acceptance configs", () => {
     ];
     assert.deepEqual(titles.filter((t) => !titlePasses(t, search)), [], "every mock posting passes the title filters");
     assert.ok(search.freshnessDays >= 3650);
+    const everyPosting = Object.values(DISCOVERY_POSTINGS).flat().length + BOARD_POSTINGS.linkedin.length + BOARD_POSTINGS.xing.length;
+    assert.ok(search.batchSize >= everyPosting, "the selection takes every mock posting, so no criterion's posting is cut by rank");
+    assert.equal(search.earlySelectScore, loadSearch(join(ROOT, "search.yml")).earlySelectScore, "early_select_score keeps its real value");
 
     const pipeline = loadPipelineConfig(paths.pipeline);
     assert.equal(pipeline.runWindow.enabled, false);

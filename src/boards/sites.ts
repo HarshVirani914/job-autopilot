@@ -75,6 +75,10 @@ export function withOrigin(site: Site, url: string, origins: SiteOrigins): strin
   const origin = origins[site];
   if (!origin) return url;
   const u = new URL(url);
+  // Already on the configured origin (and its path prefix): nothing to replace.
+  const o = URL.canParse(origin) ? new URL(origin) : null;
+  const prefix = o ? o.pathname.replace(/\/+$/, "") : "";
+  if (o && u.host === o.host && prefix !== "" && (u.pathname === prefix || u.pathname.startsWith(`${prefix}/`))) return url;
   return `${origin.replace(/\/+$/, "")}${u.pathname}${u.search}`;
 }
 

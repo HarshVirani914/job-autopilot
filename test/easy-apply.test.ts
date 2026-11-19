@@ -80,7 +80,7 @@ function posting(id: string): (typeof BOARD_POSTINGS.linkedin)[number] {
 }
 
 /** Reads LinkedIn job pages as the discovery agent does and records them; `companyLinks` false leaves company_apply_url out. */
-async function record(ids: string[], companyLinks = true): Promise<void> {
+async function record(ids: string[], companyLinks = true, urlOnMock = false): Promise<void> {
   const postings = [];
   for (const id of ids) {
     const p = posting(id);
@@ -89,7 +89,7 @@ async function record(ids: string[], companyLinks = true): Promise<void> {
     const company = companyLinks ? (/data-apply="company" href="([^"]+)"/.exec(body)?.[1] ?? null) : null;
     postings.push({
       id,
-      url: canonical,
+      url: urlOnMock ? mockUrl(canonical) : canonical,
       title: p.title,
       company: p.company,
       location: p.location,
@@ -247,6 +247,13 @@ async function submit(browser: AgentBrowser, handed: HandedJob): Promise<Record<
 }
 
 describe("LinkedIn Easy Apply", () => {
+  test("a posting recorded with the URL the agent saw on the configured board is handed out with that URL, the board path not doubled", async (t) => {
+    await applyingRun(t, kit, { env: env(t), discover: () => record(["4004"], true, true), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    assert.equal(handed.job.applyUrl, `${site.url}/boards/linkedin/jobs/view/4004/`);
+  });
+
   test("a LinkedIn-only posting is applied to through Easy Apply with the tailored CV, known questions answered and proof recorded", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record(["4002"]), jobs: 1 });
     const handed = await next();
