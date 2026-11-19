@@ -32,8 +32,10 @@ const DROP_RESPONSE = new Set(["content-length", "content-encoding", "transfer-e
 
 export interface ToolCallResult {
   isError: boolean;
-  /** The text content, with the vault's passwords removed. */
+  /** The text content, with the vault's passwords removed (unless the call asked for the raw text). */
   text: string;
+  /** The base64 data of the image content (a screenshot); images cannot be redacted. */
+  images: string[];
 }
 
 interface Session {
@@ -102,9 +104,10 @@ export class BrowserProxy {
 
   /**
    * Calls a Playwright MCP tool in the agent's own browser session. The answer comes to
-   * the pipeline only; the agent never sees it.
+   * the pipeline only; the agent never sees it. `redact: false` leaves the text as it is,
+   * for an answer the caller decodes and redacts itself (a base64 payload).
    */
-  async callTool(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
+  async callTool(name: string, args: Record<string, unknown>, options: { redact?: boolean } = {}): Promise<ToolCallResult> {
     const blocked = this.#hold();
     if (blocked) throw new AccountsError(blocked);
     const session = this.#session;
@@ -136,7 +139,13 @@ export class BrowserProxy {
     if (message.error) throw new AccountsError(`The browser refused ${name}.`);
     const content = message.result?.content ?? [];
     const text = content.map((c) => (c.type === "text" && typeof c.text === "string" ? c.text : "")).join("\n");
-    return { isError: message.result?.isError === true, text: redact(text, await this.#secrets()) };
+    const images = content.flatMap((c) => (c.type === "image" && typeof c.data === "string" ? [c.data] : []));
+    return { isError: message.result?.isError === true, text: options.redact === false ? text : redact(text, await this.#secrets()), images };
+  }
+
+  /** `text` with the vault's passwords replaced by <secret>. */
+  async scrub(text: string): Promise<string> {
+    return redact(text, await this.#secrets());
   }
 
   async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -295,7 +304,7 @@ export function redact(text: string, secrets: string[]): string {
 
 interface RpcMessage {
   id?: unknown;
-  result?: { content?: { type: string; text?: unknown }[]; isError?: boolean };
+  result?: { content?: { type: string; text?: unknown; data?: unknown }[]; isError?: boolean };
   error?: unknown;
 }
 

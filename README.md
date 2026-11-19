@@ -408,9 +408,12 @@ questions; an uncovered optional diversity question is answered by rule), and
 Submit button once: the time is stored before the click, a job is never cleared twice,
 and a job handed out again after a crash carries `submitClickedAt`, so the agent checks
 the page instead of submitting again. In a dry run `ready_to_submit` ends the job as
-`skipped` and Submit is never clicked. `record_submission` takes the final URL, the page
-and a screenshot: only the runbook's success rule makes it a submission. The screenshot
-and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
+`skipped` and Submit is never clicked. `record_submission` takes only the job id: the
+pipeline reads the URL and HTML of the page open in the agent's browser and takes a
+full-page PNG itself, through the agent's own session in the browser proxy (the page must
+be on the job's apply host or a runbook host, and the stored HTML has vault passwords
+replaced by `<secret>`). Only the runbook's success rule makes it a submission. The
+screenshot and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
 `runs/proof`), the job is `submitted`, and the tracker row becomes `Submitted` (channel
 `autopilot`) through the tracker script; a tracker failure is reported and the job stays
 submitted. `flag_job` hands a job to Harsh (`captcha`, `login`, `unknown-question`,

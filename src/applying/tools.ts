@@ -223,13 +223,10 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Record submission",
       description:
-        "After the Submit click: give the URL and HTML of the page you landed on and a screenshot. Success is decided by the runbook's rule, the URL or the page-state attribute, never by wording: a thank-you text on another page is refused, and then flag the job. On success the screenshot and confirmation page are saved as proof, the job is submitted and the tracker row becomes Submitted (channel autopilot); a tracker failure is reported but the job stays submitted. Refused in a dry run and before ready_to_submit.",
+        "After the Submit click, with the confirmation page open in the browser tab you work in: give only the job id. The pipeline reads the page's URL and HTML and takes a full-page screenshot itself, through your own browser session; you send neither. The page must be on the job's own site (refused otherwise). Success is decided by the runbook's rule, the URL or the page-state attribute, never by wording: a thank-you text on another page is refused, and then flag the job. On success the screenshot and the page's HTML (with any password replaced by <secret>) are saved as proof, the job is submitted and the tracker row becomes Submitted (channel autopilot); a tracker failure is reported but the job stays submitted. Refused in a dry run and before ready_to_submit.",
       inputSchema: {
         agent,
         job_id: jobId,
-        url: z.string().min(1),
-        page: z.string().min(1).describe("The page's HTML."),
-        screenshot,
       },
       outputSchema: {
         state: z.literal("submitted"),
@@ -238,8 +235,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
         tracker: trackerShape,
       },
     },
-    ({ agent, job_id, url, page, screenshot }) =>
-      guarded(() => result({ ...recordSubmission(store, deps, { agent, jobId: job_id, url, page, screenshot }) })),
+    ({ agent, job_id }) => guardedAsync(async () => result({ ...(await recordSubmission(store, deps, { agent, jobId: job_id })) })),
   );
 
   server.registerTool(
