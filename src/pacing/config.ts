@@ -48,6 +48,8 @@ export interface PipelineConfig {
    * the first. CVs, letters and application forms keep the profile's own address.
    */
   accounts: { address: string; reserve: string | null };
+  /** Discovery rounds a run may have (#87): after applying drains a round, start_round reads again. */
+  maxRounds: number;
 }
 
 /** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and 5 Easy Apply applications (#71), XING 5, StepStone and Indeed 10 each. */
@@ -63,6 +65,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   minGapSeconds: 20,
   maxGapSeconds: 60,
   accounts: { address: "jobs@harshvirani.dev", reserve: null },
+  maxRounds: 4,
 };
 
 export class PipelineConfigError extends Error {}
@@ -92,6 +95,7 @@ const schema = z.object({
     .object({ min_gap_seconds: z.number().min(0).optional(), max_gap_seconds: z.number().min(0).optional() })
     .optional(),
   accounts: z.object({ address: z.email().optional(), reserve: z.email().nullable().optional() }).optional(),
+  max_rounds: z.number().int().min(1).optional(),
 });
 
 /** Reads the config at `path`; a file that does not exist gives the defaults. */
@@ -153,6 +157,7 @@ export function loadPipelineConfig(path: string): PipelineConfig {
     minGapSeconds,
     maxGapSeconds,
     accounts,
+    maxRounds: raw.max_rounds ?? d.maxRounds,
   };
 }
 

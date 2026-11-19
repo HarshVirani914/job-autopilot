@@ -886,6 +886,14 @@ export class RunStore {
    */
   selectedCount(): number {
     const run = this.#openRun();
+    const { round, since } = this.round();
+    if (round > 1) {
+      // A later round (#87) has its own batch: the jobs selected since it began.
+      const moved = this.#db
+        .prepare("SELECT COUNT(DISTINCT job_id) AS n FROM job_moves WHERE run_id = ? AND state = 'selected' AND seq > ?")
+        .get(run.id, since) as { n: number };
+      return moved.n;
+    }
     const row = this.#db
       .prepare(
         `SELECT COUNT(*) AS n FROM jobs WHERE run_id = ? AND (state NOT IN ('discovered', 'filtered', 'skipped')
@@ -893,6 +901,32 @@ export class RunStore {
       )
       .get(run.id, run.id) as { n: number };
     return row.n;
+  }
+
+  /** A run's discovery round (1 for the first; the open run by default) and the last job move before it began. */
+  round(runId: string = this.#openRun().id): { round: number; since: number } {
+    const row = this.#db.prepare("SELECT round, round_seq FROM runs WHERE id = ?").get(runId) as { round: number; round_seq: number };
+    return { round: row.round, since: row.round_seq };
+  }
+
+  /**
+   * Starts another discovery round of the running run (#87): from phase applying back to
+   * discovery, with a fresh batch and every source to read again. The jobs of earlier
+   * rounds keep their states and are never selected again.
+   */
+  startRound(): Run {
+    const run = this.runningRunIn("applying");
+    if (run.phase !== "applying") throw new StateError(`Run ${run.id} is in phase ${run.phase}; a new round starts from phase applying.`);
+    const ts = this.#timestamp();
+    this.transaction(() => {
+      const top = (this.#db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM job_moves").get() as { n: number }).n;
+      this.#db
+        .prepare("UPDATE runs SET phase = 'discovery', round = round + 1, round_seq = ?, updated_at = ? WHERE id = ?")
+        .run(top, ts, run.id);
+      this.#db.prepare("DELETE FROM discovery_reads WHERE run_id = ?").run(run.id);
+      this.#notePhase(run.id, "discovery", ts);
+    });
+    return this.#mustGetRun(run.id);
   }
 
   /** Every job state change of a run, in order, with its time. */
@@ -1917,6 +1951,8 @@ export class RunStore {
       const columns = this.#db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
       if (!columns.some((c) => c.name === column)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     };
+    add("runs", "round", "INTEGER NOT NULL DEFAULT 1");
+    add("runs", "round_seq", "INTEGER NOT NULL DEFAULT 0");
     add("jobs", "reason", "TEXT");
     add("jobs", "change", "TEXT");
     add("jobs", "score", "REAL");

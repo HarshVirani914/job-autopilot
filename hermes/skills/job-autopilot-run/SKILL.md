@@ -50,7 +50,17 @@ open; call `complete_phase` with the `phase` you finished, then `get_status` to 
    discovery or selection, finish those steps yourself (as in the browser brief). If
    selected jobs are left, delegate tailoring tasks again. Then `gate_jobs`, and
    `complete_phase` tailoring. If released jobs are left, delegate `browser-1` again with
-   only its applying loop. Then `complete_phase` applying.
+   only its applying loop. Then the next round (below).
+
+### Rounds
+
+Discovery stops by itself once batch_size jobs are selected (`get_discovery` state
+`batch-full`; it completes discovery and selection), so applying never waits for a slow
+board. When the round's applying is done, call `start_round`. If `started` is true the
+run is back in phase discovery: go through this section again from step 1 (the new round
+reads the sources left unread first and selects only new postings). If `started` is
+false (no new jobs, caps used up or max_rounds reached), `complete_phase` applying and
+report.
 
 Tailoring brief:
 
@@ -99,10 +109,15 @@ time. In a run resumed in phase applying, delegate `browser-1` with its loop onl
 
 ### Job boards
 
-`get_board_searches`, then read each board's search pages and job pages as it
-describes (`use_site` before every page) and hand the postings to
-`record_board_postings`. This works only in phase discovery: skip a board you cannot
-finish before discovery is complete.
+`get_board_searches`, then read each board's search pages as it describes (`use_site`
+before every page). From each results page take every card's id, title, company and
+location, and hand them all to `check_board_listings` in one call; open only the job
+pages it marks `open` (`use_site` first) and hand those postings to
+`record_board_postings`, several at a time. Scroll a results page to its end before
+moving on, so one view covers the whole page. Call `get_board_searches` again before
+each new search: when its `stop` is set, discovery is complete (the batch is full);
+stop reading the boards at once and go on with applying. This works only in phase
+discovery.
 
 ### Applying to one job
 
