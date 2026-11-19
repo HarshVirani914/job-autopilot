@@ -50,6 +50,8 @@ const schema = z.object({
     })
     .optional(),
   batch_size: z.number().int().min(1),
+  early_select_score: unit.optional(),
+  discovery_budget_minutes: z.number().positive().default(75),
   rate_limit: z
     .object({
       concurrency: z.number().int().min(1),
@@ -90,6 +92,14 @@ export interface SearchConfig {
   angleKeywords: Record<string, string[]>;
   titleSimilarity: number;
   batchSize: number;
+  /**
+   * Running selection: a job scoring at least this is selected as soon as it is scored,
+   * while discovery is still reading, until batch_size jobs are selected. null (the
+   * default) selects only at the end of discovery.
+   */
+  earlySelectScore: number | null;
+  /** Wall-clock minutes a discovery read may take; sources not read by then carry over to the next run. */
+  discoveryBudgetMinutes: number;
   /** Per-host limits for every adapter's requests (rate_limit, each field defaulted). */
   limits: HostLimits;
   /** Boards on different hosts read at once; boards sharing a host are read in turn. */
@@ -137,6 +147,8 @@ export function loadSearch(path: string): SearchConfig {
     angleKeywords: s.scoring.angles.keywords,
     titleSimilarity: s.dedupe.title_similarity,
     batchSize: s.batch_size,
+    earlySelectScore: s.early_select_score ?? null,
+    discoveryBudgetMinutes: s.discovery_budget_minutes,
     limits: {
       concurrency: s.rate_limit?.concurrency ?? DEFAULT_LIMITS.concurrency,
       requestsPerSecond: s.rate_limit?.requests_per_second ?? DEFAULT_LIMITS.requestsPerSecond,

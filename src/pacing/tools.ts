@@ -35,6 +35,9 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_site_limits",
   "report_site_warning",
   "get_lisa",
+  // The pipelined run's progress and timings (issue #39): reading only.
+  "get_discovery",
+  "get_run_timings",
   "lookup_answer",
   "get_personal_field",
   "get_form_values",

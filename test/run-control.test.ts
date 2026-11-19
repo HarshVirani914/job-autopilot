@@ -54,6 +54,7 @@ describe("run control tools", () => {
       "get_account",
       "get_application",
       "get_board_searches",
+      "get_discovery",
       "get_draft",
       "get_form_values",
       "get_lisa",
@@ -61,6 +62,7 @@ describe("run control tools", () => {
       "get_registry",
       "get_replies",
       "get_run_summary",
+      "get_run_timings",
       "get_site_limits",
       "get_status",
       "get_verification",
@@ -85,11 +87,13 @@ describe("run control tools", () => {
       "run_retention",
       "select_jobs",
       "stage_documents",
+      "start_discovery",
       "start_run",
       "stop_run",
       "use_reserve_address",
       "use_site",
       "validate_registry",
+      "wait",
     ]);
   });
 

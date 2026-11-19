@@ -12,7 +12,7 @@ export interface Lisa {
   proxy: LisaProxy;
 }
 
-export const WAIT_REASONS = ["lisa-down", "parallel-limit"] as const;
+export const WAIT_REASONS = ["lisa-down", "parallel-limit", "upstream"] as const;
 
 export interface NextJobWait {
   reason: (typeof WAIT_REASONS)[number];

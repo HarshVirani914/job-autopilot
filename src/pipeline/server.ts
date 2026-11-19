@@ -59,8 +59,10 @@ import {
   type TailoringConfig,
 } from "../tailoring/tailor.ts";
 import { nextJobWait, WAIT_REASONS, type Lisa } from "../lisa/run.ts";
+import { BackgroundDiscovery, registerFlowTools } from "./flow.ts";
 import { JOB_STATES, PHASES, RUN_STATUSES, type JobState } from "./states.ts";
 import { StateError, type Run, type RunStore } from "./store.ts";
+import { tailoringUpstreamWait } from "./upstream.ts";
 
 const runShape = {
   id: z.string(),
@@ -143,6 +145,9 @@ const discoveryOutput = {
       error: z.string().nullable(),
     }),
   ),
+  outcome: z.enum(["done", "out-of-time"]),
+  budgetMinutes: z.number(),
+  unread: z.array(z.object({ system: z.enum(SOURCES), board: z.string() })),
 };
 
 const registryEntryShape = {
@@ -350,6 +355,7 @@ export function createPipelineServer(
   // Before any tool is registered: outside the run window every tool but a few is refused.
   gateByRunWindow(server, store, pacing);
   const limiters = new RunLimiters();
+  const background = new BackgroundDiscovery();
   const retention: RetentionConfig = {
     proofDir: applying.proofDir,
     stagingDir: staging.stagingDir,
@@ -401,7 +407,12 @@ export function createPipelineServer(
       inputSchema: { reason: z.string().optional() },
       outputSchema: runOutput,
     },
-    ({ reason }) => guarded(() => runResult(store.stopRun(reason ?? null))),
+    ({ reason }) =>
+      guarded(() => {
+        const run = store.stopRun(reason ?? null);
+        background.halt();
+        return runResult(run);
+      }),
   );
 
   server.registerTool(
@@ -430,7 +441,16 @@ export function createPipelineServer(
       inputSchema: { phase: z.enum(PHASES) },
       outputSchema: runOutput,
     },
-    ({ phase }) => guarded(() => runResult(store.completePhase(phase))),
+    ({ phase }) =>
+      guarded(() => {
+        const open = store.latestRun();
+        if (phase === "discovery" && open && background.reading(open.id)) {
+          throw new StateError(
+            `Discovery of run ${open.id} is still reading in the background (get_discovery); wait for it to finish, or stop_run.`,
+          );
+        }
+        return runResult(store.completePhase(phase));
+      }),
   );
 
   server.registerTool(
@@ -459,7 +479,7 @@ export function createPipelineServer(
     {
       title: "Run discovery",
       description:
-        "In phase discovery: fetch job boards and Bundesagentur searches (the given ones, or by default the sources and bundesagentur searches in search.yml plus the registry boards with source manual or discovered that are not pruned), store each posting and add it to the run as a discovered job. The same posting on several sources becomes one job. A job the tracker already has (same or near-duplicate role at the same company) is skipped. A job that fails a hard filter (search titles and exclusions, freshness, location, on-site rules, start date, study end, German above the allowed level) is filtered with the reason. The rest get a weighted score with a breakdown, shown by get_status. Calling it again adds postings the run does not have yet, evaluates changed postings again and skips jobs whose posting is gone from its board. Every request goes through a per-host limiter (rate_limit in search.yml): 403 and 429 are retried with backoff, and a bot wall stops that host for the rest of the run. Each read of a registry board counts as its validation, and a posting whose apply URL names another board the registry can read adds that board to the registry as discovered (listed per board under discovered), so the next default call reads it. A board that cannot be read, or only partly, is reported with its error and does not fail the call; the Bundesagentur API is unofficial and is read at low volume (v6 search, v4 when v6 fails). Without sources, the collected set the scheduled collection made (downloaded before the run) is used when it is at most 12 hours old: each source it read completely is stored from it (origin collected), and only the others (not in the set, failed, partly read or skipped, as Workday is by the scheduled collection) are read now (origin local). collection says whether the set was fresh, missing, invalid or stale; when it is not fresh every source is read now. Given sources are always read now.",
+        "In phase discovery: fetch job boards and Bundesagentur searches (the given ones, or by default the sources and bundesagentur searches in search.yml plus the registry boards with source manual or discovered that are not pruned), store each posting and add it to the run as a discovered job. The same posting on several sources becomes one job. A job the tracker already has (same or near-duplicate role at the same company) is skipped. A job that fails a hard filter (search titles and exclusions, freshness, location, on-site rules, start date, study end, German above the allowed level) is filtered with the reason. The rest get a weighted score with a breakdown, shown by get_status. Calling it again adds postings the run does not have yet, evaluates changed postings again and skips jobs whose posting is gone from its board. Every request goes through a per-host limiter (rate_limit in search.yml): 403 and 429 are retried with backoff, and a bot wall stops that host for the rest of the run. Each read of a registry board counts as its validation, and a posting whose apply URL names another board the registry can read adds that board to the registry as discovered (listed per board under discovered), so the next default call reads it. A board that cannot be read, or only partly, is reported with its error and does not fail the call; the Bundesagentur API is unofficial and is read at low volume (v6 search, v4 when v6 fails). Without sources, the collected set the scheduled collection made (downloaded before the run) is used when it is at most 12 hours old: each source it read completely is stored from it (origin collected), and only the others (not in the set, failed, partly read or skipped, as Workday is by the scheduled collection) are read now (origin local). collection says whether the set was fresh, missing, invalid or stale; when it is not fresh every source is read now. Given sources are always read now. Each board is stored as soon as its read finishes; with early_select_score in search.yml a job scoring at least that is selected at once (up to batch_size). The read stops after discovery_budget_minutes (search.yml, default 75): outcome out-of-time lists the sources not read under unread, and the next run reads them first. For the pipelined run use start_discovery, which reads in the background.",
       inputSchema: {
         sources: z
           .array(z.object({ system: z.enum(SOURCES), board: z.string().min(1), company: z.string().min(1).optional() }))
@@ -473,14 +493,30 @@ export function createPipelineServer(
     },
     async ({ sources }) =>
       guardedAsync(async () => {
+        const read = store.latestRun();
+        if (read && background.reading(read.id)) {
+          throw new StateError(`Discovery of run ${read.id} is reading in the background (start_discovery); follow it with get_discovery.`);
+        }
         if (sources !== undefined) {
-          const boards = await runDiscovery(store, sources, discovery, limiters);
-          return result({ collection: { status: "not-used", collectedAt: null, detail: "sources were given" }, boards });
+          const { boards, outcome, budgetMinutes, unread } = await runDiscovery(store, sources, discovery, limiters);
+          return result({
+            collection: { status: "not-used", collectedAt: null, detail: "sources were given" },
+            boards,
+            outcome,
+            budgetMinutes,
+            unread: unread.map((s) => ({ system: s.system, board: s.board })),
+          });
         }
         store.runningRunIn("discovery");
         const { set, ...collection } = loadCollection(discovery.collectedPath, discovery.now());
-        const boards = await runDiscovery(store, configuredSources(discovery, store), discovery, limiters, set);
-        return result({ collection, boards });
+        const done = await runDiscovery(store, configuredSources(discovery, store), discovery, limiters, { collected: set });
+        return result({
+          collection,
+          boards: done.boards,
+          outcome: done.outcome,
+          budgetMinutes: done.budgetMinutes,
+          unread: done.unread.map((s) => ({ system: s.system, board: s.board })),
+        });
       }),
   );
 
@@ -489,7 +525,7 @@ export function createPipelineServer(
     {
       title: "Select jobs",
       description:
-        "In phase selection: keep the top limit discovered jobs (default: batch_size in search.yml) as selected and skip the rest with their rank. Ranked by score, then newest posting. Calling it again changes nothing.",
+        "In phase selection: keep the top limit discovered jobs (default: batch_size in search.yml) as selected and skip the rest with their rank. Ranked by score, then newest posting. Jobs already selected count toward the limit wherever they are now (selected early during discovery, drafting, applied to), so it fills only the slots left and calling it again changes nothing.",
       inputSchema: { limit: z.number().int().min(1).optional() },
       outputSchema: selectionOutput,
     },
@@ -574,7 +610,7 @@ export function createPipelineServer(
     {
       title: "Next job to draft",
       description:
-        "In phase tailoring: hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left. The job comes with its posting text and its application folder under the Resumes root (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
+        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder under the Resumes root (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
       inputSchema: { agent },
       outputSchema: nextJobOutput,
     },
@@ -583,7 +619,8 @@ export function createPipelineServer(
         store.runningRunIn("tailoring");
         const wait = lisa ? nextJobWait(store, lisa.controller, agent) : null;
         if (wait) return result({ job: null, resumed: false, wait });
-        return result({ ...nextJob(store, tailoring, agent), wait: null });
+        const next = nextJob(store, tailoring, agent);
+        return result({ ...next, wait: next.job === null ? tailoringUpstreamWait(store) : null });
       }),
   );
 
@@ -741,7 +778,7 @@ export function createPipelineServer(
     {
       title: "Gate drafted jobs",
       description:
-        "In phase tailoring or applying: apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for Harsh to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for Harsh with the reasons, and written to the tracker through the Resumes tracker script as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
+        "In phase tailoring or applying, or earlier from phase discovery on (the pipelined run): apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for Harsh to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for Harsh with the reasons, and written to the tracker through the Resumes tracker script as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
       outputSchema: {
         jobs: z.array(
           z.object({
@@ -811,6 +848,7 @@ export function createPipelineServer(
   registerReplyTools(server, store, accountsDeps);
   registerSiteTools(server, store, pacing);
   registerBoardTools(server, store, { discovery, pacing, origins: applying.origins });
+  registerFlowTools(server, store, { discovery, limiters, background });
   server.registerTool(
     "get_lisa",
     {

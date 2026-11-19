@@ -200,10 +200,22 @@ describe("next_job", () => {
     for (const folder of folders.values()) assert.ok(folder.split("/")[1]!.length < 40, folder);
   });
 
-  test("works only in phase tailoring", async (t) => {
+  test("works from phase discovery on: before tailoring it asks the agent to wait while no job is selected", async (t) => {
     await kit.startServer({ AUTOPILOT_RESUMES: resumesCopy(t) });
-    await kit.startInDiscovery();
-    refused(await kit.h.call("next_job", { agent: "agent-1" }), /this tool works in phase tailoring/);
+    await kit.ok("start_run");
+    refused(await kit.h.call("next_job", { agent: "agent-1" }), /phase warm-up; this tool works in phase tailoring, or earlier from phase discovery on/);
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    const data = await kit.ok("next_job", { agent: "agent-1" });
+    assert.equal(data["job"], null);
+    assert.deepEqual(data["wait"], {
+      reason: "upstream",
+      detail: "No selected job is waiting; the run is still in phase discovery, so more jobs may be selected. Ask again later.",
+      retryAfterSeconds: 60,
+    });
+    await kit.finishRun();
+    await kit.ok("start_run");
+    for (const phase of ["warm-up", "discovery", "selection", "tailoring"]) await kit.ok("complete_phase", { phase });
+    refused(await kit.h.call("next_job", { agent: "agent-1" }), /phase applying; this tool works in phase tailoring/);
   });
 });
 

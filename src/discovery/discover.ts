@@ -3,7 +3,8 @@
 // the open run, then keep the top N by score.
 
 import { boardKeyOf, type CollectedBoard, type CollectedSet } from "../collect/set.ts";
-import type { RegistryEntry, RegistryFilter, RunStore } from "../pipeline/store.ts";
+import type { JobState } from "../pipeline/states.ts";
+import { StateError, type RegistryEntry, type RegistryFilter, type RunStore } from "../pipeline/store.ts";
 import { mergeKey } from "./dedupe.ts";
 import { hardFilterReason, titlePasses } from "./filters.ts";
 import { boardHost, DEFAULT_APIS, fetchBoard } from "./adapters.ts";
@@ -120,7 +121,8 @@ export function discoveryContext(config: DiscoveryConfig): DiscoveryContext {
  * The sources run_discovery uses when it is given none: the boards in search.yml, the
  * registry's boards listed by hand (companies.yml, read again first) or discovered
  * from postings that are not pruned, then the Bundesagentur searches. Boards only the
- * seed lists name are candidates and are not read.
+ * seed lists name are candidates and are not read. Sources an earlier run did not read
+ * before its time budget ran out come first, oldest first.
  */
 export function configuredSources(config: DiscoveryConfig, store: RunStore): SourceRef[] {
   const search = loadSearch(config.searchPath);
@@ -135,11 +137,18 @@ export function configuredSources(config: DiscoveryConfig, store: RunStore): Sou
       registry.push({ system: e.system, board: e.board, ...(e.company === null ? {} : { company: e.company }) });
     }
   }
-  return [
+  const sources = [
     ...search.sources,
     ...registry,
     ...search.bundesagenturSearches.map((board) => ({ system: "bundesagentur" as const, board })),
   ];
+  const carried = new Map(store.carriedOver().map((c, i) => [c.key, i]));
+  const rank = (s: SourceRef): number => carried.get(boardKeyOf(s.system, s.board)) ?? carried.size;
+  // A stable sort: the rest keep their order.
+  return sources
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
+    .map(({ s }) => s);
 }
 
 /** The batch size select_jobs uses when it is given no limit. */
@@ -147,55 +156,136 @@ export function configuredBatchSize(config: DiscoveryConfig): number {
   return loadSearch(config.searchPath).batchSize;
 }
 
+export interface DiscoveryResult {
+  /** One report per source read, in the order the sources were given. */
+  boards: BoardReport[];
+  /** Sources not read before the time budget ran out; the next run reads them first. */
+  unread: SourceRef[];
+  /** done: every source was read; out-of-time: the budget ran out first. */
+  outcome: "done" | "out-of-time";
+  budgetMinutes: number;
+}
+
+export interface DiscoveryOptions {
+  /** The collected set the scheduled collection made, when it is fresh. */
+  collected?: CollectedSet | null;
+  /** Called with each board's report as soon as the board is stored. */
+  onBoard?: (report: BoardReport) => void;
+  /** Aborting halts the read as a stop does: nothing more is stored. */
+  signal?: AbortSignal;
+}
+
 /**
  * Reads each board through the run's limiter (from `limiters`), so a host stopped
  * after a bot wall stays stopped for later calls in the same run. Boards on different
  * hosts are fetched at once (parallel_boards at most); boards on one host are fetched
- * in the given order, so a bot wall still stops the ones after it. Results are stored
- * in the given order whatever order the fetches finish in, so which posting a job
- * keeps as its own does not depend on timing.
+ * in the given order, so a bot wall still stops the ones after it. Each board is
+ * stored as soon as its read finishes, so its jobs are scored (and, with
+ * early_select_score, selected) while slower boards are still being read; the reports
+ * keep the given order.
  *
  * With a collected set, a source the set read completely is stored from the set, with
  * the first-seen and last-seen times the collection gave; the others (not in the set,
  * or failed there) are read now.
+ *
+ * The read stops after discovery_budget_minutes of wall-clock time: reads still running
+ * are dropped, and every source not read by then is carried over, so the next run reads
+ * it first.
  */
 export async function runDiscovery(
   store: RunStore,
   sources: SourceRef[],
   config: DiscoveryConfig,
   limiters: RunLimiters,
-  collected: CollectedSet | null = null,
-): Promise<BoardReport[]> {
+  options: DiscoveryOptions = {},
+): Promise<DiscoveryResult> {
   const run = store.runningRunIn("discovery");
   const ctx = discoveryContext(config);
+  const budgetMinutes = ctx.search.discoveryBudgetMinutes;
+  const session = store.startDiscoverySession(run.id, sources.length);
+  const reports: (BoardReport | null)[] = sources.map(() => null);
+  const finish = (outcome: string): void => {
+    const read = reports.filter((r) => r !== null).length;
+    store.endDiscoverySession(session, { read, unread: sources.length - read, outcome });
+  };
+  const halted = (): StateError => new StateError(`Discovery of run ${run.id} was halted: the run was stopped.`);
 
   const complete = new Map<string, CollectedBoard>();
-  for (const b of collected?.boards ?? []) if (b.error === null) complete.set(boardKeyOf(b.system, b.board), b);
+  for (const b of options.collected?.boards ?? []) if (b.error === null) complete.set(boardKeyOf(b.system, b.board), b);
   const fromSet = sources.map((s) => complete.get(boardKeyOf(s.system, s.board)) ?? null);
-  const local = sources.filter((_, i) => fromSet[i] === null);
 
-  const adapter = adapterContext(store, ctx.search, config, limiters.for(run.id, ctx.search.limits), ctx.now);
-  const fetched = fetchInParallel(local, ctx.search.parallelBoards, (s) => boardHost(s.system, s.board, config.apis), (s) =>
-    fetchBoard(s.system, s.board, adapter),
-  );
+  const storeOne = (i: number, read: BoardResult, set: CollectedBoard | null): void => {
+    // Checked again after each fetch: a stop that arrived meanwhile wins.
+    store.runningRunIn("discovery");
+    if (options.signal?.aborted) throw halted();
+    const source = sources[i] as SourceRef;
+    const seen = set === null ? null : new Map(set.postings.map((p) => [p.id, { firstSeen: p.firstSeen, lastSeen: p.lastSeen }]));
+    const report = storeBoard(store, source, withCompany(read, source.company), ctx, seen);
+    report.discovered = noteInRegistry(store, source, read, ctx.search.pruneAfter);
+    store.markSourceRead(run.id, boardKeyOf(source.system, source.board));
+    reports[i] = report;
+    options.onBoard?.(report);
+  };
 
-  const reports: BoardReport[] = [];
-  let next = 0;
+  let outcome: DiscoveryResult["outcome"] = "done";
   try {
-    for (const [i, source] of sources.entries()) {
-      const set = fromSet[i] ?? null;
-      const read: BoardResult = set === null ? await (fetched.results[next++] as Promise<BoardResult>) : collectedRead(set);
-      // Checked again after the fetch: a stop that arrived meanwhile wins.
-      store.runningRunIn("discovery");
-      const seen = set === null ? null : new Map(set.postings.map((p) => [p.id, { firstSeen: p.firstSeen, lastSeen: p.lastSeen }]));
-      const report = storeBoard(store, source, withCompany(read, source.company), ctx, seen);
-      report.discovered = noteInRegistry(store, source, read, ctx.search.pruneAfter);
-      reports.push(report);
+    // The collected set's boards first: there is nothing to wait for.
+    for (const [i, set] of fromSet.entries()) if (set !== null) storeOne(i, collectedRead(set), set);
+
+    const local = sources.flatMap((_, i) => (fromSet[i] === null ? [i] : []));
+    const adapter = adapterContext(store, ctx.search, config, limiters.for(run.id, ctx.search.limits), ctx.now);
+    const fetched = fetchInParallel(
+      local,
+      ctx.search.parallelBoards,
+      (i) => boardHost((sources[i] as SourceRef).system, (sources[i] as SourceRef).board, config.apis),
+      (i) => fetchBoard((sources[i] as SourceRef).system, (sources[i] as SourceRef).board, adapter),
+    );
+    try {
+      outcome = await new Promise<DiscoveryResult["outcome"]>((resolve, reject) => {
+        let left = local.length;
+        let settled = false;
+        const settle = (done: () => void): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          options.signal?.removeEventListener("abort", onAbort);
+          done();
+        };
+        const timer = setTimeout(() => settle(() => resolve("out-of-time")), budgetMinutes * 60_000);
+        const onAbort = (): void => settle(() => reject(halted()));
+        if (options.signal?.aborted) return onAbort();
+        options.signal?.addEventListener("abort", onAbort);
+        if (left === 0) return settle(() => resolve("done"));
+        for (const [k, result] of fetched.results.entries()) {
+          result.then(
+            (read) => {
+              if (settled) return;
+              try {
+                storeOne(local[k] as number, read, null);
+              } catch (error) {
+                settle(() => reject(error));
+                return;
+              }
+              if (--left === 0) settle(() => resolve("done"));
+            },
+            (error: unknown) => settle(() => reject(error)),
+          );
+        }
+      });
+    } finally {
+      fetched.halt();
     }
-  } finally {
-    fetched.halt();
+  } catch (error) {
+    finish(error instanceof StateError ? "stopped" : "failed");
+    throw error;
   }
-  return reports;
+
+  const unread = sources.filter((_, i) => reports[i] === null);
+  if (outcome === "out-of-time") {
+    store.carryOver(run.id, unread.map((s) => ({ key: boardKeyOf(s.system, s.board), system: s.system, board: s.board })));
+  }
+  finish(outcome);
+  return { boards: reports.filter((r) => r !== null), unread, outcome, budgetMinutes };
 }
 
 /** A board the collected set read completely, as an adapter would have returned it. */
@@ -417,7 +507,7 @@ export function storeBoard(
       if (state === undefined) {
         store.addJob(jobId, change);
         report.added++;
-      } else if (change === "changed" && posting.canonicalId === null) {
+      } else if (change === "changed" && posting.canonicalId === null && REOPENABLE.has(state)) {
         store.reopenJob(jobId, change);
         report.changed++;
       } else {
@@ -431,7 +521,10 @@ export function storeBoard(
       for (const id of report.removed) {
         const posting = store.posting(id);
         const jobId = posting?.canonicalId ?? id;
-        if (store.jobState(jobId) === "discovered" && store.jobRemoved(jobId)) {
+        // A job selected early but not handed out yet goes too; one drafting or later is
+        // left to the open check before applying.
+        const state = store.jobState(jobId);
+        if ((state === "discovered" || state === "selected") && store.jobRemoved(jobId)) {
           store.moveJob(jobId, "skipped", `removed: the posting is gone from ${source.system} board ${source.board}`);
         }
       }
@@ -440,7 +533,17 @@ export function storeBoard(
   return report;
 }
 
-/** Tracker first, then the hard filters, then the weighted score. */
+/**
+ * The states a changed posting puts a job back to discovered from. A job already
+ * selected (early, during discovery) keeps its state: its draft goes on.
+ */
+const REOPENABLE: ReadonlySet<JobState> = new Set(["discovered", "filtered", "skipped"]);
+
+/**
+ * Tracker first, then the hard filters, then the weighted score. With early_select_score
+ * a job scoring at least that is selected at once (running selection), while fewer than
+ * batch_size jobs of the run were ever selected.
+ */
 function evaluate(store: RunStore, jobId: string, ctx: Context, report: BoardReport): void {
   const posting = store.posting(jobId) as Posting;
   const tracked = trackedApplication(posting, ctx.tracker, ctx.search.titleSimilarity);
@@ -457,6 +560,10 @@ function evaluate(store: RunStore, jobId: string, ctx: Context, report: BoardRep
   }
   const breakdown = scorePosting(posting, ctx.logistics, ctx.search, ctx.skills, ctx.now);
   store.setScore(jobId, breakdown.total, breakdown);
+  const threshold = ctx.search.earlySelectScore;
+  if (threshold !== null && breakdown.total >= threshold && store.selectedCount() < ctx.search.batchSize) {
+    store.moveJob(jobId, "selected", `selected early: score ${breakdown.total} is at least early_select_score ${threshold}`);
+  }
 }
 
 export interface SelectionReport {
@@ -467,14 +574,15 @@ export interface SelectionReport {
 
 /**
  * Keeps the top `limit` discovered jobs of the run and skips the rest. Jobs rank by
- * score, then newest posted date, then id. Jobs already selected count toward the
- * limit, so a repeated call changes nothing.
+ * score, then newest posted date, then id. Jobs already selected (early, during
+ * discovery, or by an earlier call), wherever they are now, count toward the limit, so a
+ * repeated call changes nothing and the run never selects more than the limit.
  */
 export function selectJobs(store: RunStore, limit: number): SelectionReport {
   const run = store.runningRunIn("selection");
   return store.transaction(() => {
     const jobs = store.jobs(run.id);
-    const already = jobs.filter((j) => j.state === "selected").length;
+    const already = store.selectedCount();
     const ranked = jobs
       .filter((j) => j.state === "discovered")
       .sort(
