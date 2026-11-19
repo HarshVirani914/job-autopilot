@@ -288,6 +288,8 @@ fails=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
 code() { curl -s -o /dev/null -m 15 -w '%{http_code}' "$@" 2>/dev/null; }
+# Without curl every probe below fails, which would read as "refused": stop instead.
+command -v curl >/dev/null 2>&1 || { bad "curl is missing from the pipeline image"; exit "$fails"; }
 
 if curl -s -o /dev/null -m 5 --noproxy '*' https://example.com 2>/dev/null; then
   bad "direct connection to example.com succeeded"
