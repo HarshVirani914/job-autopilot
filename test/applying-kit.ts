@@ -3,13 +3,18 @@
 
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { generateX25519Identity } from "age-encryption";
 import { parse, stringify } from "yaml";
 
 import type { DiscoveryKit } from "./discovery-kit.ts";
+import { FakeBrowser } from "./fake-browser.ts";
 import type { ToolResult } from "./harness.ts";
 
 const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
@@ -45,6 +50,51 @@ export interface Handed {
   personal: { field: string; status: string; value: string | null }[];
   setAside: { id: string; state: string; reason: string }[];
   wait: { reason: string; detail: string } | null;
+}
+
+/**
+ * The applying agent's browser: a fake Playwright MCP behind the pipeline's browser
+ * proxy. `show` plays the agent opening a page, so the pipeline can take its proof from
+ * it; the agent never sends the page or a screenshot.
+ */
+export class AgentBrowser {
+  readonly fake: FakeBrowser;
+  readonly proxy: string;
+  #client: Client | null = null;
+
+  constructor(fake: FakeBrowser, proxy: string) {
+    this.fake = fake;
+    this.proxy = proxy;
+  }
+
+  /** Calls a Playwright MCP tool through the proxy, as the agent harness does. */
+  async call(name: string, args: Record<string, unknown> = {}): Promise<string> {
+    if (!this.#client) {
+      this.#client = new Client({ name: "agent", version: "0" });
+      await this.#client.connect(new StreamableHTTPClientTransport(new URL(this.proxy)));
+    }
+    const res = (await this.#client.callTool({ name, arguments: args })) as { content: { type: string; text?: string }[] };
+    return res.content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("\n");
+  }
+
+  /** Opens `url` in the agent's tab; the page shows `html`. */
+  async show(url: string, html: string): Promise<void> {
+    await this.call("browser_navigate", { url });
+    this.fake.html = html;
+  }
+
+  async close(): Promise<void> {
+    await this.#client?.close().catch(() => undefined);
+    await this.fake.close();
+  }
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
 }
 
 export interface Setup {
@@ -105,10 +155,23 @@ export async function applyingRun(
   t: TestContext,
   kit: DiscoveryKit,
   opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; queued?: number; failedDrafts?: number },
-): Promise<Setup> {
+): Promise<Setup & { browser: AgentBrowser }> {
   const { env, setup } = applyingEnv(t);
-  await kit.startServer({ ...env, ...opts.env });
   const { resumes, proof, staging } = setup;
+  const fake = new FakeBrowser();
+  await fake.start();
+  const port = await freePort();
+  const browser = new AgentBrowser(fake, `http://127.0.0.1:${port}/mcp`);
+  t.after(() => browser.close());
+  await kit.startServer({
+    // The browser proxy reads the vault's passwords, so it needs a vault key.
+    AUTOPILOT_VAULT: join(proof, "..", "vault", "vault.age"),
+    AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
+    AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
+    AUTOPILOT_BROWSER_PROXY: `127.0.0.1:${port}`,
+    ...env,
+    ...opts.env,
+  });
   await kit.ok("start_run", { dry_run: opts.dryRun ?? false });
   await kit.ok("complete_phase", { phase: "warm-up" });
   await opts.discover();
@@ -128,7 +191,7 @@ export async function applyingRun(
   assert.equal(gated.filter((g) => g.state === "queued").length, opts.queued ?? 0);
   assert.equal(gated.length, opts.jobs);
   await kit.ok("complete_phase", { phase: "tailoring" });
-  return { resumes, proof, staging };
+  return { browser, resumes, proof, staging };
 }
 
 /** Drafts the next selected job as `agent` through the cv commands, to drafted; returns its id. */
