@@ -13,7 +13,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, refused, submitForm, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, PNG, refused, submitForm, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 
 // The mock site's MockCo board: 1001 open, 1002 closed (redirect to ?error=true),
@@ -50,7 +50,7 @@ interface Application {
  * Starts a run, drafts every MockCo job through the cv commands, gates them (all are
  * released) and moves to phase applying.
  */
-function applying(t: TestContext, opts: { dryRun?: boolean } = {}): Promise<Setup> {
+function applying(t: TestContext, opts: { dryRun?: boolean } = {}): ReturnType<typeof applyingRun> {
   return applyingRun(t, kit, {
     env: { AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse` },
     discover: () => kit.discover("mockco"),

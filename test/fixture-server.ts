@@ -77,6 +77,20 @@ export class FixtureServer {
   readonly #files = new Map<string, string>();
   readonly #scripts = new Map<string, (ScriptedResponse | "file")[]>();
   #inFlight = 0;
+  #held: PromiseWithResolvers<void> | null = null;
+
+  /**
+   * Holds every response from now on until the returned function is called, so a test
+   * can keep a board's read in flight for as long as it needs.
+   */
+  hold(): () => void {
+    const held = Promise.withResolvers<void>();
+    this.#held = held;
+    return () => {
+      if (this.#held === held) this.#held = null;
+      held.resolve();
+    };
+  }
 
   /** Serves {file}.json for `board` from now on, in the system's folder. */
   serve(board: string, file: string): void {
@@ -93,6 +107,8 @@ export class FixtureServer {
     this.#files.clear();
     this.#scripts.clear();
     this.delayMs = 0;
+    this.#held?.resolve();
+    this.#held = null;
     this.requests.length = 0;
     this.log.length = 0;
   }
@@ -117,6 +133,7 @@ export class FixtureServer {
     this.requests.push(`${url.pathname}${url.search}`);
     this.log.push({ method: req.method ?? "GET", path: `${url.pathname}${url.search}`, at, inFlight: this.#inFlight, body });
     if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
+    if (this.#held) await this.#held.promise;
     this.#inFlight--;
 
     const json = (status: number, value: unknown): void => {
