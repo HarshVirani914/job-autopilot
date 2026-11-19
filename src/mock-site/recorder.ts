@@ -37,6 +37,7 @@ export type EventKind =
   | "invalid"
   | "closed-posting"
   | "fields-reset-by-upload"
+  | "filled-fields-lost"
   | "step";
 
 export interface SiteEvent {

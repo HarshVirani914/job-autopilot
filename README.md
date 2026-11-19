@@ -864,7 +864,8 @@ on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mai
 `/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
 order, review versus success page, hidden duplicate Submit, step cap) has a flow that
 exercises it. The flows and the inspection API are described in
-[`docs/mock-site.md`](docs/mock-site.md).
+[`docs/mock-site.md`](docs/mock-site.md); the acceptance run against it in Docker in
+[`docs/acceptance.md`](docs/acceptance.md).
 
 ## Docker stack
 
@@ -913,6 +914,16 @@ on the Mac) instead. The set the Mac had before is kept as
 `runs/collected/previous.json.gz` for first-seen times and reusable details. Then `up`
 copies the set into the state volume. The check that a posting is still open
 right before applying happens in the browser container, which visits the posting anyway.
+
+## Acceptance run
+
+`scripts/autopilot.sh acceptance [--live]` runs real Hermes on real LISA in the Docker
+stack against the mock application site instead of real postings: a stack of its own
+(`compose.acceptance.yaml`, project `job-autopilot-acceptance`, fresh volumes) with the
+mock site and a fake Mailflare, discovery reading the mock site's APIs, and scratch
+copies of the Resumes `applications/` folder and `library/provisional.yml`. When Hermes
+is done, `scripts/autopilot.sh acceptance-check` prints pass or fail per criterion from
+the mock site's records and the pipeline state. See [`docs/acceptance.md`](docs/acceptance.md).
 
 ## Credits
 

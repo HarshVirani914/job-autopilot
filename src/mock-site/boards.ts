@@ -198,6 +198,12 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
   ],
 };
 
+/** The mock site's own path for a company link on a real ATS host it mocks; other links unchanged. */
+export function localPath(url: string): string {
+  const m = /^https:\/\/(?:job-boards|boards)\.greenhouse\.io(\/.*)$/.exec(url);
+  return m ? `/greenhouse${m[1] ?? ""}` : url;
+}
+
 /** The posting's canonical page on the real board. */
 export function canonicalUrl(site: "linkedin" | "xing", p: BoardPosting): string {
   return site === "linkedin" ? `https://www.linkedin.com/jobs/view/${p.id}/` : `https://www.xing.com/jobs/${xingSlug(p)}`;
@@ -239,16 +245,16 @@ export async function boards(req: Request, mock: Site, rest: string[], linkedin:
   switch (site) {
     case "linkedin": {
       if (path[0] !== "jobs") return notFound();
-      if (path[1] === "search" && path.length === 2) return searchPage("linkedin", prefix, req);
+      if (path[1] === "search" && path.length === 2) return searchPage("linkedin", prefix, req, mock);
       const posting = path[1] === "view" && path.length === 3 ? BOARD_POSTINGS.linkedin.find((p) => p.id === path[2]) : undefined;
-      return posting ? jobPage("linkedin", posting, req, prefix) : notFound();
+      return posting ? jobPage("linkedin", posting, req, prefix, "", 200, mock.localLinks) : notFound();
     }
     case "xing": {
       if (path[0] === "login" && path.length === 1) return signIn("xing", `${prefix}/login`);
       if (path[0] !== "jobs" || path.length !== 2) return notFound();
-      if (path[1] === "search") return searchPage("xing", prefix, req);
+      if (path[1] === "search") return searchPage("xing", prefix, req, mock);
       const posting = BOARD_POSTINGS.xing.find((p) => path[1] === xingSlug(p));
-      return posting ? jobPage("xing", posting, req, prefix) : notFound();
+      return posting ? jobPage("xing", posting, req, prefix, "", 200, mock.localLinks) : notFound();
     }
     case "stepstone":
       return html(
@@ -273,10 +279,10 @@ export async function boards(req: Request, mock: Site, rest: string[], linkedin:
   }
 }
 
-function searchPage(site: "linkedin" | "xing", prefix: string, req: Request): Reply {
+function searchPage(site: "linkedin" | "xing", prefix: string, req: Request, mock: Site): Reply {
   const keywords = req.url.searchParams.get("keywords") ?? "";
   const items = BOARD_POSTINGS[site]
-    .filter((p) => p.unlisted !== true)
+    .filter((p) => mock.listUnlisted || p.unlisted !== true)
     .map((p) => {
       const href = site === "linkedin" ? `${prefix}/jobs/view/${p.id}/` : `${prefix}/jobs/${xingSlug(p)}`;
       return `<li data-job-id="${esc(p.id)}"><a href="${esc(href)}">${esc(p.title)}</a> · ${esc(p.company)} · ${esc(p.location)}</li>`;
@@ -292,11 +298,12 @@ function searchPage(site: "linkedin" | "xing", prefix: string, req: Request): Re
   );
 }
 
-function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefix: string, modal = "", status = 200): Reply {
+function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefix: string, modal = "", status = 200, localLinks = false): Reply {
   let apply: string;
   switch (p.apply.kind) {
     case "company": {
-      const url = p.apply.url.startsWith("/") ? `${req.origin}${p.apply.url}` : p.apply.url;
+      const target = localLinks ? localPath(p.apply.url) : p.apply.url;
+      const url = target.startsWith("/") ? `${req.origin}${target}` : target;
       apply = `<a data-apply="company" href="${esc(url)}" aria-label="Apply on company website">Apply</a>`;
       break;
     }

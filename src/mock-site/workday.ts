@@ -109,6 +109,17 @@ interface Progress {
   submission?: string;
 }
 
+/** A Workday account as the inspection API shows it: no password, token or code. */
+export interface AccountView {
+  system: "workday";
+  email: string;
+  verified: boolean;
+}
+
+export function accountViews(state: WorkdayState): AccountView[] {
+  return [...state.accounts.values()].map((a) => ({ system: "workday", email: a.email, verified: a.verified }));
+}
+
 /** Accounts, sign-ins and saved applications of the Workday flow. */
 export class WorkdayState {
   readonly accounts = new Map<string, Account>();
@@ -201,6 +212,10 @@ export async function workday(req: Request, site: Site, state: WorkdayState, res
       delete progress.values[current];
       progress.done.delete(current);
       site.recorder.event("workday", jobId, "fields-reset-by-upload", uploads.map((u) => u.field).join(","));
+      // Text the same request carried was filled before the upload and is lost with it:
+      // the step was filled first, against the runbook's upload order.
+      const lost = specs.filter((s) => s.type !== "file" && (values[s.name] ?? "").trim() !== "").map((s) => s.name);
+      if (lost.length > 0) site.recorder.event("workday", jobId, "filled-fields-lost", lost.join(","));
       return html(
         stepPage(jobId, job, current, progress, [], "Your documents were uploaded. The fields on this step were reset; please fill them in again."),
       );
