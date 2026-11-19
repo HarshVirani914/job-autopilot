@@ -2,15 +2,16 @@
 # Job Autopilot launcher for the Mac (issue #20). Starts the Docker stack in compose.yaml
 # with the secrets from the macOS login Keychain and keeps the Mac awake for the run
 # window. The secrets go to `docker compose` as environment variables and from there to
-# the agent container only; they are never written to a file, put on a command line or
-# printed.
+# the containers that need them (LISA, Mailflare and vault to the pipeline container only,
+# #52); they are never written to a file, put on a command line or printed. Each `up` also
+# generates a fresh pipeline token, the bearer token Hermes calls the pipeline with.
 #
 # Usage:
 #   scripts/autopilot.sh up [--until HH:MM] [--no-fetch]
 #       Fetch the newest collected set (starting a Collect run first when the newest
 #       is 3 or more hours old) and read the sources it skipped or could not read here
 #       on the Mac; when it is missing or more than 12 hours old, read every public
-#       board here instead (the agent container cannot: its egress reaches LISA and
+#       board here instead (the containers cannot: the pipeline's egress reaches LISA and
 #       Mailflare only). Then build and start the stack, copy the set in, and keep the
 #       Mac awake until the end of the run window (07:00 unless --until says otherwise).
 #       --no-fetch skips both fetch and collection.
@@ -19,9 +20,10 @@
 #   scripts/autopilot.sh down      Stop the stack (volumes are kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Containers, and whether the Mac is being kept awake.
 #   scripts/autopilot.sh check [--reach]
-#       Check the egress rules from inside the running agent container. With --reach it
-#       also calls LISA and Mailflare through the proxy with the real keys and prints
-#       only the HTTP status.
+#       Check the egress rules from inside the running pipeline container, and that the
+#       agent container has no way out and holds no pipeline secret. With --reach it also
+#       calls LISA and Mailflare through the proxy with the real keys and prints only the
+#       HTTP status.
 #
 # Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
 # AUTOPILOT_APPLY_SKILL (the Resumes apply skill's folder, default .claude/skills/apply in it),
@@ -63,6 +65,10 @@ read_secrets() {
     fi
   done
   unset value
+  # Not a Keychain secret: a fresh random token for every `up`, so nothing real is reused.
+  AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
+  export AUTOPILOT_PIPELINE_TOKEN
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
     echo "  Store them with scripts/keychain-setup.sh (lisa, mailflare, vault, gateway, vnc)." >&2
@@ -70,7 +76,7 @@ read_secrets() {
   fi
 }
 
-# Everything the agent container bind-mounts must exist first: Docker would otherwise
+# Everything the pipeline and agent containers bind-mount must exist first: Docker would otherwise
 # create a missing source as an empty root-owned directory, even in place of a file.
 check_mounts() {
   [ -d "$resumes" ] || die "Resumes repository not found at $resumes (set AUTOPILOT_RESUMES_DIR)"
@@ -182,9 +188,10 @@ cmd_up() {
   # The secrets are in the containers now; drop them from this shell.
   local entry
   for entry in "${SECRETS[@]}"; do unset "${entry#*:}"; done
+  unset AUTOPILOT_PIPELINE_TOKEN
 
   if [ -f "$runs/collected/collected.json.gz" ]; then
-    compose cp "$runs/collected/collected.json.gz" agent:/data/state/collected/collected.json.gz
+    compose cp "$runs/collected/collected.json.gz" pipeline:/data/state/collected/collected.json.gz
     echo "Copied the collected set into the state volume."
   fi
 
@@ -199,9 +206,9 @@ Stack is up.
 EOF
 }
 
-# Halts the run inside the agent container; the stack keeps running so it can be resumed.
+# Halts the run inside the pipeline container; the stack keeps running so it can be resumed.
 cmd_stop() {
-  compose exec -T agent node /opt/autopilot/src/review/stop.ts
+  compose exec -T pipeline node /opt/autopilot/src/review/stop.ts
 }
 
 cmd_down() {
@@ -216,11 +223,13 @@ cmd_status() {
   if pid="$(caffeinate_pid)"; then echo "Mac kept awake (caffeinate pid $pid)."; else echo "Mac not kept awake."; fi
 }
 
-# Runs inside the agent container. Each check prints ok/FAIL; the exit code counts FAILs.
+# Runs inside the pipeline container, then the agent container. Each check prints ok/FAIL;
+# the exit code counts FAILs.
 cmd_check() {
-  local reach=0
+  local reach=0 fails=0
   [ "${1:-}" = "--reach" ] && reach=1
-  compose exec -T -e REACH="$reach" agent sh -s <<'EOF'
+  echo "pipeline container:"
+  compose exec -T -e REACH="$reach" pipeline sh -s <<'EOF' || fails=$((fails + $?))
 fails=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
@@ -251,6 +260,23 @@ if [ "$REACH" = 1 ]; then
 fi
 exit "$fails"
 EOF
+  echo "agent container:"
+  compose exec -T agent sh -s <<'EOF' || fails=$((fails + $?))
+fails=0
+ok() { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
+
+for name in AUTOPILOT_LISA_KEY MAILFLARE_MCP_KEY AUTOPILOT_VAULT_KEY; do
+  if env | grep -q "^$name="; then bad "holds $name"; else ok "no $name"; fi
+done
+for host in egress browser example.com; do
+  if getent hosts "$host" >/dev/null 2>&1; then bad "$host resolves"; else ok "$host does not resolve"; fi
+done
+c="$(curl -s -o /dev/null -m 5 -w '%{http_code}' -X POST http://pipeline:8930/mcp 2>/dev/null)"
+if [ "$c" = 401 ]; then ok "pipeline refuses a call without the token (401)"; else bad "pipeline without the token answered $c"; fi
+exit "$fails"
+EOF
+  return "$fails"
 }
 
 case "${1:-}" in

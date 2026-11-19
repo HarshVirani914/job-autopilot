@@ -4,8 +4,9 @@
 # Runs at every container start, after the image's own setup has seeded and chowned
 # HERMES_HOME, and writes the Hermes job profile (src/hermes/main.ts) as the hermes user:
 # the job-autopilot profile the gateway serves, and an inert default profile. The
-# container environment it sees holds secrets; the installer writes only ${NAME}
-# references to them. A refused profile (Playwright not behind the browser proxy) stops
+# container environment it sees holds the pipeline token and the gateway sign-in (no
+# LISA, Mailflare or vault secret since #52); the installer writes only ${NAME} references.
+# A refused profile (Playwright not behind the browser proxy, no token) stops
 # the container from starting.
 set -eu
 s6-setuidgid hermes node /opt/autopilot/src/hermes/main.ts install --home "${HERMES_HOME:-/opt/data}"

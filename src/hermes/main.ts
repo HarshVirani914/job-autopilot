@@ -8,14 +8,16 @@
 // It writes {home}/profiles/job-autopilot/config.yaml and SOUL.md, and an inert
 // {home}/config.yaml for the default profile. Settings, from the container environment:
 //   PLAYWRIGHT_MCP_URL          Playwright MCP as the pipeline's browser proxy serves it
-//                               (required; refused unless it is AUTOPILOT_BROWSER_PROXY)
+//                               (required; refused unless it is AUTOPILOT_BROWSER_PROXY,
+//                               and over HTTP unless it is on the pipeline's host)
 //   AUTOPILOT_BROWSER_PROXY     where the browser proxy listens (default 127.0.0.1:8932)
 //   AUTOPILOT_BROWSER_UPSTREAM  the browser container's Playwright MCP, never used directly
 //   AUTOPILOT_LISA_PROXY        the pipeline's LISA proxy (default 127.0.0.1:4100);
 //   AUTOPILOT_MODEL_URL         or the model base URL in full (#52: http://pipeline:4100/v1)
 //   AUTOPILOT_LISA_MODEL, AUTOPILOT_LISA_VISION_MODEL (default lisa-pro, lisa-vision)
 //   AUTOPILOT_PIPELINE_MCP_URL  the pipeline server over HTTP with the bearer token in
-//                               AUTOPILOT_PIPELINE_TOKEN (#52); unset: a stdio subprocess
+//                               AUTOPILOT_PIPELINE_TOKEN, which must be set (#52; the
+//                               agent container); unset: a stdio subprocess (development)
 //   AUTOPILOT_APP               where this repository is installed (default: this checkout);
 //                               the pipeline server and the orchestration skill are there
 //   AUTOPILOT_APPLY_SKILLS      the folder the Resumes apply skill is mounted in, read-only
@@ -53,6 +55,9 @@ function install(home: string, env: NodeJS.ProcessEnv): string[] {
 
   const app = env["AUTOPILOT_APP"] || repo;
   const pipelineUrl = env["AUTOPILOT_PIPELINE_MCP_URL"];
+  if (pipelineUrl && !env["AUTOPILOT_PIPELINE_TOKEN"]) {
+    throw new InstallError("AUTOPILOT_PIPELINE_MCP_URL is set but AUTOPILOT_PIPELINE_TOKEN is not: the pipeline refuses every call without it");
+  }
   const pipeline: PipelineServer = pipelineUrl
     ? { transport: "http", url: pipelineUrl, tokenEnv: "AUTOPILOT_PIPELINE_TOKEN" }
     : {
