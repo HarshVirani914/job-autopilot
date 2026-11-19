@@ -161,8 +161,11 @@ export interface DiscoveryResult {
   boards: BoardReport[];
   /** Sources not read before the time budget ran out; the next run reads them first. */
   unread: SourceRef[];
-  /** done: every source was read; out-of-time: the budget ran out first. */
-  outcome: "done" | "out-of-time";
+  /**
+   * done: every source was read; out-of-time: the budget ran out first; batch-full:
+   * early selection reached batch_size with sources left, so the read stopped there (#87).
+   */
+  outcome: "done" | "out-of-time" | "batch-full";
   budgetMinutes: number;
 }
 
@@ -188,9 +191,9 @@ export interface DiscoveryOptions {
  * the first-seen and last-seen times the collection gave; the others (not in the set,
  * or failed there) are read now.
  *
- * The read stops after discovery_budget_minutes of wall-clock time: reads still running
- * are dropped, and every source not read by then is carried over, so the next run reads
- * it first.
+ * The read stops after discovery_budget_minutes of wall-clock time, and as soon as early
+ * selection has selected batch_size jobs (#87): reads still running are dropped, and
+ * every source not read by then is carried over, so the next round or run reads it first.
  */
 export async function runDiscovery(
   store: RunStore,
@@ -227,6 +230,7 @@ export async function runDiscovery(
     options.onBoard?.(report);
   };
 
+  const batchFull = (): boolean => ctx.search.earlySelectScore !== null && store.selectedCount() >= ctx.search.batchSize;
   let outcome: DiscoveryResult["outcome"] = "done";
   try {
     // The collected set's boards first: there is nothing to wait for.
@@ -256,6 +260,7 @@ export async function runDiscovery(
         if (options.signal?.aborted) return onAbort();
         options.signal?.addEventListener("abort", onAbort);
         if (left === 0) return settle(() => resolve("done"));
+        if (batchFull()) return settle(() => resolve("batch-full"));
         for (const [k, result] of fetched.results.entries()) {
           result.then(
             (read) => {
@@ -267,6 +272,7 @@ export async function runDiscovery(
                 return;
               }
               if (--left === 0) settle(() => resolve("done"));
+              else if (batchFull()) settle(() => resolve("batch-full"));
             },
             (error: unknown) => settle(() => reject(error)),
           );
@@ -281,7 +287,7 @@ export async function runDiscovery(
   }
 
   const unread = sources.filter((_, i) => reports[i] === null);
-  if (outcome === "out-of-time") {
+  if (outcome !== "done") {
     store.carryOver(run.id, unread.map((s) => ({ key: boardKeyOf(s.system, s.board), system: s.system, board: s.board })));
   }
   finish(outcome);
@@ -498,6 +504,8 @@ export function storeBoard(
     rejected: board.rejected,
     error: board.error,
   };
+  // In a later round (#87) a job an earlier round skipped stays handled, changed or not.
+  const reopenable = store.round().round > 1 ? LATER_ROUND_REOPENABLE : REOPENABLE;
   store.transaction(() => {
     for (const normalised of board.postings) {
       const { posting, change } = store.upsertPosting(normalised, mergeKey(normalised), seen?.get(normalised.id));
@@ -507,7 +515,7 @@ export function storeBoard(
       if (state === undefined) {
         store.addJob(jobId, change);
         report.added++;
-      } else if (change === "changed" && posting.canonicalId === null && REOPENABLE.has(state)) {
+      } else if (change === "changed" && posting.canonicalId === null && reopenable.has(state)) {
         store.reopenJob(jobId, change);
         report.changed++;
       } else {
@@ -538,6 +546,7 @@ export function storeBoard(
  * selected (early, during discovery) keeps its state: its draft goes on.
  */
 const REOPENABLE: ReadonlySet<JobState> = new Set(["discovered", "filtered", "skipped"]);
+const LATER_ROUND_REOPENABLE: ReadonlySet<JobState> = new Set(["discovered", "filtered"]);
 
 /**
  * Tracker first, then the hard filters, then the weighted score. With early_select_score

@@ -33,6 +33,7 @@ afterEach(async () => {
 });
 
 interface DiscoveryView {
+  round: number | null;
   state: string;
   sources: number;
   alreadyRead: number;
@@ -97,7 +98,7 @@ const MOCKCO = { system: "greenhouse", board: "mockco" } as const;
 const SLOW = { system: "lever", board: "acme" } as const;
 
 describe("the pipelined run", () => {
-  test("reading, drafting and applying overlap, and applying is never concurrent", async (t) => {
+  test("discovery stops once batch_size jobs are selected; drafting and applying go on and unread sources carry over", async (t) => {
     await startServer(t, [MOCKCO, SLOW], { batch_size: 2, early_select_score: 0 });
     const release = kit.servers.lever.hold();
     t.after(release);
@@ -107,19 +108,21 @@ describe("the pipelined run", () => {
     const started = (await kit.ok("start_discovery")) as unknown as DiscoveryView;
     assert.equal(started.state, "reading");
     assert.equal(started.sources, 2);
-    // MockCo's board comes in while Lever's read is held: its jobs are selected at once.
-    const reading = await discoveryUntil((d) => d.read === 1);
-    assert.equal(reading.state, "reading");
-    assert.equal(reading.selected, 2, "running selection stops at batch_size");
-    assert.equal(count(await states(), "selected"), 2);
+    // MockCo's board fills the batch while Lever's read is held: discovery does not wait for it.
+    const full = await discoveryUntil((d) => d.state === "batch-full");
+    assert.equal(full.read, 1);
+    assert.equal(full.selected, 2, "running selection stops at batch_size");
+    assert.deepEqual(full.unread, [SLOW], "Lever's board carries over");
+    assert.equal(((await kit.ok("get_status"))["run"] as { phase: string }).phase, "tailoring", "discovery and selection were completed");
+    const boards = await kit.ok("get_board_searches");
+    assert.match(String(boards["stop"]), /Discovery is complete/, "the board reading is told to stop");
 
-    // Drafting while discovery reads.
     await draft(kit, "tailor-1");
     await draft(kit, "tailor-2");
     const gated = (await kit.ok("gate_jobs"))["jobs"] as { state: string }[];
     assert.deepEqual(gated.map((g) => g.state), ["released", "released"]);
 
-    // Applying while discovery reads, one application at a time.
+    // Applying, one application at a time.
     const handed = (await kit.ok("next_application", { agent: "browser-1" })) as unknown as Handed;
     assert.ok(handed.job, `a released job was handed out: ${JSON.stringify(handed)}`);
     const other = (await kit.ok("next_application", { agent: "browser-2" })) as unknown as Handed;
@@ -131,24 +134,7 @@ describe("the pipelined run", () => {
       state: "skipped",
       submitClickedAt: null,
     });
-
-    // Lever's board was still in flight the whole time.
-    const still = await discovery();
-    assert.equal(still.state, "reading");
-    assert.equal(still.left, 1);
-    assert.equal(kit.servers.lever.log.length, 1, "the Lever listing is one request, held");
-    refused(await kit.h.call("complete_phase", { phase: "discovery" }), /still reading in the background/);
-    refused(await kit.h.call("run_discovery"), /reading in the background/);
-
     release();
-    const done = await discoveryUntil((d) => d.state === "done");
-    assert.equal(done.read, 2);
-    assert.equal(done.selected, 2, "the Lever jobs came after the batch was full");
-    assert.equal(count(await states(), "selected"), 0);
-    await kit.ok("complete_phase", { phase: "discovery" });
-    const selection = await kit.ok("select_jobs");
-    assert.deepEqual(selection["selected"], [], "no slot was left");
-    await kit.ok("complete_phase", { phase: "selection" });
 
     // Per host, never more requests at once than rate_limit allows (concurrency 2).
     for (const system of ["greenhouse", "lever"] as const) {
@@ -162,7 +148,7 @@ describe("the pipelined run", () => {
     assert.equal(stages.get("applying"), 1);
     assert.deepEqual(timings["batch"], { size: 2, drafted: 2, reachedAt: "2026-11-15T20:00:00.000Z", seconds: 0 });
     const sessions = timings["discovery"] as { sources: number; read: number; outcome: string }[];
-    assert.deepEqual(sessions.map((s) => [s.sources, s.read, s.outcome]), [[2, 2, "done"]]);
+    assert.deepEqual(sessions.map((s) => [s.sources, s.read, s.outcome]), [[2, 1, "batch-full"]]);
     assert.deepEqual((timings["phases"] as { phase: string }[]).map((p) => p.phase), ["warm-up", "discovery", "selection", "tailoring"]);
   });
 
@@ -248,7 +234,8 @@ describe("running selection", () => {
 
 describe("stop and resume mid-pipeline", () => {
   test("jobs keep their states and discovery goes on with the sources not read yet", async (t) => {
-    await startServer(t, [MOCKCO, SLOW], { batch_size: 2, early_select_score: 0 });
+    // A batch MockCo cannot fill, so discovery is still reading Lever at the stop.
+    await startServer(t, [MOCKCO, SLOW], { batch_size: 50, early_select_score: 0 });
     const release = kit.servers.lever.hold();
     t.after(release);
     await kit.ok("start_run", { dry_run: true });
@@ -324,5 +311,63 @@ describe("discovery time budget", () => {
     await kit.startInDiscovery();
     await kit.ok("run_discovery");
     assert.ok((kit.servers.greenhouse.log[0]?.at ?? Infinity) < (kit.servers.lever.log[0]?.at ?? 0), "search.yml's order");
+  });
+});
+
+describe("discovery rounds", () => {
+  /** A pipeline config with the run window off and this max_rounds. */
+  function pipelineWith(t: TestContext, maxRounds: number): string {
+    const path = join(tempDir(t, "autopilot-pipeline-"), "pipeline.yml");
+    writeFileSync(path, stringify({ run_window: { enabled: false }, max_rounds: maxRounds }));
+    return path;
+  }
+
+  test("a second round reads the carried-over source and never reselects a job the first round handled", async (t) => {
+    const { env } = applyingEnv(t);
+    await kit.startServer({
+      ...env,
+      AUTOPILOT_SEARCH: searchConfig(t, [MOCKCO, SLOW], { batch_size: 1, early_select_score: 0, rate_limit: { parallel_boards: 1 } }),
+      AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
+      AUTOPILOT_PIPELINE: pipelineWith(t, 4),
+    });
+    await kit.ok("start_run", { dry_run: true });
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    await kit.ok("start_discovery");
+    assert.deepEqual((await discoveryUntil((d) => d.state === "batch-full")).unread, [SLOW]);
+
+    // Round 1: its one job is drafted and applied to (a dry run skips it at Submit).
+    const first = await draft(kit, "tailor-1");
+    await kit.ok("gate_jobs");
+    await kit.ok("complete_phase", { phase: "tailoring" });
+    const handed = (await kit.ok("next_application", { agent: "browser-1" })) as unknown as Handed;
+    assert.equal(handed.job?.id, first);
+    await kit.ok("ready_to_submit", { agent: "browser-1", job_id: first });
+    const handled = await states();
+    assert.equal(handled.get(first), "skipped");
+
+    const round = await kit.ok("start_round");
+    assert.deepEqual([round["started"], round["round"]], [true, 2]);
+    kit.servers.lever.log.length = 0;
+    await kit.ok("start_discovery");
+    const second = await discoveryUntil((d) => d.state !== "reading");
+    assert.equal(second.round, 2);
+    assert.equal(second.selected, 1, "round 2 has its own batch");
+    assert.ok(kit.servers.lever.log.length > 0, "the carried-over Lever board was read");
+
+    const after = await states();
+    for (const [id, state] of handled) assert.equal(after.get(id), state, `job ${id} of round 1 kept its state`);
+    const picked = [...after].filter(([, s]) => s === "selected").map(([id]) => id);
+    assert.equal(picked.length, 1);
+    assert.ok(!handled.has(picked[0] as string), "round 2 selected a new posting");
+  });
+
+  test("max_rounds ends the loop", async (t) => {
+    await kit.startServer({ AUTOPILOT_SEARCH: searchConfig(t, [MOCKCO], {}), AUTOPILOT_PIPELINE: pipelineWith(t, 1) });
+    await kit.startInDiscovery();
+    for (const phase of ["discovery", "selection", "tailoring"]) await kit.ok("complete_phase", { phase });
+    const round = await kit.ok("start_round");
+    assert.deepEqual([round["started"], round["round"], round["maxRounds"]], [false, 1, 1]);
+    assert.match(String(round["detail"]), /max_rounds 1/);
+    assert.equal(((await kit.ok("get_status"))["run"] as { phase: string }).phase, "applying", "the run stays in applying, for reporting");
   });
 });
