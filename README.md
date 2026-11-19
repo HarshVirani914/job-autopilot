@@ -782,6 +782,28 @@ so discovery, tailoring and applying overlap in one night:
   the boards' caps and pacing. Before its phase, `next_job` and `next_application` answer
   `wait` with reason `upstream` while earlier stages may still hand them work, instead of
   ending the agent's loop; `wait` lets an agent wait without touching the browser.
+- **Stop when the batch is full (#87).** With `early_select_score`, the read stops as
+  soon as `batch_size` jobs are selected while sources are left (`get_discovery` state
+  `batch-full`, `run_discovery` outcome `batch-full`): the unread sources carry over,
+  read first, and the background read completes phases discovery and selection itself, so
+  tailoring and applying never wait for a slow board. `get_board_searches` then returns
+  `stop` and no searches, and `record_board_postings` is refused: the browser agent stops
+  reading the boards.
+- **Rounds (#87).** Once applying has drained the round (no job selected, drafting,
+  drafted, released or applying), `start_round` puts the same run back into phase
+  discovery with a fresh batch of `batch_size`; `start_discovery` reads every source again,
+  the carried-over ones first. Jobs the run already has, whatever their state, are never
+  selected again (in a later round a changed posting reopens only a job still discovered
+  or filtered), so a round selects only new postings. Caps stay per night, and the run
+  keeps one summary. `start_round` answers `started` false when the last round selected
+  nothing, every job board is stopped or out of applications, or `max_rounds`
+  (`pipeline.yml`, default 4) is reached; `get_discovery` and the timings show each
+  round's reads.
+- **Cheaper board reading (#87).** `check_board_listings` takes the cards of a results
+  page (id, title, company, location) and says which job pages to open: a posting known
+  from an earlier page, round or night, and a title failing the title or exclusion
+  filter, is not opened. It opens nothing and counts no view; pacing and the caps are
+  unchanged.
 - **Time budget.** A discovery read stops after `discovery_budget_minutes` (default 75);
   reads still running are dropped, and the sources not read carry over to the next run,
   read first. `run_discovery` keeps to the same budget and reports `unread`.
