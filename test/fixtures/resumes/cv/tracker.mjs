@@ -1,5 +1,5 @@
 // Fake tracker script: the real command line for add, set and note, writing
-// applications/tracker.yml with the real statuses and channels. FAKE_CV_FAIL=tracker
+// applications/tracker.yml and tracker.md with the real statuses and channels. FAKE_CV_FAIL=tracker
 // makes it fail.
 import fs from 'node:fs';
 import { parse, stringify } from 'yaml';
@@ -55,4 +55,6 @@ switch (cmd) {
 }
 fs.mkdirSync('applications', { recursive: true });
 fs.writeFileSync(FILE, stringify(entries));
+// As the real script does, rewrite the markdown view next to the yml.
+fs.writeFileSync('applications/tracker.md', `# Tracker\n\n${entries.map((e) => `- ${e.company} / ${e.role}: ${e.status}`).join('\n')}\n`);
 console.log(`✓ ${cmd}`);

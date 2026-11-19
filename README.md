@@ -311,7 +311,7 @@ test night does not mark postings as already handled. If the script fails, the j
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
-Skipping a queued job in the morning review sets its tracker row to `Skipped` through the same script (`node cv/tracker.mjs set {folder} Skipped`). The row is written before the decision, so if the script fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
+Skipping a queued job in the morning review sets its tracker row to `Skipped` through the same script (`node cv/tracker.mjs set {folder} Skipped`), which rewrites `tracker.yml` and `tracker.md`, so the review container mounts those two files read-write (not the `applications/` directory). The row is written before the decision, so if the script fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
 
 ### Document staging
 

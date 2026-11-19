@@ -237,6 +237,9 @@ services:
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/cv", target: /resumes/cv, read_only: true }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library", target: /resumes/library }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: /resumes/applications/tracker.yml }
+      # The tracker script also rewrites tracker.md next to tracker.yml; two file mounts, not
+      # the whole applications/ directory, so the review UI cannot touch application folders.
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.md", target: /resumes/applications/tracker.md }
       - { type: bind, source: ./answers.yml, target: /config/answers.yml }
 
   review-ingress:
