@@ -200,6 +200,7 @@ test("the profile's .env holds the variables the profile references, from the co
 test("delegation: up to 8 children, depth 1, children auto-approve (the approvals deny rules still bind them)", () => {
   const d = job["delegation"];
   assert.equal(d["max_concurrent_children"], 8);
+  assert.equal(d["oneshot_max_children"], 20, "a headless `hermes chat -q` run may spawn 20 children, not Hermes's default of 2");
   assert.equal(d["max_spawn_depth"], 1);
   assert.equal(d["orchestrator_enabled"], false);
   assert.equal(d["subagent_auto_approve"], true);

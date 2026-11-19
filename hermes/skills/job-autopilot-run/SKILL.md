@@ -163,7 +163,10 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    form. If any comes back unknown the job is flagged; move on to the next job.
 5. Fill fields with `browser_type`, `browser_fill_form`, `browser_select_option` and
    `browser_click`; upload the staged files with `browser_file_upload` in the runbook's
-   order. Use only values from the job's personal fields, `get_personal_field`,
+   order. `staging.warnings` lists curated documents that were missing and left out: if
+   the portal has an upload slot or question that needs one of them, `flag_job` with kind
+   `unknown-page` and the document named in `detail`; never upload anything else in its place.
+   Use only values from the job's personal fields, `get_personal_field`,
    `lookup_answer` and the staged letter text, and call `record_form_value` for every
    value you write, with its `source`.
 6. When everything is filled and recorded, `ready_to_submit`. If it says `submit` true,

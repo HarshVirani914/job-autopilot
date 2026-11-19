@@ -58,6 +58,12 @@ export interface Staging {
   documents: StagedDocument[];
   /** Documents whose rule leaves them out for this job, with why. */
   skipped: { id: string; reason: string }[];
+  /**
+   * Curated documents that are missing from the documents folder: left out, not a failure
+   * (a missing cv or cover letter, built for the job, still fails). If the portal asks for
+   * one of them, the job is flagged needs-you with the document named.
+   */
+  warnings?: string[];
   /** Every staged document merged in anlagen.order, for a portal with one upload slot. */
   anlagen: { name: string; path: string; pages: number; order: string[] };
   /** The approved letter as text, for a portal with a text field; null when the job takes no letter. */
@@ -91,6 +97,7 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
   // Check every document before anything is written.
   const picked: (Omit<StagedDocument, "path"> & { file: string; pdf: PDFDocument })[] = [];
   const skipped: Staging["skipped"] = [];
+  const warnings: string[] = [];
   for (const rule of rules.documents) {
     if (rule.coverLetter && !coverLetter) {
       skipped.push({ id: rule.id, reason: "the job takes no cover letter" });
@@ -106,7 +113,13 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
       rule.from === "application"
         ? { root: appDir, label: `the application folder ${appFolder}`, hint: "; run build for the job" }
         : { root: config.documentsDir, label: "the documents folder", hint: "" };
-    const path = inside(rule.id, file.value, where.root, where.label, where.hint);
+    const path = inside(rule.id, file.value, where.root, where.label, where.hint, rule.from === "documents");
+    if (path === null) {
+      const warning = `Document ${rule.id}: ${file.value} is not found in ${where.label}; left out of the upload.`;
+      skipped.push({ id: rule.id, reason: `${file.value} is not in the documents folder` });
+      warnings.push(warning);
+      continue;
+    }
     const bytes = readFileSync(path);
     const pdf = await loadPdf(rule.id, file.value, bytes);
     picked.push({
@@ -155,6 +168,7 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
       roleType,
       documents,
       skipped,
+      warnings,
       anlagen: { name: anlagenName, path: join(folder, anlagenName), pages: merged.getPageCount(), order },
       letter,
     };
@@ -176,15 +190,19 @@ export function readStaging(config: Pick<StagingConfig, "stagingDir">, jobId: st
 
 /**
  * The absolute path of `file` under `root`, refused when it is absolute, leaves `root`
- * through "..", or is a link (or lies under one) that resolves outside it.
+ * through "..", or is a link (or lies under one) that resolves outside it. A file that
+ * does not exist is null when `missingOk`, else an error.
  */
-function inside(id: string, file: string, root: string, label: string, hint: string): string {
+function inside(id: string, file: string, root: string, label: string, hint: string, missingOk = false): string | null {
   const base = resolve(root);
   const path = resolve(base, file);
   const outside = (): DocumentsError =>
     new DocumentsError(`Document ${id}: ${file} is outside ${label}; only the job's built documents and curated copies in the documents folder are staged.`);
   if (isAbsolute(file) || !within(base, path)) throw outside();
-  if (!existsSync(path)) throw new DocumentsError(`Document ${id}: ${file} is not found in ${label}${hint}.`);
+  if (!existsSync(path)) {
+    if (missingOk) return null;
+    throw new DocumentsError(`Document ${id}: ${file} is not found in ${label}${hint}.`);
+  }
   if (!within(realpathSync(base), realpathSync(path))) throw outside();
   if (!statSync(path).isFile()) throw new DocumentsError(`Document ${id}: ${file} in ${label} is not a file.`);
   return path;
