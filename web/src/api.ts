@@ -51,8 +51,100 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body
 }
 
-const post = <T>(path: string) =>
-  call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+const post = <T>(path: string, body: unknown = {}) =>
+  call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+
+// ---- the morning review (#25) ----
+
+export interface SummaryJob {
+  id: string
+  company: string | null
+  title: string | null
+  folder: string | null
+}
+
+export interface RunSummary {
+  run: Run & { startedAt: string; updatedAt: string }
+  at: string
+  minutes: number
+  counts: Record<string, number>
+  submitted: (SummaryJob & { url: string | null; at: string | null; proof: { folder: string | null; screenshot: string | null; page: string | null } })[]
+  queued: (SummaryJob & { reason: string | null })[]
+  flagged: (SummaryJob & { kind: string | null; detail: string | null; questions: string[]; url: string | null })[]
+  errors: (SummaryJob & { error: string })[]
+  mismatches: (SummaryJob & { field: string; value: string; resolved: string | null; source: string; ref: string })[]
+  usage: { calls: number; promptTokens: number; completionTokens: number; totalTokens: number }
+}
+
+export interface SummaryView {
+  runs: { id: string; startedAt: string; status: Run["status"]; dryRun: boolean }[]
+  summary: RunSummary | null
+}
+
+export interface ProvisionalItem {
+  id: string
+  kind: string
+  forApp: string | null
+  story: string | null
+  en: string | null
+  de: string | null
+  sources: string[]
+  critical: boolean
+  reasons: string[]
+  proposed: string | null
+}
+
+export interface QueuedJob {
+  id: string
+  runId: string
+  dryRun: boolean
+  queuedAt: string
+  company: string | null
+  title: string | null
+  location: string | null
+  score: number | null
+  reason: string | null
+  folder: string | null
+  applyUrl: string | null
+  applyByHand: string | null
+  decision: "approved" | "skipped" | null
+  decidedAt: string | null
+  releasedInRun: string | null
+  releasedAt: string | null
+}
+
+export interface AnswersView {
+  path: string
+  entries: { id: string; questions: string[]; answer: string }[]
+  pending: { question: string; jobs: { id: string; company: string | null; title: string | null }[] }[]
+  error: string | null
+}
+
+export interface HistoryView {
+  tracker: Record<string, string>[]
+  trackerError: string | null
+  replies: { id: string; receivedAt: string; from: string; class: string; company: string | null; role: string | null; needsReview: boolean }[]
+  provisional: { itemId: string; decision: string; edited: boolean; ok: boolean; at: string }[]
+}
+
+export interface VaultView {
+  command: string
+  location: string
+  note: string
+}
+
+export const morning = {
+  summary: (run?: string) => call<SummaryView>(run ? `/api/summary?run=${encodeURIComponent(run)}` : "/api/summary"),
+  provisional: () => call<{ items: ProvisionalItem[] }>("/api/provisional"),
+  decideProvisional: (id: string, body: { action: "approve" | "reject"; en?: string; de?: string }) =>
+    post<{ output: string }>(`/api/provisional/${encodeURIComponent(id)}`, body),
+  queued: () => call<{ items: QueuedJob[] }>("/api/queued"),
+  decideQueued: (id: string, decision: "approve" | "skip") => post<{ item: QueuedJob }>(`/api/queued/${encodeURIComponent(id)}/${decision}`),
+  answers: () => call<AnswersView>("/api/answers"),
+  saveAnswer: (body: { question: string; answer: string; id?: string }) => post<{ id: string; created: boolean }>("/api/answers", body),
+  history: () => call<HistoryView>("/api/history"),
+  vault: () => call<VaultView>("/api/vault"),
+}
 
 export const api = {
   queue: () => call<Queue>("/api/queue"),

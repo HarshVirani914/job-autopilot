@@ -2,13 +2,25 @@
 // built web app (web/dist) as static files. Local only: it listens on loopback or the
 // internal Docker network, answers only to the host names it is reached by, and takes
 // actions only from its own page (JSON bodies, same origin), so a website open in
-// Harsh's browser cannot press Stop or Done for him. It never reads the vault.
+// Harsh's browser cannot press Stop or Done for him. It never reads the vault and holds
+// no secret.
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
 //   GET  /api/jobs/:id/screenshot      the flag's screenshot (PNG)
 //   POST /api/jobs/:id/resolve         take the job's tab over (see handoff.ts)
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
 //   POST /api/stop                     stop the run
+//
+// The morning review (#25):
+//   GET  /api/summary[?run=id]         a run's summary (the latest by default) and the runs
+//   GET  /api/provisional              provisional library items waiting for Harsh
+//   POST /api/provisional/:id          {action: approve|reject, en?, de?}: the Resumes promote command
+//   GET  /api/queued                   jobs the gate queued, with Harsh's decisions
+//   POST /api/queued/:id/approve|skip  approved jobs go out on a later night's run
+//   GET  /api/answers                  answers.yml and the flagged questions it lacks
+//   POST /api/answers                  {question, answer, id?}: saves into answers.yml
+//   GET  /api/history                  tracker rows, employer replies, provisional decisions
+//   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -16,6 +28,19 @@ import { extname, join, normalize, resolve as resolvePath, sep } from "node:path
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { done, queue, resolve, screenshotPath, stop } from "./handoff.ts";
+import {
+  answersView,
+  decideProvisional,
+  decideQueued,
+  history,
+  provisionalItems,
+  queuedJobs,
+  ReviewError,
+  saveAnswer,
+  VAULT_VIEW,
+  type MorningConfig,
+} from "./morning.ts";
+import { buildSummary } from "./summary.ts";
 import type { TabControl } from "./tabs.ts";
 
 export interface ReviewOptions {
@@ -29,6 +54,9 @@ export interface ReviewOptions {
   staticDir: string | null;
   /** Host names (without port) the server answers to, besides localhost and 127.0.0.1. */
   hosts?: string[];
+  /** The morning review's files and commands; without it those views answer 503. */
+  morning?: MorningConfig;
+  now?: () => Date;
 }
 
 const TYPES: Record<string, string> = {
@@ -56,6 +84,7 @@ export function createReviewServer(opts: ReviewOptions): Server {
   return createServer((req, res) => {
     handle(opts, hosts, req, res).catch((error: unknown) => {
       if (error instanceof StateError) return send(res, 409, { error: error.message });
+      if (error instanceof ReviewError) return send(res, error.status, { error: error.message });
       process.stderr.write(`review: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
       if (!res.headersSent) send(res, 500, { error: "The review server failed; see its log." });
       else res.destroy();
@@ -71,10 +100,11 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
   const path = url.pathname;
 
   if (path.startsWith("/api/")) {
+    let body: Record<string, unknown> = {};
     if (method === "POST") {
       const refusal = crossSite(req);
       if (refusal) return send(res, 403, { error: refusal });
-      await drain(req);
+      body = await readJson(req);
     } else if (method !== "GET") {
       return send(res, 405, { error: "Method not allowed." });
     }
@@ -86,11 +116,73 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     }
     if (method === "POST" && job?.[2] === "done") return send(res, 200, await done(opts.store, opts.tabs, decodeURIComponent(job[1] ?? "")));
     if (method === "POST" && path === "/api/stop") return send(res, 200, { run: stop(opts.store) });
+    const morning = await morningRoute(opts, method, path, url, body);
+    if (morning !== undefined) return send(res, 200, morning);
     return send(res, 404, { error: "Not found." });
   }
 
   if (method !== "GET" && method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
   return serveStatic(opts.staticDir, path, res);
+}
+
+/** The morning review's routes (#25): the answer, or undefined when no route matches. */
+async function morningRoute(
+  opts: ReviewOptions,
+  method: string,
+  path: string,
+  url: URL,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  const store = opts.store;
+  const now = opts.now ?? (() => new Date());
+  if (method === "GET" && path === "/api/vault") return VAULT_VIEW;
+  if (method === "GET" && path === "/api/summary") {
+    const runs = store.runs();
+    const wanted = url.searchParams.get("run");
+    const run = wanted ? runs.find((r) => r.id === wanted) : runs[0];
+    if (wanted && !run) throw new ReviewError(404, `No run ${wanted}.`);
+    return {
+      runs: runs.map((r) => ({ id: r.id, startedAt: r.startedAt, status: r.status, dryRun: r.dryRun })),
+      summary: run ? buildSummary(store, run, now()) : null,
+    };
+  }
+  const isMorning = /^\/api\/(provisional|queued|answers|history)(\/|$)/.test(path);
+  if (!isMorning) return undefined;
+  const cfg = opts.morning;
+  if (!cfg) throw new ReviewError(503, "The morning review is not configured on this server.");
+  if (method === "GET" && path === "/api/provisional") return { items: provisionalItems(store, cfg) };
+  const prov = /^\/api\/provisional\/([^/]+)$/.exec(path);
+  if (method === "POST" && prov) {
+    const action = body["action"];
+    if (action !== "approve" && action !== "reject") throw new ReviewError(400, "action is approve or reject.");
+    const text = (k: string): string | undefined => {
+      const v = body[k];
+      if (v === undefined || v === null) return undefined;
+      if (typeof v !== "string") throw new ReviewError(400, `${k} is text.`);
+      return v;
+    };
+    const en = text("en");
+    const de = text("de");
+    return decideProvisional(store, cfg, decodeURIComponent(prov[1] ?? ""), {
+      action,
+      ...(en === undefined ? {} : { en }),
+      ...(de === undefined ? {} : { de }),
+    });
+  }
+  if (method === "GET" && path === "/api/queued") return { items: queuedJobs(store, cfg) };
+  const q = /^\/api\/queued\/([^/]+)\/(approve|skip)$/.exec(path);
+  if (method === "POST" && q) {
+    return { item: decideQueued(store, cfg, decodeURIComponent(q[1] ?? ""), q[2] === "approve" ? "approved" : "skipped") };
+  }
+  if (method === "GET" && path === "/api/answers") return answersView(store, cfg);
+  if (method === "POST" && path === "/api/answers") {
+    const { question, answer, id } = body;
+    if (typeof question !== "string" || typeof answer !== "string") throw new ReviewError(400, "question and answer are text.");
+    if (id !== undefined && typeof id !== "string") throw new ReviewError(400, "id is text.");
+    return saveAnswer(cfg, { question, answer, ...(typeof id === "string" && id.trim() ? { id } : {}) });
+  }
+  if (method === "GET" && path === "/api/history") return history(store, cfg);
+  return undefined;
 }
 
 /** Why a POST is refused as coming from another site, or null. */
@@ -141,10 +233,22 @@ function send(res: ServerResponse, status: number, body: unknown): void {
     .end(text);
 }
 
-async function drain(req: IncomingMessage): Promise<void> {
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 64 * 1024) throw new StateError("Request body too large.");
+    if (size > 64 * 1024) throw new ReviewError(413, "Request body too large.");
+    chunks.push(chunk as Buffer);
   }
+  const text = Buffer.concat(chunks).toString("utf8").trim();
+  if (text === "") return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new ReviewError(400, "The body is not JSON.");
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ReviewError(400, "The body is a JSON object.");
+  return value as Record<string, unknown>;
 }
