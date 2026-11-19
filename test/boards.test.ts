@@ -4,7 +4,7 @@
 // each), reads the job pages and hands them to record_board_postings. Then it follows
 // the jobs to the gate and to applying: a posting that links to a company page is
 // applied to there, a LinkedIn-only one is queued for Harsh and never applied to, and
-// applications on XING count against its nightly cap. The browser proxy's job-board
+// applications on XING's own form count against its nightly cap. The browser proxy's job-board
 // rules are checked through a fake Playwright MCP.
 
 import assert from "node:assert/strict";
@@ -345,42 +345,63 @@ describe("applying to job-board postings", () => {
     refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: jobId }), /no longer applying/);
   });
 
-  test("applications on XING count against its nightly cap; a job past the cap waits, released", async (t) => {
+  test("applications on XING's own form count against its nightly cap; a job past the cap waits, released", async (t) => {
     const runbooks = tempDir(t, "autopilot-runbooks-");
     cpSync(RUNBOOKS, runbooks, { recursive: true });
-    // A test runbook for applying on XING itself; the repository has none yet.
+    // A runbook named after XING: never used, every board posting is classified on screen (#68).
     writeFileSync(
       join(runbooks, "xing.yml"),
       "system: xing\nhosts: [www.xing.com]\nclosed:\n  statuses: [404, 410]\nsuccess:\n  url_pattern: \"/confirmation\"\nstep_cap: 6\n",
     );
     const env = { ...boardEnv(t, "caps:\n  xing:\n    applications: 1\npacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"), AUTOPILOT_RUNBOOKS: runbooks };
-    await applyingRun(t, kit, {
+    const { browser } = await applyingRun(t, kit, {
       env,
       discover: async () => record("xing", (await readBoard("xing")).pages.filter((p) => p.apply === "board")),
       jobs: 2,
     });
+    /** Opens the posting in the agent's tab, follows its apply button and classifies the page it opens. */
+    const followAndClassify = async (applyUrl: string, jobId: string): Promise<Record<string, unknown>> => {
+      const posting = await fetch(applyUrl);
+      await browser.show(posting.url, await posting.text());
+      const href = /data-apply="board" href="([^"]+)"/.exec(browser.fake.html)?.[1];
+      assert.ok(href, "the posting has an apply button");
+      const form = await fetch(new URL(href, applyUrl));
+      await browser.show(form.url, await form.text());
+      return kit.ok("classify_landing", { agent: "browser", job_id: jobId });
+    };
 
     const first = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { deferred: unknown[] };
     assert.ok(first.job);
     assert.equal(first.job.system, "xing");
     assert.match(first.job.applyUrl, new RegExp(`^${site.url}/boards/xing/jobs/hamburg-`));
-    assert.equal(first.job.openCheck?.status, "open");
+    assert.equal(first.runbook, null, "the XING runbook is not used: the landing decides");
     assert.deepEqual(first.deferred, []);
+    const landing = await followAndClassify(first.job.applyUrl, first.job.id);
+    assert.equal(landing["kind"], "board-form");
+    assert.equal(landing["system"], "board-form");
 
     const cleared = await kit.ok("ready_to_submit", { agent: "browser", job_id: first.job.id });
     assert.equal(cleared["submit"], true);
     const limits = (await kit.ok("get_site_limits"))["sites"] as SiteSearches[];
     assert.deepEqual(limits.find((s) => s.site === "xing")?.applications, { used: 1, cap: 1, remaining: 0 });
-    await kit.ok("flag_job", { agent: "browser", job_id: first.job.id, kind: "error", detail: "test: the board's form is not mocked" });
+    await kit.ok("flag_job", { agent: "browser", job_id: first.job.id, kind: "error", detail: "test: not submitted" });
 
-    const second = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & {
+    // The second posting is not held back before it is followed (its button might lead to an
+    // ATS); once it leads to XING's own form at the cap, it waits.
+    const second = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    assert.ok(second.job);
+    const atCap = await followAndClassify(second.job.applyUrl, second.job.id);
+    assert.equal(atCap["kind"], "board-form");
+    assert.equal(atCap["state"], "released");
+
+    const third = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & {
       deferred: { id: string; site: string; reason: string }[];
     };
-    assert.equal(second.job, null);
-    assert.equal(second.deferred.length, 1);
-    assert.equal(second.deferred[0]?.site, "xing");
-    assert.match(second.deferred[0]?.reason ?? "", /xing application cap reached: 1 of 1/);
-    const waiting = (await kit.jobs()).get(second.deferred[0]?.id ?? "");
+    assert.equal(third.job, null);
+    assert.equal(third.deferred.length, 1);
+    assert.equal(third.deferred[0]?.site, "xing");
+    assert.match(third.deferred[0]?.reason ?? "", /xing application cap reached: 1 of 1/);
+    const waiting = (await kit.jobs()).get(third.deferred[0]?.id ?? "");
     assert.equal(waiting?.state, "released", "it carries over to the next night");
   });
 });

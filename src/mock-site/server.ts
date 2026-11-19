@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 
 import { boards } from "./boards.ts";
+import { careers } from "./careers.ts";
 import { greenhouse, GREENHOUSE_BOARD, GREENHOUSE_JOBS } from "./greenhouse.ts";
 import { esc, html, json, notFound, page, type Reply, type Request, type Site } from "./html.ts";
 import { Mailbox, type MailQuery } from "./mailbox.ts";
@@ -203,7 +204,9 @@ async function handle(raw: IncomingMessage, site: Site, workdayState: WorkdaySta
     case "personio":
       return personio(req, site, rest);
     case "boards":
-      return boards(req, rest);
+      return boards(req, site, rest);
+    case "careers":
+      return careers(req, rest);
     case "mailbox":
       return req.method === "GET" && rest.length === 0 ? mailboxPage(site, url) : notFound();
     case "__mock":
@@ -314,7 +317,7 @@ function indexPage(): Reply {
       kind: "index",
       body: `<h1>Mock application site</h1>
 <table><tr><th>System</th><th>Job</th><th>Exercises</th></tr>${rows}</table>
-<p>Job boards (reading only): <a href="/boards/linkedin/jobs/search/?keywords=Werkstudent">LinkedIn</a> · <a href="/boards/xing/jobs/search?keywords=Werkstudent">XING</a> · <a href="/boards/stepstone/jobs/werkstudent/in-deutschland">StepStone (checkpoint)</a> · <a href="/boards/indeed/jobs?q=Werkstudent">Indeed (login wall)</a></p>
+<p>Job boards: <a href="/boards/linkedin/jobs/search/?keywords=Werkstudent">LinkedIn</a> · <a href="/boards/xing/jobs/search?keywords=Werkstudent">XING (its own form, and redirects)</a> · <a href="/boards/stepstone/jobs/werkstudent/in-deutschland">StepStone (checkpoint)</a> · <a href="/boards/indeed/jobs?q=Werkstudent">Indeed (login wall)</a></p>
 <p><a href="/mailbox">Test mailbox</a> · <a href="/__mock/submissions">Submissions (JSON)</a> · <a href="/__mock/events">Events (JSON)</a></p>`,
     }),
   );

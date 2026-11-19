@@ -37,6 +37,7 @@ through its tools:
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
+| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), or flag it for Harsh (Easy Apply only, a login wall, an unknown page) |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
@@ -382,7 +383,8 @@ language, and its system's runbook.
 
 Runbooks live in [`runbooks/`](runbooks/) (`AUTOPILOT_RUNBOOKS`), one `{system}.yml` per
 application system: Greenhouse, Lever, Ashby, Personio, Recruitee, SmartRecruiters,
-Workday, SuccessFactors and JOIN. Each names the hosts it covers (`*.myworkdayjobs.com`
+Workday, SuccessFactors and JOIN, plus `board-form` for a job board's own form (#68),
+which names no host. Each names the hosts it covers (`*.myworkdayjobs.com`
 covers every subdomain), the closed-posting rules, the success rule (a URL pattern, one or
 more page-state attributes, or both; never the page's wording), the step cap, the upload
 order, the Submit-button rules (ignore hidden duplicates), the demographic questions and
@@ -390,7 +392,9 @@ the CAPTCHA or bot-wall points. A page-state rule matches an attribute's whole v
 one of its space-separated tokens, so a class such as Ashby's
 `ashby-application-form-success-container` works. A job gets the runbook named after its
 source, else the one whose hosts cover its apply URL (a Bundesagentur posting that
-applies on SuccessFactors gets that runbook); a job with neither is flagged for Harsh.
+applies on SuccessFactors gets that runbook); a job with neither is flagged for Harsh,
+except a job-board posting, which gets the runbook of the page its apply button leads to
+(`classify_landing`, see Job-board discovery).
 
 Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
 are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
@@ -680,11 +684,42 @@ Where a board posting is applied to:
 - **By hand** for a LinkedIn posting without one. Nothing is ever applied to on LinkedIn:
   `gate_jobs` queues such a job for Harsh with the LinkedIn link, and `next_application`
   flags it `apply-by-hand` should it ever be released, whatever runbooks exist.
-- **On the board** for a XING, StepStone or Indeed posting without one, under the board's
-  nightly application cap: `ready_to_submit` counts the application (and its pacing) before
-  clearing Submit, and while the board is stopped or at its cap `next_application` passes
-  its jobs over (`deferred`), so they stay released for the next night. The repository has
-  no runbook for applying on these boards yet, so today such a job is flagged for Harsh.
+- **Where its apply button leads** for a XING, StepStone or Indeed posting without one,
+  and for a board posting whose company page has no runbook (issue #68). The button may
+  open the company's careers page, redirect to an ATS or open the board's own form, so
+  `next_application` hands the job out with `landing.status` `pending` and no runbook. The
+  agent opens the posting, follows the button and calls `classify_landing`, which reads
+  the page in the agent's tab itself (URL and HTML, as `record_submission` does) and
+  decides:
+  - an ATS or company host with a runbook (by its hosts, or under its
+    `AUTOPILOT_{SYSTEM}_BOARDS` origin): the job's system, apply URL and runbook switch to
+    it. A closed-posting redirect skips the job, and so does a page another job of the
+    run already stands for (one of its postings links there, or its own landing switched
+    there), so a posting is applied to once. The proof and account checks (`belongs`)
+    accept the new host only because of this switch.
+  - the board's own form on XING, StepStone or Indeed: the generic
+    [`board-form`](runbooks/board-form.yml) runbook, which fills only what the personal
+    fields, the answer bank and the staged documents answer and flags every unknown
+    question. `ready_to_submit` counts the application against the board's nightly cap
+    and its pacing before clearing Submit; an application on an ATS the board redirects
+    to counts against nothing on the board. While the board is stopped `next_application`
+    passes its postings over (`deferred`); at its cap it still hands out postings not
+    yet followed (their button may lead to an ATS), and a posting whose button led to the
+    board's form goes back to `released` and waits for the next night.
+  - LinkedIn: nothing is applied to there, so a page that offers only Easy Apply flags
+    the job `apply-by-hand` (one that links to the company's site is refused: follow it).
+  - a login page (by URL or a password field): flagged `login`, never logged into; on a
+    job board the board also stops for the night, as `report_site_warning` would.
+  - anything else: flagged `unknown-page` with the URL.
+
+  `classify_landing` takes only the job id, and `ready_to_submit`, `record_submission`
+  and the account tools are refused until it has run. Following the button is capped:
+  `record_step` counts each page on the way and `classify_landing` records the page it
+  reads, and past 8 pages the job is flagged `step-cap` with the current URL; the
+  runbook's own step cap then counts from the classified page. No open check is made for
+  such a job: a request from the pipeline to a board could look like a bot, and the agent
+  sees a closed posting on screen. Every board posting is classified: a runbook named
+  after a board is never used for its pages.
 
 **Browser rules.** The browser proxy (`AUTOPILOT_BROWSER_UPSTREAM`) enforces the board
 rules on the agent's own Playwright calls (`src/boards/guard.ts`), learning the current
