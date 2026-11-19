@@ -10,6 +10,7 @@ import {
   JOB_STATES,
   JOB_TRANSITIONS,
   nextPhase,
+  phasesAllowing,
   type JobState,
   type Phase,
   type RunStatus,
@@ -54,6 +55,17 @@ export interface Job {
   scoreBreakdown: Record<string, unknown> | null;
   /** Every posting merged into this job: the job's own first, then cross-source duplicates. */
   sources: JobSource[];
+}
+
+/** One discovery read of a run: when it started and ended, and how many sources it read. */
+export interface DiscoverySession {
+  startedAt: string;
+  endedAt: string | null;
+  sources: number;
+  read: number;
+  unread: number;
+  /** done, out-of-time, stopped or failed; null while reading (or after a crash). */
+  outcome: string | null;
 }
 
 export interface JobSource {
@@ -478,6 +490,44 @@ CREATE TABLE IF NOT EXISTS applications (
   tracker TEXT,
   PRIMARY KEY (run_id, job_id)
 );
+CREATE TABLE IF NOT EXISTS job_moves (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS job_moves_run ON job_moves(run_id, state);
+CREATE TABLE IF NOT EXISTS run_phases (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS discovery_reads (
+  run_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (run_id, key)
+);
+CREATE TABLE IF NOT EXISTS discovery_carryover (
+  key TEXT PRIMARY KEY,
+  system TEXT NOT NULL,
+  board TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  seq INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS discovery_sessions (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  sources INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0,
+  unread INTEGER NOT NULL DEFAULT 0,
+  outcome TEXT
+);
 CREATE TABLE IF NOT EXISTS replies (
   id TEXT PRIMARY KEY,
   received_at TEXT NOT NULL,
@@ -547,6 +597,7 @@ export class RunStore {
         "INSERT INTO runs (id, dry_run, phase, status, started_at, updated_at) VALUES (?, ?, 'warm-up', 'running', ?, ?)",
       )
       .run(id, dryRun ? 1 : 0, ts, ts);
+    this.#notePhase(id, "warm-up", ts);
     return this.#mustGetRun(id);
   }
 
@@ -588,6 +639,7 @@ export class RunStore {
     } else {
       this.#db.prepare("UPDATE runs SET status = 'finished', updated_at = ? WHERE id = ?").run(ts, run.id);
     }
+    this.#notePhase(run.id, next ?? "finished", ts);
     return this.#mustGetRun(run.id);
   }
 
@@ -598,8 +650,10 @@ export class RunStore {
   runningRunIn(...phases: Phase[]): Run {
     const run = this.#openRun();
     if (run.status !== "running") throw new StateError(`Run ${run.id} is ${run.status}; resume it first.`);
-    if (!phases.includes(run.phase)) {
-      throw new StateError(`Run ${run.id} is in phase ${run.phase}; this tool works in phase ${phases.join(" or ")}.`);
+    const allowed = phasesAllowing(phases);
+    if (!allowed.includes(run.phase)) {
+      const early = allowed.length > phases.length ? ", or earlier from phase discovery on while those phases are still open" : "";
+      throw new StateError(`Run ${run.id} is in phase ${run.phase}; this tool works in phase ${phases.join(" or ")}${early}.`);
     }
     return run;
   }
@@ -732,10 +786,107 @@ export class RunStore {
     if (!JOB_TRANSITIONS[from].includes(to)) {
       throw new StateError(`Job ${jobId} cannot move from ${from} to ${to}.`);
     }
+    const ts = this.#timestamp();
     this.#db
       .prepare("UPDATE jobs SET state = ?, reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?")
-      .run(to, reason, this.#timestamp(), run.id, jobId);
+      .run(to, reason, ts, run.id, jobId);
+    this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, ?, ?)").run(run.id, jobId, to, ts);
     return this.#mustGetJob(run.id, jobId);
+  }
+
+  /**
+   * Jobs of the open run that were ever selected, wherever they are now: they count
+   * against the nightly limit, so running selection and select_jobs never pick more.
+   */
+  selectedCount(): number {
+    const run = this.#openRun();
+    const row = this.#db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM jobs WHERE run_id = ? AND (state NOT IN ('discovered', 'filtered', 'skipped')
+           OR job_id IN (SELECT job_id FROM job_moves WHERE run_id = ? AND state = 'selected'))`,
+      )
+      .get(run.id, run.id) as { n: number };
+    return row.n;
+  }
+
+  /** Every job state change of a run, in order, with its time. */
+  jobMoves(runId: string): { jobId: string; state: JobState; at: string }[] {
+    const rows = this.#db
+      .prepare("SELECT job_id, state, at FROM job_moves WHERE run_id = ? ORDER BY seq")
+      .all(runId) as unknown as { job_id: string; state: string; at: string }[];
+    return rows.map((r) => ({ jobId: r.job_id, state: toJobState(r.state), at: r.at }));
+  }
+
+  /** When a run entered each phase, and "finished" when reporting was completed. */
+  runPhases(runId: string): { phase: Phase | "finished"; at: string }[] {
+    return (this.#db.prepare("SELECT phase, at FROM run_phases WHERE run_id = ? ORDER BY seq").all(runId) as unknown as {
+      phase: Phase | "finished";
+      at: string;
+    }[]).map((r) => ({ phase: r.phase, at: r.at }));
+  }
+
+  #notePhase(runId: string, phase: Phase | "finished", at: string): void {
+    this.#db.prepare("INSERT INTO run_phases (run_id, phase, at) VALUES (?, ?, ?)").run(runId, phase, at);
+  }
+
+  /** Notes that discovery read a source in the run, and takes it off the carry-over list. */
+  markSourceRead(runId: string, key: string): void {
+    this.#db.prepare("INSERT OR IGNORE INTO discovery_reads (run_id, key, at) VALUES (?, ?, ?)").run(runId, key, this.#timestamp());
+    this.#db.prepare("DELETE FROM discovery_carryover WHERE key = ?").run(key);
+  }
+
+  /** The sources discovery read in the run, by key. */
+  sourcesRead(runId: string): Set<string> {
+    const rows = this.#db.prepare("SELECT key FROM discovery_reads WHERE run_id = ?").all(runId) as unknown as { key: string }[];
+    return new Set(rows.map((r) => r.key));
+  }
+
+  /**
+   * Sources discovery did not read before its time budget ran out: the next run reads
+   * them first. A source already on the list keeps its place.
+   */
+  carryOver(runId: string, sources: { key: string; system: string; board: string }[]): void {
+    const ts = this.#timestamp();
+    const top = (this.#db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM discovery_carryover").get() as { n: number }).n;
+    const insert = this.#db.prepare(
+      "INSERT OR IGNORE INTO discovery_carryover (key, system, board, run_id, at, seq) VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    for (const [i, s] of sources.entries()) insert.run(s.key, s.system, s.board, runId, ts, top + i + 1);
+  }
+
+  /** The carried-over sources, oldest first. */
+  carriedOver(): { key: string; system: string; board: string; at: string }[] {
+    return this.#db
+      .prepare("SELECT key, system, board, at FROM discovery_carryover ORDER BY seq")
+      .all() as unknown as { key: string; system: string; board: string; at: string }[];
+  }
+
+  /** Opens a record of one discovery read (run_discovery or start_discovery) and returns its id. */
+  startDiscoverySession(runId: string, sources: number): number {
+    const res = this.#db
+      .prepare("INSERT INTO discovery_sessions (run_id, started_at, sources) VALUES (?, ?, ?)")
+      .run(runId, this.#timestamp(), sources);
+    return Number(res.lastInsertRowid);
+  }
+
+  endDiscoverySession(id: number, end: { read: number; unread: number; outcome: string }): void {
+    this.#db
+      .prepare("UPDATE discovery_sessions SET ended_at = ?, read = ?, unread = ?, outcome = ? WHERE seq = ?")
+      .run(this.#timestamp(), end.read, end.unread, end.outcome, id);
+  }
+
+  discoverySessions(runId: string): DiscoverySession[] {
+    const rows = this.#db
+      .prepare("SELECT started_at, ended_at, sources, read, unread, outcome FROM discovery_sessions WHERE run_id = ? ORDER BY seq")
+      .all(runId) as unknown as { started_at: string; ended_at: string | null; sources: number; read: number; unread: number; outcome: string | null }[];
+    return rows.map((r) => ({
+      startedAt: r.started_at,
+      endedAt: r.ended_at,
+      sources: r.sources,
+      read: r.read,
+      unread: r.unread,
+      outcome: r.outcome,
+    }));
   }
 
   jobs(runId: string): Job[] {

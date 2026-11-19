@@ -1,6 +1,6 @@
 ---
 name: job-autopilot-run
-description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, discovery, selection, parallel tailoring, the overnight gate, applying one job at a time in the browser, and the closing report. Use when Harsh asks to start, resume, stop or check tonight's run, a dry run, or the autopilot.
+description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery in the background with parallel tailoring and one-at-a-time applying overlapping it, the overnight gate, and the closing report. Use when Harsh asks to start, resume, stop or check tonight's run, a dry run, or the autopilot.
 ---
 
 # Job Autopilot run
@@ -28,30 +28,51 @@ Call the pipeline tools by their names; arguments in `code` are the tools' own.
 
 ## 2. Phases
 
-Work through the phases in order. After each, call `complete_phase` with the `phase` you
-finished, then `get_status` to confirm the new phase.
+The run is pipelined: discovery reads in the background while jobs selected early are
+drafted and released jobs are applied to. The run's phase is the earliest stage still
+open; call `complete_phase` with the `phase` you finished, then `get_status` to confirm.
 
 - **warm-up**: `get_lisa`. When LISA is up (or the warm-up has answered), complete it.
   While it is down, wait (see Waiting) and check again.
-- **discovery**: `run_discovery` with no arguments, then complete it.
-- **selection**: `select_jobs` with no arguments, then complete it.
-- **tailoring**: section 3, then `gate_jobs`, then complete it.
-- **applying**: section 4, then complete it.
+- **discovery, selection, tailoring and applying together**: section 3.
+- **Resumed in a later phase**: selection: `select_jobs`, then complete it and go on as
+  for tailoring. Tailoring: section 3 without `start_discovery`. Applying: section 4.
 - **reporting**: section 5, then complete it; the run is finished.
 
-## 3. Tailoring (parallel)
+## 3. The pipelined night
 
-Read `get_lisa` for the parallelism limit (at most 8). Delegate that many tailoring
-tasks at once, each with its own agent name (`tailor-1`, `tailor-2`, ...) and this brief:
+1. `start_discovery`. It returns at once and reads every source in the background;
+   the best jobs are selected as they are scored, so drafting can start right away.
+2. Read `get_lisa` for the parallelism limit. In one go, delegate one browser task
+   (`browser-1`) and up to 7 tailoring tasks (`tailor-1`, `tailor-2`, ..., no more than
+   the limit), with the briefs below. They work at the same time.
+3. When every task has returned, call `get_status`. If the run is still in phase
+   discovery or selection, finish those steps yourself (as in the browser brief). If
+   selected jobs are left, delegate tailoring tasks again. Then `gate_jobs`, and
+   `complete_phase` tailoring. If released jobs are left, delegate `browser-1` again with
+   only its applying loop. Then `complete_phase` applying.
+
+Tailoring brief:
 
 > You tailor jobs for the job-autopilot pipeline, as agent `<name>`. Load the
 > `job-autopilot-run` skill, section "Tailoring one job", and the Resumes `apply` skill
 > for the judgement rules. Loop: `next_job` with `agent` `<name>`; when `job` is null
-> and `wait` is null, stop and report how many jobs you finished; when `wait` is set,
-> wait `wait.retryAfterSeconds` (see Waiting) and ask again. Report job ids and outcomes.
+> and `wait` is null, stop and report how many jobs you finished; when `wait` is set
+> (discovery still running, or LISA busy), wait `wait.retryAfterSeconds` (see Waiting)
+> and ask again. Report job ids and outcomes.
 
-When every task has returned, call `get_status`. If selected jobs are left (a task
-stopped early), delegate again. Then `gate_jobs`.
+Browser brief:
+
+> You are the one agent using the Chrome window for the job-autopilot pipeline, as agent
+> `browser-1`. Load the `job-autopilot-run` skill, sections "Job boards" and "Applying
+> to one job". First read the job boards. Then loop:
+> 1. `gate_jobs`, then `next_application` with `agent` `browser-1`.
+> 2. A job: apply to it, then go to 1.
+> 3. `job` and `wait` both null: stop and report.
+> 4. `wait` set: if `get_status` says the run is in phase discovery, call
+>    `start_discovery` (it starts nothing while reading and goes on after a restart);
+>    when its `state` is not reading, `complete_phase` discovery, `select_jobs`, and
+>    `complete_phase` selection. Then wait `wait.retryAfterSeconds` and go to 1.
 
 ### Tailoring one job
 
@@ -73,13 +94,15 @@ With the job `next_job` gave you (its posting text, folder and intake answers):
 
 ## 4. Applying (one at a time)
 
-Delegate one applying task (agent `applier-1`) with this brief:
+Applying runs in `browser-1`'s loop (section 3); only one job is ever applied to at a
+time. In a run resumed in phase applying, delegate `browser-1` with its loop only.
 
-> You apply to released jobs for the job-autopilot pipeline, as agent `applier-1`, in the
-> one Chrome window through the Playwright tools. Load the `job-autopilot-run` skill,
-> section "Applying to one job". Loop: `next_application` with `agent` `applier-1`; when
-> `job` is null and `wait` is null, stop and report; when `wait` is set, wait and ask
-> again.
+### Job boards
+
+`get_board_searches`, then read each board's search pages and job pages as it
+describes (`use_site` before every page) and hand the postings to
+`record_board_postings`. This works only in phase discovery: skip a board you cannot
+finish before discovery is complete.
 
 ### Applying to one job
 
@@ -136,9 +159,10 @@ anything you could not do. Then `complete_phase` with `phase` reporting.
 
 ## Waiting
 
-You have no sleep command. To wait, call `browser_wait_for` with `time` set to the
-seconds to wait, at most 60 per call, and repeat. Do not wait in a busy loop of other
-tool calls.
+To wait, call the pipeline's `wait` tool with `seconds` (at most 300; use the
+`retryAfterSeconds` you were given). It touches nothing, the browser included, so it is
+safe while another agent uses the browser. Do not wait in a busy loop of other tool
+calls.
 
 ## Stopping
 
