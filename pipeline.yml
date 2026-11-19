@@ -48,3 +48,9 @@ pacing:
 accounts:
   address: jobs@harshvirani.dev
   reserve: null
+
+# Discovery rounds in one run (#87). Discovery stops as soon as batch_size jobs are
+# selected; once applying has drained a round's jobs, start_round reads the boards again
+# (sources left unread first) for new postings only. Rounds end when one selects nothing,
+# the boards' application caps are used up, or after this many rounds.
+max_rounds: 4

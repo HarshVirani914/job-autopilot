@@ -8,7 +8,9 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import type { DiscoveryConfig } from "../discovery/discover.ts";
-import { SearchConfigError } from "../discovery/search.ts";
+import { titlePasses } from "../discovery/filters.ts";
+import { stableId } from "../discovery/posting.ts";
+import { loadSearch, SearchConfigError } from "../discovery/search.ts";
 import { BOARD_SYSTEMS } from "../discovery/registry.ts";
 import { LogisticsError } from "../discovery/logistics.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
@@ -28,9 +30,21 @@ export interface BoardToolsOptions {
   origins: SiteOrigins;
 }
 
+/**
+ * Why the browser agent should stop reading the boards now (#87), or null while the run
+ * is still discovering: once the batch is full the background read completes phase
+ * discovery, and record_board_postings works only in that phase.
+ */
+function readingStop(store: RunStore): string | null {
+  const run = store.latestRun();
+  if (!run || run.status !== "running" || run.phase === "discovery" || run.phase === "warm-up") return null;
+  return `Discovery is complete (the run is in phase ${run.phase}): stop reading the job boards and go on with applying.`;
+}
+
 const budgetShape = z.object({ used: z.number().int(), cap: z.number().int().nullable(), remaining: z.number().int().nullable() });
 
 const searchesOutput = {
+  stop: z.string().nullable(),
   sites: z.array(
     z.object({
       site: z.enum(SITES),
@@ -73,7 +87,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
     {
       title: "Get job-board searches",
       description:
-        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site with action view before every page you open on a board (search pages and job pages) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Hand what you read to record_board_postings.",
+        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site with action view before every page you open on a board (search pages and job pages) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full, #87): then there are no searches; stop reading the boards and go on with applying.",
       outputSchema: searchesOutput,
       annotations: { readOnlyHint: true },
     },
@@ -81,13 +95,15 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
       guarded(() => {
         const boards = loadBoards(opts.discovery.searchPath);
         const config = loadPipelineConfig(opts.pacing.configPath);
+        const stop = readingStop(store);
         return result({
+          stop,
           sites: boards.sites.map((site) => {
             const view = opts.pacing.limits.view(config, site);
             return {
               site,
               searches:
-                view.stopped === null
+                view.stopped === null && stop === null
                   ? boards.searches.map((s) => ({ keywords: s.keywords, location: s.location, url: searchUrl(site, s, opts.origins) }))
                   : [],
               views: view.views,
@@ -97,6 +113,41 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
             };
           }),
         });
+      }),
+  );
+
+  server.registerTool(
+    "check_board_listings",
+    {
+      title: "Check job-board listings",
+      description:
+        "Before opening job pages: give the cards of a board's search result pages (the id from each card's link, and the title; company and location as the card shows them). Says for each whether to open its job page. Not opened: a posting already known (read on an earlier page, round or night: it is not selected again) and a title that names none of the search topics or names an exclusion (the hard filter record_board_postings would apply). It opens no page and counts no view; open only the cards with open true, each after use_site.",
+      inputSchema: {
+        site: z.enum(SITES),
+        listings: z
+          .array(
+            z.object({
+              id: z.string().trim().min(1),
+              title: z.string().trim().min(1),
+              company: z.string().trim().optional(),
+              location: z.string().trim().optional(),
+            }),
+          )
+          .min(1),
+      },
+      outputSchema: { open: z.number().int(), listings: z.array(z.object({ id: z.string(), open: z.boolean(), reason: z.string().nullable() })) },
+      annotations: { readOnlyHint: true },
+    },
+    ({ site, listings }) =>
+      guarded(() => {
+        const search = loadSearch(opts.discovery.searchPath);
+        const checked = listings.map((l) => {
+          const known = store.posting(stableId(site, l.id));
+          if (known) return { id: l.id, open: false, reason: `known: first seen ${known.firstSeen}` };
+          if (!titlePasses(l.title, search)) return { id: l.id, open: false, reason: "title: names no search topic, or an exclusion" };
+          return { id: l.id, open: true, reason: null };
+        });
+        return result({ open: checked.filter((c) => c.open).length, listings: checked });
       }),
   );
 
