@@ -384,7 +384,7 @@ export function QueuedPage() {
           <CardHeader>
             <CardTitle>{name(item)}</CardTitle>
             <CardDescription>{[item.location, item.folder, item.dryRun ? "queued in a dry run" : null].filter(Boolean).join(" · ")}</CardDescription>
-            <CardAction>{item.applyByHand ? <Badge variant="outline">Apply by hand</Badge> : <Badge variant="secondary">Queued</Badge>}</CardAction>
+            <CardAction><Badge variant="secondary">Queued</Badge></CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
             <p>{item.reason}</p>
@@ -396,8 +396,7 @@ export function QueuedPage() {
               Skip
             </Button>
             <Button
-              disabled={busy !== null || item.applyByHand !== null}
-              title={item.applyByHand ?? undefined}
+              disabled={busy !== null}
               onClick={() => decide(item, "approve")}
             >
               {busy === `approve:${item.id}` ? <Spinner data-icon="inline-start" /> : <CheckIcon data-icon="inline-start" />}

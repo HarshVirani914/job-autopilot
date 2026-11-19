@@ -106,7 +106,6 @@ export interface QueuedJob {
   reason: string | null
   folder: string | null
   applyUrl: string | null
-  applyByHand: string | null
   decision: "approved" | "skipped" | null
   decidedAt: string | null
   releasedInRun: string | null

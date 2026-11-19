@@ -39,12 +39,20 @@ export class FakeBrowser {
   readonly fields: Field[] = [];
   /** Tool names called, in order, by any session. */
   readonly calls: string[] = [];
-  /** Elements the page shows besides the focused field, in the snapshot as refs e10, e11, ... */
-  elements: { role: string; name: string }[] = [];
+  /**
+   * Elements the page shows besides the focused field, in the snapshot as refs e10, e11, ...
+   * `depth` nests an element under the element before it with a lower depth (a field inside
+   * a dialog), as Playwright's snapshot indents it.
+   */
+  elements: { role: string; name: string; depth?: number }[] = [];
   /** The role and name of every element clicked, in order. */
   readonly clicked: string[] = [];
   /** Text typed with browser_type, in order. */
   readonly typed: string[] = [];
+  /** The paths of every browser_file_upload, in order. */
+  readonly uploaded: string[][] = [];
+  /** The refs written by browser_fill_form and browser_select_option, in order. */
+  readonly filled: string[] = [];
   /** The full-page screenshots taken, in order (the fullPage argument of each). */
   readonly screenshots: boolean[] = [];
   /** The base64 PNG browser_take_screenshot answers with. */
@@ -109,6 +117,8 @@ export class FakeBrowser {
     this.elements = [];
     this.clicked.length = 0;
     this.typed.length = 0;
+    this.uploaded.length = 0;
+    this.filled.length = 0;
     this.screenshots.length = 0;
   }
 
@@ -148,7 +158,12 @@ export class FakeBrowser {
     server.registerTool("browser_snapshot", {}, () => {
       this.calls.push("browser_snapshot");
       const field = this.focused ? `\n- textbox "${this.focused.label}" [active] [ref=e2]: ${this.focused.value}` : "";
-      const elements = this.elements.map((e, i) => `\n  - ${e.role} "${e.name}" [ref=e${i + 10}]`).join("");
+      const elements = this.elements
+        .map((e, i) => {
+          const nests = this.elements[i + 1] !== undefined && (this.elements[i + 1]?.depth ?? 0) > (e.depth ?? 0);
+          return `\n${"  ".repeat(1 + (e.depth ?? 0))}- ${e.role} "${e.name}" [ref=e${i + 10}]${nests ? ":" : ""}`;
+        })
+        .join("");
       return text(`### Page\n- Page URL: ${this.url}\n### Snapshot\n\`\`\`yaml\n- generic [ref=e1]:${field}${elements}\n\`\`\``);
     });
     server.registerTool(
@@ -201,6 +216,25 @@ export class FakeBrowser {
     server.registerTool("browser_type", { inputSchema: { element: z.string(), ref: z.string(), text: z.string() } }, (args) => {
       this.calls.push("browser_type");
       this.typed.push(args.text);
+      return text("### Ran Playwright code");
+    });
+    server.registerTool("browser_file_upload", { inputSchema: { paths: z.array(z.string()).optional() } }, ({ paths }) => {
+      this.calls.push("browser_file_upload");
+      this.uploaded.push(paths ?? []);
+      return text("### Ran Playwright code");
+    });
+    server.registerTool(
+      "browser_fill_form",
+      { inputSchema: { fields: z.array(z.object({ name: z.string(), type: z.string(), ref: z.string(), value: z.string() })) } },
+      ({ fields }) => {
+        this.calls.push("browser_fill_form");
+        this.filled.push(...fields.map((f) => f.ref));
+        return text("### Ran Playwright code");
+      },
+    );
+    server.registerTool("browser_select_option", { inputSchema: { element: z.string(), ref: z.string(), values: z.array(z.string()) } }, ({ ref }) => {
+      this.calls.push("browser_select_option");
+      this.filled.push(ref);
       return text("### Ran Playwright code");
     });
     server.registerTool("browser_press_key", { inputSchema: { key: z.string() } }, ({ key }) => {

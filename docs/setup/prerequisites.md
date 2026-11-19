@@ -151,7 +151,8 @@ passwords or extensions.
   vault through `fill_password`, never from Chrome.
 - After the Docker stack lands, start it once with the run window closed, open the
   browser through the review UI or noVNC, and sign in by hand only where a session
-  helps: LinkedIn (discovery only, never apply) and job boards that need a login.
+  helps: LinkedIn (discovery, and Easy Apply for postings with no company page, #71) and
+  job boards that need a login. The autopilot never logs in itself.
   ATS accounts are created by the agent later (#23), so do not pre-create them.
 - Language `de-DE,en`, time zone `Europe/Berlin`, so portals behave as they do
   for you.

@@ -77,12 +77,12 @@ flagged. A submission without the token answers 422 and logs `captcha-missing`.
 
 LinkedIn-, XING-, StepStone- and Indeed-style pages under `/boards/{site}`, at the paths
 the real boards use, so `AUTOPILOT_{SITE}_BOARDS=http://…/boards/{site}` points
-`get_board_searches` and `next_application` at them. Only XING takes applications, on its
-own form; nothing can be applied to on the LinkedIn pages.
+`get_board_searches` and `next_application` at them. XING takes applications on its own
+form, and LinkedIn through its Easy Apply modal (#71).
 
 | Board | Pages | Exercises |
 | --- | --- | --- |
-| LinkedIn | `/boards/linkedin/jobs/search/`, `/jobs/view/{id}/` | 4001 links to MockCo's Greenhouse 1001 (company page); 4002 has only Easy Apply (LinkedIn-only); 4003 (unlisted) links to a careers page whose only way to apply is 4002's Easy Apply |
+| LinkedIn | `/boards/linkedin/jobs/search/`, `/jobs/view/{id}/`, `/jobs/view/{id}/apply/`, `/jobs/view/{id}/post-apply/` | 4001 links to MockCo's Greenhouse 1001 (company page); 4002 has only Easy Apply (one known question, a cover-letter slot); unlisted: 4003 links to a careers page whose only way to apply is 4002's Easy Apply, 4004's Easy Apply also asks a question the test answer bank does not cover, and 4010 to 4014 are five more Easy Apply postings (to use up the night's cap of 5) |
 | XING | `/boards/xing/jobs/search`, `/jobs/{city}-{title}-{id}`, `/jobs/{…}/apply` | 5001 and 5002 apply on XING's own form; 5003 links to Greenhouse 1003; unlisted, the same apply button leads elsewhere: 5004 redirects to Greenhouse 1001, 5005 to Personio 3001, 5006 to an unknown careers page, 5008 to XING's login; 5007's own form asks a question the test answer bank does not cover |
 | StepStone | every page | a security checkpoint (`data-page="checkpoint"`) |
 | Indeed | every page | a login wall (`data-page="sign-in"`) |
@@ -92,6 +92,27 @@ the search. A job page (`data-page="job"`) carries the posting's board id and ca
 URL on the real board on `<main>` (`data-job-id`, `data-canonical`), its fields as
 `data-field` (`title`, `company`, `location`, `posted`, `description`), and its apply
 control as `data-apply`: `company` (a link to the company's page), `easy-apply` or `board`.
+
+LinkedIn's Easy Apply button (`data-apply="easy-apply"`, a button labelled "Easy Apply to
+{title} at {company}") carries the page it opens as `data-href`:
+`/jobs/view/{id}/apply/?openSDUIApplyFlow=true`, on the posting's own path as on the real
+site. That page is the posting with the modal over it, a `<div role="dialog"
+aria-label="Apply to {company}" data-easy-apply-step="…">` holding one step's form; opening
+it starts a draft, and each step posts to itself and redirects (303) to the next with
+`&step=…&draft={id}`:
+
+1. `contact`: first and last name, email (prefilled with a LinkedIn profile address that
+   differs from the profile's) and mobile phone.
+2. `resume`: a radio for the CV LinkedIn keeps from an earlier application
+   (`Harsh_Virani_CV_2024.pdf`, ticked) and an upload (`resume`), plus a cover-letter upload
+   where the posting asks for one (4002). Without an upload the stored CV is used.
+3. `questions`: the posting's screening questions (skipped when it has none).
+4. `review`: the values, the résumé's file name (`data-review="resume"`) and the letter's,
+   and "Submit application". Its Submit records a submission with flow `linkedin` (the
+   stored CV, when picked, shows as the field `stored_resume` with no file) and redirects
+   to `/jobs/view/{id}/post-apply/?draft={id}` (`data-page="application-sent"`).
+
+A step can be opened again by its URL (`step=resume` after the review, say) to change it.
 
 XING's apply button (`data-apply="board"`, "Jetzt bewerben") links to `/jobs/{…}/apply`
 for every posting, as on the real board: the page does not say where it leads (issue

@@ -54,7 +54,7 @@ export class BrowserProxy {
   #calls = 0;
   readonly #guard: BrowserGuard | null;
   /** The agent's current page, as the answers passed on show it. */
-  readonly #page: PageState = { url: null, refs: new Map() };
+  readonly #page: PageState = { url: null, refs: new Map(), dialogs: new Map() };
 
   /**
    * `upstream` is Playwright MCP's origin (http://browser:8931); `secrets` lists the
@@ -277,21 +277,46 @@ export class BrowserProxy {
     for (const text of texts) {
       const urls = [...text.matchAll(/Page URL:\s*(\S+)/g)];
       const url = urls.at(-1)?.[1];
-      const refs = new Map<string, string>();
-      for (const m of text.matchAll(/^\s*-\s+([\w-]+)(?:\s+"((?:[^"\\]|\\.)*)")?[^\n]*\[ref=([\w-]+)\]/gm)) {
-        refs.set(m[3] as string, `${m[1] ?? ""} ${m[2] ?? ""}`.trim());
-      }
+      const { refs, dialogs } = snapshotRefs(text);
       if (url !== undefined && url !== this.#page.url) {
         this.#page.url = url;
         this.#page.refs = refs;
+        this.#page.dialogs = dialogs;
       } else if (refs.size > 0) {
         this.#page.refs = refs;
+        this.#page.dialogs = dialogs;
       }
     }
   }
 }
 
 const MAX_OBSERVED = 4 * 1024 * 1024;
+
+/**
+ * The element refs of a snapshot (Playwright's YAML tree, one `- role "name" [ref=…]` per
+ * line, children indented under their parent) with each ref's role and name, and the
+ * label of the nearest dialog each ref is nested in.
+ */
+export function snapshotRefs(text: string): { refs: Map<string, string>; dialogs: Map<string, string> } {
+  const refs = new Map<string, string>();
+  const dialogs = new Map<string, string>();
+  const open: { indent: number; label: string }[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const item = /^(\s*)-\s+/.exec(line);
+    if (!item) continue;
+    const indent = item[1]?.length ?? 0;
+    while (open.length > 0 && (open.at(-1)?.indent ?? 0) >= indent) open.pop();
+    const m = /^\s*-\s+([\w-]+)(?:\s+"((?:[^"\\]|\\.)*)")?[^\n]*\[ref=([\w-]+)\]/.exec(line);
+    if (!m) continue;
+    const ref = m[3] as string;
+    const role = m[1] ?? "";
+    refs.set(ref, `${role} ${m[2] ?? ""}`.trim());
+    const dialog = open.at(-1);
+    if (dialog) dialogs.set(ref, dialog.label);
+    if (role === "dialog" || role === "alertdialog") open.push({ indent, label: m[2] ?? "" });
+  }
+  return { refs, dialogs };
+}
 
 /** `text` with every secret replaced by the placeholder, longest first. */
 export function redact(text: string, secrets: string[]): string {

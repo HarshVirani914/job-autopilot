@@ -50,12 +50,12 @@ export interface PipelineConfig {
   accounts: { address: string; reserve: string | null };
 }
 
-/** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and no applications, XING 5, StepStone and Indeed 10 each. */
+/** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and 5 Easy Apply applications (#71), XING 5, StepStone and Indeed 10 each. */
 export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   timezone: "Europe/Berlin",
   runWindow: { enabled: true, start: 22 * 60, end: 7 * 60 },
   caps: {
-    linkedin: { view: 40, apply: 0 },
+    linkedin: { view: 40, apply: 5 },
     xing: { view: null, apply: 5 },
     stepstone: { view: null, apply: 10 },
     indeed: { view: null, apply: 10 },

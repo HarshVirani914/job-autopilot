@@ -336,7 +336,7 @@ describe("Resolve and Done", () => {
     const before = fake.calls.length;
     const board = await browser("browser_navigate", { url: linkedInApply });
     assert.equal(board.isError, true);
-    assert.match(board.text, /apply flow is never opened/);
+    assert.match(board.text, /apply flow is opened only for the job you hold/);
     assert.equal(fake.calls.length, before, "the board guard kept it from the browser");
     assert.equal((await browser("browser_navigate", { url: "about:blank" })).isError, false);
 
@@ -353,7 +353,7 @@ describe("Resolve and Done", () => {
 
     // Done lifts the hold; the board guard still applies.
     assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
-    assert.match((await browser("browser_navigate", { url: linkedInApply })).text, /apply flow is never opened/);
+    assert.match((await browser("browser_navigate", { url: linkedInApply })).text, /apply flow is opened only for the job you hold/);
     assert.equal((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/" })).isError, false);
   });
 

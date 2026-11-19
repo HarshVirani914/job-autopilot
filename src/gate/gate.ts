@@ -5,8 +5,7 @@
 // autopilot). Whether each screening question has an approved answer is checked later,
 // while applying.
 
-import { isLinkedInUrl, type SiteOrigins } from "../boards/sites.ts";
-import type { Draft, Job, RunStore } from "../pipeline/store.ts";
+import type { Draft, RunStore } from "../pipeline/store.ts";
 import type { CvResult } from "../tailoring/cv.ts";
 import type { FitRecord } from "../tailoring/fit.ts";
 import { writeQueued, type TrackerScript } from "./tracker.ts";
@@ -54,23 +53,13 @@ export function gateReasons(draft: Draft): string[] {
 }
 
 /**
- * Why a job can only be applied to by hand: every page it could be applied on is on
- * LinkedIn, where the autopilot never applies (spec 47a and 47b). Null otherwise.
- */
-export function linkedInOnlyReason(job: Job, origins: SiteOrigins = {}): string | null {
-  const live = job.sources.filter((s) => !s.removed);
-  const sources = live.length > 0 ? live : job.sources;
-  if (sources.length === 0 || !sources.every((s) => isLinkedInUrl(s.applyUrl, origins))) return null;
-  return `LinkedIn-only posting with no company application page: apply by hand on LinkedIn (${sources[0]?.applyUrl ?? ""}); the autopilot never applies there`;
-}
-
-/**
  * Gates every drafted job of the running run. Each job is decided in its own
  * transaction, so two server processes never gate one job twice. A queued job is
  * written to the tracker before it moves; when the tracker script fails the job stays
- * drafted and a later call tries again.
+ * drafted and a later call tries again. A LinkedIn-only posting is gated like any other
+ * (#71): it is applied to through Easy Apply when it is released.
  */
-export function gateJobs(store: RunStore, script: TrackerScript, origins: SiteOrigins = {}): GateOutcome[] {
+export function gateJobs(store: RunStore, script: TrackerScript): GateOutcome[] {
   const run = store.runningRunIn("tailoring", "applying");
   const drafted = store.jobs(run.id).filter((j) => j.state === "drafted");
   const outcomes: GateOutcome[] = [];
@@ -81,8 +70,6 @@ export function gateJobs(store: RunStore, script: TrackerScript, origins: SiteOr
       const draft = store.draft(id);
       if (!draft) return { id, state: "drafted", reasons: [], tracker: null, error: "no draft recorded" };
       const reasons = gateReasons(draft);
-      const linkedIn = linkedInOnlyReason(job, origins);
-      if (linkedIn !== null) reasons.push(linkedIn);
       if (reasons.length === 0) {
         store.moveJob(id, "released");
         return { id, state: "released", reasons, tracker: null, error: null };

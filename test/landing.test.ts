@@ -5,7 +5,9 @@
 // the apply button the way the mock site answers it, and calls classify_landing, which
 // reads the page through the proxy itself. Each landing is covered: an ATS redirect, a
 // company careers page with a runbook, XING's own form (under its cap and pacing), an
-// unknown page, a login wall, and a LinkedIn posting whose only way to apply is Easy Apply.
+// unknown page, a login wall, and a company page that leads to a LinkedIn posting whose
+// only way to apply is Easy Apply (applied to there since #71; test/easy-apply.test.ts
+// walks the modal).
 
 import assert from "node:assert/strict";
 import { openAsBlob, writeFileSync } from "node:fs";
@@ -334,7 +336,7 @@ describe("classify_landing", () => {
     assert.deepEqual(browser.fake.typed, [], "nothing was typed into the login page");
   });
 
-  test("a LinkedIn posting whose company page leads only to Easy Apply goes to Harsh; Easy Apply is never clicked", async (t) => {
+  test("a company page that leads only to LinkedIn's Easy Apply is applied to there; Easy Apply is clicked only after classify_landing", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("linkedin", ["4003"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);
@@ -344,18 +346,21 @@ describe("classify_landing", () => {
 
     const landed = await follow(browser, handed.job.applyUrl);
     assert.equal(landed, `${site.url}/boards/linkedin/jobs/view/4002/`);
-    // The #26 guard still refuses Easy Apply.
+    // Before the landing is classified, the guard still refuses Easy Apply.
     browser.fake.elements = [{ role: "button", name: "Easy Apply to Working Student AI Engineering at Lindo Analytics GmbH" }];
     await browser.call("browser_snapshot");
-    assert.match(await browser.call("browser_click", { element: "Apply", ref: "e10" }), /Easy Apply is never clicked/);
+    assert.match(await browser.call("browser_click", { element: "Apply", ref: "e10" }), /Easy Apply is clicked only on the posting of the job you hold/);
     assert.deepEqual(browser.fake.clicked, []);
 
     const c = await classify(handed.job.id);
-    assert.deepEqual([c.kind, c.next, c.state, c.site], ["linkedin-easy-apply-only", "next-job", "needs-you", "linkedin"]);
-    const flag = (await application(handed.job.id))["flag"] as { kind: string; url: string };
-    assert.equal(flag.kind, "apply-by-hand");
-    assert.equal(flag.url, landed);
-    refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: handed.job.id }), /no longer applying/);
+    assert.deepEqual([c.kind, c.next, c.state, c.site, c.system], ["linkedin-easy-apply", "apply", "applying", "linkedin", "linkedin-easy-apply"]);
+    assert.equal(c.applyUrl, landed, "the job now applies on the LinkedIn posting");
+    assert.equal(c.runbook?.system, "linkedin-easy-apply");
+    const app = await application(handed.job.id);
+    assert.deepEqual([app["system"], app["applyUrl"], app["flag"]], ["linkedin-easy-apply", landed, null]);
+    // Now the posting's Easy Apply button opens the modal.
+    assert.doesNotMatch(await browser.call("browser_click", { element: "Easy Apply", ref: "e10" }), /Refused/);
+    assert.deepEqual(browser.fake.clicked, ["button Easy Apply to Working Student AI Engineering at Lindo Analytics GmbH"]);
   });
 
   test("following the apply button is capped at 8 pages; record_step past it flags the job with the URL", async (t) => {
