@@ -6,12 +6,12 @@
 // 500 times faster, so the 60-minute outage limit passes in 7.2 seconds.
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
-import { DiscoveryKit } from "./discovery-kit.ts";
+import { DiscoveryKit, SEARCH } from "./discovery-kit.ts";
 import { FakeLisa } from "./fake-lisa.ts";
 
 const FIXTURE = new URL("./fixtures/resumes/", import.meta.url).pathname;
@@ -267,6 +267,25 @@ describe("LISA controller", () => {
     const b2 = await nextJob("agent-b");
     assert.ok(b2.job);
     assert.notEqual(b2.job.id, a.job.id);
+  });
+
+  test("drafting during discovery (the pipelined run) keeps to the parallelism limit too", async (t) => {
+    // Running selection picks every scored job at once, up to 3, while still in discovery.
+    const search = join(mkdtempSync(join(tmpdir(), "autopilot-search-")), "search.yml");
+    t.after(() => rmSync(dirname(search), { recursive: true, force: true }));
+    writeFileSync(search, `${readFileSync(SEARCH, "utf8")}\nearly_select_score: 0\n`.replace(/^batch_size: \d+$/m, "batch_size: 3"));
+    const proxy = await startWithLisa({ AUTOPILOT_RESUMES: resumesCopy(t), AUTOPILOT_SEARCH: search });
+    await kit.startInDiscovery();
+    await kit.discover("acme");
+    await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
+    await cutTo(proxy, 1);
+
+    const a = await nextJob("agent-a");
+    assert.ok(a.job, "a job selected early is handed out in phase discovery");
+    const b = await nextJob("agent-b");
+    assert.equal(b.job, null);
+    assert.equal(b.wait?.reason, "parallel-limit");
+    assert.equal((await getLisa()).parallelism.drafting, 1);
   });
 
   test("the queue pauses while LISA is down and resumes when it answers again", async (t) => {
