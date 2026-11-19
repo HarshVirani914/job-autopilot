@@ -75,15 +75,15 @@ flagged. A submission without the token answers 422 and logs `captcha-missing`.
 
 ## Job boards
 
-Reading only: LinkedIn-, XING-, StepStone- and Indeed-style pages under `/boards/{site}`,
-at the paths the real boards use, so `AUTOPILOT_{SITE}_BOARDS=http://…/boards/{site}`
-points `get_board_searches` (and the open check for an application on a board) at them.
-Nothing can be applied to here.
+LinkedIn-, XING-, StepStone- and Indeed-style pages under `/boards/{site}`, at the paths
+the real boards use, so `AUTOPILOT_{SITE}_BOARDS=http://…/boards/{site}` points
+`get_board_searches` and `next_application` at them. Only XING takes applications, on its
+own form; nothing can be applied to on the LinkedIn pages.
 
 | Board | Pages | Exercises |
 | --- | --- | --- |
-| LinkedIn | `/boards/linkedin/jobs/search/`, `/jobs/view/{id}/` | 4001 links to MockCo's Greenhouse 1001 (company page); 4002 has only Easy Apply (LinkedIn-only) |
-| XING | `/boards/xing/jobs/search`, `/jobs/{city}-{title}-{id}` | 5001 and 5002 apply on the board (Schnellbewerbung); 5003 links to Greenhouse 1003 |
+| LinkedIn | `/boards/linkedin/jobs/search/`, `/jobs/view/{id}/` | 4001 links to MockCo's Greenhouse 1001 (company page); 4002 has only Easy Apply (LinkedIn-only); 4003 (unlisted) links to a careers page whose only way to apply is 4002's Easy Apply |
+| XING | `/boards/xing/jobs/search`, `/jobs/{city}-{title}-{id}`, `/jobs/{…}/apply` | 5001 and 5002 apply on XING's own form; 5003 links to Greenhouse 1003; unlisted, the same apply button leads elsewhere: 5004 redirects to Greenhouse 1001, 5005 to Personio 3001, 5006 to an unknown careers page, 5008 to XING's login; 5007's own form asks a question the test answer bank does not cover |
 | StepStone | every page | a security checkpoint (`data-page="checkpoint"`) |
 | Indeed | every page | a login wall (`data-page="sign-in"`) |
 
@@ -92,6 +92,17 @@ the search. A job page (`data-page="job"`) carries the posting's board id and ca
 URL on the real board on `<main>` (`data-job-id`, `data-canonical`), its fields as
 `data-field` (`title`, `company`, `location`, `posted`, `description`), and its apply
 control as `data-apply`: `company` (a link to the company's page), `easy-apply` or `board`.
+
+XING's apply button (`data-apply="board"`, "Jetzt bewerben") links to `/jobs/{…}/apply`
+for every posting, as on the real board: the page does not say where it leads (issue
+#68). For a board posting that path is XING's own form (`data-page="board-application-form"`:
+name, e-mail, a CV upload and the posting's questions); its Submit posts to the same path,
+records a submission with flow `board` and redirects to `/apply/confirmation`
+(`data-page="application-sent"`). For the others it redirects (302) to the Greenhouse or
+Personio flow, to `/careers/{company}/jobs/{id}` (company careers pages with no runbook:
+Nordlicht asks for an e-mail, Lindo links to LinkedIn's Easy Apply) or to
+`/boards/xing/login` (a login page with a password field). Unlisted postings have job
+pages but are left out of the search results, so the #26 tests read the boards as before.
 
 ## Test mailbox
 

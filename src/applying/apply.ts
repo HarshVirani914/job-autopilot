@@ -12,13 +12,13 @@ import { AccountsError } from "../accounts/vault.ts";
 import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts";
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type PersonalField, type RoleType } from "../answers/personal.ts";
 import type { AnswersConfig } from "../answers/provenance.ts";
-import { isLinkedInUrl, siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
+import { isLinkedInUrl, siteOfUrl, withOrigin, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
-import { StateError, type Application, type Handoff, type Job, type RunStore } from "../pipeline/store.ts";
+import { StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
 import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { bannerScript } from "../review/banner.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
@@ -108,6 +108,11 @@ export interface HandedJob {
   /** When Submit was clicked in an earlier attempt or before a crash: then never click it again. */
   submitClickedAt: string | null;
   openCheck: OpenCheck | null;
+  /**
+   * A job-board posting whose apply button decides where it is applied to (issue #68):
+   * status pending until classify_landing has read the page it led to.
+   */
+  landing: Omit<Landing, "at"> | null;
 }
 
 export interface PersonalAnswer {
@@ -176,7 +181,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     }
     const app = store.claimApplication(agent, (job) => {
       const t = target(deps, job);
-      const reason = boardUnavailable(deps, t);
+      const reason = boardUnavailable(deps, t, store.application(job.id)?.landing ?? null);
       if (reason === null) return t;
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
       return null;
@@ -193,18 +198,25 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     }
 
     const runbook = loadRunbook(deps.applying.runbooksDir, app.system);
-    if (!runbook) {
+    if (runbook) {
+      const check = await checkOpen(app.applyUrl, runbook);
+      store.setOpenCheck(app.jobId, check);
+      if (check.status === "closed") {
+        const reason = `posting closed: ${check.detail}`;
+        store.moveJob(app.jobId, "skipped", reason);
+        setAside.push({ id: app.jobId, state: "skipped", reason });
+        continue;
+      }
+    } else if (awaitsLanding(app)) {
+      // A job-board posting without a known target (issue #68): where it is applied to is
+      // decided by what its apply button opens, at classify_landing. No open check: a
+      // request from the pipeline to a board could look like a bot, and the agent sees a
+      // closed posting on screen.
+      store.setLanding(app.jobId, { status: "pending", from: app.applyUrl, kind: null, url: null, detail: null });
+    } else {
       const reason = `no runbook for ${app.system} yet; apply by hand`;
       flagInStore(store, deps, app.jobId, { kind: "unknown-page", detail: reason, url: app.applyUrl, screenshot: null });
       setAside.push({ id: app.jobId, state: "needs-you", reason });
-      continue;
-    }
-    const check = await checkOpen(app.applyUrl, runbook);
-    store.setOpenCheck(app.jobId, check);
-    if (check.status === "closed") {
-      const reason = `posting closed: ${check.detail}`;
-      store.moveJob(app.jobId, "skipped", reason);
-      setAside.push({ id: app.jobId, state: "skipped", reason });
       continue;
     }
     try {
@@ -230,7 +242,7 @@ async function handOut(
   const fm = store.draft(app.jobId)?.frontMatter ?? {};
   const roleType = typeof fm["role_type"] === "string" ? fm["role_type"] : null;
   const language = typeof fm["posting_language"] === "string" ? fm["posting_language"] : null;
-  const runbook = mustRunbook(deps, app);
+  const runbook = app.landing?.status === "pending" ? null : mustRunbook(deps, app);
   const staging = await stageDocuments(store, deps.staging, app.jobId);
   const lang = language === "de" || language === "en" ? (language as FormLang) : undefined;
   const personal = PERSONAL_FIELDS.map((field): PersonalAnswer => {
@@ -251,6 +263,7 @@ async function handOut(
       attempts: app.attempts,
       submitClickedAt: app.submitClickedAt,
       openCheck: (app.openCheck as OpenCheck | null) ?? null,
+      landing: app.landing ? { status: app.landing.status, from: app.landing.from, kind: app.landing.kind, url: app.landing.url, detail: app.landing.detail } : null,
     },
     resumed,
     runbook,
@@ -282,13 +295,27 @@ function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: strin
   const pick = live.find((s) => !onLinkedIn(s.applyUrl));
   if (pick) {
     // A job-board posting that links to a company page without a runbook is that page's, not the board's.
-    const board = (SITES as readonly string[]).includes(pick.source) && siteOfUrl(pick.applyUrl, deps.sites?.origins) !== pick.source;
-    return { system: board ? "unknown" : pick.source, applyUrl: pick.applyUrl };
+    const site = siteOfUrl(pick.applyUrl, deps.sites?.origins);
+    const board = (SITES as readonly string[]).includes(pick.source) && site !== pick.source;
+    const applyUrl = site !== null && site === pick.source ? withOrigin(site, pick.applyUrl, deps.sites?.origins ?? {}) : pick.applyUrl;
+    return { system: board ? "unknown" : pick.source, applyUrl };
   }
   const linkedin = live[0];
   if (!linkedin) return { system: "unknown", applyUrl: "" };
   return { system: "linkedin", applyUrl: linkedin.applyUrl };
 }
+
+/**
+ * Whether a job is applied to where its apply button leads (issue #68): a posting on
+ * XING, StepStone or Indeed itself, or a job-board posting's company page that has no
+ * runbook (system unknown). classify_landing then decides from the page on screen.
+ */
+function awaitsLanding(app: Application): boolean {
+  return app.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(app.system);
+}
+
+/** The systems target() gives a job-board posting whose apply button has to be followed. */
+const LANDING_SYSTEMS = ["xing", "stepstone", "indeed", "unknown"] as const;
 
 /** The job board a target applies on, when it is one of the boards under nightly caps. */
 function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): Site | null {
@@ -300,21 +327,32 @@ function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): S
  * Why an application on a job board cannot start tonight: the board is stopped after a
  * warning, or its application cap is used up. Null for a target that is not on a board
  * (LinkedIn is handled apart: it is never applied to).
+ *
+ * The cap counts only applications on the board's own form (issue #68), so it holds a
+ * posting back only when that is where it is applied to: its apply button led to the
+ * board's form earlier tonight (`landing`), or a runbook named after the board exists.
+ * A posting not yet followed is handed out while the board has a cap left or not:
+ * its button may lead to an ATS, which counts against nothing on the board.
  */
-function boardUnavailable(deps: ApplyingDeps, t: { system: string; applyUrl: string }): { site: Site; reason: string } | null {
+function boardUnavailable(
+  deps: ApplyingDeps,
+  t: { system: string; applyUrl: string },
+  landing: Landing | null,
+): { site: Site; reason: string } | null {
   const site = boardOf(deps, t);
   if (site === null || site === "linkedin") return null;
   if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
   const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
   if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
-  if (view.applications.remaining !== null && view.applications.remaining <= 0) {
+  const onForm = landing?.kind === "board-form" || loadRunbook(deps.applying.runbooksDir, t.system) !== undefined;
+  if (onForm && view.applications.remaining !== null && view.applications.remaining <= 0) {
     return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
   }
   return null;
 }
 
 /** Puts the configured origin in place of one of the runbook's hosts. */
-function rewrite(config: ApplyingConfig, runbook: Runbook, url: string): string {
+export function rewrite(config: ApplyingConfig, runbook: Runbook, url: string): string {
   const origin = config.origins[runbook.system];
   if (!origin) return url;
   try {
@@ -414,6 +452,7 @@ export function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: string
   // too soon after the last action there. Counted outside the store's transaction, since
   // the counters keep their own connection to the same database.
   const before = held(store, agent, jobId);
+  mustRunbook(deps, before);
   const run = store.runningRunIn("applying");
   const site = boardOf(deps, before);
   if (site !== null && !before.submitClickedAt && !run.dryRun) {
@@ -532,7 +571,7 @@ const CAPTURE = `() => {
 }`;
 
 /** The URL and HTML of the page open in the agent's browser, with the vault's passwords replaced. */
-async function capturePage(browser: NonNullable<ApplyingDeps["browser"]>): Promise<{ url: string; html: string }> {
+export async function capturePage(browser: NonNullable<ApplyingDeps["browser"]>): Promise<{ url: string; html: string }> {
   const res = await browser.callTool("browser_evaluate", { function: CAPTURE }, { redact: false });
   const encoded = /AUTOPILOT_PAGE_([A-Za-z0-9+/=]+)/.exec(res.text)?.[1];
   if (res.isError || !encoded) throw new ApplyingError("Cannot read the page open in the browser.");
@@ -568,7 +607,7 @@ export function flagJob(store: RunStore, deps: ApplyingDeps, agent: string, jobI
   });
 }
 
-function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, flag: FlagInput): Application {
+export function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, flag: FlagInput): Application {
   const run = store.runningRunIn("applying");
   const before = store.application(jobId);
   let screenshot: string | null = null;
@@ -673,6 +712,11 @@ export function held(store: RunStore, agent: string, jobId: string): Application
 }
 
 export function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
+  if (app.landing?.status === "pending") {
+    throw new ApplyingError(
+      `Job ${app.jobId} is a job-board posting whose apply button was not followed yet: open its apply URL, follow the apply button (on LinkedIn only an "Apply on company website" link) and call classify_landing first.`,
+    );
+  }
   const runbook = loadRunbook(deps.applying.runbooksDir, app.system);
   if (!runbook) throw new ApplyingError(`There is no runbook for ${app.system}.`);
   return runbook;

@@ -23,6 +23,7 @@ import {
   resolveQuestions,
   type ApplyingDeps,
 } from "./apply.ts";
+import { classifyLanding, LANDING_KINDS } from "./landing.ts";
 import { ApplyingError } from "./runbook.ts";
 
 const agent = z.string().min(1).describe("The calling agent's own name; a job is applied to only by the agent it was handed to.");
@@ -83,6 +84,14 @@ const stagingShape = z.object({
     .nullable(),
 });
 
+const landingShape = z.object({
+  status: z.enum(["pending", "classified"]),
+  from: z.string(),
+  kind: z.string().nullable(),
+  url: z.string().nullable(),
+  detail: z.string().nullable(),
+});
+
 const nextOutput = {
   job: z
     .object({
@@ -98,6 +107,7 @@ const nextOutput = {
       attempts: z.number().int(),
       submitClickedAt: z.string().nullable(),
       openCheck: openCheckShape.nullable(),
+      landing: landingShape.nullable(),
     })
     .nullable(),
   resumed: z.boolean(),
@@ -127,6 +137,7 @@ const applicationShape = z.object({
   tracker: z.record(z.string(), z.unknown()).nullable(),
   heldSince: z.string().nullable(),
   handoff: z.record(z.string(), z.unknown()).nullable(),
+  landing: z.record(z.string(), z.unknown()).nullable(),
 });
 
 const trackerShape = z.object({ status: z.enum(["written", "dry-run", "failed"]), error: z.string().nullable() });
@@ -138,11 +149,33 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Next job to apply to",
       description:
-        "In phase applying, or earlier from phase discovery on (the pipelined run): hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. A job found on a job board is applied to on the company's own page when the posting links to one; a LinkedIn-only job is never applied to (flagged apply-by-hand for Harsh), and a job applied to on XING, StepStone or Indeed waits, released, while that board is stopped for the night or its application cap is used up (listed under deferred). The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left; before phase applying, while discovery or selection is open or jobs are selected or drafting, wait (reason upstream) says to ask again later instead. Open each job in a new browser tab and leave a flagged job's tab open, so Harsh can take it over. While Harsh holds a tab (wait.reason held) no agent may use the browser at all: wait and ask again. handoff set means Harsh handed the job back: mode continue, the form is where he left it at handoff.url, so select that tab (do not open the apply URL again) and finish from the current page; mode refill, his tab is gone, so open the apply URL, fill the recorded form values (get_form_values) page by page up to handoff.url, the blocking page, and call hand_over there instead of going further.",
+        "In phase applying, or earlier from phase discovery on (the pipelined run): hand this agent the next released job to apply to, best score first; an agent already applying to a job gets that one back (resumed true), for example after a restart. Applications run one at a time: while another agent applies, job is null and wait says when to ask again. Right before the job is handed out its posting is checked to still be open (status code and the system's closed-posting redirect, such as Greenhouse's ?error=true); a closed posting is skipped, a job whose system has no runbook yet is flagged for Harsh, and both are listed under setAside before the next job is tried. A job found on a job board is applied to where its apply button leads: with job.landing.status pending (runbook null), open job.applyUrl, click the apply button (on LinkedIn only an 'Apply on company website' link, never Easy Apply), follow it to the page it opens and call classify_landing, which decides from that page how the job is applied to; fill nothing before. A posting that links to a company page with a runbook comes with it directly. A LinkedIn-only job is never applied to (flagged apply-by-hand for Harsh). A job on XING, StepStone or Indeed waits, released, while that board is stopped for the night, or while its application cap is used up once its apply button has led to the board's own form (listed under deferred). The job comes with its apply URL, its staged documents (staging: the uploads, the merged Anlagen PDF and the letter text), the personal fields resolved from the profile, and its system's runbook: success pattern, upload order, step cap, Submit-button rules and CAPTCHA points. job.submitClickedAt set means Submit was clicked before (an earlier attempt or before a crash): never click it again; check the page and call record_submission, or flag_job. Then: record_step for every page, resolve_questions for the screening questions, record_form_value for every value written, ready_to_submit right before the one Submit click, and record_submission or flag_job. job is null when no released job is left; before phase applying, while discovery or selection is open or jobs are selected or drafting, wait (reason upstream) says to ask again later instead. Open each job in a new browser tab and leave a flagged job's tab open, so Harsh can take it over. While Harsh holds a tab (wait.reason held) no agent may use the browser at all: wait and ask again. handoff set means Harsh handed the job back: mode continue, the form is where he left it at handoff.url, so select that tab (do not open the apply URL again) and finish from the current page; mode refill, his tab is gone, so open the apply URL, fill the recorded form values (get_form_values) page by page up to handoff.url, the blocking page, and call hand_over there instead of going further.",
       inputSchema: { agent },
       outputSchema: nextOutput,
     },
     async ({ agent }) => guardedAsync(async () => result({ ...(await nextApplication(store, deps, agent)) })),
+  );
+
+  server.registerTool(
+    "classify_landing",
+    {
+      title: "Classify where the apply button led",
+      description:
+        "For a job handed out with job.landing.status pending (a job-board posting): after opening job.applyUrl in your tab and following its apply button to the page it opens, give only the job id. The pipeline reads that page's URL and HTML itself, through your own browser session, and decides how the job is applied to: kind runbook (an ATS or company page with a runbook: the job's system, apply URL and runbook switch to it, or it is skipped when the posting is closed or another job applies on that page), board-form (XING's, StepStone's or Indeed's own form: the generic board-form runbook, under the board's nightly cap; at the cap the job waits, released, for the next night), linkedin-easy-apply-only (only LinkedIn's Easy Apply: flagged apply-by-hand for Harsh, never clicked), login-wall (flagged for Harsh, never logged into; on a job board the board also stops for the night) or unknown (flagged for Harsh with the URL). next apply: carry on from this page with the runbook returned (record_step for this page first); next next-job: leave the tab open and ask next_application. Refused while the tab still shows the posting itself: follow its apply button first.",
+      inputSchema: { agent, job_id: jobId },
+      outputSchema: {
+        kind: z.enum(LANDING_KINDS),
+        url: z.string(),
+        next: z.enum(["apply", "next-job"]),
+        state: z.enum(["applying", "needs-you", "released", "skipped"]),
+        system: z.string().nullable(),
+        applyUrl: z.string().nullable(),
+        site: z.enum(SITES).nullable(),
+        runbook: runbookShape.nullable(),
+        detail: z.string(),
+      },
+    },
+    async ({ agent, job_id }) => guardedAsync(async () => result({ ...(await classifyLanding(store, deps, agent, job_id)) })),
   );
 
   server.registerTool(
