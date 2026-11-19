@@ -1,0 +1,389 @@
+// Issue #68: a job-board posting is applied to where its apply button leads, decided from
+// the page on screen at apply time. The test plays the browser agent: it records postings
+// read from the mock site's XING and LinkedIn pages, takes the job from next_application,
+// opens the posting in its tab (the fake Playwright MCP behind the real proxy), follows
+// the apply button the way the mock site answers it, and calls classify_landing, which
+// reads the page through the proxy itself. Each landing is covered: an ATS redirect, a
+// company careers page with a runbook, XING's own form (under its cap and pacing), an
+// unknown page, a login wall, and a LinkedIn posting whose only way to apply is Easy Apply.
+
+import assert from "node:assert/strict";
+import { openAsBlob, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, afterEach, before, describe, test, type TestContext } from "node:test";
+
+import { BOARD_FORM_QUESTION, BOARD_POSTINGS, canonicalUrl } from "../src/mock-site/boards.ts";
+import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
+import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed } from "./applying-kit.ts";
+import { DiscoveryKit, NOW } from "./discovery-kit.ts";
+
+const kit = new DiscoveryKit();
+let site: MockSite;
+
+before(async () => {
+  await kit.before();
+  site = await startMockSite({ now: () => new Date(NOW) });
+});
+after(async () => {
+  await site.close();
+  await kit.after();
+});
+afterEach(async () => {
+  site.reset();
+  await kit.afterEach();
+});
+
+type Board = "linkedin" | "xing";
+
+interface Landing {
+  kind: string;
+  url: string;
+  next: "apply" | "next-job";
+  state: string;
+  system: string | null;
+  applyUrl: string | null;
+  site: string | null;
+  runbook: { system: string; hosts: string[]; stepCap: number } | null;
+  detail: string;
+}
+
+type HandedJob = Handed & {
+  job: (NonNullable<Handed["job"]> & { landing: { status: string; from: string; kind: string | null } | null }) | null;
+  deferred: { id: string; site: string; reason: string }[];
+};
+
+/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml after the run window. */
+function env(t: TestContext, pipeline = "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"): Record<string, string> {
+  const dir = tempDir(t, "autopilot-landing-");
+  const path = join(dir, "pipeline.yml");
+  writeFileSync(path, `run_window:\n  enabled: false\n${pipeline}`);
+  return {
+    AUTOPILOT_PIPELINE: path,
+    AUTOPILOT_LINKEDIN_BOARDS: `${site.url}/boards/linkedin`,
+    AUTOPILOT_XING_BOARDS: `${site.url}/boards/xing`,
+    AUTOPILOT_STEPSTONE_BOARDS: `${site.url}/boards/stepstone`,
+    AUTOPILOT_INDEED_BOARDS: `${site.url}/boards/indeed`,
+    AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
+    AUTOPILOT_PERSONIO_BOARDS: `${site.url}/personio/mockgmbh`,
+  };
+}
+
+/** A board's page on the mock site. */
+function mockUrl(board: Board, canonical: string): string {
+  return `${site.url}/boards/${board}${new URL(canonical).pathname}`;
+}
+
+/** Reads a posting's job page on the mock board as the discovery agent does, and records it. */
+async function record(board: Board, ids: string[]): Promise<void> {
+  const postings = [];
+  for (const id of ids) {
+    const p = BOARD_POSTINGS[board].find((x) => x.id === id);
+    assert.ok(p, `mock posting ${board} ${id}`);
+    const canonical = canonicalUrl(board, p);
+    const body = await (await fetch(mockUrl(board, canonical))).text();
+    const company = /data-apply="company" href="([^"]+)"/.exec(body)?.[1] ?? null;
+    postings.push({
+      id,
+      url: canonical,
+      title: p.title,
+      company: p.company,
+      location: p.location,
+      description: p.description,
+      posted_at: p.postedAt,
+      company_apply_url: company?.replaceAll("&amp;", "&") ?? null,
+    });
+  }
+  await kit.ok("record_board_postings", { site: board, postings });
+}
+
+async function next(): Promise<HandedJob> {
+  return (await kit.ok("next_application", { agent: "browser" })) as unknown as HandedJob;
+}
+
+async function classify(jobId: string): Promise<Landing> {
+  return (await kit.ok("classify_landing", { agent: "browser", job_id: jobId })) as unknown as Landing;
+}
+
+/** Opens `url` in the agent's tab, showing what the mock site serves there (after its redirects). */
+async function open(browser: AgentBrowser, url: string): Promise<string> {
+  const res = await fetch(url);
+  await browser.show(res.url, await res.text());
+  return res.url;
+}
+
+/** Opens the job's apply URL and follows its apply button to the page it leads to. */
+async function follow(browser: AgentBrowser, applyUrl: string): Promise<string> {
+  await open(browser, applyUrl);
+  const href = /data-apply="(?:board|company|linkedin)" href="([^"]+)"/.exec(browser.fake.html)?.[1];
+  assert.ok(href, `the page at ${applyUrl} has an apply button`);
+  return open(browser, new URL(href.replaceAll("&amp;", "&"), applyUrl).toString());
+}
+
+/** Posts XING's own form as the agent's Submit click does, and opens the page it lands on. */
+async function submitBoardForm(browser: AgentBrowser, handed: HandedJob, formUrl: string, answers: string[]): Promise<void> {
+  const cv = handed.staging?.documents.find((d) => d.id === "cv");
+  assert.ok(cv, "the CV is staged");
+  const form = new FormData();
+  form.set("first_name", "Harsh");
+  form.set("last_name", "Virani");
+  form.set("email", "applicant@example.test");
+  answers.forEach((a, i) => form.set(`question_${i + 1}`, a));
+  form.set("cv", await openAsBlob(cv.path, { type: "application/pdf" }), cv.name);
+  const posted = await fetch(formUrl, { method: "POST", body: form, redirect: "manual" });
+  const location = posted.headers.get("location");
+  assert.ok(location, `the board's form redirects after Submit (HTTP ${posted.status})`);
+  await open(browser, new URL(location, formUrl).toString());
+}
+
+async function xingApplications(): Promise<{ used: number; cap: number | null }> {
+  const sites = (await kit.ok("get_site_limits"))["sites"] as { site: string; applications: { used: number; cap: number | null } }[];
+  const xing = sites.find((s) => s.site === "xing");
+  assert.ok(xing);
+  return { used: xing.applications.used, cap: xing.applications.cap };
+}
+
+async function application(jobId: string): Promise<Record<string, unknown>> {
+  return (await kit.ok("get_application", { job_id: jobId }))["application"] as Record<string, unknown>;
+}
+
+describe("classify_landing", () => {
+  test("a XING posting whose button redirects to Greenhouse is applied to there, and counts nothing on XING", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5004"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    assert.equal(handed.job.system, "xing");
+    assert.match(handed.job.applyUrl, new RegExp(`^${site.url}/boards/xing/jobs/nuremberg-.*-5004$`));
+    assert.equal(handed.job.landing?.status, "pending");
+    assert.equal(handed.runbook, null, "no runbook until the landing is classified");
+    assert.equal(handed.job.openCheck, null);
+
+    // Nothing is filled or submitted before the landing is classified.
+    for (const tool of ["ready_to_submit", "record_step"]) {
+      refused(await kit.h.call(tool, { agent: "browser", job_id: jobId, url: handed.job.applyUrl }), /follow the apply button .*classify_landing first/);
+    }
+    // The agent cannot name the page: the pipeline reads it.
+    const schemas = await kit.h.listToolSchemas();
+    assert.deepEqual(schemas.find((x) => x.name === "classify_landing")?.args.sort(), ["agent", "job_id"]);
+    await open(browser, handed.job.applyUrl);
+    refused(await kit.h.call("classify_landing", { agent: "browser", job_id: jobId }), /still shows the posting/);
+
+    const landed = await follow(browser, handed.job.applyUrl);
+    assert.equal(landed, `${site.url}/greenhouse/mockco/jobs/1001`);
+    const c = await classify(jobId);
+    assert.equal(c.kind, "runbook");
+    assert.equal(c.next, "apply");
+    assert.equal(c.system, "greenhouse");
+    assert.equal(c.applyUrl, landed);
+    assert.equal(c.runbook?.system, "greenhouse");
+    const app = await application(jobId);
+    assert.equal(app["system"], "greenhouse");
+    assert.equal(app["applyUrl"], landed);
+    assert.equal((app["landing"] as { kind: string }).kind, "runbook");
+    refused(await kit.h.call("classify_landing", { agent: "browser", job_id: jobId }), /already classified/);
+
+    await kit.ok("record_step", { agent: "browser", job_id: jobId, url: landed, note: "application form" });
+    assert.equal((await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId }))["submit"], true);
+    assert.deepEqual(await xingApplications(), { used: 0, cap: 5 }, "a redirect to an ATS counts against nothing on XING");
+
+    // The proof is taken only on the job's new site: the board's page is no longer its site.
+    const done = await submitForm({ ...handed, job: { ...handed.job, applyUrl: landed } });
+    await browser.show("https://www.xing.com/jobs/nuremberg-werkstudent-ml-engineering-5004/apply/confirmation", done.page);
+    refused(await kit.h.call("record_submission", { agent: "browser", job_id: jobId }), /not on job .*site/);
+    await browser.show(done.url, done.page);
+    assert.equal((await kit.ok("record_submission", { agent: "browser", job_id: jobId }))["state"], "submitted");
+    assert.equal(site.recorder.submissions.filter((s) => s.flow === "greenhouse").length, 1);
+  });
+
+  test("a XING posting whose button opens the company's Personio careers page gets the Personio runbook", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5005"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const landed = await follow(browser, handed.job.applyUrl);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.system, c.applyUrl, c.runbook?.system], ["runbook", "apply", "personio", landed, "personio"]);
+    // The Personio page shows a Turnstile: the runbook says flag it.
+    await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "captcha", detail: "Turnstile above Submit" });
+    assert.equal((await application(handed.job.id))["system"], "personio");
+  });
+
+  test("XING's own form is filled with the board-form runbook; the cap and pacing count only applications on it", async (t) => {
+    const { browser } = await applyingRun(t, kit, {
+      env: env(t, "caps:\n  xing:\n    applications: 1\npacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"),
+      discover: () => record("xing", ["5001", "5002", "5004"]),
+      jobs: 3,
+    });
+    const outcomes: string[] = [];
+    let deferredId: string | null = null;
+    for (;;) {
+      const handed = await next();
+      if (!handed.job) {
+        assert.deepEqual(handed.deferred.map((d) => d.id), [deferredId], "the board-form job past the cap waits");
+        assert.match(handed.deferred[0]?.reason ?? "", /xing application cap reached: 1 of 1/);
+        break;
+      }
+      const jobId = handed.job.id;
+      assert.equal(handed.job.landing?.status, "pending");
+      const landed = await follow(browser, handed.job.applyUrl);
+      const c = await classify(jobId);
+      if (c.kind === "runbook") {
+        assert.equal(c.system, "greenhouse");
+        assert.equal((await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId }))["submit"], true, "an ATS application is cleared at XING's cap");
+        const done = await submitForm({ ...handed, job: { ...handed.job, applyUrl: landed } });
+        await browser.show(done.url, done.page);
+        await kit.ok("record_submission", { agent: "browser", job_id: jobId });
+        outcomes.push("ats submitted");
+        continue;
+      }
+      assert.equal(c.kind, "board-form");
+      assert.equal(c.site, "xing");
+      if (c.next === "next-job") {
+        assert.equal(c.state, "released");
+        assert.match(c.detail, /xing application cap reached: 1 of 1/);
+        deferredId = jobId;
+        outcomes.push("board deferred");
+        continue;
+      }
+      assert.equal(c.system, "board-form");
+      assert.equal(c.applyUrl, landed);
+      assert.deepEqual(c.runbook?.hosts, [], "the board-form runbook covers no host; the proof is taken on the form's own");
+      const q = await kit.ok("resolve_questions", { agent: "browser", job_id: jobId, questions: [{ question: BOARD_FORM_QUESTION, required: true }] });
+      assert.equal(q["flagged"], false);
+      await kit.ok("record_step", { agent: "browser", job_id: jobId, url: landed, note: "XING application form" });
+      assert.equal((await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId }))["submit"], true);
+      await submitBoardForm(browser, handed, landed, ["Yes"]);
+      const done = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
+      assert.equal(done["by"], "url");
+      outcomes.push("board submitted");
+    }
+    assert.deepEqual(outcomes.sort(), ["ats submitted", "board deferred", "board submitted"]);
+    assert.deepEqual(await xingApplications(), { used: 1, cap: 1 }, "only the application on XING's own form counted");
+    assert.equal(site.recorder.submissions.filter((s) => s.flow === "board").length, 1);
+    assert.equal((await kit.jobs()).get(deferredId ?? "")?.state, "released", "it carries over to the next night");
+  });
+
+  test("pacing on XING applies between applications on its own form, not to an ATS it redirects to", async (t) => {
+    const { browser } = await applyingRun(t, kit, {
+      env: env(t, ""),
+      discover: () => record("xing", ["5001", "5002", "5004"]),
+      jobs: 3,
+    });
+    const cleared: string[] = [];
+    for (let handed = await next(); handed.job; handed = await next()) {
+      const jobId = handed.job.id;
+      await follow(browser, handed.job.applyUrl);
+      const c = await classify(jobId);
+      const res = await kit.h.call("ready_to_submit", { agent: "browser", job_id: jobId });
+      if (res.isError) {
+        assert.equal(c.kind, "board-form");
+        assert.match(res.text, /Too soon on xing/);
+        cleared.push("board too soon");
+      } else {
+        cleared.push(c.kind === "runbook" ? "ats" : "board");
+      }
+      await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "error", detail: "test: not submitted" });
+    }
+    assert.deepEqual(cleared.sort(), ["ats", "board", "board too soon"]);
+    assert.equal((await xingApplications()).used, 1);
+  });
+
+  test("an unknown question on XING's own form flags the job for Harsh", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5007"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    await follow(browser, handed.job.applyUrl);
+    assert.equal((await classify(handed.job.id)).kind, "board-form");
+    const unknown = "Warum möchtest du ausgerechnet bei Nordlicht arbeiten?";
+    const q = await kit.ok("resolve_questions", {
+      agent: "browser",
+      job_id: handed.job.id,
+      questions: [
+        { question: BOARD_FORM_QUESTION, required: true },
+        { question: unknown, required: true },
+      ],
+    });
+    assert.equal(q["flagged"], true);
+    const flag = (await application(handed.job.id))["flag"] as { kind: string; questions: string[] };
+    assert.equal(flag.kind, "unknown-question");
+    assert.deepEqual(flag.questions, [unknown]);
+    assert.deepEqual(await xingApplications(), { used: 0, cap: 5 });
+  });
+
+  test("a button that leads to an unknown company page flags the job for Harsh with the URL", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const landed = await follow(browser, handed.job.applyUrl);
+    assert.equal(landed, `${site.url}/careers/nordlicht/jobs/88`);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.state, c.system], ["unknown", "next-job", "needs-you", null]);
+    const app = await application(handed.job.id);
+    const flag = app["flag"] as { kind: string; url: string };
+    assert.equal(flag.kind, "unknown-page");
+    assert.equal(flag.url, landed);
+    assert.equal(app["system"], "xing", "the job's site is unchanged");
+  });
+
+  test("a button that leads to XING's login flags the job and stops XING for the night", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5008"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    await follow(browser, handed.job.applyUrl);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.state, c.site], ["login-wall", "needs-you", "xing"]);
+    assert.equal(((await application(handed.job.id))["flag"] as { kind: string }).kind, "login");
+    const sites = (await kit.ok("get_site_limits"))["sites"] as { site: string; stopped: { kind: string } | null }[];
+    assert.equal(sites.find((s) => s.site === "xing")?.stopped?.kind, "login");
+    assert.deepEqual(browser.fake.typed, [], "nothing was typed into the login page");
+  });
+
+  test("a LinkedIn posting whose company page leads only to Easy Apply goes to Harsh; Easy Apply is never clicked", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("linkedin", ["4003"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    assert.equal(handed.job.system, "unknown", "the company page has no runbook");
+    assert.equal(handed.job.applyUrl, `${site.url}/careers/lindo/jobs/77`);
+    assert.equal(handed.job.landing?.status, "pending");
+
+    const landed = await follow(browser, handed.job.applyUrl);
+    assert.equal(landed, `${site.url}/boards/linkedin/jobs/view/4002/`);
+    // The #26 guard still refuses Easy Apply.
+    browser.fake.elements = [{ role: "button", name: "Easy Apply to Working Student AI Engineering at Lindo Analytics GmbH" }];
+    await browser.call("browser_snapshot");
+    assert.match(await browser.call("browser_click", { element: "Apply", ref: "e10" }), /Easy Apply is never clicked/);
+    assert.deepEqual(browser.fake.clicked, []);
+
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.state, c.site], ["linkedin-easy-apply-only", "next-job", "needs-you", "linkedin"]);
+    const flag = (await application(handed.job.id))["flag"] as { kind: string; url: string };
+    assert.equal(flag.kind, "apply-by-hand");
+    assert.equal(flag.url, landed);
+    refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: handed.job.id }), /no longer applying/);
+  });
+
+  test("a landing on a page another job of the run applies on is skipped: one application per posting", async (t) => {
+    const { browser } = await applyingRun(t, kit, {
+      env: env(t),
+      discover: async () => {
+        await record("linkedin", ["4001"]);
+        await record("xing", ["5004"]);
+      },
+      jobs: 2,
+    });
+    let duplicate: string | null = null;
+    for (let handed = await next(); handed.job; handed = await next()) {
+      if (handed.job.landing?.status === "pending") {
+        await follow(browser, handed.job.applyUrl);
+        const c = await classify(handed.job.id);
+        assert.equal(c.state, "skipped");
+        assert.match(c.detail, /the application page of job .*one application per posting/);
+        duplicate = handed.job.id;
+      } else {
+        assert.equal(handed.job.system, "greenhouse");
+        await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "test: not submitted" });
+      }
+    }
+    assert.ok(duplicate);
+    assert.equal((await kit.jobs()).get(duplicate)?.state, "skipped");
+  });
+});
