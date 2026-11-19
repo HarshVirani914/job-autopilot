@@ -1,0 +1,194 @@
+// The needs-you handoff (issue #24): the queue of jobs that need Harsh, Resolve (take
+// the job's tab over in noVNC), Done (hand it back so the agent finishes from the
+// current page) and Stop. The review UI calls these; the pipeline server's browser proxy
+// and next_application honour the hold they leave in the state database.
+
+import { StateError, type Application, type Job, type Run, type RunStore } from "../pipeline/store.ts";
+import { BANNER_CLEAR, bannerScript } from "./banner.ts";
+import type { TabControl } from "./tabs.ts";
+
+export interface QueueItem {
+  id: string;
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  /** needs-you: waiting for Harsh. refilling: Resolve asked the agent to refill the form first. */
+  status: "needs-you" | "refilling";
+  reason: string | null;
+  flag: {
+    kind: string | null;
+    detail: string | null;
+    questions: string[];
+    url: string | null;
+    at: string | null;
+    hasScreenshot: boolean;
+  } | null;
+  applyUrl: string | null;
+  /** Since when Harsh holds the job's tab; null when he does not. */
+  heldSince: string | null;
+  updatedAt: string;
+}
+
+export interface Queue {
+  run: Run | null;
+  /** The job whose tab Harsh holds, if any. */
+  held: string | null;
+  items: QueueItem[];
+}
+
+/** Why agents may not use the browser now, or null: the browser proxy's guard. */
+export function browserGuard(store: RunStore): () => string | null {
+  return () => {
+    const held = store.heldTab();
+    if (held) {
+      return `Harsh holds the browser (job ${held.jobId}, since ${held.heldSince ?? "now"}): do not use the browser until he hands it back; ask next_application again later.`;
+    }
+    const run = store.latestRun();
+    if (run?.status === "stopped") return `Run ${run.id} is stopped${run.stopReason ? ` (${run.stopReason})` : ""}: do not use the browser.`;
+    return null;
+  };
+}
+
+export function queue(store: RunStore): Queue {
+  const run = store.latestRun() ?? null;
+  if (!run) return { run: null, held: null, items: [] };
+  const items: QueueItem[] = [];
+  for (const job of store.jobs(run.id)) {
+    const app = store.application(job.id);
+    const refilling = job.state === "released" && app?.handoff?.mode === "refill";
+    if (job.state !== "needs-you" && !refilling) continue;
+    items.push(item(job, app, refilling));
+  }
+  items.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+  return { run, held: store.heldTab()?.jobId ?? null, items };
+}
+
+function item(job: Job, app: Application | undefined, refilling: boolean): QueueItem {
+  const flag = refilling ? (app?.handoff?.flag ?? null) : (app?.flag ?? null);
+  const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+  return {
+    id: job.id,
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    status: refilling ? "refilling" : "needs-you",
+    reason: job.reason,
+    flag: flag
+      ? {
+          kind: str(flag["kind"]),
+          detail: str(flag["detail"]),
+          questions: Array.isArray(flag["questions"]) ? flag["questions"].filter((q): q is string => typeof q === "string") : [],
+          url: str(flag["url"]),
+          at: str(flag["at"]),
+          hasScreenshot: typeof flag["screenshot"] === "string",
+        }
+      : null,
+    applyUrl: app?.applyUrl ?? null,
+    heldSince: app?.heldSince ?? null,
+    updatedAt: job.updatedAt,
+  };
+}
+
+/** The saved screenshot of a job's flag, as a file path, or null. */
+export function screenshotPath(store: RunStore, jobId: string): string | null {
+  const flag = store.application(jobId)?.flag;
+  const path = flag?.["screenshot"];
+  return typeof path === "string" ? path : null;
+}
+
+export interface ResolveResult {
+  /**
+   * live-tab: the job's tab was still open; it is in front with the banner and is Harsh's now.
+   * refill: the tab is gone; the agent refills the form up to the blocking page, then hands it over.
+   * held: the tab could not be checked (no browser reachable); the job is Harsh's, find it in noVNC.
+   */
+  outcome: "live-tab" | "refill" | "held";
+  detail: string;
+}
+
+export async function resolve(store: RunStore, tabs: TabControl | null, jobId: string): Promise<ResolveResult> {
+  const { app } = needsYou(store, jobId);
+  const other = store.heldTab();
+  if (other && other.jobId !== jobId) throw new StateError(`You already hold the tab of job ${other.jobId}; press Done there first.`);
+  if (app.heldSince) return { outcome: "live-tab", detail: "You already hold this job's tab." };
+  const target = str(app.flag?.["url"]);
+
+  if (tabs) {
+    let found: { index: number } | undefined;
+    try {
+      found = (await tabs.list()).find((t) => matches(t.url, target, app.applyUrl));
+      if (found) {
+        await tabs.select(found.index);
+        const shown = await tabs.evaluate(bannerScript());
+        store.holdTab(jobId);
+        return { outcome: "live-tab", detail: shown === "shown" ? "The job's tab is in front with the your-turn banner." : "The job's tab is in front." };
+      }
+    } catch {
+      store.holdTab(jobId);
+      return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in noVNC." };
+    }
+    store.transaction(() => {
+      needsYou(store, jobId);
+      store.setHandoff(jobId, { mode: "refill", url: target, flag: app.flag });
+      store.moveJob(jobId, "released", "Harsh asked for a refill: the job's tab was closed");
+    });
+    return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner." };
+  }
+  store.holdTab(jobId);
+  return { outcome: "held", detail: "No browser is connected to check the tab; it is yours, look for it in noVNC." };
+}
+
+export interface DoneResult {
+  state: "released";
+  /** The page the agent continues from. */
+  url: string | null;
+}
+
+export async function done(store: RunStore, tabs: TabControl | null, jobId: string): Promise<DoneResult> {
+  const { app } = needsYou(store, jobId);
+  let url = str(app.flag?.["url"]);
+  if (tabs && app.heldSince) {
+    try {
+      const href = await tabs.evaluate(BANNER_CLEAR);
+      if (typeof href === "string" && /^https?:/.test(href)) url = href;
+    } catch {
+      // The banner stays up; the agent's next page removes it.
+    }
+  }
+  store.transaction(() => {
+    needsYou(store, jobId);
+    store.releaseTab(jobId);
+    store.setHandoff(jobId, { mode: "continue", url, flag: app.flag });
+    store.moveJob(jobId, "released", "handed back by Harsh: continue from the current page");
+  });
+  return { state: "released", url };
+}
+
+export function stop(store: RunStore): Run {
+  return store.stopRun("stopped by Harsh from the review UI");
+}
+
+function needsYou(store: RunStore, jobId: string): { run: Run; app: Application } {
+  const run = store.latestRun();
+  if (!run) throw new StateError("There is no run.");
+  if (run.status === "finished") {
+    throw new StateError(`Run ${run.id} is finished; its needs-you jobs carry over with the morning review (#25).`);
+  }
+  const state = store.jobState(jobId);
+  if (state !== "needs-you") throw new StateError(`Job ${jobId} is ${state ?? "not in this run"}, not waiting for you.`);
+  const app = store.application(jobId);
+  if (!app) throw new StateError(`Job ${jobId} was never handed out for applying.`);
+  return { run, app };
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
+/** Whether a tab shows the job: the blocking page itself, or a page of its application. */
+function matches(tabUrl: string, flagUrl: string | null, applyUrl: string): boolean {
+  const bare = (u: string): string => u.replace(/#.*$/, "");
+  if (flagUrl && bare(tabUrl) === bare(flagUrl)) return true;
+  const base = applyUrl.replace(/[?#].*$/, "");
+  return base !== "" && bare(tabUrl).startsWith(base);
+}

@@ -2,6 +2,15 @@
 # scripts. Built from the official Hermes Agent image, which already ships Node 26.
 # The Resumes folders and documents/ are bind-mounted at run time (compose.yaml), never
 # copied in; .dockerignore keeps everything but the pipeline's own files out of the build.
+# The review UI's web app (web/, #24) is built in a stage of its own, so its build tools
+# never reach the agent image; only the static files in web/dist do.
+FROM node:26-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
 FROM nousresearch/hermes-agent:v0.23.1
 
 # The cv build renders HTML to PDF with Playwright's Chromium and reads PDFs with
@@ -24,6 +33,7 @@ COPY registry ./registry
 COPY data ./data
 COPY runbooks ./runbooks
 COPY hermes ./hermes
+COPY --from=web /web/dist ./web/dist
 # pipeline.yml (#18), documents.yml (#16) and answers.yml (#15) are copied when present;
 # the [l] globs let the build pass without them.
 COPY search.yml companies.yml pipeline.ym[l] documents.ym[l] answers.ym[l] ./
