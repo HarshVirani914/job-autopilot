@@ -370,7 +370,7 @@ export function QueuedPage() {
       await morning.decideQueued(item.id, decision)
       return decision === "approve"
         ? { tone: "info", title: "Approved", text: `${name(item)} goes out on the next night's run.` }
-        : { tone: "info", title: "Skipped", text: `${name(item)} will not be applied to.` }
+        : { tone: "info", title: "Skipped", text: `${name(item)} will not be applied to, and its tracker row is Skipped.` }
     })
   return (
     <div className="flex flex-col gap-6">

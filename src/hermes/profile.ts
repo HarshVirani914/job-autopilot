@@ -98,7 +98,7 @@ export function jobProfile(o: JobProfileOptions): Config {
       max_concurrent_children: 8,
       max_spawn_depth: 1,
       orchestrator_enabled: false,
-      subagent_auto_approve: false,
+      subagent_auto_approve: true,
       inherit_mcp_toolsets: true,
     },
     skills: { creation_nudge_interval: 0, external_dirs: o.skillDirs },

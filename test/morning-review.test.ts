@@ -191,7 +191,14 @@ describe("queued jobs", () => {
     const approved = await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/approve`);
     assert.equal(approved.status, 200, JSON.stringify(approved.data));
     assert.equal((approved.data["item"] as Item).decision, "approved");
+    const trackerStatus = (folder: string | null): string | undefined => {
+      const rows = parse(readFileSync(join(n.resumes, "applications", "tracker.yml"), "utf8")) as { folder: string; status: string }[];
+      return rows.find((r) => r.folder === folder)?.status;
+    };
+    assert.equal(trackerStatus(skip.folder), "Queued", "the gate wrote the row as Queued");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(skip.id)}/skip`)).status, 200);
+    assert.equal(trackerStatus(skip.folder), "Skipped", "Skip sets the tracker row to Skipped");
+    assert.equal(trackerStatus(approve.folder), "Queued", "approving leaves the row Queued");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/skip`)).status, 409, "a job is decided once");
     assert.equal((await n.review.post("/api/queued/nope/approve")).status, 404);
 
@@ -217,6 +224,24 @@ describe("queued jobs", () => {
     assert.deepEqual([after.get(approve.id)?.decision, after.get(approve.id)?.releasedInRun], ["approved", run2]);
     assert.deepEqual([after.get(skip.id)?.decision, after.get(skip.id)?.releasedInRun], ["skipped", null]);
     assert.equal([...after.values()].filter((i) => i.decision === null).length, 2);
+  });
+});
+
+describe("skipping a queued job when the tracker script fails", () => {
+  test("the API answers with the tracker error and the job stays undecided", async (t) => {
+    const n = await night(t, { jobs: 1, queued: 1, reviewEnv: { FAKE_CV_FAIL: "tracker" } });
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    type Item = { id: string; folder: string | null; decision: string | null };
+    const [job] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
+    assert.ok(job);
+    const res = await n.review.post(`/api/queued/${encodeURIComponent(job.id)}/skip`);
+    assert.equal(res.status, 502, JSON.stringify(res.data));
+    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*fake tracker failure/s);
+    const [after] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
+    assert.equal(after?.decision, null, "an unrecorded Skip can be retried");
+    const rows = parse(readFileSync(join(n.resumes, "applications", "tracker.yml"), "utf8")) as { folder: string; status: string }[];
+    assert.equal(rows.find((r) => r.folder === job.folder)?.status, "Queued");
   });
 });
 
