@@ -8,12 +8,13 @@ import type { AddressInfo } from "node:net";
 
 import { BOARD_POSTINGS, boards, LinkedInState } from "./boards.ts";
 import { careers } from "./careers.ts";
+import { discoveryApi } from "./discovery.ts";
 import { greenhouse, GREENHOUSE_BOARD, GREENHOUSE_JOBS } from "./greenhouse.ts";
 import { esc, html, json, notFound, page, type Reply, type Request, type Site } from "./html.ts";
 import { Mailbox, type MailQuery } from "./mailbox.ts";
 import { personio, PERSONIO_ACCOUNT, PERSONIO_JOBS } from "./personio.ts";
 import { Recorder, type Flow } from "./recorder.ts";
-import { workday, WORKDAY_JOBS, WORKDAY_SITE, WORKDAY_TENANT, WorkdayState } from "./workday.ts";
+import { accountViews, workday, WORKDAY_JOBS, WORKDAY_SITE, WORKDAY_TENANT, WorkdayState } from "./workday.ts";
 
 const MAX_BODY = 25 * 1024 * 1024;
 
@@ -22,6 +23,10 @@ export interface MockSiteOptions {
   host?: string;
   /** The clock for submissions and mail; tests fix it. */
   now?: () => Date;
+  /** Job boards list their unlisted postings too (the acceptance run, issue #73). */
+  listUnlisted?: boolean;
+  /** Job-board links to a mocked ATS lead to the mock site's own flow, not the real host (#73). */
+  localLinks?: boolean;
 }
 
 export interface MockSite {
@@ -113,6 +118,8 @@ export async function startMockSite(options: MockSiteOptions = {}): Promise<Mock
     mailbox: new Mailbox(now),
     now,
     captchaToken: randomUUID(),
+    listUnlisted: options.listUnlisted ?? false,
+    localLinks: options.localLinks ?? false,
   };
   const workdayState = new WorkdayState();
   const linkedinState = new LinkedInState();
@@ -221,6 +228,8 @@ async function handle(raw: IncomingMessage, site: Site, workdayState: WorkdaySta
       return boards(req, site, rest, linkedinState);
     case "careers":
       return careers(req, rest);
+    case "api":
+      return discoveryApi(req, site, rest);
     case "mailbox":
       return req.method === "GET" && rest.length === 0 ? mailboxPage(site, url) : notFound();
     case "__mock":
@@ -243,6 +252,8 @@ async function inspect(
   const params = req.url.searchParams;
 
   if (resource === "flows" && id === undefined && req.method === "GET") return json({ flows: FLOWS });
+
+  if (resource === "accounts" && id === undefined && req.method === "GET") return json({ accounts: accountViews(workdayState) });
 
   if (resource === "submissions" && req.method === "GET") {
     if (id !== undefined) {

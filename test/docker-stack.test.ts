@@ -352,3 +352,64 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("the acceptance override: its own project and volumes, the mock site and fake Mailflare inside, scratch Resumes writes", { skip: hasCompose ? false : "docker compose not installed" }, () => {
+  const tmp = mkdtempSync(join(tmpdir(), "autopilot-acceptance-"));
+  try {
+    const resumes = join(tmp, "Resumes");
+    const scratch = join(tmp, "scratch");
+    for (const dir of ["profile", "stories", "library", "config", "cv", "applications"]) mkdirSync(join(resumes, dir), { recursive: true });
+    writeFileSync(join(resumes, "library/provisional.yml"), "items: []\n");
+    const env: NodeJS.ProcessEnv = { ...process.env, AUTOPILOT_RESUMES_DIR: resumes, AUTOPILOT_ACCEPTANCE_DIR: scratch };
+    delete env["AUTOPILOT_APPLY_SKILL"];
+    for (const secret of SECRETS) env[secret] = `fake-${secret}`;
+    const out = spawnSync(
+      "docker",
+      ["compose", "-p", "job-autopilot-acceptance", "-f", join(root, "compose.yaml"), "-f", join(root, "compose.acceptance.yaml"), "config", "--format", "json"],
+      { encoding: "utf8", env },
+    );
+    assert.equal(out.status, 0, out.stderr);
+    const config = JSON.parse(out.stdout) as Compose & { name: string; volumes: Record<string, { name: string }> };
+    assert.equal(config.name, "job-autopilot-acceptance");
+    for (const volume of ["state", "vault", "staging", "browser-profile", "hermes-data"]) {
+      assert.equal(config.volumes[volume]?.name, `job-autopilot-acceptance_${volume}`, `${volume} is the acceptance stack's own`);
+    }
+
+    // The pipeline writes applications and provisional.yml to the scratch copies only.
+    const pipeline = config.services["pipeline"];
+    assert.ok(pipeline);
+    const writable = (pipeline.volumes ?? []).filter((m) => m.type === "bind" && m.read_only !== true).map((m) => `${m.source}:${m.target}`).sort();
+    assert.deepEqual(writable, [`${scratch}/applications:/resumes/applications`, `${scratch}/library/provisional.yml:/resumes/library/provisional.yml`]);
+    const review = config.services["review"];
+    const reviewWritable = (review?.volumes ?? []).filter((m) => m.type === "bind" && m.read_only !== true).map((m) => m.source).sort();
+    assert.deepEqual(reviewWritable, [`${scratch}/applications/tracker.md`, `${scratch}/applications/tracker.yml`]);
+
+    // The fake Mailflare's key, never the real one; every origin on the mock site.
+    const e = pipeline.environment ?? {};
+    assert.equal(e["MAILFLARE_MCP_KEY"], "acceptance-mailflare-key");
+    assert.equal(e["MAILFLARE_MCP_URL"], "http://mailflare:4320/mcp");
+    for (const [name, value] of Object.entries(e)) {
+      if (/^AUTOPILOT_[A-Z]+_(BOARDS|API)$/.test(name) && name !== "AUTOPILOT_LISA_API") assert.match(value ?? "", /^http:\/\/mock-site:8080\//, name);
+    }
+    // Its own subnet, with every listener on the pipeline's address there.
+    assert.deepEqual(config.networks["agent"]?.ipam?.config, [{ subnet: "10.252.53.0/28", ip_range: "10.252.53.8/29" }]);
+    const ip = (pipeline.networks as Record<string, { ipv4_address?: string }>)["agent"]?.ipv4_address;
+    assert.equal(ip, "10.252.53.2");
+    for (const name of ["AUTOPILOT_PIPELINE_LISTEN", "AUTOPILOT_BROWSER_PROXY", "AUTOPILOT_LISA_PROXY"]) assert.match(e[name] ?? "", /^10\.252\.53\.2:/);
+    assert.match(pipeline.healthcheck?.test.join(" ") ?? "", /10\.252\.53\.2:8930/);
+    assert.match(e["NO_PROXY"] ?? "", /mock-site/);
+
+    // The mock services have no way out: internal networks only, no mounts, no secrets.
+    for (const name of ["mock-site", "mailflare"]) {
+      const s = config.services[name];
+      assert.ok(s, `${name} exists`);
+      for (const n of networksOf(s)) assert.equal(config.networks[n]?.internal, true, `${name} on ${n}`);
+      assert.deepEqual(s.volumes ?? [], [], `${name} mounts nothing`);
+      for (const secret of SECRETS) assert.equal(s.environment?.[secret], undefined);
+    }
+    assert.deepEqual(networksOf(config.services["mock-site"] as Service), ["browser", "mock"]);
+    assert.deepEqual(networksOf(config.services["mailflare"] as Service), ["mock"]);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

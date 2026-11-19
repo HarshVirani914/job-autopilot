@@ -296,3 +296,47 @@ test("up leaves an agent network that already has compose's subnet, and starts w
     rmSync(s.tmp, { recursive: true, force: true });
   }
 });
+
+test("acceptance runs its own compose project on scratch copies, without the Mailflare key, then starts Hermes and the checker", () => {
+  const s = setup();
+  try {
+    writeFileSync(join(s.resumes, "applications/tracker.yml"), "- company: Real\n");
+    writeFileSync(join(s.resumes, "library/provisional.yml"), "items: [real]\n");
+    // The acceptance stack never needs the real Mailflare key.
+    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "job-autopilot.mailflare" });
+    assert.equal(run.status, 0, run.output);
+
+    // Every compose call names the acceptance project and the override file.
+    const compose = run.docker.filter((c) => c.argv[0] === "compose");
+    for (const c of compose) {
+      assert.equal(c.argv[c.argv.indexOf("-p") + 1], "job-autopilot-acceptance");
+      assert.ok(c.argv.some((a) => a.endsWith("/compose.acceptance.yaml")));
+    }
+    const verbs = compose.map((c) => c.argv.find((a) => ["down", "up", "exec"].includes(a)));
+    assert.deepEqual(verbs, ["down", "up", "exec", "exec"], "a fresh stack, then Hermes, then the checker");
+    assert.ok(compose[0]?.argv.includes("--volumes"), "the acceptance project's volumes only");
+    const up = compose[1];
+    assert.equal(up?.env["MAILFLARE_MCP_KEY"], null);
+    assert.equal(up?.env["AUTOPILOT_LISA_KEY"], fakeSecret("job-autopilot.lisa"));
+
+    const hermes = compose[2]?.argv ?? [];
+    assert.deepEqual(hermes.slice(hermes.indexOf("exec"), hermes.indexOf("-q")), [
+      "exec", "-T", "-u", "hermes", "-e", "HOME=/opt/data", "agent", "hermes", "-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run",
+    ]);
+    assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
+    const check = compose[3]?.argv ?? [];
+    assert.deepEqual(check.slice(check.indexOf("exec")), ["exec", "-T", "review", "node", "/opt/autopilot/src/acceptance/check-main.ts"]);
+
+    // Scratch copies; the real files are left alone.
+    const scratch = join(s.repo, "runs/acceptance");
+    assert.equal(readFileSync(join(scratch, "applications/tracker.yml"), "utf8"), "- company: Real\n");
+    assert.equal(readFileSync(join(scratch, "library/provisional.yml"), "utf8"), "items: [real]\n");
+    assert.ok(existsSync(join(scratch, "applications/tracker.md")));
+
+    const live = launch(s, ["acceptance", "--live"]);
+    assert.equal(live.status, 0, live.output);
+    assert.match(live.docker.filter((c) => c.argv.includes("hermes")).at(-1)?.argv.at(-1) ?? "", /^Start a live run now\./);
+  } finally {
+    rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
