@@ -60,6 +60,13 @@
 //   command the server starts inherits them.
 // AUTOPILOT_LOGS sets the folder the agent harness writes its logs and step screenshots to
 //   (default: runs/logs); retention deletes files in it after 15 days.
+// AUTOPILOT_CHAT_TARGET sends a message when a job needs Harsh outside the run window
+//   (#24) with `hermes send --to <target>` (a messaging platform Hermes is configured
+//   for); AUTOPILOT_CHAT_COMMAND, a shell command that gets the message on its stdin,
+//   takes precedence. Without either the message goes to stderr. AUTOPILOT_NOVNC_URL and
+//   AUTOPILOT_REVIEW_URL are the links the message carries (default
+//   http://127.0.0.1:6080/vnc.html and http://127.0.0.1:6090/). While Harsh holds a tab
+//   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -76,6 +83,8 @@ import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
+import { browserGuard } from "../review/handoff.ts";
+import { defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { createPipelineServer } from "./server.ts";
@@ -103,7 +112,7 @@ const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 const pipelineConfig = env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml";
 const origins = applyOrigins(env);
 const browser = upstream
-  ? new BrowserProxy(upstream, () => vault.secrets(), boardGuard({ limits, configPath: pipelineConfig, origins }))
+  ? new BrowserProxy(upstream, () => vault.secrets(), boardGuard({ limits, configPath: pipelineConfig, origins }), browserGuard(store))
   : null;
 if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932");
@@ -143,7 +152,13 @@ const server = createPipelineServer(store, {
   browser,
   mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
   mailFrom: mailSenders(env),
-}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir);
+}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, {
+  notifier: notifierFromEnv(env),
+  links: {
+    novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
+    review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
+  },
+});
 
 const shutdown = async (): Promise<void> => {
   await server.close();

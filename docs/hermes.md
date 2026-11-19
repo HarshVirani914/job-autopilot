@@ -121,6 +121,33 @@ with `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`) and `AUTOPILOT_MODEL_U
 (`http://pipeline:4100/v1`); setting those and `PLAYWRIGHT_MCP_URL` /
 `AUTOPILOT_BROWSER_PROXY` to the pipeline container switches the profile over.
 
+## Needs-you chat message (#24)
+
+When a job needs Harsh while the run window is not open, the pipeline server posts a
+message with the reason, the noVNC link and the review link (`src/review/notify.ts`).
+Hermes 0.23.1 has one supported way for another process to post a message:
+`hermes send --to <platform[:chat]>` (`hermes_cli`, `tools/send_message_tool.py`), which
+delivers to a messaging platform Hermes is configured for, from its credentials in the
+Hermes home, without the agent loop. Its platforms are `telegram`, `discord`, `slack`,
+`signal`, `email`, `matrix` and the like (`gateway.config.Platform`); there is no target
+for a Hermes.app chat. The only way into a desktop session is a Hermes plugin calling
+`PluginContext.inject_message` (`tui_gateway/plugin_inject.py`), which queues the text
+as a *prompt* in the live session and starts a turn: a prompt channel into the agent,
+and no plugin is installed here.
+
+So `AUTOPILOT_CHAT_TARGET` (compose, passed on to the pipeline server like every
+`AUTOPILOT_*` variable, with `HERMES_HOME`) names a `hermes send` target, and the server
+runs `hermes send --to <target> --quiet` with the message on stdin. It is empty by
+default: no platform is configured, and the egress proxy reaches LISA and Mailflare only,
+so a platform needs its host added to `docker/egress/allowlist.txt` and its credentials
+in the Hermes home first. Until then the message is in the pipeline server's log, and the
+job is in the review UI's queue either way.
+
+The browser agent's Playwright tools exclude `browser_evaluate`. The your-turn banner is
+put up by the pipeline itself: the browser proxy's `callTool` (for `hand_over`) and the
+review UI's own Playwright MCP session call `browser_evaluate` directly, outside any tool
+list Hermes builds; the agent never sees or calls it.
+
 ## How it was checked
 
 - `test/hermes-profile.test.ts` runs the installer with the agent container's
