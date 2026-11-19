@@ -230,6 +230,8 @@ export interface Application {
    * where the apply button led, then what it found there.
    */
   landing: Landing | null;
+  /** Curated documents missing when the job's uploads were staged: left out, with a warning each (issue #78). */
+  documentWarnings: string[];
 }
 
 /** Where a job-board posting's apply button led, as classify_landing read it from the page (issue #68). */
@@ -277,6 +279,7 @@ interface ApplicationRow {
   held_since: string | null;
   handoff: string | null;
   landing: string | null;
+  document_warnings: string | null;
 }
 
 /** A submitted application, from any run: what an employer's reply is matched against (issue #28). */
@@ -1328,7 +1331,7 @@ export class RunStore {
           `INSERT INTO applications (run_id, job_id, agent, system, apply_url, claimed_at) VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (run_id, job_id) DO UPDATE SET agent = excluded.agent, system = excluded.system,
              apply_url = excluded.apply_url, claimed_at = excluded.claimed_at, attempts = attempts + 1,
-             open_check = NULL, steps = '[]', flag = NULL, landing = NULL`,
+             open_check = NULL, steps = '[]', flag = NULL, landing = NULL, document_warnings = NULL`,
         )
         .run(run.id, next.job_id, agent, system, applyUrl, this.#timestamp());
       return this.#mustGetApplication(run.id, next.job_id);
@@ -1389,6 +1392,11 @@ export class RunStore {
 
   setSubmission(jobId: string, submission: object): Application {
     return this.#updateApplication(jobId, "submission = ?", JSON.stringify(submission));
+  }
+
+  /** Records the warnings of the job's latest staging (replacing the earlier ones). */
+  setDocumentWarnings(jobId: string, warnings: string[]): Application {
+    return this.#updateApplication(jobId, "document_warnings = ?", JSON.stringify(warnings));
   }
 
   setFlag(jobId: string, flag: object): Application {
@@ -1921,6 +1929,7 @@ export class RunStore {
     add("applications", "held_since", "TEXT");
     add("applications", "handoff", "TEXT");
     add("applications", "landing", "TEXT");
+    add("applications", "document_warnings", "TEXT");
     // Built after the columns exist. Without them every posting insert (twin lookup),
     // board sweep and job listing scans the whole postings table.
     this.#db.exec(`
@@ -2143,6 +2152,7 @@ function toApplication(r: ApplicationRow): Application {
     heldSince: r.held_since ?? null,
     handoff: (json(r.handoff ?? null) as Handoff | null) ?? null,
     landing: (json(r.landing ?? null) as Landing | null) ?? null,
+    documentWarnings: r.document_warnings ? (JSON.parse(r.document_warnings) as string[]) : [],
   };
 }
 

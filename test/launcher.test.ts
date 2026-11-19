@@ -313,18 +313,22 @@ test("acceptance runs its own compose project on scratch copies, without the Mai
       assert.ok(c.argv.some((a) => a.endsWith("/compose.acceptance.yaml")));
     }
     const verbs = compose.map((c) => c.argv.find((a) => ["down", "up", "exec"].includes(a)));
-    assert.deepEqual(verbs, ["down", "up", "exec", "exec"], "a fresh stack, then Hermes, then the checker");
+    assert.deepEqual(verbs, ["down", "up", "exec", "exec", "exec"], "a fresh stack, the profile wait, Hermes, then the checker");
+    const wait = compose[2]?.argv ?? [];
+    assert.deepEqual(wait.slice(wait.indexOf("exec")), [
+      "exec", "-T", "agent", "test", "-f", "/opt/data/profiles/job-autopilot/config.yaml", "-a", "-f", "/opt/data/profiles/job-autopilot/.env",
+    ]);
     assert.ok(compose[0]?.argv.includes("--volumes"), "the acceptance project's volumes only");
     const up = compose[1];
     assert.equal(up?.env["MAILFLARE_MCP_KEY"], null);
     assert.equal(up?.env["AUTOPILOT_LISA_KEY"], fakeSecret("job-autopilot.lisa"));
 
-    const hermes = compose[2]?.argv ?? [];
+    const hermes = compose[3]?.argv ?? [];
     assert.deepEqual(hermes.slice(hermes.indexOf("exec"), hermes.indexOf("-q")), [
       "exec", "-T", "-u", "hermes", "-e", "HOME=/opt/data", "agent", "hermes", "-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run",
     ]);
     assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
-    const check = compose[3]?.argv ?? [];
+    const check = compose[4]?.argv ?? [];
     assert.deepEqual(check.slice(check.indexOf("exec")), ["exec", "-T", "review", "node", "/opt/autopilot/src/acceptance/check-main.ts"]);
 
     // Scratch copies; the real files are left alone.

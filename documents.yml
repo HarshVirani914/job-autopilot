@@ -16,6 +16,8 @@
 # the same file; only the upload names differ by language.
 # The Oracle and Anthropic certificates are left out on purpose: they are on the CV.
 # Only files inside documents/ (or the job's own application folder) can be staged.
+# A curated document missing from documents/ is left out with a warning on the job; a
+# missing cv or cover letter (from: application) still fails the job.
 
 documents:
   - id: cv
