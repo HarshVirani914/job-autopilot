@@ -313,6 +313,16 @@ describe("LISA controller", () => {
     assert.equal(paused.job, null);
     assert.equal(paused.wait?.reason, "lisa-down");
 
+    // #81: while LISA is paused, with a model call held, pipeline calls still answer at
+    // once; a wait is asked for in pieces of at most 60 s, and longer is refused.
+    const heldCall = chat(proxy);
+    const asked = Date.now();
+    assert.equal((await nextJob("agent-b")).wait?.reason, "lisa-down");
+    assert.deepEqual(await kit.ok("wait", { seconds: 1 }), { waitedSeconds: 1 });
+    assert.ok(Date.now() - asked < 5_000, `answered after ${Date.now() - asked} ms`);
+    assert.equal((await kit.h.call("wait", { seconds: 61 })).isError, true);
+    assert.equal((await heldCall).status, 503);
+
     lisa.down = false;
     view = await until("LISA up", getLisa, (v) => v.state === "up");
     assert.equal(view.outage, null);

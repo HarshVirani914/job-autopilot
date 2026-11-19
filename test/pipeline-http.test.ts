@@ -149,3 +149,21 @@ test("every session shares the process's background discovery: a read one sessio
     await other.close();
   }
 });
+
+test("a call in flight keeps its session: opening many more sessions closes only idle ones (#81)", async (t) => {
+  // Closing the oldest session dropped the answer of a call still running on it, and the
+  // client waited out its whole tool timeout (Hermes: 400 s) for a 3-second wait.
+  const h = new PipelineHarness({}, { transport: "http" });
+  t.after(() => h.stop());
+  await h.start();
+  const idle = await secondClient(h);
+  await idle.call("get_status");
+  const busy = await secondClient(h);
+  const held = busy.call("wait", { seconds: 2 });
+  const others: Awaited<ReturnType<typeof secondClient>>[] = [idle, busy];
+  t.after(() => Promise.all(others.map((o) => o.close().catch(() => undefined))));
+  for (let i = 0; i < 70; i++) others.push(await secondClient(h));
+  assert.deepEqual(await held, { waitedSeconds: 2 });
+  await busy.call("get_status");
+  await assert.rejects(idle.call("get_status"), /expired session/);
+});

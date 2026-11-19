@@ -195,8 +195,9 @@ file is written when it ends; when Harsh asks about a night later, read it with
 
 ## Waiting
 
-To wait, call the pipeline's `wait` tool with `seconds` (at most 300; use the
-`retryAfterSeconds` you were given). It touches nothing, the browser included, so it is
+To wait, call the pipeline's `wait` tool with `seconds` (at most 60). For a longer
+`retryAfterSeconds`, call `wait` several times, 60 seconds at a time, until it has passed;
+never ask for more than 60 in one call. It touches nothing, the browser included, so it is
 safe while another agent uses the browser. Do not wait in a busy loop of other tool
 calls.
 

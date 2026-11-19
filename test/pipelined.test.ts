@@ -196,7 +196,7 @@ describe("the pipelined run", () => {
     const before = performance.now();
     assert.deepEqual(await kit.ok("wait", { seconds: 1 }), { waitedSeconds: 1 });
     assert.ok(performance.now() - before >= 950);
-    refused(await kit.h.call("wait", { seconds: 301 }), /<=300/);
+    refused(await kit.h.call("wait", { seconds: 61 }), /<=60/);
   });
 });
 
