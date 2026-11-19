@@ -20,7 +20,7 @@ import { letterText, type LetterText } from "./letter.ts";
 export interface StagingConfig {
   /** documents.yml: the upload rules. */
   configPath: string;
-  /** The curated documents folder (mounted read-only in the agent container). */
+  /** The curated documents folder (mounted read-only in the pipeline container). */
   documentsDir: string;
   /** Where each job's uploads are staged, one folder per job id; shared with the browser container. */
   stagingDir: string;

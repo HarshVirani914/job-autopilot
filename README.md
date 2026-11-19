@@ -250,7 +250,7 @@ runs directly through Node's type stripping, with no build step.
 ```bash
 nvm use
 npm install
-npm run pipeline      # MCP server on stdio
+npm run pipeline      # MCP server on stdio (AUTOPILOT_PIPELINE_LISTEN: Streamable HTTP, below)
 npm run collect -- collect --out out/collected.json.gz   # one collection, as the workflow runs it
 npm run typecheck     # tsc --noEmit
 npm test              # node --test, driving the server as an MCP client
@@ -433,7 +433,7 @@ browser proxy answers every agent browser call with a refusal and `next_applicat
 waits (`wait.reason` `held`). **Done** takes the banner down, hands the tab back and
 releases the job with `handoff.mode` `continue` and the page Harsh left it on; the agent
 takes it first and finishes from that page. **Stop** (or `scripts/autopilot.sh stop`,
-which runs `src/review/stop.ts` in the agent container) stops the run: every run tool and
+which runs `src/review/stop.ts` in the pipeline container) stops the run: every run tool and
 every agent browser call is refused until `resume_run`.
 
 When a job needs Harsh while the run window is not open (Harsh is likely awake), the
@@ -484,8 +484,8 @@ tool result or log line holds a password.
 **The browser proxy.** Playwright's page snapshots show the value of every text field,
 password fields included, so the agent would read a password in its first snapshot
 after `fill_password`. The agent harness therefore reaches Playwright MCP only through
-the pipeline server's browser proxy (`AUTOPILOT_BROWSER_PROXY`, `127.0.0.1:8932`, in
-front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://browser:8931`). It passes every request
+the pipeline server's browser proxy (`AUTOPILOT_BROWSER_PROXY`, default `127.0.0.1:8932`;
+`pipeline:8932` in the Docker stack, in front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://browser:8931`). It passes every request
 through and replaces each vault password with `<secret>` in every answer, event streams
 included. It also remembers the browser session the agent works in, and `fill_password`
 presses the keys in that session, so they go to the agent's own tab and the answers come
@@ -683,6 +683,17 @@ its model provider, so every model call passes the controller, whatever the harn
 `get_lisa` shows the state, proxy URL, limit, median latency, warm-up and outage.
 Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
+### Over HTTP (the pipeline container)
+
+With `AUTOPILOT_PIPELINE_LISTEN` (host:port) the server serves MCP over Streamable HTTP at
+`http://host:port/mcp` instead of stdio (#52). Every request must carry
+`Authorization: Bearer $AUTOPILOT_PIPELINE_TOKEN`, compared in constant time; anything
+else gets 401 before it reaches a tool, and the server refuses to start without a token of
+at least 32 characters. Each MCP session gets its own server over the shared state
+database, LISA controller and browser proxy, as each stdio subprocess did.
+`test/pipeline-http.test.ts` drives it through `PipelineHarness` with
+`{ transport: "http" }`.
+
 ## Hermes adapter
 
 The agent container's gateway serves a Hermes profile, `job-autopilot`, that the
@@ -695,10 +706,12 @@ time. It starts a dry run unless Harsh asks for a live one.
 
 - **Model**: LISA through the pipeline's LISA proxy (`lisa-pro`, falling back to
   `lisa-vision`, 300 s per call); the profile holds no key.
-- **Tools**: the pipeline server (stdio) and Playwright MCP through the pipeline's
-  browser proxy, nothing else. Every built-in Hermes toolset that drives a browser, the
+- **Tools**: the pipeline server (the pipeline container over HTTP, with the launcher's
+  bearer token) and Playwright MCP through the pipeline's browser proxy, nothing else. Every built-in Hermes toolset that drives a browser, the
   desktop, a terminal, files, code, the web, memory or other services is disabled, for
-  delegated agents too; the installer refuses a Playwright URL that bypasses the proxy.
+  delegated agents too; the installer refuses a Playwright URL that bypasses the proxy
+  (over HTTP: anything but the proxy in the pipeline container) and a model URL that is
+  not the pipeline's LISA proxy.
 - **Approvals**: nothing is approved by default, every terminal command is denied, and
   a prompt nobody answers is denied after 30 s.
 - **Skills**: the orchestration skill from this repository and the Resumes apply skill,
@@ -707,8 +720,8 @@ time. It starts a dry run unless Harsh asks for a live one.
 
 [`docs/hermes.md`](docs/hermes.md) records each setting, what was verified against
 Hermes 0.23.1 (all built-in browser and computer-use tools can be disabled; Keychain
-secrets reach the pipeline server through the launcher's environment, as `${NAME}`
-references in the profile) and how. `test/hermes-profile.test.ts` checks the profile the
+secrets reach the pipeline container through the launcher's environment, never the agent
+container) and how. `test/hermes-profile.test.ts` checks the profile the
 installer writes from the container's environment.
 
 ## Mock application site
@@ -730,30 +743,35 @@ started on the Mac by the launcher:
 bash scripts/keychain-setup.sh gateway   # once: Hermes.app's sign-in to the gateway
 bash scripts/keychain-setup.sh vnc       # once: the noVNC password
 scripts/autopilot.sh up                  # collected set, build, start, keep the Mac awake until 07:00
-scripts/autopilot.sh check               # egress rules, from inside the agent container
+scripts/autopilot.sh check               # egress rules in the pipeline container, isolation of the agent
 scripts/autopilot.sh stop                # stop the run now (as the review UI's Stop button)
 scripts/autopilot.sh down                # stop; volumes are kept
 ```
 
 | Container | Runs | Network | Host files |
 | --- | --- | --- | --- |
-| `agent` | `hermes -p job-autopilot serve` on 9119, the pipeline MCP server, Node and the `Resumes/cv` scripts | internal only; out through `egress` | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only; the Resumes apply skill read-only |
-| `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | internal and internet | none |
-| `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it through the pipeline's browser proxy), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | internal and internet | none; profile in a volume, staged uploads read-only at `/staging` |
-| `review` | the review UI on 6090 (same image as `agent`, its own process; no secrets) | internal only | none; the state volume |
+| `agent` | `hermes -p job-autopilot serve` on 9119, nothing else | `agent` (the pipeline only) and `gateway` (the ingress forwarder); no egress | the Resumes apply skill read-only |
+| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932, Node and the `Resumes/cv` scripts (Playwright Chromium, poppler) | `agent` at a fixed address (10.252.52.2), the only one it listens on; `outbound` to `egress`; `browser` to Playwright MCP | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` read-only |
+| `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | `outbound` (the pipeline only) and internet | none |
+| `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it only through the pipeline's browser proxy; it shares no network with the agent), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | `browser` and internet | none; profile in a volume, staged uploads read-only at `/staging` |
+| `review` | the review UI on 6090 (the pipeline image, its own process; no secrets) | `browser` and `review` (its forwarder) | none; the state volume |
 | `ingress`, `review-ingress` | forward `127.0.0.1:9119` to the gateway and `127.0.0.1:6090` to the review UI | internal and a published bridge | none |
 
-Docker volumes hold Hermes data (`/opt/data`), the run state, logs and outage summaries
-(`/data/state`), the vault (`/data/vault`), the staged uploads (`/staging`, shared with the
-browser) and the Chrome profile. The launcher reads the LISA, Mailflare, vault and gateway
-secrets from the login Keychain (`security find-generic-password`) and passes them to
-`docker compose` as environment variables, which hand them to the agent container only;
-the noVNC password goes to the browser container only.
+Docker volumes hold Hermes data (`/opt/data`, agent), the run state, logs and outage
+summaries (`/data/state`), the vault (`/data/vault`) and the staged uploads (`/staging`,
+shared read-only with the browser), all three in the pipeline container, and the Chrome
+profile. The launcher reads the LISA, Mailflare, vault and gateway secrets from the login
+Keychain (`security find-generic-password`) and passes them to `docker compose` as
+environment variables: LISA, Mailflare and vault go to the pipeline container only, the
+gateway sign-in to the agent container only, the noVNC password to the browser container
+only. Each `up` also generates a random pipeline token (`AUTOPILOT_PIPELINE_TOKEN`, not a
+Keychain secret) that the agent and pipeline containers share, so `docker inspect` of the
+agent container shows no LISA, Mailflare or vault secret.
 `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
 `AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
 
-The agent container reaches LISA and Mailflare only, so the job boards are never read
-from it. Before starting the stack, `up` fetches the newest collected set (dispatching
+The pipeline container reaches LISA and Mailflare only, and the agent container nothing
+but the pipeline, so the job boards are never read from either. Before starting the stack, `up` fetches the newest collected set (dispatching
 a collection first when the newest is 3 or more hours old) and reads the sources it
 skipped or could not read on the Mac (`npm run collect -- complete`); when the set is
 missing or more than 12 hours old (`npm run collect -- fresh FILE`), it reads every

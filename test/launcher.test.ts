@@ -34,7 +34,7 @@ printf 's3cret-%s-value\\n' "$(printf '%s' "$svc" | sed 's/[^A-Za-z0-9_]/-/g')"
   // One JSON line per call: argv and the environment the launcher passed.
   docker: `#!/bin/bash
 node -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), env:Object.fromEntries(${JSON.stringify(
-    [...Object.values(SECRETS), "AUTOPILOT_RESUMES_DIR", "CV_PLAYWRIGHT_VERSION"],
+    [...Object.values(SECRETS), "AUTOPILOT_PIPELINE_TOKEN", "AUTOPILOT_RESUMES_DIR", "CV_PLAYWRIGHT_VERSION"],
   )}.map(k=>[k,e[k]??null]))}))' -- "$@" >> "$DOCKER_LOG"
 `,
   caffeinate: `#!/bin/bash
@@ -110,8 +110,19 @@ test("up passes every Keychain secret to docker compose as an environment variab
     // call that no longer carries the secrets.
     const cp = run.docker.find((c) => c.argv.includes("cp"));
     assert.ok(cp, "the collected set is copied in");
-    assert.equal(cp.argv.at(-1), "agent:/data/state/collected/collected.json.gz");
+    assert.equal(cp.argv.at(-1), "pipeline:/data/state/collected/collected.json.gz");
     for (const variable of Object.values(SECRETS)) assert.equal(cp.env[variable], null);
+    assert.equal(cp.env["AUTOPILOT_PIPELINE_TOKEN"], null);
+
+    // A fresh pipeline token for each `up` (#52), never printed or on a command line.
+    const token = up.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
+    assert.match(token, /^[0-9a-f]{64}$/);
+    assert.ok(!run.output.includes(token), "token printed");
+    for (const call of run.docker) assert.ok(!call.argv.join(" ").includes(token), "token on a command line");
+    const again = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00" });
+    const next = again.docker.filter((c) => c.argv.includes("up")).at(-1)?.env["AUTOPILOT_PIPELINE_TOKEN"];
+    assert.match(next ?? "", /^[0-9a-f]{64}$/);
+    assert.notEqual(next, token);
 
     for (const service of Object.keys(SECRETS)) {
       assert.ok(!run.output.includes(fakeSecret(service)), `${service} printed`);
@@ -221,14 +232,14 @@ test("up refuses to start when a mount source is missing, rather than letting Do
   }
 });
 
-test("stop halts the run inside the agent container, without reading the Keychain or stopping the stack", () => {
+test("stop halts the run inside the pipeline container, without reading the Keychain or stopping the stack", () => {
   const s = setup();
   try {
     const run = launch(s, ["stop"], { KEYCHAIN_MISSING: Object.keys(SECRETS).join(" ") });
     assert.equal(run.status, 0, run.output);
     assert.equal(run.docker.length, 1);
     const argv = run.docker[0]?.argv ?? [];
-    assert.deepEqual(argv.slice(argv.indexOf("exec")), ["exec", "-T", "agent", "node", "/opt/autopilot/src/review/stop.ts"]);
+    assert.deepEqual(argv.slice(argv.indexOf("exec")), ["exec", "-T", "pipeline", "node", "/opt/autopilot/src/review/stop.ts"]);
     assert.equal(run.caffeinate, "");
   } finally {
     rmSync(s.tmp, { recursive: true, force: true });
