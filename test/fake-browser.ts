@@ -25,12 +25,14 @@ export interface Field {
 export interface FakeTab {
   url: string;
   title: string;
+  /** The page's HTML, as document.documentElement.outerHTML shows it. */
+  html: string;
   elements: Map<string, { id: string; textContent: string }>;
 }
 
 export class FakeBrowser {
   /** Every tab, as browser_tabs lists them; `current` is the one tools act on. */
-  readonly tabs: FakeTab[] = [{ url: "about:blank", title: "", elements: new Map() }];
+  readonly tabs: FakeTab[] = [{ url: "about:blank", title: "", html: "", elements: new Map() }];
   current = 0;
   focused: Field | null = null;
   /** Every field typed into since the last reset, in focus order. */
@@ -43,12 +45,25 @@ export class FakeBrowser {
   readonly clicked: string[] = [];
   /** Text typed with browser_type, in order. */
   readonly typed: string[] = [];
+  /** The full-page screenshots taken, in order (the fullPage argument of each). */
+  readonly screenshots: boolean[] = [];
+  /** The base64 PNG browser_take_screenshot answers with. */
+  screenshotPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   readonly #sessions = new Map<string, StreamableHTTPServerTransport>();
   #server: Server | undefined;
   #origin = "";
 
   get origin(): string {
     return this.#origin;
+  }
+
+  /** The current tab's HTML. */
+  get html(): string {
+    return this.#tab().html;
+  }
+
+  set html(html: string) {
+    this.#tab().html = html;
   }
 
   /** The current tab's URL. */
@@ -64,7 +79,7 @@ export class FakeBrowser {
 
   /** Opens a tab at `url` and makes it current, as an agent opening a job in a new tab does. */
   openTab(url: string, title = ""): number {
-    this.tabs.push({ url, title, elements: new Map() });
+    this.tabs.push({ url, title, html: "", elements: new Map() });
     this.current = this.tabs.length - 1;
     this.focused = null;
     return this.current;
@@ -86,7 +101,7 @@ export class FakeBrowser {
 
   reset(): void {
     this.tabs.length = 0;
-    this.tabs.push({ url: "about:blank", title: "", elements: new Map() });
+    this.tabs.push({ url: "about:blank", title: "", html: "", elements: new Map() });
     this.current = 0;
     this.focused = null;
     this.fields.length = 0;
@@ -94,6 +109,7 @@ export class FakeBrowser {
     this.elements = [];
     this.clicked.length = 0;
     this.typed.length = 0;
+    this.screenshots.length = 0;
   }
 
   async start(): Promise<void> {
@@ -155,6 +171,7 @@ export class FakeBrowser {
       const tab = this.#tab();
       const page = {
         activeElement: this.focused ?? null,
+        documentElement: { outerHTML: tab.html },
         body: { appendChild: (el: { id: string; textContent: string }) => void tab.elements.set(el.id, el) },
         getElementById: (id: string) => {
           const el = tab.elements.get(id);
@@ -166,6 +183,15 @@ export class FakeBrowser {
       const value = run(page, { href: this.url });
       return text(`### Result\n${JSON.stringify(value, null, 2)}\n### Ran Playwright code\n\`\`\`js\nawait page.evaluate('...');\n\`\`\``);
     });
+    server.registerTool(
+      "browser_take_screenshot",
+      { inputSchema: { type: z.string().optional(), fullPage: z.boolean().optional() } },
+      ({ fullPage }) => {
+        this.calls.push("browser_take_screenshot");
+        this.screenshots.push(fullPage === true);
+        return { content: [{ type: "image" as const, data: this.screenshotPng, mimeType: "image/png" }] };
+      },
+    );
     server.registerTool("browser_click", { inputSchema: { element: z.string(), ref: z.string() } }, ({ ref }) => {
       this.calls.push("browser_click");
       const e = this.elements[Number(ref.slice(1)) - 10];

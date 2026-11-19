@@ -11,7 +11,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 
 import { findRunbook, isSuccess, loadRunbook, type Runbook } from "../src/applying/runbook.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, refused, type Handed } from "./applying-kit.ts";
+import { applyingRun, refused, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 import { Browser } from "./mock-browser.ts";
 
@@ -219,7 +219,7 @@ describe("a Workday job through the pipeline", () => {
   }
 
   test("the review page is refused as proof; the page after its Submit is recorded", async (t) => {
-    await workdayRun(t);
+    const { browser: agent } = await workdayRun(t);
     const handed = await handedOut(JOB_2001);
     assert.ok(handed.job && handed.runbook);
     assert.equal(handed.job.system, "workday");
@@ -240,8 +240,9 @@ describe("a Workday job through the pipeline", () => {
 
     // An agent that takes the review page's "Thank you!" for the confirmation is refused.
     const review = await browser.get(`${apply}/review`);
+    await agent.show(`${site.url}${apply}/review`, review.body);
     refused(
-      await kit.h.call("record_submission", { agent: "browser", job_id: jobId, url: `${site.url}${apply}/review`, page: review.body, screenshot: PNG }),
+      await kit.h.call("record_submission", { agent: "browser", job_id: jobId }),
       /not workday's confirmation.*not proof/,
     );
     assert.equal(site.recorder.submissions.length, 0, "the review page submitted nothing");
@@ -249,13 +250,8 @@ describe("a Workday job through the pipeline", () => {
     // The one Submit click on the review page.
     const submit = await browser.post(`${apply}/review`, {});
     const final = await browser.get(submit.location ?? "");
-    const res = await kit.ok("record_submission", {
-      agent: "browser",
-      job_id: jobId,
-      url: `${site.url}${submit.location}`,
-      page: final.body,
-      screenshot: PNG,
-    });
+    await agent.show(`${site.url}${submit.location}`, final.body);
+    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
     assert.equal(res["state"], "submitted");
     assert.equal(res["by"], "url");
     assert.equal(site.recorder.submissions.length, 1);

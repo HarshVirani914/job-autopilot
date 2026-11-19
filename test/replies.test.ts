@@ -14,7 +14,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, submitForm, tempDir, type Handed } from "./applying-kit.ts";
+import { applyingRun, submitForm, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { FakeMailflare } from "./fake-mailflare.ts";
 
@@ -72,7 +72,7 @@ async function submittedJob(t: TestContext, env: Record<string, string> = {}): P
   const root = tempDir(t, "autopilot-replies-");
   const pipeline = join(root, "pipeline.yml");
   writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${ADDRESS}\n`);
-  const { resumes } = await applyingRun(t, kit, {
+  const { browser, resumes } = await applyingRun(t, kit, {
     env: {
       AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
       AUTOPILOT_PIPELINE: pipeline,
@@ -102,7 +102,8 @@ async function submittedJob(t: TestContext, env: Record<string, string> = {}): P
     });
     await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
     const final = await submitForm(handed);
-    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId, ...final, screenshot: PNG });
+    await browser.show(final.url, final.page);
+    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
     const screenshot = (res["proof"] as { screenshot: string }).screenshot;
     assert.ok(existsSync(screenshot));
     break;
