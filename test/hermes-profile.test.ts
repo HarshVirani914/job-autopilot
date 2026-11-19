@@ -179,12 +179,12 @@ test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling bac
   }
 });
 
-test("delegation: up to 8 children, depth 1, a child's approval prompt is denied", () => {
+test("delegation: up to 8 children, depth 1, children auto-approve (the approvals deny rules still bind them)", () => {
   const d = job["delegation"];
   assert.equal(d["max_concurrent_children"], 8);
   assert.equal(d["max_spawn_depth"], 1);
   assert.equal(d["orchestrator_enabled"], false);
-  assert.equal(d["subagent_auto_approve"], false);
+  assert.equal(d["subagent_auto_approve"], true);
 });
 
 test("the agent container holds no LISA, Mailflare or vault secret; the token is written only as a reference", () => {
