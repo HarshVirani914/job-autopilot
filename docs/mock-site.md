@@ -12,9 +12,16 @@ MOCK_SITE_PORT=8080 MOCK_SITE_HOST=0.0.0.0 npm run mock-site   # inside Docker
 ```
 
 The index page (`/`) links every flow, the mailbox and the inspection endpoints. In
-tests, start it in-process with `startMockSite({ port?, host?, now? })` from
-`src/mock-site/server.ts`; it returns the `url`, the `mailbox`, the `recorder`,
-`reset()` and `close()`.
+tests, start it in-process with `startMockSite({ port?, host?, now?, listUnlisted?,
+localLinks? })` from `src/mock-site/server.ts`; it returns the `url`, the `mailbox`, the
+`recorder`, `reset()` and `close()`. `listUnlisted` (`MOCK_SITE_LIST_UNLISTED=1`) puts
+the unlisted job-board postings in the search results too, and `localLinks`
+(`MOCK_SITE_LOCAL_LINKS=1`) points a job-board posting's link to a mocked ATS
+(`https://job-boards.greenhouse.io/mockco/...`) at the site's own flow, so a browser
+with internet access never leaves the site; the acceptance run sets both.
+
+The acceptance run ([`docs/acceptance.md`](acceptance.md)) runs real Hermes in the Docker
+stack against this site and checks its records.
 
 ## Flows
 
@@ -43,8 +50,10 @@ page both say "Thank you".
   `#submit_app` button submits and redirects (303) to `…/jobs/{id}/confirmation`.
 - **Upload order** (Workday 2001, step My Experience). Any upload, by the Upload button
   or with Save and Continue, stores the file and clears every field filled on that step
-  (event `fields-reset-by-upload`). Upload the CV and letter first, then fill School and
-  Degree and continue. A later upload replaces the file of the same field.
+  (event `fields-reset-by-upload`, detail: the uploaded fields). Upload the CV and letter
+  first, then fill School and Degree and continue. A later upload replaces the file of
+  the same field. When the upload's request carried filled fields (they were filled
+  first), the event `filled-fields-lost` names them.
 - **Review page versus success page** (Workday 2001). After the last step the review
   page (`…/apply/review`, `data-page="review"`, state `in-progress`) says "Thank you!
   Your application is almost complete." and submits nothing. Its Submit redirects to
@@ -146,7 +155,8 @@ case-insensitively (`from: "@example.mock"` matches a domain and its subdomains)
 | `GET /__mock/flows` | the flows above, with what each exercises |
 | `GET /__mock/submissions?flow=&job=` | `{ submissions }`: every accepted submission, oldest first |
 | `GET /__mock/submissions/{id}` | one submission |
-| `GET /__mock/events?flow=&job=` | `{ events }`: `submitted`, `already-applied`, `hidden-submit`, `captcha-missing`, `invalid`, `closed-posting`, `fields-reset-by-upload`, `step` |
+| `GET /__mock/events?flow=&job=` | `{ events }`: `submitted`, `already-applied`, `hidden-submit`, `captcha-missing`, `invalid`, `closed-posting`, `fields-reset-by-upload`, `filled-fields-lost`, `step` |
+| `GET /__mock/accounts` | `{ accounts }`: every Workday account, `{ system, email, verified }` (no password, token or code) |
 | `GET /__mock/mailbox?to=&from=&since=&until=` | `{ messages }` |
 | `GET /__mock/mailbox/{id}` | one message |
 | `POST /__mock/mailbox` | deliver `{ from, to, subject, text, receivedAt? }` (JSON); 201 with the message |
@@ -157,3 +167,30 @@ A submission holds `id`, `flow`, `company`, `job`, `submittedAt`, `account` (Wor
 `fields` (every text answer, without the CAPTCHA token) and `files` in upload order,
 each with `field`, `filename`, `contentType`, `size` and `sha256`; file contents are not
 kept.
+
+## Discovery APIs
+
+The site also answers the public job APIs the pipeline's Greenhouse, Workday and
+Personio adapters read (`src/mock-site/discovery.ts`), listing its own postings, so
+discovery finds them through the real adapters:
+
+| Variable | Value | The adapter reads |
+| --- | --- | --- |
+| `AUTOPILOT_GREENHOUSE_API` | `{site}/api/greenhouse/v1` | `GET /boards/mockco/jobs?content=true`: 1001, 1002, 1003 |
+| `AUTOPILOT_WORKDAY_API` | `{site}/api/workday` | `POST /wday/cxs/mockcorp/External/jobs` and each posting's detail: 2001, 2002 |
+| `AUTOPILOT_PERSONIO_API` | `{site}/api/personio/{board}` | `GET /mockgmbh/xml`: 3001 |
+
+The boards are `mockco`, `https://mockcorp.wd3.myworkdayjobs.com/External` and
+`mockgmbh`. Apply URLs name the real hosts, as the real APIs do;
+`AUTOPILOT_GREENHOUSE_BOARDS={site}/greenhouse`, `AUTOPILOT_WORKDAY_BOARDS={site}/workday/mockcorp`
+and `AUTOPILOT_PERSONIO_BOARDS={site}/personio/mockgmbh` put the site in their place.
+Every posting is dated two days before the site's clock.
+
+## Fake Mailflare
+
+`src/mock-site/mailflare.ts` is a Mailflare MCP server over the site's mailbox
+(`list_mailboxes`, `list_emails`, `get_email`, a bearer key, only the allowed mailboxes),
+in-process over a `Mailbox` (tests) or over the inspection API (`HttpMailbox`).
+`node src/mock-site/mailflare-main.ts` runs it on its own: `MOCK_SITE_URL`,
+`MOCK_MAILFLARE_PORT` (4320), `MOCK_MAILFLARE_HOST`, `MOCK_MAILFLARE_KEY` and
+`MOCK_MAILFLARE_MAILBOXES`.

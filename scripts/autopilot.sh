@@ -26,6 +26,17 @@
 #       agent container has no way out and holds no pipeline secret. With --reach it also
 #       calls LISA and Mailflare through the proxy with the real keys and prints only the
 #       HTTP status.
+#   scripts/autopilot.sh acceptance [--live]
+#       The acceptance run (docs/acceptance.md): a stack of its own (project
+#       job-autopilot-acceptance, compose.acceptance.yaml) with the mock application site
+#       and a fake Mailflare, fresh volumes, and scratch copies of Resumes applications/ and
+#       library/provisional.yml under runs/acceptance. Starts the run through Hermes on real
+#       LISA (dry unless --live; live submits to the mock site only), waits for it, then runs
+#       acceptance-check. Gateway, noVNC and review on 9129, 6081 and 6091.
+#   scripts/autopilot.sh acceptance-check
+#       Prints pass or fail per acceptance criterion from the mock site's records and the
+#       pipeline state of the running acceptance stack; exits 1 when one fails.
+#   scripts/autopilot.sh acceptance-down   Stop the acceptance stack and delete its volumes.
 #
 # Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
 # AUTOPILOT_APPLY_SKILL (the Resumes apply skill's folder, default .claude/skills/apply in it),
@@ -43,7 +54,14 @@ die() { echo "autopilot: $*" >&2; exit 1; }
 # From the repository root: Docker reads the seccomp profile path in compose.yaml from there.
 compose() { (cd "$root" && docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"); }
 
-usage() { sed -n '7,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '7,40p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+# The acceptance stack (#73): its own project, so none of the real stack's volumes is touched.
+ACCEPTANCE_PROJECT=job-autopilot-acceptance
+acceptance_compose() {
+  (cd "$root" && docker compose --project-directory "$root" -p "$ACCEPTANCE_PROJECT" \
+    -f "$root/compose.yaml" -f "$root/compose.acceptance.yaml" "$@")
+}
 
 # Keychain service → environment variable, for every secret the stack needs.
 SECRETS=(
@@ -55,10 +73,12 @@ SECRETS=(
   "job-autopilot.vnc:VNC_PASSWORD"
 )
 
+# Arguments: Keychain services not to read (the acceptance stack has no use for Mailflare's).
 read_secrets() {
-  local entry service var value missing=()
+  local entry service var value missing=() skip=" $* "
   for entry in "${SECRETS[@]}"; do
     service="${entry%%:*}"; var="${entry#*:}"
+    case "$skip" in *" $service "*) continue ;; esac
     if value="$(security find-generic-password -a "$USER" -s "$service" -w 2>/dev/null)" && [ -n "$value" ]; then
       printf -v "$var" '%s' "$value"
       export "${var?}"
@@ -313,6 +333,76 @@ EOF
   return "$fails"
 }
 
+# Scratch copies of what tailoring and the tracker write, so the real Resumes
+# applications/ folder and library/provisional.yml are never touched (#73).
+acceptance_scratch() {
+  local scratch="$1"
+  rm -rf "$scratch/applications" "$scratch/library"
+  mkdir -p "$scratch/applications" "$scratch/library"
+  if [ -f "$resumes/applications/tracker.yml" ]; then cp "$resumes/applications/tracker.yml" "$scratch/applications/tracker.yml"
+  else printf '[]\n' >"$scratch/applications/tracker.yml"; fi
+  if [ -f "$resumes/applications/TRACKER.md" ]; then cp "$resumes/applications/TRACKER.md" "$scratch/applications/TRACKER.md"; fi
+  # The review container mounts tracker.md (the same file on the Mac's case-insensitive disk).
+  touch "$scratch/applications/tracker.md"
+  cp "$resumes/library/provisional.yml" "$scratch/library/provisional.yml"
+}
+
+cmd_acceptance() {
+  local live=0 scratch="$runs/acceptance" message log version entry
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --live) live=1; shift ;;
+      *) usage ;;
+    esac
+  done
+  command -v docker >/dev/null || die "docker not found"
+  command -v security >/dev/null || die "security not found (the launcher reads the macOS Keychain)"
+
+  check_mounts
+  read_secrets job-autopilot.mailflare
+  version="$(cv_playwright_version)"
+  [ -n "$version" ] && export CV_PLAYWRIGHT_VERSION="$version"
+
+  # A fresh acceptance stack every time: its own volumes only (project $ACCEPTANCE_PROJECT).
+  acceptance_compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  acceptance_scratch "$scratch"
+  export AUTOPILOT_ACCEPTANCE_DIR="$scratch"
+  export GATEWAY_PORT="${ACCEPTANCE_GATEWAY_PORT:-9129}" NOVNC_PORT="${ACCEPTANCE_NOVNC_PORT:-6081}" REVIEW_PORT="${ACCEPTANCE_REVIEW_PORT:-6091}"
+  acceptance_compose up --detach --build --wait
+  # The secrets are in the containers now; drop them from this shell.
+  for entry in "${SECRETS[@]}"; do unset "${entry#*:}"; done
+  unset AUTOPILOT_PIPELINE_TOKEN
+
+  cat <<EOF
+Acceptance stack is up (project $ACCEPTANCE_PROJECT; the real stack's volumes are untouched).
+  Browser (noVNC): http://127.0.0.1:$NOVNC_PORT/vnc.html   Review: http://127.0.0.1:$REVIEW_PORT/
+  Scratch Resumes applications/ and provisional.yml: $scratch
+EOF
+  if [ "$live" = 1 ]; then
+    message="Start a live run now. This is the acceptance run: every posting is on the mock application site, so submit for real."
+  else
+    message="Start a dry run now. This is the acceptance run against the mock application site."
+  fi
+  # Keeps the Mac awake while Hermes works, until this script exits.
+  if command -v caffeinate >/dev/null; then (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &); fi
+  log="$scratch/hermes-$(date +%Y%m%d-%H%M%S).log"
+  echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
+  acceptance_compose exec -T -u hermes -e HOME=/opt/data agent \
+    hermes -p job-autopilot chat -Q -s job-autopilot-run -q "$message" 2>&1 | tee "$log" || true
+  cmd_acceptance_check
+}
+
+# Runs in the acceptance stack's review container, which reaches the mock site and holds
+# the state volume.
+cmd_acceptance_check() {
+  acceptance_compose exec -T review node /opt/autopilot/src/acceptance/check-main.ts
+}
+
+cmd_acceptance_down() {
+  acceptance_compose down --volumes --remove-orphans
+  echo "Acceptance stack stopped and its volumes deleted; the real stack is untouched."
+}
+
 case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   stop) cmd_stop ;;
@@ -320,5 +410,8 @@ case "${1:-}" in
   down) cmd_down ;;
   status) cmd_status ;;
   check) shift; cmd_check "$@" ;;
+  acceptance) shift; cmd_acceptance "$@" ;;
+  acceptance-check) cmd_acceptance_check ;;
+  acceptance-down) cmd_acceptance_down ;;
   *) usage ;;
 esac

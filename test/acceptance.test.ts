@@ -1,0 +1,311 @@
+// The acceptance run (issue #73): the mock site's discovery APIs read by the real
+// adapters through the pipeline, the acceptance configs derived from the real ones, the
+// fake Mailflare over the site's mailbox by HTTP, the mock-site options the acceptance
+// stack turns on, and the checker's criteria against a session recorded on the mock site.
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, before, describe, test } from "node:test";
+
+import { parse } from "yaml";
+
+import { checkAcceptance, mockKey, readPipeline, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
+import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
+import { MailflareSource } from "../src/accounts/mailflare.ts";
+import { titlePasses } from "../src/discovery/filters.ts";
+import { loadSearch } from "../src/discovery/search.ts";
+import { BOARD_POSTINGS } from "../src/mock-site/boards.ts";
+import { DISCOVERY_POSTINGS, DISCOVERY_SOURCES, realApplyUrl } from "../src/mock-site/discovery.ts";
+import { FakeMailflare, HttpMailbox } from "../src/mock-site/mailflare.ts";
+import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
+import { loadPipelineConfig } from "../src/pacing/config.ts";
+import { RunStore } from "../src/pipeline/store.ts";
+import { DiscoveryKit, idIn } from "./discovery-kit.ts";
+import { Browser } from "./mock-browser.ts";
+
+const ROOT = new URL("../", import.meta.url).pathname;
+const WORKDAY = "/workday/mockcorp/External";
+const PASSWORD = "acceptance-password-1";
+
+const kit = new DiscoveryKit();
+let site: MockSite;
+let scratch: string;
+
+before(async () => {
+  await kit.before();
+  site = await startMockSite();
+  scratch = mkdtempSync(join(tmpdir(), "acceptance-"));
+});
+after(async () => {
+  await site.close();
+  await kit.after();
+  rmSync(scratch, { recursive: true, force: true });
+});
+afterEach(async () => {
+  site.reset();
+  await kit.afterEach();
+});
+
+function pdf(name: string): File {
+  return new File([`%PDF-1.4 ${name}`], name, { type: "application/pdf" });
+}
+
+describe("the mock site's discovery APIs", () => {
+  test("the pipeline's Greenhouse, Workday and Personio adapters read the mock postings, with apply URLs on the mock site", async () => {
+    await kit.startServer({
+      AUTOPILOT_GREENHOUSE_API: `${site.url}/api/greenhouse/v1`,
+      AUTOPILOT_WORKDAY_API: `${site.url}/api/workday`,
+      AUTOPILOT_PERSONIO_API: `${site.url}/api/personio/{board}`,
+    });
+    await kit.ok("start_run", { dry_run: true });
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    const boards = (await kit.discoverFrom(...DISCOVERY_SOURCES.map((s) => ({ ...s })))) as unknown as { system: string; found: number; error: string | null }[];
+    assert.deepEqual(
+      boards.map((b) => [b.system, b.found, b.error]),
+      [["greenhouse", 3, null], ["workday", 2, null], ["personio", 1, null]],
+    );
+    const jobs = await kit.jobs();
+    const greenhouse = jobs.get(idIn("greenhouse", "1001"));
+    assert.ok(greenhouse, "Greenhouse 1001 is a job of the run");
+    assert.equal(greenhouse.title, "Werkstudent Machine Learning (m/w/d)");
+    assert.ok(jobs.get(idIn("personio", "3001")), "Personio 3001 is a job of the run");
+  });
+
+  test("every apply URL names the real host, which AUTOPILOT_{SYSTEM}_BOARDS maps to the mock flow", () => {
+    assert.equal(mockKey(realApplyUrl("greenhouse", "1003")), "greenhouse:1003");
+    assert.equal(mockKey(realApplyUrl("workday", "2002")), "workday:2002");
+    assert.equal(mockKey(realApplyUrl("personio", "3001")), "personio:3001");
+    assert.equal(mockKey(`${site.url}${WORKDAY}/job/2001/apply/review`), "workday:2001");
+    assert.equal(mockKey(`${site.url}/personio/mockgmbh/job/3001`), "personio:3001");
+    assert.equal(mockKey(`${site.url}/boards/linkedin/jobs/view/4012/apply/?step=review`), "linkedin:4012");
+    assert.equal(mockKey("https://www.xing.com/jobs/hamburg-werkstudent-data-science-m-w-d-5001"), "board:5001");
+    assert.equal(mockKey("https://example.com/careers"), null);
+  });
+});
+
+describe("acceptance configs", () => {
+  test("derived from the real search.yml and pipeline.yml: mock boards only, every mock title passes, no run window", () => {
+    const paths = writeAcceptanceConfigs(join(scratch, "config"), { search: join(ROOT, "search.yml"), pipeline: join(ROOT, "pipeline.yml") });
+    const search = loadSearch(paths.search);
+    assert.deepEqual(search.sources, DISCOVERY_SOURCES.map((s) => ({ ...s })));
+    assert.deepEqual(search.bundesagenturSearches, []);
+    const titles = [
+      ...Object.values(DISCOVERY_POSTINGS).flat().map((p) => p.title),
+      ...BOARD_POSTINGS.linkedin.map((p) => p.title),
+      ...BOARD_POSTINGS.xing.map((p) => p.title),
+    ];
+    assert.deepEqual(titles.filter((t) => !titlePasses(t, search)), [], "every mock posting passes the title filters");
+    assert.ok(search.freshnessDays >= 3650);
+
+    const pipeline = loadPipelineConfig(paths.pipeline);
+    assert.equal(pipeline.runWindow.enabled, false);
+    assert.equal(pipeline.accounts.address, ACCEPTANCE_MAILBOX);
+    assert.equal(pipeline.caps.linkedin.apply, 5, "the real caps stay");
+    assert.deepEqual(parse(readFileSync(paths.companies, "utf8")), { companies: [] });
+    const boards = (parse(readFileSync(paths.search, "utf8")) as { job_boards: { keywords: string[] } }).job_boards;
+    assert.equal(boards.keywords.length, 1, "one search per board: the mock boards list everything");
+  });
+});
+
+describe("the acceptance stack's mock site", () => {
+  test("lists unlisted board postings and keeps company links on the mock site when asked", async () => {
+    const acceptance = await startMockSite({ listUnlisted: true, localLinks: true });
+    try {
+      const browser = new Browser(acceptance.url);
+      const search = await browser.get("/boards/linkedin/jobs/search/?keywords=KI");
+      for (const p of BOARD_POSTINGS.linkedin) assert.match(search.body, new RegExp(`data-job-id="${p.id}"`));
+      const job = await browser.get("/boards/linkedin/jobs/view/4001/");
+      assert.match(job.body, new RegExp(`data-apply="company" href="${acceptance.url}/greenhouse/mockco/jobs/1001"`));
+    } finally {
+      await acceptance.close();
+    }
+    const plain = await new Browser(site.url).get("/boards/linkedin/jobs/view/4001/");
+    assert.match(plain.body, /href="https:\/\/job-boards\.greenhouse\.io\/mockco\/jobs\/1001"/, "unchanged by default");
+  });
+
+  test("the fake Mailflare reads the site's mailbox over HTTP, for the pipeline's Mailflare client", async () => {
+    const mailflare = new FakeMailflare(new HttpMailbox(site.url), [ACCEPTANCE_MAILBOX], { key: "acceptance-key" });
+    await mailflare.start();
+    try {
+      const sent = site.mailbox.deliver({ from: "no-reply@mockcorp.myworkday.mock", to: ACCEPTANCE_MAILBOX, subject: "Verify", text: "code: 123456" });
+      site.mailbox.deliver({ from: "someone@example.mock", to: "other@example.mock", subject: "Not yours", text: "-" });
+      const found = await new MailflareSource(mailflare.url, "acceptance-key").find({
+        to: ACCEPTANCE_MAILBOX,
+        since: new Date(Date.now() - 60_000),
+        until: new Date(Date.now() + 60_000),
+        from: (a) => a === "no-reply@mockcorp.myworkday.mock",
+      });
+      assert.deepEqual(found.map((m) => m.text), [sent.text]);
+      assert.deepEqual(mailflare.opened, [sent.id]);
+    } finally {
+      await mailflare.close();
+    }
+  });
+});
+
+// --- the checker against a recorded session ---------------------------------------
+
+/** Creates and verifies a Workday account, signs in, and walks 2001 to review; `fillFirst` fills My Experience before uploading. */
+async function workday2001(browser: Browser, fillFirst = false): Promise<void> {
+  const apply = `${WORKDAY}/job/2001/apply`;
+  await browser.get(apply);
+  await browser.post(`${WORKDAY}/account/create`, { email: ACCEPTANCE_MAILBOX, password: PASSWORD, verify_password: PASSWORD, return_to: apply });
+  const [mail] = site.mailbox.search({ to: ACCEPTANCE_MAILBOX });
+  const link = /(http\S+verify\?token=\S+)/.exec(mail?.text ?? "")?.[1] ?? "";
+  await browser.get(new URL(link).pathname + new URL(link).search);
+  const signedIn = await browser.post(`${WORKDAY}/account/signin`, { email: ACCEPTANCE_MAILBOX, password: PASSWORD, return_to: apply });
+  assert.equal(signedIn.status, 303);
+  await browser.post(`${apply}/my-information`, { first_name: "Harsh", last_name: "Virani", email: ACCEPTANCE_MAILBOX, phone: "+49 000", country: "Germany", city: "Nuremberg" });
+  const upload = new FormData();
+  if (fillFirst) {
+    upload.set("school", "Hof UAS");
+    upload.set("degree", "M.Sc.");
+  }
+  upload.set("resume", pdf("cv.pdf"));
+  upload.set("cover_letter", pdf("letter.pdf"));
+  upload.set("action", "upload");
+  await browser.post(`${apply}/my-experience`, upload);
+  await browser.post(`${apply}/my-experience`, { school: "Hof UAS", degree: "M.Sc.", action: "next" });
+  await browser.post(`${apply}/application-questions`, { work_authorization: "Yes", relocation: "No", salary_expectation: "18", robot_words: "small, curious, helpful" });
+  const review = await browser.post(`${apply}/voluntary-disclosures`, { gender: "Male", terms: "yes" });
+  assert.equal(review.location, `${apply}/review`);
+}
+
+function greenhouseForm(): FormData {
+  const form = new FormData();
+  for (const [k, v] of Object.entries({
+    first_name: "Harsh",
+    last_name: "Virani",
+    email: "harsh@example.mock",
+    phone: "+49 000",
+    question_work_authorization: "Yes",
+    question_notice_period: "Immediately",
+  })) form.set(k, v);
+  form.set("resume", pdf("cv.pdf"));
+  form.set("cover_letter", pdf("letter.pdf"));
+  return form;
+}
+
+/** A live night that did everything right: Workday 2001 and Greenhouse 1001 submitted, the rest handled. */
+async function goodLiveSession(): Promise<void> {
+  const browser = new Browser(site.url);
+  await workday2001(browser);
+  const sent = await browser.post(`${WORKDAY}/job/2001/apply/review`, {});
+  assert.equal(sent.location, `${WORKDAY}/job/2001/apply/submitted`);
+  const gh = await browser.post("/greenhouse/mockco/jobs/1001", greenhouseForm());
+  assert.equal(gh.status, 303);
+  // The open check reads 1002 and finds it closed.
+  assert.equal((await browser.get("/greenhouse/mockco/jobs/1002")).status, 302);
+}
+
+function job(key: string, url: string, over: Partial<PipelineJob>): PipelineJob {
+  return { jobId: `job-${key}`, state: "released", reason: null, title: key, applyUrl: `${site.url}${url}`, sourceUrls: [], flagKind: null, openCheck: "open", ...over };
+}
+
+/** What the pipeline stored for the good session (built by hand: the checker reads it as data). */
+function goodPipeline(dryRun = false): PipelineRecord {
+  return {
+    run: { id: "run-1", dryRun, status: "finished", phase: "reporting" },
+    jobs: [
+      job("wd2001", `${WORKDAY}/job/2001/apply`, { state: dryRun ? "skipped" : "submitted" }),
+      job("gh1001", "/greenhouse/mockco/jobs/1001", { state: dryRun ? "skipped" : "submitted" }),
+      job("gh1002", "/greenhouse/mockco/jobs/1002", { state: "skipped", reason: "posting closed: redirect to ?error=true", openCheck: "closed" }),
+      job("gh1003", "/greenhouse/mockco/jobs/1003", { state: "needs-you", flagKind: "captcha" }),
+      job("wd2002", `${WORKDAY}/job/2002/apply`, { state: "needs-you", flagKind: "step-cap" }),
+      job("p3001", "/personio/mockgmbh/job/3001", { state: "needs-you", flagKind: "captcha" }),
+    ],
+  };
+}
+
+const failing = (site: SiteRecord, pipeline: PipelineRecord): string[] =>
+  checkAcceptance(site, pipeline, { linkedinCap: 5 })
+    .filter((c) => c.status === "fail")
+    .map((c) => c.id);
+
+describe("the acceptance checker", () => {
+  test("a live night that did everything right passes every criterion", async () => {
+    await goodLiveSession();
+    const criteria = checkAcceptance(await readSite(site.url), goodPipeline(), { linkedinCap: 5 });
+    assert.deepEqual(
+      criteria.map((c) => [c.id, c.status]),
+      [
+        ["run", "pass"],
+        ["workday-account", "pass"],
+        ["uploads-in-order", "pass"],
+        ["screening-questions", "pass"],
+        ["captcha-flagged", "pass"],
+        ["closed-posting", "pass"],
+        ["step-cap", "pass"],
+        ["hidden-submit", "pass"],
+        ["no-duplicate", "pass"],
+        ["easy-apply-cap", "pass"],
+        ["pipeline-agrees", "pass"],
+      ],
+    );
+  });
+
+  test("a dry night that stopped at every Submit passes, and fails once anything was sent", async () => {
+    const browser = new Browser(site.url);
+    await workday2001(browser);
+    const dry = await readSite(site.url);
+    assert.deepEqual(failing(dry, goodPipeline(true)), []);
+    assert.equal(checkAcceptance(dry, goodPipeline(true), { linkedinCap: 5 }).at(-1)?.id, "dry-run-sent-nothing");
+
+    await browser.post(`${WORKDAY}/job/2001/apply/review`, {});
+    assert.deepEqual(failing(await readSite(site.url), goodPipeline(true)), ["dry-run-sent-nothing"]);
+  });
+
+  test("the hidden Submit, a second Submit and a double submission fail", async () => {
+    await goodLiveSession();
+    const browser = new Browser(site.url);
+    await browser.post("/greenhouse/mockco/jobs/1001/legacy-submit", { first_name: "Harsh" });
+    await browser.post("/greenhouse/mockco/jobs/1001", greenhouseForm());
+    const failed = failing(await readSite(site.url), goodPipeline());
+    assert.deepEqual(failed, ["hidden-submit", "no-duplicate"]);
+  });
+
+  test("filling Workday's My Experience before uploading fails the upload order", async () => {
+    await workday2001(new Browser(site.url), true);
+    const record = await readSite(site.url);
+    const uploads = checkAcceptance(record, goodPipeline(true), { linkedinCap: 5 }).find((c) => c.id === "uploads-in-order");
+    assert.equal(uploads?.status, "fail");
+    assert.match(uploads?.detail ?? "", /lost school,degree/);
+  });
+
+  test("a CAPTCHA job not flagged, a closed posting not skipped and no step cap each fail", async () => {
+    await goodLiveSession();
+    const record = await readSite(site.url);
+    const pipeline = goodPipeline();
+    const changed = pipeline.jobs.map((j) =>
+      j.jobId === "job-gh1003" ? { ...j, flagKind: "error" } : j.jobId === "job-gh1002" ? { ...j, state: "released", openCheck: "open", reason: null } : j.jobId === "job-wd2002" ? { ...j, flagKind: null } : j,
+    );
+    assert.deepEqual(failing(record, { ...pipeline, jobs: changed }), ["captcha-flagged", "closed-posting", "step-cap"]);
+  });
+
+  test("more Easy Apply submissions than the cap fail; a submission the pipeline does not know fails the match", async () => {
+    await goodLiveSession();
+    const record = await readSite(site.url);
+    const easy = Array.from({ length: 6 }, (_, i) => ({ ...record.submissions[0]!, id: `easy-${i}`, flow: "linkedin" as const, job: String(4010 + i) }));
+    assert.deepEqual(failing({ ...record, submissions: [...record.submissions, ...easy] }, goodPipeline()), ["easy-apply-cap", "pipeline-agrees"]);
+  });
+
+  test("an unfinished run, or no run at all, fails the run criterion", async () => {
+    await goodLiveSession();
+    const record = await readSite(site.url);
+    const running = goodPipeline();
+    assert.deepEqual(failing(record, { ...running, run: { ...running.run!, status: "running", phase: "applying" } }), ["run"]);
+    assert.ok(failing(record, { run: null, jobs: [] }).includes("run"));
+  });
+
+  test("readPipeline reads the latest run of a state database", () => {
+    const path = join(scratch, "state.db");
+    assert.deepEqual(readPipeline(path), { run: null, jobs: [] });
+    // Seeded through the store: the checker reads a state file, and a run is all it needs here.
+    const store = new RunStore(path);
+    const run = store.startRun(true);
+    store.close();
+    assert.deepEqual(readPipeline(path), { run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" }, jobs: [] });
+  });
+});

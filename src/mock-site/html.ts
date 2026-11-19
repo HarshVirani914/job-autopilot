@@ -27,6 +27,14 @@ export interface Site {
   now: () => Date;
   /** The value a ticked fake CAPTCHA sends; changes on every start. */
   captchaToken: string;
+  /** Job boards list their unlisted postings too (the acceptance run, issue #73). */
+  listUnlisted: boolean;
+  /**
+   * Job-board links to a company's ATS page lead to the mock site's own flow instead of
+   * the real host (job-boards.greenhouse.io/mockco/... becomes /greenhouse/mockco/...), so
+   * a browser with internet access never leaves the mock site (the acceptance run, #73).
+   */
+  localLinks: boolean;
 }
 
 export function esc(value: string): string {
