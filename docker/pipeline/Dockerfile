@@ -16,13 +16,13 @@ RUN npm run build
 FROM node:26-trixie-slim
 
 # The cv build renders HTML to PDF with Playwright's Chromium and reads PDFs with
-# poppler (pdfinfo, pdftotext). The browser revision must match the playwright package
+# poppler (pdfinfo, pdftotext); curl is for `scripts/autopilot.sh check`. The browser revision must match the playwright package
 # in Resumes/cv/node_modules; the launcher passes its version. PLAYWRIGHT_BROWSERS_PATH
 # puts it where the unprivileged user finds it.
 ARG CV_PLAYWRIGHT_VERSION=1.63.0
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN apt-get -o Acquire::Retries=3 update \
- && apt-get install -y --no-install-recommends poppler-utils ca-certificates \
+ && apt-get install -y --no-install-recommends poppler-utils ca-certificates curl \
  && npx -y "playwright@${CV_PLAYWRIGHT_VERSION}" install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/* /root/.npm
 
