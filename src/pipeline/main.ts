@@ -55,7 +55,8 @@
 //   server; AUTOPILOT_BROWSER_PROXY sets where it listens, host:port (default
 //   127.0.0.1:8932). It removes vault passwords from every answer, lets fill_password
 //   type in the agent's browser session, and refuses what the job-board rules forbid
-//   (src/boards/guard.ts: nothing applied to on LinkedIn, stopped boards left alone, no
+//   (src/boards/guard.ts: LinkedIn read only outside the Easy Apply modal of the job being
+//   applied to, stopped boards left alone, no
 //   login typed). AUTOPILOT_LINKEDIN_BOARDS, AUTOPILOT_XING_BOARDS, AUTOPILOT_STEPSTONE_BOARDS
 //   and AUTOPILOT_INDEED_BOARDS replace a job board's origin in its search pages (the mock
 //   site's /boards/{site}).
@@ -86,6 +87,7 @@ import { boardGuard } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
+import { easyApplyHold } from "../applying/landing.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
@@ -130,8 +132,14 @@ delete env["MAILFLARE_MCP_KEY"];
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 const pipelineConfig = env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml";
 const origins = applyOrigins(env);
+const stagingDir = env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir;
 const browser = upstream
-  ? new BrowserProxy(upstream, () => vault.secrets(), boardGuard({ limits, configPath: pipelineConfig, origins }), browserGuard(store))
+  ? new BrowserProxy(
+      upstream,
+      () => vault.secrets(),
+      boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) }),
+      browserGuard(store),
+    )
   : null;
 if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932", "AUTOPILOT_BROWSER_PROXY");
@@ -165,7 +173,7 @@ const makeServer =() => createPipelineServer(store, {
 }, {
   configPath: env["AUTOPILOT_DOCUMENTS_CONFIG"] ?? defaultStagingConfig.configPath,
   documentsDir: env["AUTOPILOT_DOCUMENTS"] ?? defaultStagingConfig.documentsDir,
-  stagingDir: env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir,
+  stagingDir,
 }, {
   runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,
   proofDir: env["AUTOPILOT_PROOF"] ?? defaultApplyingConfig.proofDir,

@@ -11,15 +11,21 @@
 //   new host.
 // - the board's own form on XING, StepStone or Indeed: the generic board-form runbook,
 //   under the board's nightly cap and pacing (counted at ready_to_submit, as before).
-// - LinkedIn: nothing is applied to there, so a posting that can only be applied to with
-//   Easy Apply goes to Harsh (apply-by-hand).
+// - LinkedIn (issue #71): a posting that links to the company's own application page is
+//   applied to there, the employer's channel (the call is refused: follow that link). One
+//   whose only way to apply is Easy Apply gets the linkedin-easy-apply runbook, under
+//   LinkedIn's nightly cap and pacing (counted at ready_to_submit), and the browser proxy
+//   lets the agent fill that posting's Easy Apply modal and nothing else on LinkedIn.
+//   An unusual-activity notice or security check stops LinkedIn for the night.
 // - a login wall: the job goes to Harsh; on a board, the board also stops for the night.
 // - anything else: the job goes to Harsh with the URL.
 
 import { readdirSync } from "node:fs";
 
 import { AccountsError } from "../accounts/vault.ts";
-import { siteOfUrl, SITES, type Site } from "../boards/sites.ts";
+import type { EasyApplyHold } from "../boards/guard.ts";
+import { siteOfUrl, SITES, withOrigin, type Site } from "../boards/sites.ts";
+import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Application, Job, RunStore } from "../pipeline/store.ts";
 import { capturePage, flagInStore, held, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
@@ -28,7 +34,10 @@ import { ApplyingError, coversHost, findRunbook, loadRunbook, type Runbook } fro
 /** The runbook for a job-board posting applied to on the board's own form. */
 export const BOARD_FORM = "board-form";
 
-export const LANDING_KINDS = ["runbook", "board-form", "linkedin-easy-apply-only", "login-wall", "unknown", "step-cap"] as const;
+/** The runbook (and system) for a LinkedIn posting applied to through Easy Apply (#71). */
+export const EASY_APPLY = "linkedin-easy-apply";
+
+export const LANDING_KINDS = ["runbook", "board-form", "linkedin-easy-apply", "login-wall", "site-warning", "unknown", "step-cap"] as const;
 export type LandingKind = (typeof LANDING_KINDS)[number];
 
 export interface LandingResult {
@@ -56,6 +65,14 @@ const FILE_FIELD = /<input\b[^>]*\btype\s*=\s*["']?file\b/i;
 const APPLY_PATH = /\/(apply|bewerb|bewerbung|application)\b/i;
 /** LinkedIn's link to the company's own application page, by its label. */
 const COMPANY_LINK = /apply[^<>"]{0,60}(on\s+)?company('s)?\s+(web)?site|unternehmenswebsite|website\s+des\s+unternehmens/i;
+/** LinkedIn's Easy Apply button, by its label. */
+const EASY_APPLY_BUTTON = /easy\s*apply|einfach\s+bewerben/i;
+/** A LinkedIn posting's own page, /jobs/view/{id}/ (under a configured origin's prefix in tests). */
+const LINKEDIN_POSTING_PATH = /^(.*\/jobs\/view\/[^/]+)(\/|$)/;
+/** The Easy Apply flow or its success page under a posting. */
+const LINKEDIN_APPLY_PATH = /\/jobs\/view\/[^/]+\/(apply|post-apply)(\/|$)/;
+/** LinkedIn telling the browser it looks automated: an unusual-activity notice or a security check. */
+const LINKEDIN_WARNING = /unusual\s+activity|ungewöhnliche\s+aktivität|quick\s+security\s+check|kurze\s+sicherheitsüberprüfung/i;
 /** Job states in which another job already stands for an application page. */
 const TAKEN = new Set(["released", "queued", "applying", "needs-you", "submitted"]);
 
@@ -104,12 +121,23 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
 
   if (site === "linkedin") {
     if (login) return loginWall(ctx);
+    if (LINKEDIN_WARNING.test(html)) return siteWarning(ctx, "linkedin");
     if (COMPANY_LINK.test(html)) {
       throw new ApplyingError(
-        "This LinkedIn page links to the company's own application page: click that link (Apply on company website), then call classify_landing on the page it opens. Easy Apply is never clicked.",
+        "This LinkedIn page links to the company's own application page, which is preferred: click that link (Apply on company website), then call classify_landing on the page it opens. Easy Apply is used only when it is the only way to apply.",
       );
     }
-    return flag(ctx, "linkedin-easy-apply-only", "apply-by-hand", `the only way to apply is on LinkedIn (Easy Apply) at ${url}; the autopilot never applies there, apply by hand`);
+    const posting = LINKEDIN_POSTING_PATH.exec(new URL(url).pathname);
+    if (!posting) {
+      throw new ApplyingError(
+        `${url} is not a LinkedIn posting's own page: open the posting at its /jobs/view/{id}/ page (not in a search or collection view) and call classify_landing there, before clicking anything.`,
+      );
+    }
+    if (LINKEDIN_APPLY_PATH.test(new URL(url).pathname)) {
+      throw new ApplyingError("The Easy Apply modal is already open: close it, then call classify_landing on the posting's own page before clicking Easy Apply.");
+    }
+    if (EASY_APPLY_BUTTON.test(html)) return easyApply(ctx, `${new URL(url).origin}${posting[1] ?? ""}/`);
+    return flag(ctx, "unknown", "unknown-page", `the LinkedIn posting at ${url} offers no way to apply the autopilot knows (no Easy Apply, no company link); apply by hand`);
   }
 
   const runbook = runbookForUrl(deps.applying, url);
@@ -180,7 +208,7 @@ function onRunbook(ctx: Ctx, runbook: Runbook): LandingResult {
     const detail = `posting closed: the apply button led to ${runbook.system}'s closed-posting page (${marker[0]}=${marker[1]})`;
     return skip(ctx, runbook, detail);
   }
-  const twin = sameApplication(store, ctx.deps.applying, app.jobId, url);
+  const twin = sameApplication(store, ctx.deps, app.jobId, url);
   if (twin) {
     const detail = `the apply button led to ${url}, the application page of job ${twin.id} (${twin.state}); one application per posting`;
     return skip(ctx, runbook, detail);
@@ -209,9 +237,38 @@ function skip(ctx: Ctx, runbook: Runbook, detail: string): LandingResult {
  * back to released and waits for the next night (next_application lists it as deferred).
  */
 function boardForm(ctx: Ctx, site: Site): LandingResult {
+  return onBoard(ctx, site, BOARD_FORM, "board-form", ctx.url, `${site}'s own form`);
+}
+
+/**
+ * A LinkedIn posting whose only way to apply is Easy Apply (#71): applied to there with the
+ * linkedin-easy-apply runbook, on the posting's own page, under LinkedIn's nightly cap
+ * and pacing. A posting another job of the run already stands for is skipped.
+ */
+function easyApply(ctx: Ctx, postingUrl: string): LandingResult {
+  const twin = sameApplication(ctx.store, ctx.deps, ctx.app.jobId, postingUrl);
+  if (twin) {
+    const detail = `the apply button led to the LinkedIn posting ${postingUrl}, which job ${twin.id} (${twin.state}) stands for; one application per posting`;
+    ctx.store.transaction(() => {
+      held(ctx.store, ctx.agent, ctx.app.jobId);
+      classified(ctx, "linkedin-easy-apply", detail);
+      ctx.store.moveJob(ctx.app.jobId, "skipped", detail);
+    });
+    return result(ctx, "linkedin-easy-apply", { next: "next-job", state: "skipped", detail });
+  }
+  return onBoard(ctx, "linkedin", EASY_APPLY, "linkedin-easy-apply", postingUrl, "LinkedIn's Easy Apply");
+}
+
+/**
+ * An application on a job board itself (its own form, or LinkedIn's Easy Apply): the job
+ * switches to `system`'s runbook at `applyUrl`, counted against the board's nightly cap at
+ * ready_to_submit. While the board is stopped or at its cap the job goes back to released
+ * and waits for the next night (next_application lists it as deferred).
+ */
+function onBoard(ctx: Ctx, site: Site, system: string, kind: LandingKind, applyUrl: string, what: string): LandingResult {
   const { store, deps, app, url } = ctx;
-  const runbook = loadRunbook(deps.applying.runbooksDir, BOARD_FORM);
-  if (!runbook) return flag(ctx, "board-form", "unknown-page", `the apply button led to ${site}'s own form at ${url}, and there is no ${BOARD_FORM} runbook; apply by hand`);
+  const runbook = loadRunbook(deps.applying.runbooksDir, system);
+  if (!runbook) return flag(ctx, kind, "unknown-page", `the apply button led to ${what} at ${url}, and there is no ${system} runbook; apply by hand`);
   let heldBack: string | null = deps.sites ? null : `the board caps are not configured, so nothing is applied to on ${site}`;
   if (deps.sites) {
     const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
@@ -221,21 +278,44 @@ function boardForm(ctx: Ctx, site: Site): LandingResult {
     }
   }
   if (heldBack !== null) {
-    const detail = `the apply button led to ${site}'s own form (${url}), but ${heldBack}; the job waits, released, for the next night`;
+    const detail = `the apply button led to ${what} (${url}), but ${heldBack}; the job waits, released, for the next night`;
     store.transaction(() => {
       held(store, ctx.agent, app.jobId);
-      classified(ctx, "board-form", detail);
+      classified(ctx, kind, detail);
       store.moveJob(app.jobId, "released", detail);
     });
-    return result(ctx, "board-form", { next: "next-job", state: "released", detail });
+    return result(ctx, kind, { next: "next-job", state: "released", detail });
   }
-  const detail = `the apply button led to ${site}'s own form (${url}): applied to there with the ${BOARD_FORM} runbook, counted against ${site}'s nightly cap at ready_to_submit`;
+  const detail = `the apply button led to ${what} (${url}): applied to there with the ${system} runbook, counted against ${site}'s nightly cap at ready_to_submit`;
   store.transaction(() => {
     held(store, ctx.agent, app.jobId);
-    store.switchApplication(app.jobId, BOARD_FORM, url);
-    classified(ctx, "board-form", detail);
+    store.switchApplication(app.jobId, system, applyUrl);
+    classified(ctx, kind, detail);
   });
-  return result(ctx, "board-form", { next: "apply", state: "applying", system: BOARD_FORM, applyUrl: url, runbook, detail });
+  return result(ctx, kind, { next: "apply", state: "applying", system, applyUrl, runbook, detail });
+}
+
+/** The board showed that it is watching (an unusual-activity notice, a security check): it stops for the night, and the job goes to Harsh. */
+function siteWarning(ctx: Ctx, site: Site): LandingResult {
+  let detail = `${site} showed an unusual-activity notice or a security check at ${ctx.url}; never solved by the autopilot`;
+  if (ctx.deps.sites) {
+    const stop = ctx.deps.sites.limits.report(loadPipelineConfig(ctx.deps.sites.configPath), site, "warning", `unusual activity when applying: ${ctx.url}`);
+    detail += `; ${site} is stopped for the night of ${stop.site.night}`;
+  }
+  return flag(ctx, "site-warning", "captcha", detail);
+}
+
+/**
+ * The job applied to through Easy Apply right now, for the browser proxy's guard (#71):
+ * the applying job whose landing classify_landing classified as linkedin-easy-apply, its
+ * posting page, its staged files and whether Submit was cleared. Null otherwise.
+ */
+export function easyApplyHold(store: RunStore, stagingDir: string): EasyApplyHold | null {
+  const app = store.applyingNow();
+  if (!app || app.system !== EASY_APPLY || app.landing?.status !== "classified" || app.landing.kind !== "linkedin-easy-apply") return null;
+  const staging = readStaging({ stagingDir }, app.jobId);
+  const uploads = staging ? [...staging.documents.map((d) => d.path), staging.anlagen.path] : [];
+  return { postingUrl: app.applyUrl, uploads, submitCleared: app.submitClickedAt !== null };
 }
 
 /**
@@ -253,7 +333,7 @@ export function runbookForUrl(config: ApplyingConfig, url: string): Runbook | un
   }
   for (const file of files) {
     const system = file.slice(0, -".yml".length);
-    if (system === BOARD_FORM || (SITES as readonly string[]).includes(system)) continue;
+    if (system === BOARD_FORM || system === EASY_APPLY || (SITES as readonly string[]).includes(system)) continue;
     const runbook = loadRunbook(config.runbooksDir, system);
     if (!runbook) continue;
     if (coversHost(runbook, u.host) || underOrigin(config.origins[system], u)) return runbook;
@@ -273,7 +353,9 @@ function underOrigin(origin: string | undefined, u: URL): boolean {
  * its postings links there (as #26 merges a posting's company link), or its own landing
  * was switched there. Only a job that is or will be applied to, or was, counts.
  */
-function sameApplication(store: RunStore, config: ApplyingConfig, jobId: string, url: string): Job | undefined {
+function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url: string): Job | undefined {
+  const config = deps.applying;
+  const origins = deps.sites?.origins ?? {};
   const run = store.runningRunIn("applying");
   for (const job of store.jobs(run.id)) {
     if (job.id === jobId || !TAKEN.has(job.state)) continue;
@@ -281,7 +363,9 @@ function sameApplication(store: RunStore, config: ApplyingConfig, jobId: string,
     if (other && samePage(other.applyUrl, url)) return job;
     for (const s of job.sources) {
       const rb = findRunbook(config.runbooksDir, s.source, s.applyUrl);
-      if (samePage(rb ? rewrite(config, rb, s.applyUrl) : s.applyUrl, url)) return job;
+      const board = siteOfUrl(s.applyUrl, origins);
+      const page = rb ? rewrite(config, rb, s.applyUrl) : board ? withOrigin(board, s.applyUrl, origins) : s.applyUrl;
+      if (samePage(page, url)) return job;
     }
   }
   return undefined;

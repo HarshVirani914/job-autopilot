@@ -18,12 +18,10 @@
 //   (default ../Resumes); AUTOPILOT_TRACKER its tracker file, read for the history
 //   (default ../Resumes/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
 //   answers to flagged questions are saved into (default answers.yml).
-//   AUTOPILOT_LINKEDIN_BOARDS replaces LinkedIn's origin, as in the pipeline server.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import type { AddressInfo } from "node:net";
 
-import { applyOrigins } from "../applying/apply.ts";
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { RunStore } from "../pipeline/store.ts";
 import { defaultChatLinks } from "./notify.ts";
@@ -56,7 +54,6 @@ const server = createReviewServer({
     answersPath: env["AUTOPILOT_ANSWERS"] ?? "answers.yml",
     node: process.execPath,
     timeoutMs: 60_000,
-    origins: applyOrigins(env),
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
 });

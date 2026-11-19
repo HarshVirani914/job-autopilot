@@ -98,11 +98,7 @@ export class SiteLimits {
       const cap = config.caps[site][action];
       const used = this.#count(night, site, action);
       if (cap === 0) {
-        throw new PacingError(
-          site === "linkedin" && action === "apply"
-            ? "linkedin takes no applications (cap 0): LinkedIn is for discovery only. Apply on the company's own page, or queue the job for Harsh when it has none."
-            : `${site} takes no ${NOUN[action]} (cap 0 in the pipeline config).`,
-        );
+        throw new PacingError(`${site} takes no ${NOUN[action]} (cap 0 in the pipeline config).`);
       }
       if (cap !== null && used >= cap) {
         throw new PacingError(

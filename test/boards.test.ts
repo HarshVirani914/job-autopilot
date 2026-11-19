@@ -3,9 +3,10 @@
 // site's LinkedIn-, XING-, StepStone- and Indeed-style pages (calling use_site before
 // each), reads the job pages and hands them to record_board_postings. Then it follows
 // the jobs to the gate and to applying: a posting that links to a company page is
-// applied to there, a LinkedIn-only one is queued for Harsh and never applied to, and
-// applications on XING's own form count against its nightly cap. The browser proxy's job-board
-// rules are checked through a fake Playwright MCP.
+// applied to there, a LinkedIn-only one is released like any other and classified on
+// screen (Easy Apply itself is test/easy-apply.test.ts), and applications on XING's own
+// form count against its nightly cap. The browser proxy's job-board rules are checked
+// through a fake Playwright MCP.
 
 import assert from "node:assert/strict";
 import { cpSync, writeFileSync } from "node:fs";
@@ -18,7 +19,6 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { generateX25519Identity } from "age-encryption";
 
-import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, NOW } from "./discovery-kit.ts";
@@ -161,7 +161,7 @@ describe("job-board discovery", () => {
     const linkedin = s.get("linkedin");
     assert.ok(linkedin);
     assert.deepEqual(linkedin.views, { used: 0, cap: 40, remaining: 40 });
-    assert.deepEqual(linkedin.applications, { used: 0, cap: 0, remaining: 0 });
+    assert.deepEqual(linkedin.applications, { used: 0, cap: 5, remaining: 5 }, "5 Easy Apply applications a night (#71)");
     assert.equal(linkedin.searches[0]?.url, `${site.url}/boards/linkedin/jobs/search/?keywords=Werkstudent+Machine+Learning&location=Deutschland&f_TPR=r604800`);
     assert.equal(s.get("xing")?.applications.cap, 5);
     assert.equal(s.get("stepstone")?.applications.cap, 10);
@@ -171,7 +171,7 @@ describe("job-board discovery", () => {
     assert.equal(s.get("indeed")?.searches[0]?.url, `${site.url}/boards/indeed/jobs?q=Werkstudent+Machine+Learning&l=Deutschland&fromage=7`);
   });
 
-  test("postings read on the boards become jobs: company pages resolve, LinkedIn-only ones are left for Harsh, and warnings stop a board", async (t) => {
+  test("postings read on the boards become jobs: company pages resolve, LinkedIn-only ones apply on LinkedIn, and warnings stop a board", async (t) => {
     await kit.startServer(boardEnv(t));
     await kit.startInDiscovery();
 
@@ -184,8 +184,8 @@ describe("job-board discovery", () => {
     assert.equal(byId(fromLinkedIn, "4001").applyOn, "company");
     assert.equal(byId(fromLinkedIn, "4001").applyUrl, "https://job-boards.greenhouse.io/mockco/jobs/1001");
     assert.deepEqual(fromLinkedIn.discovered, [{ system: "greenhouse", board: "mockco" }]);
-    // 4002 has only Easy Apply: Harsh applies by hand; its apply URL stays the LinkedIn page.
-    assert.equal(byId(fromLinkedIn, "4002").applyOn, "manual");
+    // 4002 has only Easy Apply: applied to on LinkedIn (#71); its apply URL stays the LinkedIn page.
+    assert.equal(byId(fromLinkedIn, "4002").applyOn, "board");
     assert.equal(byId(fromLinkedIn, "4002").applyUrl, "https://www.linkedin.com/jobs/view/4002/");
     assert.equal(byId(fromLinkedIn, "4002").state, "discovered");
 
@@ -244,7 +244,7 @@ describe("job-board discovery", () => {
       ["linkedin 9001", "linkedin 9002"],
     );
     assert.match(res.rejected[0]?.reason ?? "", /not a linkedin page/);
-    assert.equal(byId(res, "9003").applyOn, "manual");
+    assert.equal(byId(res, "9003").applyOn, "board");
     assert.match(byId(res, "9003").note ?? "", /is a linkedin page, not the company's own/);
   });
 
@@ -265,84 +265,85 @@ describe("job-board discovery", () => {
 });
 
 describe("applying to job-board postings", () => {
-  test("the morning review lists a LinkedIn-only queued job as apply-by-hand and refuses to approve it (#25)", async (t) => {
+  test("the morning review approves a queued LinkedIn-only job like any other (#25, #71)", async (t) => {
     const env = boardEnv(t);
     const { resumes } = await applyingRun(t, kit, {
       env,
-      discover: async () => record("linkedin", (await readBoard("linkedin")).pages),
-      jobs: 2,
+      discover: async () => record("linkedin", (await readBoard("linkedin")).pages.filter((p) => p.id === "4002")),
+      jobs: 1,
+      fixFirst: 1,
       queued: 1,
     });
     const review = await startReviewUi(t, { ...env, AUTOPILOT_STATE_DB: kit.h.dbPath, AUTOPILOT_RESUMES: resumes });
-    const items = (await review.json<{ items: { id: string; applyByHand: string | null }[] }>("/api/queued")).items;
+    const items = (await review.json<{ items: Record<string, unknown>[] }>("/api/queued")).items;
     assert.equal(items.length, 1);
     const item = items[0];
     assert.ok(item);
-    assert.match(item.applyByHand ?? "", /apply by hand on LinkedIn/);
-    const res = await review.post(`/api/queued/${encodeURIComponent(item.id)}/approve`);
-    assert.equal(res.status, 409);
-    assert.match(String(res.data["error"]), /Apply on LinkedIn yourself/);
-    assert.equal((await kit.jobs()).get(item.id)?.state, "queued");
-    assert.equal((await review.post(`/api/queued/${encodeURIComponent(item.id)}/skip`)).status, 200);
+    assert.equal(item["company"], "Lindo Analytics GmbH");
+    assert.match(String(item["reason"]), /fit verdict fix-first/, "queued for its fit, not for being on LinkedIn");
+    assert.doesNotMatch(String(item["reason"]), /LinkedIn/);
+    assert.equal("applyByHand" in item, false);
+    const res = await review.post(`/api/queued/${encodeURIComponent(String(item["id"]))}/approve`);
+    assert.equal(res.status, 200);
+    assert.equal((res.data["item"] as { decision: string }).decision, "approved");
   });
 
-  test("a LinkedIn posting with a company page is applied to there; a LinkedIn-only one is queued for Harsh", async (t) => {
+  test("a LinkedIn posting with a company page is applied to there; a LinkedIn-only one is released and applied to on LinkedIn", async (t) => {
     const env = boardEnv(t);
     await applyingRun(t, kit, {
       env,
       discover: async () => record("linkedin", (await readBoard("linkedin")).pages),
       jobs: 2,
-      queued: 1,
     });
     const jobs = [...(await kit.jobs()).values()];
-    const queued = jobs.find((j) => j.state === "queued");
-    assert.ok(queued);
-    assert.equal(queued.company, "Lindo Analytics GmbH");
-    assert.match(queued.reason ?? "", /LinkedIn-only posting with no company application page: apply by hand on LinkedIn \(https:\/\/www\.linkedin\.com\/jobs\/view\/4002\/\)/);
+    assert.deepEqual(jobs.map((j) => j.state), ["released", "released"], "the gate queues no LinkedIn-only job");
 
-    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
-    assert.ok(handed.job);
-    assert.equal(handed.job.system, "greenhouse");
-    assert.equal(handed.job.applyUrl, `${site.url}/greenhouse/mockco/jobs/1001`);
-    assert.equal(handed.job.openCheck?.status, "open");
-    assert.equal(handed.runbook?.system, "greenhouse");
+    const seen = new Map<string, Handed>();
+    for (let handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed; handed.job; ) {
+      seen.set(handed.job.system, handed);
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "test: not submitted" });
+      handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    }
+    // The employer's channel: 4001 links to MockCo's Greenhouse page.
+    const greenhouse = seen.get("greenhouse");
+    assert.ok(greenhouse?.job);
+    assert.equal(greenhouse.job.applyUrl, `${site.url}/greenhouse/mockco/jobs/1001`);
+    assert.equal(greenhouse.job.openCheck?.status, "open");
+    assert.equal(greenhouse.runbook?.system, "greenhouse");
+    // 4002 has only Easy Apply: handed out on its LinkedIn page, classified on screen.
+    const linkedin = seen.get("linkedin") as (Handed & { job: { landing: { status: string } | null } | null }) | undefined;
+    assert.ok(linkedin?.job);
+    assert.equal(linkedin.job.applyUrl, `${site.url}/boards/linkedin/jobs/view/4002/`);
+    assert.equal(linkedin.job.landing?.status, "pending");
+    assert.equal(linkedin.runbook, null);
   });
 
-  test("no code path applies on LinkedIn: a released LinkedIn-only job is flagged for Harsh even with a LinkedIn runbook", async (t) => {
+  test("a LinkedIn-only job is classified on screen whatever runbooks exist: a linkedin.yml is never used", async (t) => {
     const runbooks = tempDir(t, "autopilot-runbooks-");
     cpSync(RUNBOOKS, runbooks, { recursive: true });
-    // A LinkedIn runbook that would cover the posting's page, were LinkedIn ever applied to.
+    // A runbook named after LinkedIn that would cover the posting's page: never used for it.
     writeFileSync(
       join(runbooks, "linkedin.yml"),
-      "system: linkedin\nhosts: [www.linkedin.com]\nclosed:\n  statuses: [404]\nsuccess:\n  url_pattern: \"/post-apply\"\nstep_cap: 5\n",
+      "system: linkedin\nhosts: [www.linkedin.com]\nclosed:\n  statuses: [404]\nsuccess:\n  url_pattern: \"/jobs/view\"\nstep_cap: 5\n",
     );
     const env = { ...boardEnv(t), AUTOPILOT_RUNBOOKS: runbooks };
     await applyingRun(t, kit, {
       env,
       discover: async () => record("linkedin", (await readBoard("linkedin")).pages.filter((p) => p.id === "4002")),
       jobs: 1,
-      queued: 1,
     });
-    refused(await kit.h.call("use_site", { site: "linkedin", action: "apply" }), /linkedin takes no applications .*discovery only/);
-
-    // Seeded through the store: no tool releases a LinkedIn-only queued job (the morning review refuses to approve one, #25).
-    const jobId = [...(await kit.jobs()).values()][0]?.id;
-    assert.ok(jobId);
-    const store = new RunStore(kit.h.dbPath);
-    store.moveJob(jobId, "released");
-    store.close();
-
-    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
-    assert.equal(handed.job, null, "the LinkedIn-only job is never handed out");
-    assert.deepEqual(
-      handed.setAside.map((s) => [s.id, s.state]),
-      [[jobId, "needs-you"]],
-    );
-    assert.match(handed.setAside[0]?.reason ?? "", /apply by hand on LinkedIn/);
-    const app = (await kit.ok("get_application", { job_id: jobId }))["application"] as { flag: { kind: string } | null; submitClickedAt: string | null };
-    assert.equal(app.flag?.kind, "apply-by-hand");
-    assert.equal(app.submitClickedAt, null);
-    refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: jobId }), /no longer applying/);
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { job: { landing: { status: string } | null } | null };
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    assert.equal(handed.job.system, "linkedin");
+    assert.equal(handed.runbook, null, "no runbook until classify_landing has read the posting");
+    assert.equal(handed.job.landing?.status, "pending");
+    assert.deepEqual(handed.setAside, []);
+    // Nothing is submitted before the posting is classified.
+    refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: jobId }), /classify_landing first/);
+    refused(await kit.h.call("record_submission", { agent: "browser", job_id: jobId }), /never cleared to submit/);
+    const app = (await kit.ok("get_application", { job_id: jobId }))["application"] as { flag: unknown; submitClickedAt: string | null };
+    assert.deepEqual([app.flag, app.submitClickedAt], [null, null]);
   });
 
   test("applications on XING's own form count against its nightly cap; a job past the cap waits, released", async (t) => {
@@ -434,13 +435,15 @@ describe("browser proxy job-board rules", () => {
     };
   }
 
-  test("Easy Apply is never clicked and nothing is typed or applied to on LinkedIn", async (t) => {
+  test("with no job applied to through Easy Apply, LinkedIn stays read only: no Easy Apply, typing, messaging or connecting", async (t) => {
     const browser = await proxied(t);
     fake.elements = [
       { role: "button", name: "Easy Apply to Working Student AI Engineering at Lindo Analytics GmbH" },
       { role: "link", name: "Apply on company website" },
       { role: "button", name: "Save" },
       { role: "textbox", name: "Search by title" },
+      { role: "button", name: "Connect" },
+      { role: "button", name: "Message Lindo's recruiter" },
     ];
     await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/" });
     await browser("browser_snapshot");
@@ -449,20 +452,26 @@ describe("browser proxy job-board rules", () => {
     for (const element of ["Easy Apply button", "the blue button"]) {
       const res = await browser("browser_click", { element, ref: "e10" });
       assert.equal(res.isError, true);
-      assert.match(res.text, /Easy Apply is never clicked/);
+      assert.match(res.text, /an apply button on LinkedIn\. Easy Apply is clicked only on the posting of the job you hold/);
     }
     assert.equal((await browser("browser_click", { element: "Save", ref: "e12" })).isError, false);
     assert.equal((await browser("browser_click", { element: "Apply on company website", ref: "e11" })).isError, false);
 
     const typed = await browser("browser_type", { element: "Search by title", ref: "e13", text: "AI" });
     assert.match(typed.text, /LinkedIn is read only/);
+    for (const ref of ["e14", "e15"]) {
+      assert.match((await browser("browser_click", { element: "button", ref })).text, /connecting, messaging, following and profile edits are never done/);
+    }
+    assert.match((await browser("browser_file_upload", { paths: ["/staging/x/cv.pdf"] })).text, /LinkedIn is read only/);
+    assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/messaging/thread/1/" })).text, /messaging, the network and profile pages/);
+    assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/in/harsh/edit/intro/" })).text, /messaging, the network and profile pages/);
     assert.match((await browser("browser_press_key", { key: "Enter" })).text, /key Enter on LinkedIn/);
     assert.equal((await browser("browser_press_key", { key: "PageDown" })).isError, false);
     assert.match(
       (await browser("browser_evaluate", { function: "() => document.querySelector('.jobs-apply-button').click()" })).text,
       /acts on a LinkedIn page/,
     );
-    assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true" })).text, /apply flow is never opened/);
+    assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true" })).text, /apply flow is opened only for the job you hold/);
 
     // The browser saw only the allowed calls.
     assert.deepEqual(fake.clicked, ["button Save", "link Apply on company website"]);

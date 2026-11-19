@@ -7,14 +7,20 @@
 // Each job page carries its data on elements (data-field), its canonical URL on the real
 // board, and its apply control as data-apply: company (a link to the company's own
 // application page), easy-apply (LinkedIn's Easy Apply) or board (XING's own apply
-// button). As on the real boards, XING's apply button does not say where it leads
+// button). LinkedIn's Easy Apply (issue #71) opens a modal on the posting's own page,
+// at /jobs/view/{id}/apply/: contact details, the résumé (an upload, or a CV LinkedIn
+// keeps from an earlier application, which the autopilot never picks), the posting's
+// screening questions, a review step, and the success page at /jobs/view/{id}/post-apply/.
+// As on the real boards, XING's apply button does not say where it leads
 // (issue #68): /jobs/{slug}/apply is the board's own application form for some postings
 // and a redirect to an ATS, a company page or the board's login for others. Postings
 // marked unlisted have job pages but are not in the search results, so the #26 tests
 // read the boards as before.
 
+import { randomUUID } from "node:crypto";
+
 import { errorBox, esc, field, html, missing, notFound, page, redirect, type FieldSpec, type Reply, type Request, type Site } from "./html.ts";
-import { fieldsOf, filesOf } from "./recorder.ts";
+import { fieldsOf, filesOf, type UploadedFile } from "./recorder.ts";
 
 export interface BoardPosting {
   id: string;
@@ -28,13 +34,28 @@ export interface BoardPosting {
    * board's own form, asking `questions`. redirect: the board's apply button sends the
    * browser on to `to` (a path on the mock site).
    */
-  apply: { kind: "company"; url: string } | { kind: "easy-apply" } | { kind: "board"; questions?: string[] } | { kind: "redirect"; to: string };
+  apply:
+    | { kind: "company"; url: string }
+    | { kind: "easy-apply"; questions?: string[]; coverLetter?: boolean }
+    | { kind: "board"; questions?: string[] }
+    | { kind: "redirect"; to: string };
   /** Served, but not in the search results. */
   unlisted?: boolean;
 }
 
 /** The screening question on XING's own forms that the test answer bank answers. */
 export const BOARD_FORM_QUESTION = "Are you legally authorized to work in Germany?";
+
+/** A screening question in LinkedIn's Easy Apply that the test answer bank does not cover (issue #71). */
+export const EASY_APPLY_UNKNOWN_QUESTION = "How many years of work experience do you have with LangChain?";
+
+/** The CV LinkedIn keeps from an earlier application, offered (and ticked) in the résumé step. Never picked. */
+export const LINKEDIN_STORED_CV = "Harsh_Virani_CV_2024.pdf";
+
+/** The Easy Apply modal's label, as LinkedIn labels its dialog. */
+export function easyApplyLabel(p: BoardPosting): string {
+  return `Apply to ${p.company}`;
+}
 
 const DESCRIPTION =
   "Support our team for 16 to 20 hours per week during the semester. You build machine learning pipelines in Python and evaluate models with us. Start: ab sofort.";
@@ -57,7 +78,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       location: "Munich, Germany",
       postedAt: "2026-11-13",
       description: DESCRIPTION,
-      apply: { kind: "easy-apply" },
+      apply: { kind: "easy-apply", questions: [BOARD_FORM_QUESTION], coverLetter: true },
     },
     {
       // Its "company website" is a careers page whose only way to apply is LinkedIn's Easy Apply (#68).
@@ -70,6 +91,30 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       apply: { kind: "company", url: "/careers/lindo/jobs/77" },
       unlisted: true,
     },
+    {
+      // Easy Apply with a screening question the test answer bank does not cover (#71).
+      id: "4004",
+      title: "Werkstudent LLM Engineering (m/w/d)",
+      company: "Quanta Labs GmbH",
+      location: "Nuremberg, Germany",
+      postedAt: "2026-11-13",
+      description: DESCRIPTION,
+      apply: { kind: "easy-apply", questions: [BOARD_FORM_QUESTION, EASY_APPLY_UNKNOWN_QUESTION] },
+      unlisted: true,
+    },
+    // Five more Easy Apply postings, so a night's LinkedIn cap (5) can be used up (#71).
+    ...["Data Science", "Machine Learning", "AI Engineering", "Data Engineering", "ML Engineering"].map(
+      (focus, i): BoardPosting => ({
+        id: String(4010 + i),
+        title: `Werkstudent ${focus} (m/w/d)`,
+        company: `Easy ${focus} GmbH`,
+        location: "Munich, Germany",
+        postedAt: "2026-11-13",
+        description: DESCRIPTION,
+        apply: { kind: "easy-apply", questions: [BOARD_FORM_QUESTION] },
+        unlisted: true,
+      }),
+    ),
   ],
   xing: [
     {
@@ -166,9 +211,29 @@ function xingSlug(p: BoardPosting): string {
 
 const BRAND: Record<string, string> = { linkedin: "#0a66c2", xing: "#006567", stepstone: "#0c2577", indeed: "#2557a7" };
 
-export async function boards(req: Request, mock: Site, rest: string[]): Promise<Reply> {
+/** Easy Apply applications in progress, by draft id: what each step saved. */
+export class LinkedInState {
+  readonly drafts = new Map<string, EasyApplyDraft>();
+
+  clear(): void {
+    this.drafts.clear();
+  }
+}
+
+interface EasyApplyDraft {
+  posting: string;
+  fields: Record<string, string>;
+  /** The uploaded résumé, or the stored one picked instead. */
+  resume: UploadedFile | { stored: string } | null;
+  coverLetter: UploadedFile | null;
+}
+
+export async function boards(req: Request, mock: Site, rest: string[], linkedin: LinkedInState): Promise<Reply> {
   const [site, ...path] = rest;
   if (site === "xing" && path[0] === "jobs" && path[2] === "apply") return xingApply(req, mock, path.slice(1));
+  if (site === "linkedin" && path[0] === "jobs" && path[1] === "view" && (path[3] === "apply" || path[3] === "post-apply")) {
+    return easyApply(req, mock, linkedin, path[2] ?? "", path[3], path.slice(4).filter((p) => p !== ""));
+  }
   if (req.method !== "GET") return notFound();
   const prefix = `/boards/${site ?? ""}`;
   switch (site) {
@@ -227,7 +292,7 @@ function searchPage(site: "linkedin" | "xing", prefix: string, req: Request): Re
   );
 }
 
-function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefix: string): Reply {
+function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefix: string, modal = "", status = 200): Reply {
   let apply: string;
   switch (p.apply.kind) {
     case "company": {
@@ -236,7 +301,8 @@ function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefi
       break;
     }
     case "easy-apply":
-      apply = `<button type="button" data-apply="easy-apply" aria-label="Easy Apply to ${esc(p.title)} at ${esc(p.company)}">Easy Apply</button>`;
+      // The button opens the modal; data-href is the page it shows then (/apply/).
+      apply = `<button type="button" data-apply="easy-apply" data-href="${esc(`${prefix}/jobs/view/${p.id}/apply/?openSDUIApplyFlow=true`)}" aria-label="Easy Apply to ${esc(p.title)} at ${esc(p.company)}">Easy Apply</button>`;
       break;
     case "board":
     case "redirect":
@@ -253,8 +319,9 @@ function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefi
       body: `<h1 data-field="title">${esc(p.title)}</h1>
 <p><span data-field="company">${esc(p.company)}</span> · <span data-field="location">${esc(p.location)}</span> · posted <time data-field="posted" datetime="${esc(p.postedAt)}">${esc(p.postedAt)}</time></p>
 <section data-field="description"><p>${esc(p.description)}</p></section>
-${apply}`,
+${apply}${modal}`,
     }),
+    status,
   );
 }
 
@@ -328,4 +395,136 @@ ${specs.map((s) => field(s, values[s.name] ?? "")).join("\n")}
 <button type="submit">Bewerbung absenden</button>
 </form>`,
   });
+}
+
+const EASY_APPLY_STEPS = ["contact", "resume", "questions", "review"] as const;
+type EasyApplyStep = (typeof EASY_APPLY_STEPS)[number];
+
+/**
+ * LinkedIn's Easy Apply modal (issue #71), one step per page under the posting's own
+ * /apply/ path, as the real flow keeps the posting's URL: contact, résumé, screening
+ * questions, review. Opening /apply/ starts a draft; each step posts to itself and
+ * redirects to the next with the draft id. Submit on the review step records a
+ * submission with flow linkedin (a stored CV picked instead of an upload shows as the
+ * field stored_resume) and redirects to /post-apply/.
+ */
+async function easyApply(req: Request, mock: Site, state: LinkedInState, id: string, section: string, extra: string[]): Promise<Reply> {
+  const posting = BOARD_POSTINGS.linkedin.find((p) => p.id === id);
+  if (!posting || posting.apply.kind !== "easy-apply" || extra.length > 0) return notFound();
+  const apply = posting.apply;
+  const base = `/boards/linkedin/jobs/view/${id}`;
+  const draftId = req.url.searchParams.get("draft");
+  if (section === "post-apply") {
+    if (req.method !== "GET" || draftId === null) return notFound();
+    return html(
+      page({
+        title: "Application sent",
+        kind: "application-sent",
+        brand: BRAND["linkedin"],
+        body: `<h1>Your application was sent to ${esc(posting.company)}</h1><p>${esc(posting.title)}</p>`,
+      }),
+    );
+  }
+  const step = (req.url.searchParams.get("step") ?? "contact") as EasyApplyStep;
+  if (!EASY_APPLY_STEPS.includes(step)) return notFound();
+  const questions = apply.questions ?? [];
+  const specs = easyApplyFields(step, questions, apply.coverLetter === true);
+  const at = (s: EasyApplyStep, d: string): string => `${base}/apply/?openSDUIApplyFlow=true&step=${s}&draft=${d}`;
+
+  if (draftId === null) {
+    if (req.method !== "GET" || step !== "contact") return notFound();
+    const fresh = randomUUID();
+    const draft: EasyApplyDraft = { posting: id, fields: {}, resume: null, coverLetter: null };
+    state.drafts.set(fresh, draft);
+    return jobPage("linkedin", posting, req, "/boards/linkedin", easyApplyModal(posting, step, specs, draft, at(step, fresh), []));
+  }
+  const draft = state.drafts.get(draftId);
+  if (!draft || draft.posting !== id) return notFound();
+  const show = (problems: string[], status = 200): Reply =>
+    jobPage("linkedin", posting, req, "/boards/linkedin", easyApplyModal(posting, step, specs, draft, at(step, draftId), problems), status);
+  if (req.method === "GET") return show([]);
+  if (req.method !== "POST") return notFound();
+
+  const form = await req.form();
+  const fields = fieldsOf(form);
+  const files = await filesOf(form);
+  if (step === "review") {
+    const resume = draft.resume;
+    if (resume === null) return show(["Add a résumé"], 422);
+    const uploads: UploadedFile[] = [];
+    if (!("stored" in resume)) uploads.push(resume);
+    if (draft.coverLetter) uploads.push(draft.coverLetter);
+    const submitted = { ...draft.fields, ...("stored" in resume ? { stored_resume: resume.stored } : {}) };
+    mock.recorder.submit({ flow: "linkedin", company: posting.company, job: posting.id, fields: submitted, files: uploads });
+    state.drafts.delete(draftId);
+    return redirect(`${base}/post-apply/?draft=${draftId}`);
+  }
+  if (step === "resume") {
+    const upload = files.find((f) => f.field === "resume");
+    const stored = fields["stored_resume"];
+    if (upload) draft.resume = upload;
+    else if (stored) draft.resume = { stored };
+    else return show(["Upload a résumé or pick one"], 422);
+    draft.coverLetter = files.find((f) => f.field === "cover_letter") ?? null;
+  } else {
+    const problems = missing(specs, fields, files.map((f) => f.field));
+    if (problems.length > 0) {
+      mock.recorder.event("linkedin", posting.id, "invalid", problems.join("; "));
+      return show(problems, 422);
+    }
+    Object.assign(draft.fields, fields);
+  }
+  const next: EasyApplyStep = step === "contact" ? "resume" : step === "resume" && questions.length > 0 ? "questions" : "review";
+  mock.recorder.event("linkedin", posting.id, "step", next);
+  return redirect(at(next, draftId));
+}
+
+function easyApplyFields(step: EasyApplyStep, questions: string[], coverLetter: boolean): FieldSpec[] {
+  switch (step) {
+    case "contact":
+      return [
+        { name: "first_name", label: "First name", required: true },
+        { name: "last_name", label: "Last name", required: true },
+        { name: "email", label: "Email address", type: "email", required: true },
+        { name: "phone", label: "Mobile phone number", type: "tel", required: true },
+      ];
+    case "resume": {
+      const specs: FieldSpec[] = [{ name: "resume", label: "Upload resume", type: "file", accept: ".pdf,.doc,.docx" }];
+      if (coverLetter) specs.push({ name: "cover_letter", label: "Upload cover letter", type: "file", accept: ".pdf,.doc,.docx" });
+      return specs;
+    }
+    case "questions":
+      return questions.map((q, i): FieldSpec => ({ name: `question_${i + 1}`, label: q, required: true }));
+    case "review":
+      return [];
+  }
+}
+
+/** The modal over the posting: a dialog labelled "Apply to {company}" with the step's form. */
+function easyApplyModal(p: BoardPosting, step: EasyApplyStep, specs: FieldSpec[], draft: EasyApplyDraft, action: string, problems: string[]): string {
+  let body: string;
+  if (step === "resume") {
+    // LinkedIn offers the CV it keeps from an earlier application, ticked.
+    body = `<fieldset><legend>Resume</legend><label><input type="radio" name="stored_resume" value="${esc(LINKEDIN_STORED_CV)}" checked> ${esc(LINKEDIN_STORED_CV)} (last used)</label></fieldset>
+${specs.map((s) => field(s)).join("\n")}`;
+  } else if (step === "review") {
+    const resume = draft.resume === null ? "none" : "stored" in draft.resume ? draft.resume.stored : draft.resume.filename;
+    const rows = Object.entries(draft.fields).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`);
+    rows.push(`<tr><th>Resume</th><td data-review="resume">${esc(resume)}</td></tr>`);
+    if (draft.coverLetter) rows.push(`<tr><th>Cover letter</th><td data-review="cover_letter">${esc(draft.coverLetter.filename)}</td></tr>`);
+    body = `<h3>Review your application</h3><table>${rows.join("")}</table>`;
+  } else {
+    // The contact step comes prefilled from the LinkedIn profile, as on the real site.
+    const prefill: Record<string, string> = { first_name: "Harsh", last_name: "Virani", email: "harsh.virani@linkedin-profile.example", ...draft.fields };
+    body = specs.map((s) => field(s, step === "contact" ? (prefill[s.name] ?? "") : (draft.fields[s.name] ?? ""))).join("\n");
+  }
+  return `
+<div role="dialog" aria-modal="true" aria-label="${esc(easyApplyLabel(p))}" data-easy-apply-step="${step}">
+<h2>${esc(easyApplyLabel(p))}</h2>
+${errorBox(problems)}
+<form method="post" action="${esc(action)}" enctype="multipart/form-data">
+${body}
+<button type="submit">${step === "review" ? "Submit application" : "Next"}</button>
+</form>
+</div>`;
 }

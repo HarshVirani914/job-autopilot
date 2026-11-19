@@ -114,15 +114,26 @@ where it is applied to depends on what its apply button opens, so check the scre
 what discovery recorded. Open the apply URL in a new tab (`use_site` view first when it is
 on a board), click the apply button and follow it to the page it opens (a redirect, a new
 tab: select the tab it opened), calling `record_step` for every page on the way (the
-posting included; after 8 pages the job is flagged). On LinkedIn click only an "Apply on company website" link,
-never Easy Apply. Then `classify_landing` with only the job id; fill nothing before.
+posting included; after 8 pages the job is flagged). On LinkedIn, if the posting has an
+"Apply on company website" link, follow it (the employer's own page is preferred); if its
+only way to apply is Easy Apply, stay on the posting's own `/jobs/view/{id}/` page and do
+not click it yet. Then `classify_landing` with only the job id; fill nothing before.
 - `next` apply: carry on from this page with the `runbook` it returns (a company or ATS
-  runbook, or `board-form` for the board's own form) from step 3, without navigating to
-  the apply URL again. The page is already recorded as a step; `record_step` the pages
-  after it.
-- `next` next-job: the job is flagged for Harsh (Easy Apply only, a login wall, an unknown
-  page, too many pages), skipped (closed, or another job applies on that page) or waits for the next
-  night (the board's cap). Leave its tab open and ask `next_application`.
+  runbook, `board-form` for the board's own form, or `linkedin-easy-apply`) from step 3,
+  without navigating to the apply URL again. The page is already recorded as a step;
+  `record_step` the pages after it.
+- `next` next-job: the job is flagged for Harsh (a login wall, an unusual-activity
+  notice, an unknown page, too many pages), skipped (closed, or another job applies on
+  that page) or waits for the next night (the board's cap). Leave its tab open and ask
+  `next_application`.
+- Easy Apply (`linkedin-easy-apply`): only now click the posting's Easy Apply button, and
+  walk the modal step by step as the runbook says: contact fields from the personal
+  fields, the job's own staged CV uploaded with `browser_file_upload` (never a CV LinkedIn
+  has stored, even when it is ticked), the staged letter where the modal asks for one,
+  `resolve_questions` before filling any question, and on the review step
+  `ready_to_submit` (it reads the review itself and wants the staged CV's file name).
+  The browser lets you act on LinkedIn only inside this posting's modal: never message,
+  connect, follow, edit the profile or use the search box.
 - Refused because the tab still shows the posting: follow its apply button and call it
   again; if the posting has no apply button, `flag_job` with kind unknown-page.
 
@@ -166,8 +177,10 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    around to find out.
 8. On LinkedIn, XING, StepStone and Indeed call `use_site` before every job-page view and
    open the page only when allowed (`ready_to_submit` counts applications on a board's own
-   form); at the first warning, checkpoint or verification prompt call
-   `report_site_warning` and leave that site for the night. Never apply on LinkedIn.
+   form or LinkedIn's Easy Apply, 5 a night there); at the first warning, unusual-activity
+   notice, checkpoint, CAPTCHA or verification prompt call `report_site_warning` (or
+   `flag_job` with kind captcha, which stops the board too) and leave that site for the
+   night. Never log in anywhere.
 
 ## 5. Report
 

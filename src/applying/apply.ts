@@ -12,9 +12,10 @@ import { AccountsError } from "../accounts/vault.ts";
 import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts";
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type PersonalField, type RoleType } from "../answers/personal.ts";
 import type { AnswersConfig } from "../answers/provenance.ts";
+import { onPosting } from "../boards/guard.ts";
 import { isLinkedInUrl, siteOfUrl, withOrigin, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
-import { stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
+import { readStaging, stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
@@ -90,7 +91,10 @@ export interface NeedsYouEvent {
   kind: "flagged" | "your-turn";
 }
 
-/** apply-by-hand: a job the autopilot never applies to, such as a LinkedIn-only posting. */
+/**
+ * apply-by-hand: a job the agent leaves for Harsh to apply to himself. No pipeline path
+ * sets it since LinkedIn's Easy Apply is automated (#71); the agent may still use it.
+ */
 export const FLAG_KINDS = ["captcha", "login", "unknown-question", "unknown-page", "step-cap", "error", "apply-by-hand"] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
@@ -127,7 +131,7 @@ export interface NextApplication {
   runbook: Runbook | null;
   staging: Staging | null;
   personal: PersonalAnswer[];
-  /** Jobs taken out of the queue on the way: closed postings, missing runbooks, failed staging, LinkedIn-only jobs. */
+  /** Jobs taken out of the queue on the way: closed postings, missing runbooks, failed staging. */
   setAside: { id: string; state: "skipped" | "needs-you" | "failed"; reason: string }[];
   /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for the next night. */
   deferred: { id: string; site: Site; reason: string }[];
@@ -187,15 +191,6 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       return null;
     });
     if (!app) return none(applyingUpstreamWait(store));
-
-    // Nothing is ever applied to on LinkedIn (spec 47a): a job with no other page to apply
-    // on goes to Harsh, whatever runbooks exist.
-    if (app.system === "linkedin" || isLinkedInUrl(app.applyUrl, deps.sites?.origins)) {
-      const reason = `LinkedIn-only posting with no company application page: apply by hand on LinkedIn (${app.applyUrl}); the autopilot never applies there`;
-      flagInStore(store, deps, app.jobId, { kind: "apply-by-hand", detail: reason, url: app.applyUrl, screenshot: null });
-      setAside.push({ id: app.jobId, state: "needs-you", reason });
-      continue;
-    }
 
     const runbook = awaitsLanding(app) ? undefined : loadRunbook(deps.applying.runbooksDir, app.system);
     if (runbook) {
@@ -282,7 +277,8 @@ async function handOut(
  * name, or by its apply URL's host, so a registry posting that applies on Workday gets
  * Workday's, and a job-board posting that links to a company's Greenhouse page gets
  * Greenhouse's), else its first source. A page on LinkedIn is never a target while the
- * job has any other; with none, the job's system is linkedin, which is never applied to.
+ * job has any other (the employer's channel, or another board, comes first); with none,
+ * the job's system is linkedin, and its posting's landing is classified on screen (#71).
  */
 function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: string } {
   const config = deps.applying;
@@ -309,20 +305,20 @@ function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: strin
   }
   const linkedin = live[0];
   if (!linkedin) return { system: "unknown", applyUrl: "" };
-  return { system: "linkedin", applyUrl: linkedin.applyUrl };
+  return { system: "linkedin", applyUrl: withOrigin("linkedin", linkedin.applyUrl, deps.sites?.origins ?? {}) };
 }
 
 /**
  * Whether a job is applied to where its apply button leads (issue #68): a posting on
- * XING, StepStone or Indeed itself, or a job-board posting's company page that has no
- * runbook (system unknown). classify_landing then decides from the page on screen.
+ * LinkedIn, XING, StepStone or Indeed itself, or a job-board posting's company page that
+ * has no runbook (system unknown). classify_landing then decides from the page on screen.
  */
 function awaitsLanding(app: Application): boolean {
   return app.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(app.system);
 }
 
 /** The systems target() gives a job-board posting whose apply button has to be followed. */
-const LANDING_SYSTEMS = ["xing", "stepstone", "indeed", "unknown"] as const;
+const LANDING_SYSTEMS = ["linkedin", "xing", "stepstone", "indeed", "unknown"] as const;
 
 /** The job board a target applies on, when it is one of the boards under nightly caps. */
 function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): Site | null {
@@ -332,25 +328,31 @@ function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): S
 
 /**
  * Why an application on a job board cannot start tonight: the board is stopped after a
- * warning, or its application cap is used up. Null for a target that is not on a board
- * (LinkedIn is handled apart: it is never applied to).
+ * warning, or its application cap is used up. Null for a target that is not on a board.
  *
- * The cap counts only applications on the board's own form (issue #68), so it holds a
- * posting back only when that is where it is applied to: its apply button led to the
- * board's form earlier tonight (`landing`). A posting not yet followed is handed out while the board has a cap left or not:
- * its button may lead to an ATS, which counts against nothing on the board.
+ * The cap counts only applications on the board itself (issue #68): its own form, or
+ * LinkedIn's Easy Apply (#71). On XING, StepStone and Indeed it holds a posting back only
+ * when that is where it is applied to: its apply button led to the board's form earlier
+ * tonight (`landing`). A posting not yet followed is handed out while the board has a cap
+ * left or not: its button may lead to an ATS, which counts against nothing on the board.
+ * A LinkedIn posting is held back at LinkedIn's cap either way: it is handed out on
+ * LinkedIn only when it has no company page, so its one way to apply there is Easy Apply,
+ * and opening it would spend one of LinkedIn's 40 views for nothing.
  */
 function boardUnavailable(
   deps: ApplyingDeps,
   t: { system: string; applyUrl: string },
   landing: Landing | null,
 ): { site: Site; reason: string } | null {
-  const site = boardOf(deps, t);
-  if (site === null || site === "linkedin") return null;
+  // A landing on a board earlier tonight names the board, also for a company page that led there.
+  const landed = landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply" ? siteOfUrl(landing.url ?? "", deps.sites?.origins) : null;
+  const site = landed ?? boardOf(deps, t);
+  if (site === null) return null;
   if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
   const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
   if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
-  if (landing?.kind === "board-form" && view.applications.remaining !== null && view.applications.remaining <= 0) {
+  const onBoardItself = site === "linkedin" || landed !== null;
+  if (onBoardItself && view.applications.remaining !== null && view.applications.remaining <= 0) {
     return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
   }
   return null;
@@ -464,17 +466,19 @@ export interface SubmitClearance {
  * here, skipped, and Submit is never clicked. A job whose Submit was clicked before (an
  * earlier attempt, or before a crash) is refused: check whether it went through instead.
  */
-export function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string): SubmitClearance {
+export async function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string): Promise<SubmitClearance> {
   // An application on a job board counts against the board's nightly cap and pacing
   // before Submit is cleared: refused when the cap is used up, the board is stopped, or
   // too soon after the last action there. Counted outside the store's transaction, since
   // the counters keep their own connection to the same database.
   const before = held(store, agent, jobId);
-  mustRunbook(deps, before);
+  const runbook = mustRunbook(deps, before);
+  // Easy Apply (#71): the review step must show the job's own tailored CV, never one
+  // LinkedIn keeps from an earlier application. Checked before anything is counted.
+  if (runbook.system === EASY_APPLY_SYSTEM && !before.submitClickedAt) await checkEasyApplyReview(deps, before);
   const run = store.runningRunIn("applying");
   const site = boardOf(deps, before);
   if (site !== null && !before.submitClickedAt && !run.dryRun) {
-    if (site === "linkedin") throw new ApplyingError("Nothing is ever applied to on LinkedIn; flag the job for Harsh (apply-by-hand).");
     if (!deps.sites) throw new ApplyingError(`The board caps are not configured, so nothing is applied to on ${site}.`);
     deps.sites.limits.use(loadPipelineConfig(deps.sites.configPath), site, "apply");
   }
@@ -493,6 +497,41 @@ export function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: string
     store.markSubmitClicked(jobId);
     return { submit: true, dryRun: false, state: "applying", submitClickedAt: store.application(jobId)?.submitClickedAt ?? null };
   });
+}
+
+/** The system of a LinkedIn posting applied to through Easy Apply (landing.ts EASY_APPLY). */
+const EASY_APPLY_SYSTEM = "linkedin-easy-apply";
+
+/**
+ * Reads the Easy Apply review step open in the agent's tab: it must be the job's own
+ * posting, and show the file name of the job's staged CV. A CV LinkedIn has stored shows
+ * under its own name, so the check refuses it.
+ */
+async function checkEasyApplyReview(deps: ApplyingDeps, app: Application): Promise<void> {
+  const browser = deps.browser;
+  if (!browser) throw new ApplyingError("The browser proxy is not configured (AUTOPILOT_BROWSER_UPSTREAM), so the Easy Apply review step cannot be checked.");
+  const cv = readStaging(deps.staging, app.jobId)?.documents.find((d) => d.id === "cv");
+  if (!cv) throw new ApplyingError(`Job ${app.jobId} has no staged CV, so nothing is submitted through Easy Apply.`);
+  let page: { url: string; html: string };
+  try {
+    page = await capturePage(browser);
+  } catch (error) {
+    if (error instanceof AccountsError) throw new ApplyingError(error.message);
+    throw error;
+  }
+  if (!onPosting(page.url, app.applyUrl)) {
+    throw new ApplyingError(`The browser shows ${page.url}, not the Easy Apply modal of job ${app.jobId}'s posting (${app.applyUrl}); open its review step there.`);
+  }
+  const shown = (name: string): boolean => page.html.includes(name) || page.html.includes(escapeHtml(name));
+  if (!shown(cv.name)) {
+    throw new ApplyingError(
+      `The Easy Apply review step does not show the job's tailored CV ${cv.name}. Go back to the résumé step, upload ${cv.path} with browser_file_upload (never pick a CV LinkedIn has stored), and check the review step again.`,
+    );
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 export interface SubmissionInput {
@@ -617,11 +656,23 @@ export interface FlagInput {
   questions?: string[];
 }
 
-/** Flags the job the agent holds for Harsh: needs-you with the reason and the saved progress. */
+/**
+ * Flags the job the agent holds for Harsh: needs-you with the reason and the saved
+ * progress. A CAPTCHA or login wall on a job board also stops that board for the night,
+ * as report_site_warning would (on LinkedIn at its first one, #71).
+ */
 export function flagJob(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, flag: FlagInput): Application {
+  const app = held(store, agent, jobId);
+  let detail = flag.detail;
+  const site = flag.kind === "captcha" || flag.kind === "login" ? siteOfUrl(flag.url ?? app.applyUrl, deps.sites?.origins) : null;
+  if (site !== null && deps.sites) {
+    // Outside the store's transaction: the counters keep their own connection.
+    const stop = deps.sites.limits.report(loadPipelineConfig(deps.sites.configPath), site, flag.kind === "login" ? "login" : "verification", `${flag.kind} when applying: ${flag.detail}`);
+    detail += `; ${site} is stopped for the night of ${stop.site.night}`;
+  }
   return store.transaction(() => {
     held(store, agent, jobId);
-    return flagInStore(store, deps, jobId, flag);
+    return flagInStore(store, deps, jobId, { ...flag, detail });
   });
 }
 
@@ -732,7 +783,7 @@ export function held(store: RunStore, agent: string, jobId: string): Application
 export function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
   if (app.landing?.status === "pending") {
     throw new ApplyingError(
-      `Job ${app.jobId} is a job-board posting whose apply button was not followed yet: open its apply URL, follow the apply button (on LinkedIn only an "Apply on company website" link) and call classify_landing first.`,
+      `Job ${app.jobId} is a job-board posting whose apply button was not followed yet: open its apply URL, follow the apply button (on LinkedIn an "Apply on company website" link; never click Easy Apply before classifying the posting) and call classify_landing first.`,
     );
   }
   const runbook = loadRunbook(deps.applying.runbooksDir, app.system);

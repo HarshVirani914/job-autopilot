@@ -634,9 +634,9 @@ bundesagentur:
 # Read by the browser agent in the logged-in Chrome, never by run_discovery or the
 # scheduled collection: get_board_searches hands it these searches on each board, one
 # tab per board, at human speed (use_site before every page, pacing in pipeline.yml),
-# and record_board_postings stores what it read. LinkedIn is read only: a posting that
-# links to the company's own page is applied to there, and one without is queued for
-# Harsh. The caps per night are in pipeline.yml. Leave a board out of sites to skip it.
+# and record_board_postings stores what it read. A LinkedIn posting that links to the
+# company's own page is applied to there, and one without through Easy Apply (#71).
+# The caps per night are in pipeline.yml. Leave a board out of sites to skip it.
 job_boards:
   sites: [linkedin, xing, stepstone, indeed]
   keywords:
