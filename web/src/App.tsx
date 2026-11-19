@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 
 import { api, type Queue, type QueueItem } from "@/api"
+import { AnswersPage, HistoryPage, ProvisionalPage, QueuedPage, SummaryPage, VaultPage } from "@/morning"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -37,17 +38,22 @@ import { Spinner } from "@/components/ui/spinner"
 
 const POLL_MS = 5000
 
-// The views of the review UI. Only Needs you is built (#24); the rest come with the
-// morning review (#25) and show as unavailable until then.
-const VIEWS: { id: string; label: string; icon: LucideIcon; ready: boolean }[] = [
-  { id: "needs-you", label: "Needs you", icon: InboxIcon, ready: true },
-  { id: "summary", label: "Run summary", icon: ScrollTextIcon, ready: false },
-  { id: "provisional", label: "Provisional text", icon: BookOpenTextIcon, ready: false },
-  { id: "queued", label: "Queued jobs", icon: ListChecksIcon, ready: false },
-  { id: "answers", label: "Answers", icon: MessageSquareTextIcon, ready: false },
-  { id: "vault", label: "Vault", icon: KeyRoundIcon, ready: false },
-  { id: "history", label: "Tracker history", icon: HistoryIcon, ready: false },
+// The views of the review UI: the needs-you queue (#24) and the morning review (#25).
+// The address's hash names the view, so a link or reload keeps it.
+const VIEWS: { id: string; label: string; icon: LucideIcon; intro: string }[] = [
+  { id: "needs-you", label: "Needs you", icon: InboxIcon, intro: "" },
+  { id: "summary", label: "Run summary", icon: ScrollTextIcon, intro: "What each night did: submitted with proof, queued, flagged, errors, and the time and tokens it used." },
+  { id: "provisional", label: "Provisional text", icon: BookOpenTextIcon, intro: "New library text written for one application. Approved text is promoted into your library." },
+  { id: "queued", label: "Queued jobs", icon: ListChecksIcon, intro: "Drafted jobs the overnight gate held for you. Approved ones are submitted on the next night's run." },
+  { id: "answers", label: "Answers", icon: MessageSquareTextIcon, intro: "Questions flagged jobs asked that answers.yml does not answer yet. Answer once; it is used from then on." },
+  { id: "vault", label: "Vault", icon: KeyRoundIcon, intro: "The accounts the agent created, with their generated passwords." },
+  { id: "history", label: "Tracker history", icon: HistoryIcon, intro: "Your tracker and the employer replies the pipeline has read." },
 ]
+
+const viewFromHash = (): string => {
+  const id = window.location.hash.replace(/^#\/?/, "")
+  return VIEWS.some((v) => v.id === id) ? id : "needs-you"
+}
 
 const KIND_LABELS: Record<string, string> = {
   captcha: "CAPTCHA",
@@ -65,6 +71,13 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [view, setView] = useState(viewFromHash)
+
+  useEffect(() => {
+    const onHash = () => setView(viewFromHash())
+    window.addEventListener("hashchange", onHash)
+    return () => window.removeEventListener("hashchange", onHash)
+  }, [])
 
   const refresh = useCallback(async () => {
     try {
@@ -113,6 +126,7 @@ export function App() {
     })
 
   const count = queue?.items.length ?? 0
+  const current = VIEWS.find((v) => v.id === view) ?? VIEWS[0]!
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground md:flex-row">
@@ -122,18 +136,17 @@ export function App() {
           <span className="text-sm text-muted-foreground">review</span>
         </div>
         <nav aria-label="Review" className="flex gap-1 overflow-x-auto md:flex-col">
-          {VIEWS.map((view) => (
+          {VIEWS.map((v) => (
             <Button
-              key={view.id}
-              variant={view.id === "needs-you" ? "secondary" : "ghost"}
+              key={v.id}
+              variant={v.id === view ? "secondary" : "ghost"}
               className="justify-start"
-              disabled={!view.ready}
-              aria-current={view.id === "needs-you" ? "page" : undefined}
-              title={view.ready ? undefined : "Comes with the morning review"}
+              aria-current={v.id === view ? "page" : undefined}
+              render={<a href={`#${v.id}`} />}
             >
-              <view.icon data-icon="inline-start" />
-              {view.label}
-              {view.id === "needs-you" && count > 0 ? (
+              <v.icon data-icon="inline-start" />
+              {v.label}
+              {v.id === "needs-you" && count > 0 ? (
                 <Badge variant="outline" className="ml-auto">
                   {count}
                 </Badge>
@@ -146,8 +159,8 @@ export function App() {
       <main className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="text-xl font-semibold">Needs you</h1>
-            <p className="text-sm text-muted-foreground">{runLine(queue)}</p>
+            <h1 className="text-xl font-semibold">{current.label}</h1>
+            <p className="max-w-2xl text-sm text-muted-foreground">{view === "needs-you" ? runLine(queue) : current.intro}</p>
           </div>
           <div className="flex items-center gap-2">
             {queue ? (
@@ -175,8 +188,13 @@ export function App() {
           </Alert>
         ) : null}
 
-        {queue === null && !loadError ? <LoadingList /> : null}
-        {queue && count === 0 ? (
+        {view !== "needs-you" ? (
+          <div className="flex max-w-4xl flex-col gap-6">
+            <MorningView id={view} />
+          </div>
+        ) : null}
+        {view === "needs-you" && queue === null && !loadError ? <LoadingList /> : null}
+        {view === "needs-you" && queue && count === 0 ? (
           <Empty className="max-w-4xl flex-none border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -187,7 +205,7 @@ export function App() {
             </EmptyHeader>
           </Empty>
         ) : null}
-        {queue && count > 0 ? (
+        {view === "needs-you" && queue && count > 0 ? (
           <ul className="flex max-w-4xl flex-col gap-4">
             {queue.items.map((item) => (
               <li key={item.id}>
@@ -302,6 +320,25 @@ function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; on
       ) : null}
     </Card>
   )
+}
+
+function MorningView({ id }: { id: string }) {
+  switch (id) {
+    case "summary":
+      return <SummaryPage />
+    case "provisional":
+      return <ProvisionalPage />
+    case "queued":
+      return <QueuedPage />
+    case "answers":
+      return <AnswersPage />
+    case "vault":
+      return <VaultPage />
+    case "history":
+      return <HistoryPage />
+    default:
+      return null
+  }
 }
 
 function StopButton(props: { disabled: boolean; busy: boolean; onStop: () => void }) {

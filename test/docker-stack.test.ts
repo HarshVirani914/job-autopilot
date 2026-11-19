@@ -52,6 +52,8 @@ const SECRETS = Object.keys(SECRET_OWNER);
 // applications and library/provisional.yml read-write; documents read-only; and the
 // Resumes apply skill read-only, which the Hermes job profile links in (#27).
 const AGENT_BINDS = [
+  // answers.yml, which the review UI saves Harsh's answers into (#25).
+  { source: "./answers.yml", target: "/config/answers.yml", read_only: true },
   { source: "./documents", target: "/documents", read_only: true },
   { source: "${AUTOPILOT_RESUMES_DIR}/applications", target: "/resumes/applications", read_only: false },
   { source: "${AUTOPILOT_RESUMES_DIR}/config", target: "/resumes/config", read_only: true },
@@ -80,9 +82,22 @@ test("the agent container bind-mounts exactly the spec's host folders, read-only
   assert.deepEqual(volumes, ["/data/state", "/data/vault", "/opt/data", "/staging"]);
 });
 
+test("the review UI bind-mounts only what the morning review needs", () => {
+  // The promote command (cv read-only, library read-write), the tracker file for the
+  // history, and answers.yml to save answers into (#25). No profile, stories, documents or vault.
+  assert.deepEqual(binds(service("review")), [
+    { source: "./answers.yml", target: "/config/answers.yml", read_only: false },
+    { source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: "/resumes/applications/tracker.yml", read_only: true },
+    { source: "${AUTOPILOT_RESUMES_DIR}/cv", target: "/resumes/cv", read_only: true },
+    { source: "${AUTOPILOT_RESUMES_DIR}/library", target: "/resumes/library", read_only: false },
+  ]);
+  assert.equal(service("review").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
+  assert.equal(service("agent").environment?.["AUTOPILOT_ANSWERS"], "/config/answers.yml");
+});
+
 test("no other container mounts anything from the host", () => {
   for (const [name, s] of Object.entries(compose.services)) {
-    if (name === "agent") continue;
+    if (name === "agent" || name === "review") continue;
     for (const m of s.volumes ?? []) assert.equal(m.type, "volume", `${name} mounts ${m.target} from a ${m.type}`);
   }
   // The browser keeps its profile, and sees the staged uploads read-only at the agent's
@@ -170,9 +185,12 @@ test("published ports listen on the Mac's loopback only", () => {
   }
 });
 
-test("the review UI mounts only the state volume and gets no secrets", () => {
+test("the review UI mounts only the state volume of the Docker volumes and gets no secrets", () => {
   const review = service("review");
-  assert.deepEqual(review.volumes, [{ type: "volume", source: "state", target: "/data/state" }]);
+  assert.deepEqual(
+    (review.volumes ?? []).filter((m) => m.type === "volume"),
+    [{ type: "volume", source: "state", target: "/data/state" }],
+  );
   assert.equal(review.environment?.["AUTOPILOT_BROWSER_UPSTREAM"], "http://browser:8931");
   for (const secret of SECRETS) assert.ok(!(secret in (review.environment ?? {})));
 });
@@ -231,6 +249,7 @@ test("docker compose accepts the file and resolves the mounts and secrets", { sk
     assert.ok(agent);
     const resolved = (agent.volumes ?? []).filter((m) => m.type === "bind").map((m) => `${m.source}:${m.target}:${m.read_only === true ? "ro" : "rw"}`).sort();
     assert.deepEqual(resolved, [
+      `${join(root, "answers.yml")}:/config/answers.yml:ro`,
       `${join(root, "documents")}:/documents:ro`,
       `${resumes}/applications:/resumes/applications:rw`,
       `${resumes}/config:/resumes/config:ro`,
