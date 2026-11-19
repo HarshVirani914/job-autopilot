@@ -14,9 +14,10 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, submitForm, tempDir, type Handed } from "./applying-kit.ts";
+import { applyingRun, submitForm, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { FakeMailflare } from "./fake-mailflare.ts";
+import { startReviewUi } from "./review-kit.ts";
 
 const ADDRESS = "jobs@autopilot.test";
 const HARSH = "harsh@harshvirani.dev";
@@ -72,7 +73,7 @@ async function submittedJob(t: TestContext, env: Record<string, string> = {}): P
   const root = tempDir(t, "autopilot-replies-");
   const pipeline = join(root, "pipeline.yml");
   writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${ADDRESS}\n`);
-  const { resumes } = await applyingRun(t, kit, {
+  const { browser, resumes } = await applyingRun(t, kit, {
     env: {
       AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
       AUTOPILOT_PIPELINE: pipeline,
@@ -102,7 +103,8 @@ async function submittedJob(t: TestContext, env: Record<string, string> = {}): P
     });
     await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
     const final = await submitForm(handed);
-    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId, ...final, screenshot: PNG });
+    await browser.show(final.url, final.page);
+    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
     const screenshot = (res["proof"] as { screenshot: string }).screenshot;
     assert.ok(existsSync(screenshot));
     break;
@@ -283,5 +285,31 @@ describe("classify_replies", () => {
     assert.match(closed.text, /Outside the run window/);
     assert.deepEqual(await kit.ok("classify_replies"), { opened: 0, replies: [], retried: [], unreadable: [] });
     assert.deepEqual(await kit.ok("get_replies"), { replies: [], interviewInvites: [], needsReview: [] });
+  });
+});
+
+describe("morning review (#25)", () => {
+  test("the review UI's tracker history shows the interview invite and the tracker row it set", async (t) => {
+    const run = await submittedJob(t);
+    mailAt(60, RECRUITER, "Your application: next steps", "Hello Harsh, we would like to invite you to an interview next week. Please book a slot.\n");
+    await classify();
+    const review = await startReviewUi(t, {
+      AUTOPILOT_STATE_DB: kit.h.dbPath,
+      AUTOPILOT_RESUMES: run.resumes,
+      AUTOPILOT_TRACKER: join(run.resumes, "applications", "tracker.yml"),
+      AUTOPILOT_NOW: LATER,
+    });
+    const history = await review.json<{
+      tracker: { company: string; status: string; channel: string }[];
+      replies: { class: string; company: string | null; from: string }[];
+    }>("/api/history");
+    assert.deepEqual(
+      history.replies.map((r) => [r.class, r.company, r.from]),
+      [["interview-invite", "MockCo", RECRUITER]],
+    );
+    assert.deepEqual(
+      history.tracker.filter((r) => r.company === "MockCo").map((r) => [r.status, r.channel]),
+      [["Interviewing", "autopilot"]],
+    );
   });
 });

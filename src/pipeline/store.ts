@@ -316,6 +316,38 @@ interface ReplyRow {
   at: string;
 }
 
+/** Model calls and tokens a run used, as the LISA proxy counted them (issue #25). */
+export interface RunUsage {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+export type QueueDecision = "approved" | "skipped";
+
+/** A job the overnight gate queued for Harsh, with his morning-review decision (issue #25). */
+export interface QueuedJob {
+  runId: string;
+  job: Job;
+  draft: Draft | null;
+  decision: QueueDecision | null;
+  decidedAt: string | null;
+  /** The run an approved job was released into, once a later night took it. */
+  releasedInRun: string | null;
+  releasedAt: string | null;
+}
+
+/** What Harsh decided for a provisional library item, and what the promote command said. */
+export interface ProvisionalDecision {
+  itemId: string;
+  decision: "approve" | "reject";
+  edited: boolean;
+  ok: boolean;
+  output: string;
+  at: string;
+}
+
 /** A request the current state does not allow; reported to the agent as a tool error. */
 export class StateError extends Error {}
 
@@ -542,6 +574,31 @@ CREATE TABLE IF NOT EXISTS replies (
   screenshot_deleted INTEGER NOT NULL DEFAULT 0,
   at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS run_usage (
+  run_id TEXT PRIMARY KEY REFERENCES runs(id),
+  calls INTEGER NOT NULL DEFAULT 0,
+  prompt_tokens INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS queue_decisions (
+  job_id TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  decision TEXT NOT NULL,
+  at TEXT NOT NULL,
+  released_run_id TEXT,
+  released_at TEXT,
+  PRIMARY KEY (run_id, job_id)
+);
+CREATE TABLE IF NOT EXISTS provisional_decisions (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id TEXT NOT NULL,
+  decision TEXT NOT NULL,
+  edited INTEGER NOT NULL,
+  ok INTEGER NOT NULL,
+  output TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 `;
 
 interface RegistryRow {
@@ -559,6 +616,7 @@ interface RegistryRow {
 export class RunStore {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
+  readonly #runEnd: ((run: Run) => void)[] = [];
 
   constructor(path: string, now: () => Date = () => new Date()) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -607,7 +665,7 @@ export class RunStore {
     this.#db
       .prepare("UPDATE runs SET status = 'stopped', stop_reason = ?, updated_at = ? WHERE id = ?")
       .run(reason, this.#timestamp(), run.id);
-    return this.#mustGetRun(run.id);
+    return this.#ended(this.#mustGetRun(run.id));
   }
 
   /** Continues the open run from its saved phase. A running run is returned unchanged. */
@@ -638,6 +696,7 @@ export class RunStore {
       this.#db.prepare("UPDATE runs SET phase = ?, updated_at = ? WHERE id = ?").run(next, ts, run.id);
     } else {
       this.#db.prepare("UPDATE runs SET status = 'finished', updated_at = ? WHERE id = ?").run(ts, run.id);
+      return this.#ended(this.#mustGetRun(run.id));
     }
     this.#notePhase(run.id, next ?? "finished", ts);
     return this.#mustGetRun(run.id);
@@ -1510,6 +1569,265 @@ export class RunStore {
     const row = this.#db.prepare("SELECT * FROM replies WHERE id = ?").get(id) as ReplyRow | undefined;
     if (!row) throw new Error(`Reply ${id} vanished from the store.`);
     return toReply(row);
+  }
+
+  // ---- morning review (issue #25) ----
+
+  /**
+   * Calls `listener` whenever a run ends in this process: stopped (stop_run, the review
+   * UI, `autopilot stop`, the run window, a LISA outage) or finished. A failing listener
+   * is logged and never keeps a run from stopping.
+   */
+  onRunEnd(listener: (run: Run) => void): void {
+    this.#runEnd.push(listener);
+  }
+
+  #ended(run: Run): Run {
+    for (const listener of this.#runEnd) {
+      try {
+        listener(run);
+      } catch (error) {
+        process.stderr.write(`run end: ${error instanceof Error ? error.message : String(error)}\n`);
+      }
+    }
+    return run;
+  }
+
+  /** Every run, newest first. */
+  runs(): Run[] {
+    return (this.#db.prepare("SELECT * FROM runs ORDER BY started_at DESC, rowid DESC").all() as unknown as RunRow[]).map(toRun);
+  }
+
+  run(id: string): Run | undefined {
+    const row = this.#db.prepare("SELECT * FROM runs WHERE id = ?").get(id) as RunRow | undefined;
+    return row && toRun(row);
+  }
+
+  /** The applications of one run, in the order they were handed out. */
+  applications(runId: string): Application[] {
+    const rows = this.#db.prepare("SELECT * FROM applications WHERE run_id = ? ORDER BY claimed_at, job_id").all(runId);
+    return (rows as unknown as ApplicationRow[]).map(toApplication);
+  }
+
+  /** Form values of one run whose value differs from what its source says (matchesResolved false). */
+  mismatchedFormValues(runId: string): FormValue[] {
+    const rows = this.#db
+      .prepare("SELECT * FROM form_values WHERE run_id = ? AND matches_resolved = 0 ORDER BY seq")
+      .all(runId) as unknown as FormValueRow[];
+    return rows.map((r) => ({
+      jobId: r.job_id,
+      field: r.field,
+      value: r.value,
+      required: r.required === 1,
+      source: r.source,
+      ref: r.ref,
+      match: r.match,
+      confidence: r.confidence,
+      resolved: r.resolved,
+      matchesResolved: false,
+      at: r.at,
+    }));
+  }
+
+  /** A job's draft in one run. */
+  draftIn(runId: string, jobId: string): Draft | undefined {
+    return this.#getDraft(runId, jobId);
+  }
+
+  /** Adds one model call's token use to the open run (the LISA proxy counts them). */
+  addUsage(u: { promptTokens: number; completionTokens: number; totalTokens: number }): void {
+    const run = this.latestRun();
+    if (!run || run.status === "finished") return;
+    this.#db
+      .prepare(
+        `INSERT INTO run_usage (run_id, calls, prompt_tokens, completion_tokens, total_tokens) VALUES (?, 1, ?, ?, ?)
+         ON CONFLICT (run_id) DO UPDATE SET calls = calls + 1, prompt_tokens = prompt_tokens + excluded.prompt_tokens,
+           completion_tokens = completion_tokens + excluded.completion_tokens, total_tokens = total_tokens + excluded.total_tokens`,
+      )
+      .run(run.id, u.promptTokens, u.completionTokens, u.totalTokens);
+  }
+
+  usage(runId: string): RunUsage {
+    const row = this.#db.prepare("SELECT * FROM run_usage WHERE run_id = ?").get(runId) as
+      | { calls: number; prompt_tokens: number; completion_tokens: number; total_tokens: number }
+      | undefined;
+    return {
+      calls: row?.calls ?? 0,
+      promptTokens: row?.prompt_tokens ?? 0,
+      completionTokens: row?.completion_tokens ?? 0,
+      totalTokens: row?.total_tokens ?? 0,
+    };
+  }
+
+  /**
+   * Every job the gate queued for Harsh, in any run, newest run first, with his decision.
+   * A job queued in several runs is listed once, from the newest.
+   */
+  queuedJobs(): QueuedJob[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT j.run_id, j.job_id FROM jobs j JOIN runs r ON r.id = j.run_id
+         LEFT JOIN queue_decisions q ON q.run_id = j.run_id AND q.job_id = j.job_id
+         WHERE j.state = 'queued' OR q.job_id IS NOT NULL
+         ORDER BY r.started_at DESC, r.rowid DESC, j.score IS NULL, j.score DESC, j.job_id`,
+      )
+      .all() as unknown as { run_id: string; job_id: string }[];
+    const seen = new Set<string>();
+    const out: QueuedJob[] = [];
+    for (const { run_id: runId, job_id: jobId } of rows) {
+      if (seen.has(jobId)) continue;
+      seen.add(jobId);
+      const d = this.#db.prepare("SELECT * FROM queue_decisions WHERE run_id = ? AND job_id = ?").get(runId, jobId) as
+        | { decision: string; at: string; released_run_id: string | null; released_at: string | null }
+        | undefined;
+      out.push({
+        runId,
+        job: this.#mustGetJob(runId, jobId),
+        draft: this.#getDraft(runId, jobId) ?? null,
+        decision: d ? (d.decision as QueueDecision) : null,
+        decidedAt: d?.at ?? null,
+        releasedInRun: d?.released_run_id ?? null,
+        releasedAt: d?.released_at ?? null,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Records Harsh's decision on a job queued in `runId`. Approved waits for a later
+   * night's run (releaseApproved); skipped ends the job at once. A job is decided once.
+   */
+  decideQueued(runId: string, jobId: string, decision: QueueDecision): void {
+    this.transaction(() => {
+      const row = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(runId, jobId) as
+        | { state: string }
+        | undefined;
+      if (!row) throw new StateError(`Job ${jobId} is not part of run ${runId}.`);
+      if (this.#db.prepare("SELECT 1 FROM queue_decisions WHERE run_id = ? AND job_id = ?").get(runId, jobId)) {
+        throw new StateError(`Job ${jobId} was already decided.`);
+      }
+      if (row.state !== "queued") throw new StateError(`Job ${jobId} is ${row.state}, not queued.`);
+      const ts = this.#timestamp();
+      this.#db.prepare("INSERT INTO queue_decisions (job_id, run_id, decision, at) VALUES (?, ?, ?, ?)").run(jobId, runId, decision, ts);
+      if (decision === "skipped") {
+        this.#db
+          .prepare("UPDATE jobs SET state = 'skipped', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?")
+          .run("skipped by Harsh in the morning review", ts, runId, jobId);
+      }
+    });
+  }
+
+  /**
+   * Releases into the running live run (never a dry run) every job Harsh approved on a
+   * night before `night` (`nightOf` gives a decision's night). A job queued in this run
+   * moves from queued to released; one from an earlier run joins this run as released,
+   * with its draft. `allow` may still hold a job back (a LinkedIn-only posting is never
+   * applied to). Returns the released job ids.
+   */
+  releaseApproved(night: string, nightOf: (iso: string) => string, allow: (job: Job) => boolean): string[] {
+    return this.transaction(() => {
+      const run = this.#openRun();
+      if (run.status !== "running" || run.dryRun) return [];
+      const pending = this.#db
+        .prepare("SELECT job_id, run_id, at FROM queue_decisions WHERE decision = 'approved' AND released_run_id IS NULL ORDER BY at, job_id")
+        .all() as unknown as { job_id: string; run_id: string; at: string }[];
+      const released: string[] = [];
+      const ts = this.#timestamp();
+      const reason = "approved by Harsh in the morning review";
+      for (const d of pending) {
+        if (nightOf(d.at) >= night) continue;
+        const queued = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(d.run_id, d.job_id) as JobRow | undefined;
+        if (!queued || !allow(this.#toJob(queued))) continue;
+        if (d.run_id === run.id) {
+          if (queued.state !== "queued") continue;
+          this.#db
+            .prepare("UPDATE jobs SET state = 'released', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?")
+            .run(reason, ts, run.id, d.job_id);
+        } else {
+          // Tonight's discovery may have listed the job again (and skipped it as already in
+          // the tracker); the approval takes over such a row, never one already in work.
+          const here = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, d.job_id) as
+            | { state: string }
+            | undefined;
+          if (here && !["discovered", "filtered", "skipped"].includes(here.state)) continue;
+          this.#db
+            .prepare(
+              `INSERT INTO jobs (run_id, job_id, state, updated_at, reason, change, score, breakdown) VALUES (?, ?, 'released', ?, ?, ?, ?, ?)
+               ON CONFLICT (run_id, job_id) DO UPDATE SET state = 'released', reason = excluded.reason, updated_at = excluded.updated_at,
+                 score = excluded.score, breakdown = excluded.breakdown`,
+            )
+            .run(run.id, d.job_id, ts, reason, queued.change, queued.score, queued.breakdown);
+          this.#db
+            .prepare(
+              `INSERT OR REPLACE INTO drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit)
+               SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts WHERE run_id = ? AND job_id = ?`,
+            )
+            .run(run.id, d.run_id, d.job_id);
+          this.#db
+            .prepare(
+              `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
+               SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
+            )
+            .run(run.id, d.run_id, d.job_id);
+          this.#db
+            .prepare(
+              `INSERT OR IGNORE INTO proposals (run_id, job_id, item_id, kind, critical, reasons, at)
+               SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals WHERE run_id = ? AND job_id = ?`,
+            )
+            .run(run.id, d.run_id, d.job_id);
+        }
+        this.#db
+          .prepare("UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?")
+          .run(run.id, ts, d.run_id, d.job_id);
+        released.push(d.job_id);
+      }
+      return released;
+    });
+  }
+
+  /** The latest record of a provisional item proposed for a job, in any run. */
+  proposal(itemId: string): (Proposal & { runId: string; jobId: string }) | undefined {
+    const row = this.#db.prepare("SELECT * FROM proposals WHERE item_id = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(itemId) as
+      | (ProposalRow & { run_id: string; job_id: string })
+      | undefined;
+    if (!row) return undefined;
+    return {
+      id: row.item_id,
+      kind: row.kind,
+      critical: row.critical === 1,
+      reasons: JSON.parse(row.reasons) as string[],
+      at: row.at,
+      runId: row.run_id,
+      jobId: row.job_id,
+    };
+  }
+
+  addProvisionalDecision(d: Omit<ProvisionalDecision, "at">): ProvisionalDecision {
+    const at = this.#timestamp();
+    this.#db
+      .prepare("INSERT INTO provisional_decisions (item_id, decision, edited, ok, output, at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(d.itemId, d.decision, d.edited ? 1 : 0, d.ok ? 1 : 0, d.output, at);
+    return { ...d, at };
+  }
+
+  /** Every provisional decision, newest first. */
+  provisionalDecisions(): ProvisionalDecision[] {
+    const rows = this.#db.prepare("SELECT * FROM provisional_decisions ORDER BY seq DESC").all() as unknown as {
+      item_id: string;
+      decision: string;
+      edited: number;
+      ok: number;
+      output: string;
+      at: string;
+    }[];
+    return rows.map((r) => ({
+      itemId: r.item_id,
+      decision: r.decision === "reject" ? "reject" : "approve",
+      edited: r.edited === 1,
+      ok: r.ok === 1,
+      output: r.output,
+      at: r.at,
+    }));
   }
 
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */

@@ -7,7 +7,8 @@
 //   harness's own 300 s timeout) and is then sent again, or answered 503 with
 //   Retry-After when LISA is still down;
 // - a call with an image that lisa-pro refuses is sent again to lisa-vision;
-// - the LISA key is added here, so the harness never holds it.
+// - the LISA key is added here, so the harness never holds it;
+// - the token use LISA reports with each answer is counted for the run summary (#25).
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -53,10 +54,12 @@ export class LisaProxy {
   readonly #upstream: LisaUpstream;
   #server: Server | undefined;
   #url: string | null = null;
+  readonly #onUsage: ((usage: TokenUsage) => void) | null;
 
-  constructor(controller: LisaController, upstream: LisaUpstream) {
+  constructor(controller: LisaController, upstream: LisaUpstream, onUsage: ((usage: TokenUsage) => void) | null = null) {
     this.#controller = controller;
     this.#upstream = upstream;
+    this.#onUsage = onUsage;
   }
 
   /** The proxy's base URL once it listens, for the harness's provider setting. */
@@ -115,9 +118,11 @@ export class LisaProxy {
       }
       const kind = classify(upstream.status);
       if (kind === "ok") {
-        return pipe(upstream, res, (completed, error) =>
-          c.observe(completed ? { kind: "ok", latencyMs: c.clock.now() - started } : { kind: "down", error: error ?? "stream broke" }),
-        );
+        return pipe(upstream, res, (completed, error, tail) => {
+          c.observe(completed ? { kind: "ok", latencyMs: c.clock.now() - started } : { kind: "down", error: error ?? "stream broke" });
+          const usage = completed && tail ? usageIn(tail) : null;
+          if (usage) this.#onUsage?.(usage);
+        });
       }
       // LISA answered with an error: an image lisa-pro cannot read goes to lisa-vision,
       // anything else goes back to the caller as LISA said it.
@@ -214,20 +219,55 @@ function responseHeaders(res: Response): Record<string, string> {
   return out;
 }
 
-/** Streams LISA's answer to the caller; `done` learns whether it arrived whole. */
-function pipe(upstream: Response, res: ServerResponse, done?: (completed: boolean, error?: string) => void): void {
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+const TAIL_BYTES = 16 * 1024;
+
+/**
+ * The last usage object in an answer's tail: an OpenAI-style chat completion ends with
+ * it, and a stream sends it in its last chunk. Null when the answer has none.
+ */
+export function usageIn(tail: string): TokenUsage | null {
+  const all = [...tail.matchAll(/"usage"\s*:\s*(\{[^{}]*\})/g)];
+  const last = all.at(-1)?.[1];
+  if (!last) return null;
+  try {
+    const u = JSON.parse(last) as Record<string, unknown>;
+    const n = (k: string): number => (typeof u[k] === "number" && Number.isFinite(u[k]) ? Math.max(0, Math.round(u[k])) : 0);
+    const prompt = n("prompt_tokens");
+    const completion = n("completion_tokens");
+    return { promptTokens: prompt, completionTokens: completion, totalTokens: n("total_tokens") || prompt + completion };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Streams LISA's answer to the caller; `done` learns whether it arrived whole, with the
+ * answer's last 16 KiB (where the token use is).
+ */
+function pipe(upstream: Response, res: ServerResponse, done?: (completed: boolean, error?: string, tail?: string) => void): void {
   res.writeHead(upstream.status, responseHeaders(upstream));
   if (!upstream.body) {
     res.end();
     done?.(true);
     return;
   }
+  let tail = Buffer.alloc(0);
   const stream = Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream<Uint8Array>);
+  stream.on("data", (chunk: Buffer) => {
+    tail = Buffer.concat([tail, chunk]);
+    if (tail.length > TAIL_BYTES) tail = tail.subarray(tail.length - TAIL_BYTES);
+  });
   stream.on("error", (error) => {
     done?.(false, failure(error));
     res.destroy();
   });
-  stream.on("end", () => done?.(true));
+  stream.on("end", () => done?.(true, undefined, tail.toString("utf8")));
   stream.pipe(res);
 }
 

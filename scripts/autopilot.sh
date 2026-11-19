@@ -17,6 +17,8 @@
 #       --no-fetch skips both fetch and collection.
 #   scripts/autopilot.sh stop      Stop the run now, as the review UI's Stop button does:
 #       every agent tool and browser call is refused until the run is resumed.
+#   scripts/autopilot.sh vault     Print the vault's accounts (site, email, password) here,
+#       decrypted on the Mac with the Keychain key; the review UI never shows passwords.
 #   scripts/autopilot.sh down      Stop the stack (volumes are kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Containers, and whether the Mac is being kept awake.
 #   scripts/autopilot.sh check [--reach]
@@ -41,7 +43,7 @@ die() { echo "autopilot: $*" >&2; exit 1; }
 # From the repository root: Docker reads the seccomp profile path in compose.yaml from there.
 compose() { (cd "$root" && docker compose --project-directory "$root" -f "$root/compose.yaml" "$@"); }
 
-usage() { sed -n '7,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '7,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → environment variable, for every secret the stack needs.
 SECRETS=(
@@ -211,6 +213,17 @@ cmd_stop() {
   compose exec -T pipeline node /opt/autopilot/src/review/stop.ts
 }
 
+# The vault is decrypted here on the Mac, with the key from the Keychain; the encrypted
+# file comes out of the running pipeline container. The key goes to age through a file
+# descriptor, never argv; the entries go to this terminal only.
+cmd_vault() {
+  command -v age >/dev/null 2>&1 || die "age is not installed (brew install age)."
+  local key
+  key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
+    die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
+  compose exec -T pipeline cat /data/vault/vault.age | age -d -i <(printf '%s\n' "$key")
+}
+
 cmd_down() {
   compose down
   let_sleep
@@ -282,6 +295,7 @@ EOF
 case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   stop) cmd_stop ;;
+  vault) cmd_vault ;;
   down) cmd_down ;;
   status) cmd_status ;;
   check) shift; cmd_check "$@" ;;
