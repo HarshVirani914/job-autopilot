@@ -101,6 +101,7 @@ export interface Setup {
   resumes: string;
   proof: string;
   staging: string;
+  answers: string;
 }
 
 export function tempDir(t: TestContext, prefix: string): string {
@@ -133,16 +134,17 @@ export function applyingEnv(t: TestContext): { env: Record<string, string>; setu
   cpSync(DOCUMENTS, documents, { recursive: true });
   const proof = join(root, "proof");
   const staging = join(root, "staging");
+  const answers = answersFor(root);
   return {
     env: {
       AUTOPILOT_RESUMES: resumes,
       AUTOPILOT_DOCUMENTS: documents,
       AUTOPILOT_DOCUMENTS_CONFIG: DOCUMENTS_CONFIG,
       AUTOPILOT_STAGING: staging,
-      AUTOPILOT_ANSWERS: answersFor(root),
+      AUTOPILOT_ANSWERS: answers,
       AUTOPILOT_PROOF: proof,
     },
-    setup: { resumes, proof, staging },
+    setup: { resumes, proof, staging, answers },
   };
 }
 
@@ -154,10 +156,19 @@ export function applyingEnv(t: TestContext): { env: Record<string, string>; setu
 export async function applyingRun(
   t: TestContext,
   kit: DiscoveryKit,
-  opts: { env: Record<string, string>; discover: () => Promise<unknown>; jobs: number; dryRun?: boolean; queued?: number; failedDrafts?: number },
+  opts: {
+    env: Record<string, string>;
+    discover: () => Promise<unknown>;
+    jobs: number;
+    dryRun?: boolean;
+    queued?: number;
+    failedDrafts?: number;
+    /** The last this many drafts get fit verdict fix-first, so the gate queues them for Harsh. */
+    fixFirst?: number;
+  },
 ): Promise<Setup & { browser: AgentBrowser }> {
   const { env, setup } = applyingEnv(t);
-  const { resumes, proof, staging } = setup;
+  const { resumes, proof, staging, answers } = setup;
   const fake = new FakeBrowser();
   await fake.start();
   const port = await freePort();
@@ -179,7 +190,7 @@ export async function applyingRun(
   const failedDrafts = opts.failedDrafts ?? 0;
   await kit.ok("select_jobs", { limit: opts.jobs + failedDrafts });
   await kit.ok("complete_phase", { phase: "selection" });
-  for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter");
+  for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter", i >= opts.jobs - (opts.fixFirst ?? 0) ? "fix-first" : "apply");
   // Drafts that fail: their application folder exists, the job ends failed (issue #29 retention).
   for (let i = 0; i < failedDrafts; i++) {
     const handed = (await kit.ok("next_job", { agent: "drafter" }))["job"] as { id: string } | null;
@@ -191,11 +202,11 @@ export async function applyingRun(
   assert.equal(gated.filter((g) => g.state === "queued").length, opts.queued ?? 0);
   assert.equal(gated.length, opts.jobs);
   await kit.ok("complete_phase", { phase: "tailoring" });
-  return { browser, resumes, proof, staging };
+  return { browser, resumes, proof, staging, answers };
 }
 
 /** Drafts the next selected job as `agent` through the cv commands, to drafted; returns its id. */
-export async function draft(kit: DiscoveryKit, agent: string): Promise<string> {
+export async function draft(kit: DiscoveryKit, agent: string, verdict: "apply" | "fix-first" = "apply"): Promise<string> {
   const handed = (await kit.ok("next_job", { agent }))["job"] as { id: string } | null;
   assert.ok(handed, "a job was handed out");
   const id = handed.id;
@@ -220,7 +231,14 @@ export async function draft(kit: DiscoveryKit, agent: string): Promise<string> {
     },
   });
   await kit.ok("run_cv", { agent, job_id: id, command: "fit" });
-  await kit.ok("record_fit", { agent, job_id: id, judgements: [], verdict: "apply", reason: "Python covered." });
+  await kit.ok("record_fit", {
+    agent,
+    job_id: id,
+    judgements: [],
+    verdict,
+    reason: "Python covered.",
+    ...(verdict === "fix-first" ? { fix_first: "Show a shipped ML pipeline" } : {}),
+  });
   for (const command of ["select", "check-truth", "build", "ats-check"]) await kit.ok("run_cv", { agent, job_id: id, command });
   await kit.ok("finish_draft", { agent, job_id: id, outcome: "drafted" });
   return id;

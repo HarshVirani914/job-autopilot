@@ -11,9 +11,11 @@
 #            the only files it sees are the uploads the agent stages in the `staging`
 #            volume, mounted read-only at the same path (/staging) as in the agent, so
 #            the absolute paths the pipeline hands out work in both.
-#   review   The review UI (#24): the needs-you queue, Resolve/Done and the Stop button.
-#            Same image as the agent, its own process and container: no secrets, only
-#            the state volume. On the internal network only; it reaches Playwright MCP
+#   review   The review UI (#24, #25): the needs-you queue, Resolve/Done, the Stop button
+#            and the morning review (summary, provisional text, queued jobs, answers).
+#            Same image as the agent, its own process and container: no secrets and no
+#            vault; the state volume, plus the cv scripts, library, tracker file and
+#            answers.yml the morning review needs. On the internal network only; it reaches Playwright MCP
 #            in the browser container directly, to bring a flagged job's tab to the front.
 #   ingress  Forwards 127.0.0.1:9119 on the Mac to the gateway, since a container on an
 #            internal network cannot publish ports. review-ingress does the same for the
@@ -81,6 +83,7 @@ services:
       # the pipeline's log only (Hermes cannot post into a Hermes.app chat from outside,
       # and the egress proxy reaches no messaging platform yet; docs/hermes.md).
       AUTOPILOT_CHAT_TARGET: ${AUTOPILOT_CHAT_TARGET:-}
+      AUTOPILOT_ANSWERS: /config/answers.yml
       HERMES_DASHBOARD_BASIC_AUTH_USERNAME: harsh
       # Secrets: passed through from the launcher's environment, never written here.
       AUTOPILOT_LISA_KEY:
@@ -97,6 +100,9 @@ services:
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications", target: /resumes/applications }
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library/provisional.yml", target: /resumes/library/provisional.yml }
       - { type: bind, source: ./documents, target: /documents, read_only: true }
+      # answers.yml from the repository, read on every lookup, so an answer Harsh saves in
+      # the review UI (#25) takes effect at once. Read-only here; only the review UI writes it.
+      - { type: bind, source: ./answers.yml, target: /config/answers.yml, read_only: true }
       # The Resumes apply skill, linked into the job profile read-only (#27), never copied.
       - { type: bind, source: "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}", target: /skills/resumes/apply, read_only: true }
       - { type: volume, source: hermes-data, target: /opt/data }
@@ -153,8 +159,17 @@ services:
       AUTOPILOT_REVIEW_LISTEN: 0.0.0.0:6090
       AUTOPILOT_BROWSER_UPSTREAM: http://browser:8931
       AUTOPILOT_NOVNC_URL: http://127.0.0.1:${NOVNC_PORT:-6080}/vnc.html
+      AUTOPILOT_ANSWERS: /config/answers.yml
+    # The morning review (#25) needs, besides the state volume: the cv scripts (read-only)
+    # and the library (read-write) for the promote command, which moves an approved
+    # provisional item into the library; the tracker file (read-only) for the history;
+    # and answers.yml (read-write) to save Harsh's answers. No vault, no key, no secret.
     volumes:
       - { type: volume, source: state, target: /data/state }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/cv", target: /resumes/cv, read_only: true }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library", target: /resumes/library }
+      - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/applications/tracker.yml", target: /resumes/applications/tracker.yml, read_only: true }
+      - { type: bind, source: ./answers.yml, target: /config/answers.yml }
 
   review-ingress:
     image: alpine/socat:1.8.1.1

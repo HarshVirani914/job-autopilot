@@ -155,7 +155,9 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
 
 Call `get_status` and write Harsh a short summary in the chat: submitted (with dry-run
 noted), queued for him with the reasons, flagged jobs with their reasons, failures, and
-anything you could not do. Then `complete_phase` with `phase` reporting.
+anything you could not do. Then `complete_phase` with `phase` reporting. The run's summary
+file is written when it ends; when Harsh asks about a night later, read it with
+`get_run_summary`.
 
 ## Waiting
 

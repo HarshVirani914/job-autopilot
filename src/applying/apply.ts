@@ -61,6 +61,11 @@ export interface ApplyingDeps {
    * handed out.
    */
   sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
+  /**
+   * Releases the queued jobs Harsh approved in an earlier morning review into the running
+   * run (#25), before a job is handed out; returns their ids.
+   */
+  releaseApproved?: () => string[];
   /** Called once a submission is recorded (retention deletes the application's step artefacts). */
   onSubmitted?: (runId: string, jobId: string) => void;
   /**
@@ -131,6 +136,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
   // Read before a job is claimed, so a profile without application_details refuses the call
   // instead of stranding a job in applying.
   const details = loadApplicationDetails(deps.answers.profilePath);
+  deps.releaseApproved?.();
   const setAside: NextApplication["setAside"] = [];
   const deferredById = new Map<string, NextApplication["deferred"][number]>();
   const deferred = (): NextApplication["deferred"] => [...deferredById.values()];

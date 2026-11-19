@@ -7,8 +7,12 @@
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { StateError, RunStore } from "../pipeline/store.ts";
 import { stop } from "./handoff.ts";
+import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 
-const store = new RunStore(process.env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", clockFromEnv(process.env));
+const now = clockFromEnv(process.env);
+const store = new RunStore(process.env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
+// The stopped run's summary is written, as for any run end (#25).
+summariseRunEnds(store, process.env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now);
 try {
   const run = stop(store);
   process.stdout.write(`Run ${run.id} stopped in phase ${run.phase}. resume_run continues it.\n`);

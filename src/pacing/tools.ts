@@ -48,6 +48,8 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_replies",
   // File housekeeping: touches no site and no browser, and Harsh may call it in the morning.
   "run_retention",
+  // The morning review (#25): Harsh asks the agent about last night by day; it only reads.
+  "get_run_summary",
 ]);
 
 export interface PacingOptions {
