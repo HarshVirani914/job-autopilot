@@ -12,6 +12,8 @@ WORKDIR /opt/autopilot
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && rm -rf /root/.npm
 COPY src/hermes ./src/hermes
+# The profile installer reads the LISA model chain (src/hermes/ imports src/lisa/models.ts).
+COPY src/lisa/models.ts ./src/lisa/models.ts
 COPY hermes ./hermes
 
 # The Resumes apply skill is bind-mounted here read-only (compose.yaml).
