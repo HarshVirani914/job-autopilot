@@ -14,7 +14,9 @@
 //   AUTOPILOT_BROWSER_UPSTREAM  the browser container's Playwright MCP, never used directly
 //   AUTOPILOT_LISA_PROXY        the pipeline's LISA proxy (default 127.0.0.1:4100);
 //   AUTOPILOT_MODEL_URL         or the model base URL in full (#52: http://pipeline:4100/v1)
-//   AUTOPILOT_LISA_MODEL, AUTOPILOT_LISA_VISION_MODEL (default lisa-pro, lisa-vision)
+//   AUTOPILOT_LISA_MODELS / AUTOPILOT_LISA_VISION_MODELS (or AUTOPILOT_LISA_MODEL,
+//   AUTOPILOT_LISA_VISION_MODEL): the profile names the first of each chain (default
+//   lisa-pro, lisa-vision); the LISA proxy maps it to the chain's working model
 //   AUTOPILOT_PIPELINE_MCP_URL  the pipeline server over HTTP with the bearer token in
 //                               AUTOPILOT_PIPELINE_TOKEN, which must be set (#52; the
 //                               agent container); unset: a stdio subprocess (development)
@@ -33,6 +35,7 @@ import { fileURLToPath } from "node:url";
 
 import { stringify } from "yaml";
 
+import { chainsFromEnv } from "../lisa/models.ts";
 import { checkJobProfile, inertProfile, jobProfile, PROFILE_NAME, referencedVariables, type PipelineServer } from "./profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -75,12 +78,14 @@ function install(home: string, env: NodeJS.ProcessEnv): string[] {
   // Linked, never copied: the apply skill stays in Harsh's Resumes repository.
   const skillDirs = [join(app, "hermes/skills"), env["AUTOPILOT_APPLY_SKILLS"] || "/skills/resumes"];
 
+  const chains = chainsFromEnv(env);
   const config = jobProfile({
     pipeline,
     playwrightUrl,
     modelUrl: env["AUTOPILOT_MODEL_URL"] || `http://${env["AUTOPILOT_LISA_PROXY"] || "127.0.0.1:4100"}/v1`,
-    model: env["AUTOPILOT_LISA_MODEL"] || "lisa-pro",
-    visionModel: env["AUTOPILOT_LISA_VISION_MODEL"] || "lisa-vision",
+    // The first name of each chain: the proxy sends a call to its chain's working model.
+    model: chains.models[0] as string,
+    visionModel: chains.visionModels[0] as string,
     skillDirs,
   });
   const problems = checkJobProfile(config, { browserProxy, browserUpstream: env["AUTOPILOT_BROWSER_UPSTREAM"] });

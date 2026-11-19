@@ -35,7 +35,7 @@ export interface RunSummary {
   /** Form values that differ from what their source says: recorded, shown here for Harsh. */
   mismatches: (SummaryJob & { field: string; value: string; resolved: string | null; source: string; ref: string })[];
   usage: RunUsage;
-  lisa: { outageSeconds: number | null; lastError: string | null; calls: LisaSnapshot["calls"] } | null;
+  lisa: { outageSeconds: number | null; lastError: string | null; calls: LisaSnapshot["calls"]; models: LisaSnapshot["models"] } | null;
 }
 
 export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSnapshot | null = null): RunSummary {
@@ -67,7 +67,7 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
     mismatches: [],
     usage: store.usage(run.id),
     lisa: lisa
-      ? { outageSeconds: lisa.outage?.forSeconds ?? null, lastError: lisa.outage?.lastError ?? null, calls: lisa.calls }
+      ? { outageSeconds: lisa.outage?.forSeconds ?? null, lastError: lisa.outage?.lastError ?? null, calls: lisa.calls, models: lisa.models }
       : null,
   };
   for (const job of jobs) {
@@ -155,6 +155,9 @@ export function renderSummary(s: RunSummary): string {
       "",
       ...(s.lisa.outageSeconds !== null ? [`- Outage: ${s.lisa.outageSeconds} s, last error: ${s.lisa.lastError ?? ""}`] : []),
       `- Model calls: ${s.lisa.calls.total} (${s.lisa.calls.ok} ok, ${s.lisa.calls.busy} busy, ${s.lisa.calls.failed} failed, ${s.lisa.calls.fallbacks} sent to the vision model)`,
+      ...(s.lisa.models
+        ? [`- Models: text ${chainLine(s.lisa.models.text)}, vision ${chainLine(s.lisa.models.vision)}`]
+        : []),
       "",
     );
   }
@@ -162,6 +165,11 @@ export function renderSummary(s: RunSummary): string {
 }
 
 /** Writes {dir}/{run id}.md and .json; each replaces the file whole, so a reader never sees half. */
+function chainLine(chain: NonNullable<LisaSnapshot["models"]>["text"]): string {
+  const missing = chain.missing.length > 0 ? ` (not found: ${chain.missing.join(", ")})` : "";
+  return `${chain.active ?? "none available"}${missing}`;
+}
+
 export function writeRunSummary(store: RunStore, dir: string, run: Run, now: Date, lisa: LisaSnapshot | null = null): RunSummary {
   const s = buildSummary(store, run, now, lisa);
   mkdirSync(dir, { recursive: true });
