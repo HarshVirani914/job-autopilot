@@ -109,6 +109,23 @@ finish before discovery is complete.
 The job comes with its apply URL, staged documents, personal fields and runbook. Follow
 the runbook: its upload order, step cap, Submit-button rules and CAPTCHA points.
 
+A job found on a job board may come with `job.landing.status` pending and no runbook:
+where it is applied to depends on what its apply button opens, so check the screen, not
+what discovery recorded. Open the apply URL in a new tab (`use_site` view first when it is
+on a board), click the apply button and follow it to the page it opens (a redirect, a new
+tab: select the tab it opened), calling `record_step` for every page on the way (the
+posting included; after 8 pages the job is flagged). On LinkedIn click only an "Apply on company website" link,
+never Easy Apply. Then `classify_landing` with only the job id; fill nothing before.
+- `next` apply: carry on from this page with the `runbook` it returns (a company or ATS
+  runbook, or `board-form` for the board's own form) from step 3, without navigating to
+  the apply URL again. The page is already recorded as a step; `record_step` the pages
+  after it.
+- `next` next-job: the job is flagged for Harsh (Easy Apply only, a login wall, an unknown
+  page, too many pages), skipped (closed, or another job applies on that page) or waits for the next
+  night (the board's cap). Leave its tab open and ask `next_application`.
+- Refused because the tab still shows the posting: follow its apply button and call it
+  again; if the posting has no apply button, `flag_job` with kind unknown-page.
+
 Tabs: open every job in a **new tab** (`browser_tabs` with `action` new, then
 `browser_navigate` to the apply URL), and **leave a flagged job's tab open**: never close
 it or navigate it elsewhere, so Harsh can take it over from the review UI. While Harsh
@@ -147,9 +164,10 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    not understand, an error) is `flag_job` with the `kind` and `detail`, then the next
    job, leaving its tab open. Never solve a CAPTCHA, never guess an answer, never click
    around to find out.
-8. On LinkedIn, XING, StepStone and Indeed call `use_site` before every job-page view or
-   application and do it only when allowed; at the first warning, checkpoint or
-   verification prompt call `report_site_warning` and leave that site for the night.
+8. On LinkedIn, XING, StepStone and Indeed call `use_site` before every job-page view and
+   open the page only when allowed (`ready_to_submit` counts applications on a board's own
+   form); at the first warning, checkpoint or verification prompt call
+   `report_site_warning` and leave that site for the night. Never apply on LinkedIn.
 
 ## 5. Report
 

@@ -225,6 +225,29 @@ export interface Application {
   heldSince: string | null;
   /** How the agent takes the job back from Harsh: continue from his page, or refill up to the blocking step. */
   handoff: Handoff | null;
+  /**
+   * A job-board posting's landing (issue #68): pending until classify_landing has read
+   * where the apply button led, then what it found there.
+   */
+  landing: Landing | null;
+}
+
+/** Where a job-board posting's apply button led, as classify_landing read it from the page (issue #68). */
+export interface Landing {
+  status: "pending" | "classified";
+  /** The page the agent was sent to: the posting, before its apply button was followed. */
+  from: string;
+  /** What the page was; null while pending. */
+  kind: string | null;
+  /** The page classify_landing read; null while pending. */
+  url: string | null;
+  detail: string | null;
+  /**
+   * How many pages were recorded before the page classify_landing read; the runbook's
+   * step cap counts from that page on. Null while pending.
+   */
+  steps: number | null;
+  at: string;
 }
 
 /** What Harsh's Resolve or Done left for the agent (issue #24). */
@@ -253,6 +276,7 @@ interface ApplicationRow {
   tracker: string | null;
   held_since: string | null;
   handoff: string | null;
+  landing: string | null;
 }
 
 /** A submitted application, from any run: what an employer's reply is matched against (issue #28). */
@@ -1287,7 +1311,7 @@ export class RunStore {
           `INSERT INTO applications (run_id, job_id, agent, system, apply_url, claimed_at) VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (run_id, job_id) DO UPDATE SET agent = excluded.agent, system = excluded.system,
              apply_url = excluded.apply_url, claimed_at = excluded.claimed_at, attempts = attempts + 1,
-             open_check = NULL, steps = '[]', flag = NULL`,
+             open_check = NULL, steps = '[]', flag = NULL, landing = NULL`,
         )
         .run(run.id, next.job_id, agent, system, applyUrl, this.#timestamp());
       return this.#mustGetApplication(run.id, next.job_id);
@@ -1324,6 +1348,26 @@ export class RunStore {
       .prepare("UPDATE applications SET submit_clicked_at = ? WHERE run_id = ? AND job_id = ? AND submit_clicked_at IS NULL")
       .run(this.#timestamp(), run.id, jobId);
     return Number(res.changes) === 1;
+  }
+
+  /** Sets or clears a job-board posting's landing (issue #68). */
+  setLanding(jobId: string, landing: Omit<Landing, "at"> | null): Application {
+    const value = landing === null ? null : JSON.stringify({ ...landing, at: this.#timestamp() });
+    const run = this.#openRun();
+    this.#db.prepare("UPDATE applications SET landing = ? WHERE run_id = ? AND job_id = ?").run(value, run.id, jobId);
+    return this.#mustGetApplication(run.id, jobId);
+  }
+
+  /**
+   * Moves an application to another system and apply URL: the page a job-board posting's
+   * apply button led to, as classify_landing read it (issue #68). The proof and account
+   * checks (belongs) follow the job's system and apply URL, so only this switch lets them
+   * accept the new site.
+   */
+  switchApplication(jobId: string, system: string, applyUrl: string): Application {
+    const run = this.#openRun();
+    this.#db.prepare("UPDATE applications SET system = ?, apply_url = ? WHERE run_id = ? AND job_id = ?").run(system, applyUrl, run.id, jobId);
+    return this.#mustGetApplication(run.id, jobId);
   }
 
   setSubmission(jobId: string, submission: object): Application {
@@ -1860,6 +1904,7 @@ export class RunStore {
     add("postings", "detail_read_at", "TEXT");
     add("applications", "held_since", "TEXT");
     add("applications", "handoff", "TEXT");
+    add("applications", "landing", "TEXT");
     // Built after the columns exist. Without them every posting insert (twin lookup),
     // board sweep and job listing scans the whole postings table.
     this.#db.exec(`
@@ -2081,6 +2126,7 @@ function toApplication(r: ApplicationRow): Application {
     tracker: json(r.tracker),
     heldSince: r.held_since ?? null,
     handoff: (json(r.handoff ?? null) as Handoff | null) ?? null,
+    landing: (json(r.landing ?? null) as Landing | null) ?? null,
   };
 }
 
