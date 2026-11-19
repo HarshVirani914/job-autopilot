@@ -631,7 +631,7 @@ Harsh may call it in the morning.
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 `pipeline.yml`, read on every call); a missing file or key takes the spec's value.
 
-**Run window.** Tools work from 22:00 to 07:00 in `Europe/Berlin`. Outside it every
+**Run window.** Off by default (`run_window.enabled: false` in `pipeline.yml`), so a run can start at any hour, also when Harsh is away; the daily caps below still count per night. Set `enabled: true` to restrict tools to 22:00 to 07:00 in `Europe/Berlin`; then, outside it, every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
 `get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
 (`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
