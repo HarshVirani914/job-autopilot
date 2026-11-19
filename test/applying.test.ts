@@ -13,7 +13,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, refused, submitForm, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, PNG, refused, submitForm, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 
 // The mock site's MockCo board: 1001 open, 1002 closed (redirect to ?error=true),
@@ -50,7 +50,7 @@ interface Application {
  * Starts a run, drafts every MockCo job through the cv commands, gates them (all are
  * released) and moves to phase applying.
  */
-function applying(t: TestContext, opts: { dryRun?: boolean } = {}): Promise<Setup> {
+function applying(t: TestContext, opts: { dryRun?: boolean } = {}): ReturnType<typeof applyingRun> {
   return applyingRun(t, kit, {
     env: { AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse` },
     discover: () => kit.discover("mockco"),
@@ -174,7 +174,7 @@ describe("next_application", () => {
 
 describe("submitting", () => {
   test("a submission saves the screenshot and confirmation page as proof and marks the tracker Submitted", async (t) => {
-    const { resumes } = await applying(t);
+    const { resumes, browser } = await applying(t);
     const { handed } = await applyingTo(OPEN);
     assert.ok(handed.job);
     const jobId = handed.job.id;
@@ -187,7 +187,10 @@ describe("submitting", () => {
     const clearance = await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
     assert.equal(clearance["submit"], true);
     const final = await submitForm(handed);
-    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId, ...final, screenshot: PNG });
+    // The agent opens the page it landed on and sends only the job id.
+    await browser.show(final.url, final.page);
+    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
+    assert.deepEqual(browser.fake.screenshots, [true], "one full-page screenshot was taken by the pipeline");
 
     assert.equal(res["state"], "submitted");
     assert.equal(res["by"], "url");
@@ -205,7 +208,7 @@ describe("submitting", () => {
   });
 
   test("success is decided by URL or page state, never by wording", async (t) => {
-    await applying(t);
+    const { browser } = await applying(t);
     const { handed } = await applyingTo(OPEN);
     assert.ok(handed.job);
     const jobId = handed.job.id;
@@ -216,27 +219,77 @@ describe("submitting", () => {
     const legacy = `${handed.job.applyUrl}/legacy-submit`;
     const decoy = await (await fetch(legacy, { method: "POST", body: new FormData() })).text();
     assert.match(decoy, /Thank you for applying/);
+    await browser.show(legacy, decoy);
     refused(
-      await kit.h.call("record_submission", { agent: "browser", job_id: jobId, url: legacy, page: decoy, screenshot: PNG }),
+      await kit.h.call("record_submission", { agent: "browser", job_id: jobId }),
       /not greenhouse's confirmation.*not proof/,
     );
     assert.equal((await stateOf(jobId)).state, "applying");
 
     // A page carrying the runbook's page-state attribute is a submission whatever its URL and wording.
     const statePage = `<html><body><main data-application-state="submitted"><h1>Danke</h1></main></body></html>`;
-    const res = await kit.ok("record_submission", {
-      agent: "browser",
-      job_id: jobId,
-      url: `${handed.job.applyUrl}?step=done`,
-      page: statePage,
-      screenshot: PNG,
-    });
+    await browser.show(`${handed.job.applyUrl}?step=done`, statePage);
+    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
     assert.equal(res["by"], "page-state");
     assert.equal((await stateOf(jobId)).state, "submitted");
   });
 
+  test("the agent sends no proof: record_submission takes only the job id", async (t) => {
+    await applying(t);
+    const tools = await kit.h.listToolSchemas();
+    assert.deepEqual(tools.find((x) => x.name === "record_submission")?.args.sort(), ["agent", "job_id"]);
+  });
+
+  test("a page on another host is refused and nothing is taken or saved", async (t) => {
+    const { browser } = await applying(t);
+    const { handed } = await applyingTo(OPEN);
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    await kit.ok("resolve_questions", { agent: "browser", job_id: jobId, questions: MOCK_QUESTIONS });
+    await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
+    const final = await submitForm(handed);
+
+    // The confirmation's own URL and HTML, but on a host that is not the job's.
+    const elsewhere = new URL(final.url);
+    elsewhere.host = "evil.example";
+    await browser.show(elsewhere.toString(), final.page);
+    refused(await kit.h.call("record_submission", { agent: "browser", job_id: jobId }), /evil\.example.*not on job .*site/);
+    assert.deepEqual(browser.fake.screenshots, [], "no screenshot of the wrong page");
+    assert.equal((await stateOf(jobId)).state, "applying");
+    assert.equal((await application(jobId)).submission, null);
+
+    // Back on the job's site the same call records it.
+    await browser.show(final.url, final.page);
+    assert.equal((await kit.ok("record_submission", { agent: "browser", job_id: jobId }))["state"], "submitted");
+  });
+
+  test("the stored HTML never contains a vault password", async (t) => {
+    const { browser } = await applying(t);
+    const { handed } = await applyingTo(OPEN);
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    await kit.ok("resolve_questions", { agent: "browser", job_id: jobId, questions: MOCK_QUESTIONS });
+    await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
+    const final = await submitForm(handed);
+
+    // The vault gets a password for the site, typed into the agent's page.
+    await browser.show(handed.job.applyUrl, "<html></html>");
+    browser.fake.focus("password", "Password");
+    await kit.ok("fill_password", { agent: "browser", job_id: jobId });
+    const password = browser.fake.fields[0]?.value ?? "";
+    assert.equal(password.length, 24);
+
+    // The confirmation page echoes it, in text and in an attribute.
+    await browser.show(final.url, `${final.page}<p>Your password: ${password}</p><input value="${password}">`);
+    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
+    const saved = readFileSync((res["proof"] as { page: string }).page, "utf8");
+    assert.ok(!saved.includes(password), "the password is not in the stored HTML");
+    assert.match(saved, /Your password: <secret>/);
+    assert.ok(saved.startsWith(final.page), "the rest of the page is kept as it was");
+  });
+
   test("a dry run never reaches submit and records no submission", async (t) => {
-    const { resumes } = await applying(t, { dryRun: true });
+    const { resumes, browser } = await applying(t, { dryRun: true });
     const { handed } = await applyingTo(OPEN);
     assert.ok(handed.job);
     const jobId = handed.job.id;
@@ -245,10 +298,9 @@ describe("submitting", () => {
     const clearance = await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
     assert.deepEqual(clearance, { submit: false, dryRun: true, state: "skipped", submitClickedAt: null });
     assert.deepEqual(await stateOf(jobId), { state: "skipped", reason: "dry run: stopped before Submit" });
-    refused(
-      await kit.h.call("record_submission", { agent: "browser", job_id: jobId, url: `${handed.job.applyUrl}/confirmation`, page: "<p/>", screenshot: PNG }),
-      /dry run/,
-    );
+    await browser.show(`${handed.job.applyUrl}/confirmation`, "<p/>");
+    refused(await kit.h.call("record_submission", { agent: "browser", job_id: jobId }), /dry run/);
+    assert.deepEqual(browser.fake.screenshots, []);
     assert.equal((await application(jobId)).submission, null);
     assert.equal((await application(jobId)).submitClickedAt, null);
     assert.equal(site.recorder.submissions.length, 0);
@@ -257,7 +309,7 @@ describe("submitting", () => {
   });
 
   test("a crash after the Submit click never leads to a second submission", async (t) => {
-    await applying(t);
+    const { browser } = await applying(t);
     const { handed } = await applyingTo(OPEN);
     assert.ok(handed.job);
     const jobId = handed.job.id;
@@ -276,7 +328,9 @@ describe("submitting", () => {
     refused(await kit.h.call("ready_to_submit", { agent: "browser", job_id: jobId }), /already clicked.*never click it again/);
     assert.equal((await next("browser-2")).wait?.reason, "busy");
 
-    await kit.ok("record_submission", { agent: "browser", job_id: jobId, ...final, screenshot: PNG });
+    // The restarted proxy learns the agent's session from its next browser call.
+    await browser.show(final.url, final.page);
+    await kit.ok("record_submission", { agent: "browser", job_id: jobId });
     assert.equal((await stateOf(jobId)).state, "submitted");
     assert.equal(site.recorder.submissions.length, 1);
     // Submitted jobs are never handed out again.

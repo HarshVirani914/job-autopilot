@@ -16,7 +16,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, submitForm, tempDir, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
 
@@ -43,6 +43,7 @@ const LATER_MORNING = "2026-11-16T07:30:00.000Z";
 const NEXT_NIGHT = "2026-11-16T21:30:00.000Z";
 
 interface Night extends Setup {
+  browser: AgentBrowser;
   summaries: string;
   review: ReviewClient;
 }
@@ -73,7 +74,7 @@ async function night(t: TestContext, opts: { jobs?: number; queued?: number; rev
 const next = async (agent = "browser"): Promise<Handed> => (await kit.ok("next_application", { agent })) as unknown as Handed;
 
 /** Submits MockCo's job 1001 (the mock form submitForm fills); jobs handed out before it are flagged. */
-async function submit1001(): Promise<string> {
+async function submit1001(browser: AgentBrowser): Promise<string> {
   const id = idIn("greenhouse", "1001");
   for (;;) {
     const handed = await next();
@@ -83,7 +84,9 @@ async function submit1001(): Promise<string> {
       continue;
     }
     await kit.ok("ready_to_submit", { agent: "browser", job_id: id });
-    await kit.ok("record_submission", { agent: "browser", job_id: id, ...(await submitForm(handed)), screenshot: PNG });
+    const final = await submitForm(handed);
+    await browser.show(final.url, final.page);
+    await kit.ok("record_submission", { agent: "browser", job_id: id });
     return id;
   }
 }
@@ -113,7 +116,7 @@ interface SummaryJson {
 describe("run summary", () => {
   test("is written when the run is stopped from the review UI and again when it finishes, with proof, queued and flagged jobs", async (t) => {
     const n = await night(t, { jobs: 4 });
-    const submitted = await submit1001();
+    const submitted = await submit1001(n.browser);
     const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
     const runId = ((await kit.ok("get_status"))["run"] as { id: string }).id;
 
@@ -130,6 +133,8 @@ describe("run summary", () => {
     assert.deepEqual(json.submitted.map((s) => s.id), [submitted]);
     const proof = json.submitted[0]?.proof;
     assert.ok(proof?.screenshot && existsSync(proof.screenshot), "the proof screenshot is named");
+    assert.match(proof.screenshot, /final\.png$/);
+    assert.match(proof.page ?? "", /confirmation\.html$/);
     assert.ok(proof.page && existsSync(proof.page), "the confirmation page is named");
     assert.deepEqual(json.flagged.find((f) => f.id === flagged)?.questions, ["Do you hold a driving licence?"]);
     assert.equal(json.queued.length, 1);
