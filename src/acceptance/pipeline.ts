@@ -1,14 +1,14 @@
-// The pipeline container's entrypoint in the acceptance stack (compose.acceptance.yaml,
-// issue #73): writes the acceptance configs (src/acceptance/config.ts) from the image's
-// search.yml and pipeline.yml into AUTOPILOT_ACCEPTANCE_DIR (default
-// /data/state/acceptance, the acceptance stack's own state volume), points
+// The pipeline's entry point in the acceptance run (scripts/autopilot.sh acceptance,
+// issue #73): writes the acceptance configs (src/acceptance/config.ts) from the
+// repository's search.yml and pipeline.yml into AUTOPILOT_ACCEPTANCE_DIR (default
+// runs/acceptance/config), points
 // AUTOPILOT_SEARCH, AUTOPILOT_PIPELINE and AUTOPILOT_COMPANIES at them, and starts the
 // pipeline server (src/pipeline/main.ts) as usual.
 
 import { writeAcceptanceConfigs } from "./config.ts";
 
 const env = process.env;
-const dir = env["AUTOPILOT_ACCEPTANCE_DIR"] ?? "/data/state/acceptance";
+const dir = env["AUTOPILOT_ACCEPTANCE_DIR"] ?? "runs/acceptance/config";
 const paths = writeAcceptanceConfigs(dir, {
   search: env["AUTOPILOT_SEARCH"] ?? "search.yml",
   pipeline: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",

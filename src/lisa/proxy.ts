@@ -20,6 +20,7 @@ import { Readable } from "node:stream";
 
 import type { Clock } from "./clock.ts";
 import { classify, type LisaController, type Outcome } from "./controller.ts";
+import { pageRequestRefusal } from "../pipeline/loopback.ts";
 import { isModelNotFound, type ModelChain } from "./models.ts";
 
 export interface LisaUpstream {
@@ -90,6 +91,11 @@ export class LisaProxy {
 
   async listen(port: number, host: string): Promise<string> {
     const server = createServer((req, res) => {
+      const refusal = pageRequestRefusal(req, host, (server.address() as AddressInfo).port);
+      if (refusal !== null) {
+        res.writeHead(403, { "content-type": "text/plain" }).end(refusal);
+        return;
+      }
       this.#handle(req, res).catch((error: unknown) => {
         if (!res.headersSent) sendJson(res, 502, { error: { message: failure(error), type: "proxy_error" } });
         else res.destroy();

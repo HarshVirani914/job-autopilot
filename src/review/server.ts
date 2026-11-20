@@ -46,7 +46,7 @@ import type { TabControl } from "./tabs.ts";
 export interface ReviewOptions {
   store: RunStore;
   tabs: TabControl | null;
-  /** The noVNC page on the Mac, shown as the place to work in the browser. */
+  /** A remote view of the browser (noVNC), when there is one; empty when Chrome runs on the Mac. */
   novncUrl: string;
   /** Flag screenshots are served only from inside this folder (the proof folder). */
   proofDir: string;

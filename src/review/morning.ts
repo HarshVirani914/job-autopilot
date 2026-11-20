@@ -238,7 +238,7 @@ export interface SaveAnswerInput {
  * Saves Harsh's answer to a flagged question into answers.yml: as a new variant of an
  * existing entry (the entry's answer is kept) or as a new entry. Comments and the other
  * entries stay as they are; the result must load as a valid answer bank, or nothing is
- * written. The file is rewritten in place, since in Docker it is a single bind-mounted file.
+ * written. The file is rewritten in place, so links and permissions on it stay as they are.
  */
 export function saveAnswer(cfg: MorningConfig, input: SaveAnswerInput): { id: string; created: boolean } {
   const question = input.question.trim();
@@ -350,6 +350,6 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
 /** How Harsh opens the vault: on the Mac, never through the review server. */
 export const VAULT_VIEW = {
   command: "scripts/autopilot.sh vault",
-  location: "vault.age in the job-autopilot_vault Docker volume (/data/vault/vault.age in the pipeline container)",
+  location: "runs/vault.age in the job-autopilot folder",
   note: "The review server has no vault key and never reads the vault. The command decrypts it on your Mac with the key from your Keychain and prints each site's login email and password in your terminal only.",
 } as const;

@@ -1,7 +1,7 @@
-// The Hermes adapter (issue #27) checked through its public seam: the installer the agent
-// container runs at start (`node src/hermes/main.ts install`), given the container's own
-// environment as compose.yaml and the agent Dockerfile set it. The tests read only what it
-// writes into the Hermes home: the job profile, the inert default profile and the skills.
+// The Hermes adapter (issue #27) checked through its public seam: the installer
+// scripts/autopilot.sh runs at every `up` (`node src/hermes/main.ts install`), given the
+// environment the launcher gives it. The tests read only what it writes into the Hermes
+// home: the job profile and the skills.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -20,28 +20,29 @@ const INSTALLER = join(root, "src/hermes/main.ts");
 
 type Config = Record<string, any>;
 
-// The agent container's environment: the Dockerfile's ENV lines, then compose.yaml's agent
-// environment, with a fake value for every secret the launcher passes through.
-function containerEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  const dockerfile = readFileSync(join(root, "docker/agent/Dockerfile"), "utf8").replace(/\\\n/g, " ");
-  for (const line of dockerfile.split("\n").filter((l) => l.startsWith("ENV "))) {
-    for (const m of line.slice(4).matchAll(/([A-Z_][A-Z0-9_]*)=(\S+)/g)) env[m[1] as string] = m[2] as string;
-  }
-  const compose = parse(readFileSync(join(root, "compose.yaml"), "utf8")) as Config;
-  for (const [name, value] of Object.entries(compose["services"]["agent"]["environment"] as Record<string, string | null>)) {
-    env[name] = value === null ? `fake-secret-${name}` : String(value).replace(/\$\{[A-Z_]+:-([^}]*)\}/g, "$1");
-  }
-  return env;
+// What scripts/autopilot.sh `up` hands the installer (install_profile).
+function launcherEnv(): Record<string, string> {
+  return {
+    AUTOPILOT_PIPELINE_MCP_URL: "http://127.0.0.1:8930/mcp",
+    AUTOPILOT_PIPELINE_TOKEN: "fake-secret-AUTOPILOT_PIPELINE_TOKEN",
+    PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp",
+    AUTOPILOT_BROWSER_PROXY: "127.0.0.1:8932",
+    AUTOPILOT_BROWSER_UPSTREAM: "http://127.0.0.1:8931",
+    AUTOPILOT_LISA_PROXY: "127.0.0.1:4100",
+    AUTOPILOT_LISA_MODELS: "lisa-pro,lisa-flash",
+    AUTOPILOT_LISA_VISION_MODELS: "lisa-vision",
+    AUTOPILOT_RUN_SKILLS: "/repo/runs/hermes-skills/run",
+    AUTOPILOT_APPLY_SKILLS: "/repo/runs/hermes-skills/resumes",
+  };
 }
 
-// What the agent container holds since #52: the pipeline token and the gateway sign-in.
-const SECRETS = ["AUTOPILOT_PIPELINE_TOKEN", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD", "HERMES_DASHBOARD_BASIC_AUTH_SECRET"];
-// The pipeline container's secrets, which must never reach the agent container.
+// The launcher's own environment: the token is the one secret the installer gets.
+const SECRETS = ["AUTOPILOT_PIPELINE_TOKEN"];
+// The pipeline's secrets, which the launcher hands to the pipeline process only.
 const PIPELINE_SECRETS = ["AUTOPILOT_LISA_KEY", "MAILFLARE_MCP_KEY", "AUTOPILOT_VAULT_KEY"];
 
-function install(home: string, env: Record<string, string>) {
-  const out = spawnSync(process.execPath, [INSTALLER, "install", "--home", home], {
+function install(home: string, env: Record<string, string>, extra: string[] = []) {
+  const out = spawnSync(process.execPath, [INSTALLER, "install", "--home", home, ...extra], {
     encoding: "utf8",
     env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", ...env },
   });
@@ -54,17 +55,15 @@ const files = (dir: string): string[] =>
 let home: string;
 let env: Record<string, string>;
 let job: Config;
-let inert: Config;
 let installOutput: string;
 
 before(() => {
   home = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
-  env = containerEnv();
+  env = launcherEnv();
   const run = install(home, env);
   installOutput = run.output;
   assert.equal(run.status, 0, run.output);
   job = parse(readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8")) as Config;
-  inert = parse(readFileSync(join(home, "config.yaml"), "utf8")) as Config;
 });
 
 after(() => rmSync(home, { recursive: true, force: true }));
@@ -99,13 +98,10 @@ test("the job profile turns off every built-in browser, computer-use and host-ac
   assert.equal(job["skills"]["creation_nudge_interval"], 0);
 });
 
-test("the job profile has no local terminal: the Docker backend without a socket, and every command denied", () => {
+test("the job profile has no local terminal: a throwaway container backend with nothing mounted, and every command denied", () => {
   assert.equal(job["terminal"]["backend"], "docker");
   assert.equal(job["terminal"]["docker_mount_cwd_to_workspace"], false);
   assert.deepEqual(job["terminal"]["docker_forward_env"], []);
-  // The agent container has no Docker socket, so even a re-enabled terminal could not run.
-  const compose = parse(readFileSync(join(root, "compose.yaml"), "utf8")) as Config;
-  for (const m of compose["services"]["agent"]["volumes"] as { source: string }[]) assert.doesNotMatch(m.source, /docker\.sock/);
 
   // Unattended: nothing waits for an answer for long, nothing is approved by default.
   const approvals = job["approvals"];
@@ -115,11 +111,11 @@ test("the job profile has no local terminal: the Docker backend without a socket
   assert.deepEqual(approvals["deny"], ["*"]);
 });
 
-test("MCP servers are the pipeline container over HTTP with the token, and Playwright, with a timeout that covers a cv command", () => {
+test("MCP servers are the pipeline process over HTTP with the token, and Playwright, with a timeout that covers a cv command", () => {
   assert.deepEqual(Object.keys(job["mcp_servers"]).sort(), ["pipeline", "playwright"]);
   const pipeline = job["mcp_servers"]["pipeline"];
-  // #52: the pipeline server is its own container, not a subprocess of Hermes.
-  assert.equal(pipeline["url"], "http://pipeline:8930/mcp");
+  // #52: the pipeline server is a process of its own (one state, one LISA proxy), not a subprocess of Hermes.
+  assert.equal(pipeline["url"], "http://127.0.0.1:8930/mcp");
   assert.deepEqual(pipeline["headers"], { Authorization: "Bearer ${AUTOPILOT_PIPELINE_TOKEN}" });
   assert.equal(pipeline["command"], undefined);
   assert.equal(pipeline["env"], undefined);
@@ -130,21 +126,20 @@ test("MCP servers are the pipeline container over HTTP with the token, and Playw
 
 test("Hermes reaches Playwright MCP only through the pipeline server's redacting proxy", () => {
   const playwright = job["mcp_servers"]["playwright"];
-  assert.equal(playwright["url"], "http://pipeline:8932/mcp");
+  assert.equal(playwright["url"], "http://127.0.0.1:8932/mcp");
   assert.equal(playwright["url"], env["PLAYWRIGHT_MCP_URL"]);
   assert.equal(new URL(playwright["url"]).host, env["AUTOPILOT_BROWSER_PROXY"]);
   assert.notEqual(new URL(playwright["url"]).host, new URL(env["AUTOPILOT_BROWSER_UPSTREAM"] as string).host);
   // The proxy cannot hide a password the page script reads back: those tools are left out.
   assert.deepEqual(playwright["tools"]["exclude"], ["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"]);
 
-  // Pointed at the browser container directly, or at anything but the proxy in the pipeline
-  // container, the installer refuses and writes nothing, even when AUTOPILOT_BROWSER_PROXY
-  // is changed to match.
+  // Pointed at Playwright MCP directly, or at anything but the proxy on the pipeline's host,
+  // the installer refuses and writes nothing, even when AUTOPILOT_BROWSER_PROXY is changed
+  // to match.
   const bypasses: Record<string, string>[] = [
-    ...["http://browser:8931/mcp", "http://browser:8932/mcp", "http://127.0.0.1:8931/mcp", "http://127.0.0.1:8932/mcp", "http://pipeline:8931/mcp"].map((url) => ({ PLAYWRIGHT_MCP_URL: url })),
-    { PLAYWRIGHT_MCP_URL: "http://browser:8931/mcp", AUTOPILOT_BROWSER_PROXY: "browser:8931" },
-    { PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp", AUTOPILOT_BROWSER_PROXY: "127.0.0.1:8932" },
-    { PLAYWRIGHT_MCP_URL: "http://browser:8932/mcp", AUTOPILOT_BROWSER_PROXY: "browser:8932" },
+    ...["http://127.0.0.1:8931/mcp", "http://localhost:8932/mcp", "http://127.0.0.1:8942/mcp", "http://browser:8932/mcp"].map((url) => ({ PLAYWRIGHT_MCP_URL: url })),
+    { PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8931/mcp", AUTOPILOT_BROWSER_PROXY: "127.0.0.1:8931" },
+    { PLAYWRIGHT_MCP_URL: "http://localhost:8932/mcp", AUTOPILOT_BROWSER_PROXY: "localhost:8932" },
   ];
   for (const bypass of bypasses) {
     const url = JSON.stringify(bypass);
@@ -164,30 +159,31 @@ test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling bac
   assert.equal(job["model"]["provider"], "lisa");
   assert.equal(job["model"]["default"], "lisa-pro");
   const lisa = job["providers"]["lisa"];
-  assert.equal(lisa["base_url"], "http://pipeline:4100/v1");
+  assert.equal(lisa["base_url"], "http://127.0.0.1:4100/v1");
   assert.equal(lisa["request_timeout_seconds"], 300);
   assert.equal(lisa["key_env"], undefined);
   assert.deepEqual(job["fallback_providers"], [{ provider: "lisa", model: "lisa-vision" }]);
   assert.deepEqual(Object.keys(job["providers"]), ["lisa"]);
 
-  // Pointed at LISA itself (which would need the key in the agent container), refused.
+  // Pointed at LISA itself (which would need the key in Hermes), refused.
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
     const run = install(other, { ...env, AUTOPILOT_MODEL_URL: "https://chat-1.ki-awz.iisys.de/api/v1" });
     assert.notEqual(run.status, 0);
-    assert.match(run.output, /LISA proxy in the pipeline container/);
+    assert.match(run.output, /LISA proxy on the pipeline's host/);
   } finally {
     rmSync(other, { recursive: true, force: true });
   }
 });
 
-test("the profile's .env holds the variables the profile references, from the container env, readable only by its owner", () => {
+test("the profile's .env holds the variables the profile references, from the launcher's env, readable only by its owner", () => {
   const path = join(home, "profiles/job-autopilot/.env");
   assert.equal(statSync(path).mode & 0o777, 0o600);
   // Exactly the ${NAME} references of mcp_servers, no other variable.
   assert.equal(readFileSync(path, "utf8"), `AUTOPILOT_PIPELINE_TOKEN=${env["AUTOPILOT_PIPELINE_TOKEN"]}\n`);
   assert.ok(!installOutput.includes(env["AUTOPILOT_PIPELINE_TOKEN"] as string));
   assert.equal(existsSync(join(home, ".env")), false, "the default profile gets no .env");
+  assert.equal(existsSync(join(home, "config.yaml")), false, "Harsh's own default profile is left alone");
 
   // The token changes on every `up`: the next start rewrites the file, and the mode stays.
   const rotated = { ...env, AUTOPILOT_PIPELINE_TOKEN: "rotated token with spaces" };
@@ -208,8 +204,8 @@ test("delegation: up to 8 children, depth 1, children auto-approve (the approval
   assert.equal(d["subagent_auto_approve"], true);
 });
 
-test("the agent container holds no LISA, Mailflare or vault secret; the token is written only as a reference", () => {
-  for (const secret of PIPELINE_SECRETS) assert.ok(!(secret in env), `the agent container receives ${secret}`);
+test("Hermes gets no LISA, Mailflare or vault secret; the token is written only as a reference", () => {
+  for (const secret of PIPELINE_SECRETS) assert.ok(!(secret in env), `the installer receives ${secret}`);
   assert.equal(job["mcp_servers"]["pipeline"]["headers"]["Authorization"], "Bearer ${AUTOPILOT_PIPELINE_TOKEN}");
   for (const file of files(home).filter((f) => !f.endsWith("/.env"))) {
     const text = readFileSync(file, "utf8");
@@ -231,51 +227,39 @@ test("the agent container holds no LISA, Mailflare or vault secret; the token is
   }
 });
 
-test("skills: the orchestration skill and the Resumes apply skill are linked read-only, never copied", () => {
-  assert.deepEqual(job["skills"]["external_dirs"], ["/opt/autopilot/hermes/skills", "/skills/resumes"]);
-  const compose = parse(readFileSync(join(root, "compose.yaml"), "utf8")) as Config;
-  const mount = (compose["services"]["agent"]["volumes"] as { source: string; target: string; read_only?: boolean }[])
-    .find((m) => m.target === "/skills/resumes/apply");
-  assert.ok(mount, "the apply skill is mounted");
-  assert.equal(mount.read_only, true);
-  assert.equal(mount.source, "${AUTOPILOT_APPLY_SKILL:-${AUTOPILOT_RESUMES_DIR}/.claude/skills/apply}");
-  assert.ok(!existsSync(join(home, "profiles/job-autopilot/skills/apply")), "the apply skill is not copied");
+test("skills: the launcher's read-only copies of the orchestration skill and the apply skill, nothing in the profile", () => {
+  assert.deepEqual(job["skills"]["external_dirs"], ["/repo/runs/hermes-skills/run", "/repo/runs/hermes-skills/resumes"]);
+  assert.ok(!existsSync(join(home, "profiles/job-autopilot/skills/apply")), "the apply skill is not copied into the profile");
   assert.ok(existsSync(join(root, "hermes/skills/job-autopilot-run/SKILL.md")));
   assert.ok(existsSync(join(home, "profiles/job-autopilot/SOUL.md")));
 });
 
-test("the default profile of the container is inert: no model, no tools, no MCP servers", () => {
-  assert.deepEqual(inert["platform_toolsets"]["cli"], []);
-  assert.deepEqual(inert["platform_toolsets"]["cron"], []);
-  assert.deepEqual(inert["mcp_servers"], {});
-  for (const name of HOST_ACTING) assert.ok((inert["agent"]["disabled_toolsets"] as string[]).includes(name), name);
-  assert.equal(inert["terminal"]["backend"], "docker");
-  assert.deepEqual(inert["approvals"]["deny"], ["*"]);
-  assert.equal(inert["model"], undefined);
-});
-
-test("the gateway serves the job profile, which the container writes at every start", () => {
-  const compose = parse(readFileSync(join(root, "compose.yaml"), "utf8")) as Config;
-  assert.deepEqual((compose["services"]["agent"]["command"] as string[]).slice(0, 3), ["-p", "job-autopilot", "serve"]);
-  const dockerfile = readFileSync(join(root, "docker/agent/Dockerfile"), "utf8");
-  assert.match(dockerfile, /COPY docker\/agent\/hermes-profile\.sh \/etc\/cont-init\.d\/03-job-autopilot-profile/);
-  const hook = readFileSync(join(root, "docker/agent/hermes-profile.sh"), "utf8");
-  assert.match(hook, /s6-setuidgid hermes node \/opt\/autopilot\/src\/hermes\/main\.ts install/);
-  // Installing again replaces the profile with the same content.
+test("the installer writes only its own profile, by name, and rewrites it the same way at every up", () => {
   const before = readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8");
   assert.equal(install(home, env).status, 0);
   assert.equal(readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8"), before);
+  // The acceptance run gets a profile of its own next to the real one.
+  const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
+  try {
+    const run = install(other, env, ["--profile", "job-autopilot-acceptance"]);
+    assert.equal(run.status, 0, run.output);
+    assert.deepEqual(readdirSync(other).sort(), ["profiles"]);
+    assert.deepEqual(readdirSync(join(other, "profiles")), ["job-autopilot-acceptance"]);
+    assert.notEqual(install(other, env, ["--profile", "../escape"]).status, 0);
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
 });
 
-test("outside Docker (development) the pipeline server is a stdio subprocess, its settings passed as references", () => {
+test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a stdio subprocess, its settings passed as references", () => {
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
     const local: Record<string, string> = {
       AUTOPILOT_APP: "/opt/autopilot",
       PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp",
-      AUTOPILOT_BROWSER_UPSTREAM: "http://browser:8931",
+      AUTOPILOT_BROWSER_UPSTREAM: "http://127.0.0.1:8931",
       AUTOPILOT_LISA_KEY: "fake-secret-lisa",
-      HTTPS_PROXY: "http://egress:3128",
+      HTTPS_PROXY: "http://proxy.example:3128",
     };
     const run = install(other, local);
     assert.equal(run.status, 0, run.output);

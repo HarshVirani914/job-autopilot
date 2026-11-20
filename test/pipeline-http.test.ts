@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -69,7 +70,7 @@ test("with the token, an MCP client lists and calls the pipeline tools over HTTP
       await again.close();
     }
   } finally {
-    await h.dispose();
+    await h.stop();
   }
 });
 
@@ -166,4 +167,39 @@ test("a call in flight keeps its session: opening many more sessions closes only
   assert.deepEqual(await held, { waitedSeconds: 2 });
   await busy.call("get_status");
   await assert.rejects(idle.call("get_status"), /expired session/);
+});
+
+/** A raw request with any Host header (fetch does not let a caller set one). */
+function rawPost(url: string, headers: Record<string, string>): Promise<number> {
+  const u = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = request({ host: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: { "content-type": "application/json", ...headers } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on("error", reject);
+    req.end(JSON.stringify(INITIALIZE));
+  });
+}
+
+test("a request from a web page is refused before the token is looked at: an Origin header, a cross-site fetch, or a foreign Host (DNS rebinding)", async () => {
+  const h = new PipelineHarness({}, { transport: "http" });
+  try {
+    await h.start();
+    const url = h.url as string;
+    const auth = { Authorization: `Bearer ${h.token}` };
+    const pages: Record<string, string>[] = [{ origin: "https://evil.example" }, { origin: "null" }, { "sec-fetch-site": "cross-site" }];
+    for (const headers of pages) {
+      const res = await post(url, INITIALIZE, { ...auth, ...headers });
+      assert.equal(res.status, 403, JSON.stringify(headers));
+      assert.match(await res.text(), /Requests from web pages are refused/);
+    }
+    const port = new URL(url).port;
+    assert.equal(await rawPost(url, { ...auth, host: `evil.example:${port}` }), 403);
+    assert.equal(await rawPost(url, { ...auth, host: `localhost:${port}`, accept: "application/json, text/event-stream" }), 200);
+    // Hermes and Node's fetch send no Origin: the token decides, as before.
+    assert.equal((await post(url, INITIALIZE, auth)).status, 200);
+  } finally {
+    await h.dispose();
+  }
 });

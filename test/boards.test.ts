@@ -9,9 +9,9 @@
 // through a fake Playwright MCP.
 
 import assert from "node:assert/strict";
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -418,11 +418,12 @@ describe("browser proxy job-board rules", () => {
 
   type AgentBrowser = ((name: string, args?: Record<string, unknown>) => Promise<{ isError: boolean; text: string }>) & { tools: () => Promise<string[]> };
 
-  async function proxied(t: TestContext): Promise<AgentBrowser> {
+  async function proxied(t: TestContext, extra: Record<string, string> = {}): Promise<AgentBrowser> {
     const port = await freePort();
     const root = tempDir(t, "autopilot-proxy-");
     await kit.startServer({
       ...boardEnv(t),
+      ...extra,
       AUTOPILOT_VAULT: join(root, "vault.age"),
       AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
       AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
@@ -455,6 +456,54 @@ describe("browser proxy job-board rules", () => {
     }
     assert.deepEqual(fake.calls, [], "nothing reached the browser");
     assert.equal((await browser("browser_snapshot")).isError, false);
+  });
+
+  test("on every site only files under the staging folder are uploaded (no other path, no .., no link out of it) and only http(s) pages opened", async (t) => {
+    const staging = tempDir(t, "autopilot-staging-");
+    const outside = tempDir(t, "autopilot-private-");
+    writeFileSync(join(outside, "passport.pdf"), "private");
+    mkdirSync(join(staging, "job-1"));
+    writeFileSync(join(staging, "job-1", "cv.pdf"), "cv");
+    symlinkSync(join(outside, "passport.pdf"), join(staging, "job-1", "linked.pdf"));
+    const browser = await proxied(t, { AUTOPILOT_STAGING: staging });
+    await browser("browser_navigate", { url: "https://job-boards.greenhouse.io/mockco/jobs/1001" });
+    fake.uploaded.length = 0;
+    for (const path of [join(outside, "passport.pdf"), join(staging, "..", basename(outside), "passport.pdf"), join(staging, "job-1", "linked.pdf"), "job-1/cv.pdf", staging]) {
+      const res = await browser("browser_file_upload", { paths: [join(staging, "job-1", "cv.pdf"), path] });
+      assert.equal(res.isError, true, path);
+      assert.match(res.text, /Only the job's own staged files/, path);
+    }
+    assert.deepEqual(fake.uploaded, [], "nothing outside the staging folder reached the browser");
+    assert.equal((await browser("browser_file_upload", { paths: [join(staging, "job-1", "cv.pdf")] })).isError, false);
+    assert.deepEqual(fake.uploaded, [[join(staging, "job-1", "cv.pdf")]]);
+
+    // Nor is a local file, or a browser page, ever opened.
+    for (const url of [`file://${join(outside, "passport.pdf")}`, "FILE:///etc/passwd", "chrome://settings/passwords", "view-source:file:///etc/hosts", "javascript:alert(1)"]) {
+      const res = await browser("browser_navigate", { url });
+      assert.equal(res.isError, true, url);
+      assert.match(res.text, /Only http and https pages are opened/, url);
+    }
+    assert.equal((await browser("browser_navigate", { url: "about:blank" })).isError, false);
+  });
+
+  test("the browser proxy refuses requests from web pages, so no site open on the Mac can drive the agent's Chrome", async (t) => {
+    const port = await freePort();
+    const root = tempDir(t, "autopilot-proxy-");
+    await kit.startServer({
+      ...boardEnv(t),
+      AUTOPILOT_VAULT: join(root, "vault.age"),
+      AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
+      AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
+      AUTOPILOT_BROWSER_PROXY: `127.0.0.1:${port}`,
+    });
+    fake.calls.length = 0;
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", origin: "https://evil.example" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "browser_navigate", arguments: { url: "https://evil.example" } } }),
+    });
+    assert.equal(res.status, 403);
+    assert.deepEqual(fake.calls, [], "nothing reached the browser");
   });
 
   test("with no job applied to through Easy Apply, LinkedIn stays read only: no Easy Apply, typing, messaging or connecting", async (t) => {

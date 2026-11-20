@@ -1,4 +1,4 @@
-// The vault (spec "Secrets and the vault"): an age-encrypted YAML file in a Docker volume
+// The vault (spec "Secrets and the vault"): an age-encrypted YAML file (runs/vault.age)
 // with one entry per site, the login email, a generated 24-character password and the
 // date it was created. It is encrypted to the recipient of the age identity in
 // AUTOPILOT_VAULT_KEY, so Harsh can open it with `age -d -i <key> vault.age`.

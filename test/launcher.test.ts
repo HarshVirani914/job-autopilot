@@ -1,12 +1,13 @@
-// The Mac launcher (scripts/autopilot.sh, issue #20) driven as Harsh runs it, with
-// stand-ins for `security`, `docker` and `caffeinate` on PATH: the stand-ins record what
-// the launcher hands them, so the tests check that Keychain secrets reach `docker
-// compose` as environment variables only, are never printed or put on a command line,
-// and that the Mac is kept awake until the end of the run window.
+// The Mac launcher (scripts/autopilot.sh) driven as Harsh runs it, with stand-ins for
+// `security`, `node`, `hermes`, `curl` and `caffeinate` on PATH. The `node` stand-in
+// records each process the launcher starts (its arguments and its AUTOPILOT_*, MAILFLARE_*,
+// MOCK_* and PLAYWRIGHT_* environment) and then stays up like a server, so the tests check
+// which process gets which Keychain secret, that no secret is printed or put on a command
+// line, and that the Mac is kept awake until the end of the run window.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -18,9 +19,6 @@ const SECRETS: Record<string, string> = {
   "job-autopilot.lisa": "AUTOPILOT_LISA_KEY",
   "job-autopilot.mailflare": "MAILFLARE_MCP_KEY",
   "job-autopilot.vault": "AUTOPILOT_VAULT_KEY",
-  "job-autopilot.gateway": "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
-  "job-autopilot.gateway-session": "HERMES_DASHBOARD_BASIC_AUTH_SECRET",
-  "job-autopilot.vnc": "VNC_PASSWORD",
 };
 const fakeSecret = (service: string): string => `s3cret-${service.replace(/\W/g, "-")}-value`;
 
@@ -31,26 +29,29 @@ svc=""; while [ $# -gt 0 ]; do [ "$1" = -s ] && svc="$2"; shift; done
 for m in $KEYCHAIN_MISSING; do [ "$m" = "$svc" ] && exit 44; done
 printf 's3cret-%s-value\\n' "$(printf '%s' "$svc" | sed 's/[^A-Za-z0-9_]/-/g')"
 `,
-  // One JSON line per call: argv and the environment the launcher passed.
-  docker: `#!/bin/bash
-node -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), env:Object.fromEntries(${JSON.stringify(
-    [...Object.values(SECRETS), "AUTOPILOT_PIPELINE_TOKEN", "AUTOPILOT_RESUMES_DIR", "CV_PLAYWRIGHT_VERSION"],
-  )}.map(k=>[k,e[k]??null]))}))' -- "$@" >> "$DOCKER_LOG"
-# Answers for the stale-network check: compose's resolved config, and the project's agent
-# network (DOCKER_AGENT_NETWORK: "name|attached containers|subnet"; unset means none).
-case " $* " in
-  *" config "*) printf 'networks:\\n  agent:\\n    ipam:\\n      config:\\n        - subnet: 10.252.52.0/28\\n          ip_range: 10.252.52.8/29\\n' ;;
-  *" network ls "*) [ -n "$DOCKER_AGENT_NETWORK" ] && echo "\${DOCKER_AGENT_NETWORK%%|*}" ;;
-  *" network inspect "*) r="\${DOCKER_AGENT_NETWORK#*|}"; echo "\${r%%|*} \${r#*|} " ;;
-  *" network rm "*) [ -z "$DOCKER_NETWORK_RM_FAILS" ] || exit 1 ;;
+  // The version check, the collect CLI (run for real: the test repository has a stand-in),
+  // and every other script: one JSON line, then a server stays up, a one-shot command exits.
+  node: `#!/bin/bash
+[ "$1" = -p ] && { echo 26; exit 0; }
+case "$1" in */collect/main.ts|src/collect/main.ts) exec "$REAL_NODE" "$@" ;; esac
+"$REAL_NODE" -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), cwd:process.cwd(), env:Object.fromEntries(Object.entries(e).filter(([k])=>/^(AUTOPILOT_|MAILFLARE_|MOCK_|PLAYWRIGHT_)/.test(k)))}))' -- "$@" >> "$NODE_LOG"
+case "$1" in
+  */pipeline/main.ts|*/acceptance/pipeline.ts|*/review/main.ts|*/cli.js|*/mock-site/main.ts|*/mailflare-main.ts) exec sleep 30 ;;
 esac
+exit 0
+`,
+  hermes: `#!/bin/bash
+"$REAL_NODE" -e 'console.log(JSON.stringify({argv:process.argv.slice(1)}))' -- "$@" >> "$HERMES_LOG"
+`,
+  curl: `#!/bin/bash
+printf 401
 `,
   caffeinate: `#!/bin/bash
 echo "$*" >> "$CAFFEINATE_LOG"
 `,
 };
 
-type DockerCall = { argv: string[]; env: Record<string, string | null> };
+type Call = { argv: string[]; cwd: string; env: Record<string, string> };
 
 type Setup = { repo: string; resumes: string; stubs: string; tmp: string };
 
@@ -59,14 +60,20 @@ function setup(): Setup {
   const repo = join(tmp, "job-autopilot");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   copyFileSync(join(root, "scripts/autopilot.sh"), join(repo, "scripts/autopilot.sh"));
+  cpSync(join(root, "hermes/skills"), join(repo, "hermes/skills"), { recursive: true });
+  mkdirSync(join(repo, "node_modules/@playwright/mcp"), { recursive: true });
+  writeFileSync(join(repo, "node_modules/@playwright/mcp/cli.js"), "");
+  mkdirSync(join(repo, "web/dist"), { recursive: true });
+  writeFileSync(join(repo, "web/dist/index.html"), "");
+  mkdirSync(join(tmp, "Applications/Google Chrome.app"), { recursive: true });
   const resumes = join(tmp, "Resumes");
-  for (const dir of ["profile", "stories", "library", "config", "cv/node_modules/playwright", "applications"]) {
+  for (const dir of ["profile", "stories", "library", "config", "cv/node_modules", "applications"]) {
     mkdirSync(join(resumes, dir), { recursive: true });
   }
   writeFileSync(join(resumes, "library/provisional.yml"), "items: []\n");
+  writeFileSync(join(resumes, "cv/build.mjs"), "// cv\n");
   mkdirSync(join(resumes, ".claude/skills/apply"), { recursive: true });
   writeFileSync(join(resumes, ".claude/skills/apply/SKILL.md"), "---\nname: apply\n---\n");
-  writeFileSync(join(resumes, "cv/node_modules/playwright/package.json"), '{\n  "name": "playwright",\n  "version": "1.2.3"\n}\n');
   const stubs = join(tmp, "bin");
   mkdirSync(stubs);
   for (const [name, body] of Object.entries(STUBS)) {
@@ -77,71 +84,147 @@ function setup(): Setup {
 }
 
 function launch(s: Setup, args: string[], env: Record<string, string> = {}) {
+  const read = (f: string): string => (existsSync(join(s.tmp, f)) ? readFileSync(join(s.tmp, f), "utf8") : "");
+  for (const f of ["node.log", "hermes.log", "caffeinate.log"]) rmSync(join(s.tmp, f), { force: true });
   const out = spawnSync("bash", [join(s.repo, "scripts/autopilot.sh"), ...args], {
     encoding: "utf8",
     env: {
       PATH: `${s.stubs}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
       HOME: s.tmp,
       USER: "harsh",
+      REAL_NODE: process.execPath,
       AUTOPILOT_RESUMES_DIR: s.resumes,
-      DOCKER_LOG: join(s.tmp, "docker.log"),
+      NODE_LOG: join(s.tmp, "node.log"),
+      HERMES_LOG: join(s.tmp, "hermes.log"),
       CAFFEINATE_LOG: join(s.tmp, "caffeinate.log"),
       KEYCHAIN_MISSING: "",
       ...env,
     },
   });
-  const read = (f: string): string => (existsSync(join(s.tmp, f)) ? readFileSync(join(s.tmp, f), "utf8") : "");
   // caffeinate is started in the background; give it a moment to record its arguments.
-  if (out.status === 0) {
+  if (out.status === 0 && args[0] === "up") {
     for (let i = 0; i < 40 && !read("caffeinate.log"); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   }
-  const docker = read("docker.log").split("\n").filter(Boolean).map((l) => JSON.parse(l) as DockerCall);
-  return { status: out.status, output: out.stdout + out.stderr, docker, caffeinate: read("caffeinate.log").trim() };
+  const lines = (f: string) => read(f).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  return {
+    status: out.status,
+    output: out.stdout + out.stderr,
+    node: lines("node.log") as Call[],
+    hermes: (lines("hermes.log") as { argv: string[] }[]).map((c) => c.argv),
+    caffeinate: read("caffeinate.log").trim(),
+  };
 }
 
-test("up passes every Keychain secret to docker compose as an environment variable, never on a command line or in the output", () => {
+const script = (c: Call): string => c.argv[0] ?? "";
+const started = (calls: Call[], suffix: string): Call => {
+  const call = calls.find((c) => script(c).endsWith(suffix));
+  assert.ok(call, `${suffix} was started: ${calls.map(script).join(", ")}`);
+  return call;
+};
+
+function cleanup(s: Setup): void {
+  launch(s, ["down"]);
+  launch(s, ["acceptance-down"]);
+  spawnSync("chmod", ["-R", "u+w", s.tmp]);
+  rmSync(s.tmp, { recursive: true, force: true });
+}
+
+test("up starts the browser, the pipeline and the review UI as processes; only the pipeline gets the Keychain secrets", () => {
   const s = setup();
   try {
-    mkdirSync(join(s.repo, "runs/collected"), { recursive: true });
-    writeFileSync(join(s.repo, "runs/collected/collected.json.gz"), "");
     const run = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00" });
     assert.equal(run.status, 0, run.output);
 
-    const up = run.docker.find((c) => c.argv.includes("up"));
-    assert.ok(up, "docker compose up was called");
-    assert.deepEqual(up.argv.slice(-4), ["up", "--detach", "--build", "--wait"]);
-    for (const [service, variable] of Object.entries(SECRETS)) assert.equal(up.env[variable], fakeSecret(service));
-    assert.equal(up.env["AUTOPILOT_RESUMES_DIR"], s.resumes);
-    assert.equal(up.env["CV_PLAYWRIGHT_VERSION"], "1.2.3");
+    const browser = started(run.node, "/node_modules/@playwright/mcp/cli.js");
+    assert.ok(browser.argv.includes("--browser") && browser.argv.includes("chrome"), "the Mac's own Chrome");
+    assert.equal(browser.argv[browser.argv.indexOf("--host") + 1], "127.0.0.1");
+    assert.equal(browser.argv[browser.argv.indexOf("--port") + 1], "8931");
+    assert.equal(browser.argv[browser.argv.indexOf("--user-data-dir") + 1], join(s.repo, "runs/browser-profile"));
+    assert.equal(browser.cwd, join(s.repo, "runs/staging"), "uploads come from the staging folder");
 
-    // The collected set is copied into the state volume after the stack is up, by a
-    // call that no longer carries the secrets.
-    const cp = run.docker.find((c) => c.argv.includes("cp"));
-    assert.ok(cp, "the collected set is copied in");
-    assert.equal(cp.argv.at(-1), "pipeline:/data/state/collected/collected.json.gz");
-    for (const variable of Object.values(SECRETS)) assert.equal(cp.env[variable], null);
-    assert.equal(cp.env["AUTOPILOT_PIPELINE_TOKEN"], null);
+    const pipeline = started(run.node, "src/pipeline/main.ts");
+    for (const [service, variable] of Object.entries(SECRETS)) assert.equal(pipeline.env[variable], fakeSecret(service));
+    assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8930");
+    assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8932");
+    assert.equal(pipeline.env["AUTOPILOT_BROWSER_UPSTREAM"], "http://127.0.0.1:8931");
+    assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
+    assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://chat-1.ki-awz.iisys.de/api");
+    assert.equal(pipeline.env["AUTOPILOT_RESUMES"], s.resumes);
+    assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
+    assert.equal(pipeline.env["AUTOPILOT_VAULT"], join(s.repo, "runs/vault.age"));
 
-    // A fresh pipeline token for each `up` (#52), never printed or on a command line.
-    const token = up.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
+    // A fresh pipeline token for each `up` (#52): to the pipeline and the Hermes profile only.
+    const token = pipeline.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
     assert.match(token, /^[0-9a-f]{64}$/);
-    assert.ok(!run.output.includes(token), "token printed");
-    for (const call of run.docker) assert.ok(!call.argv.join(" ").includes(token), "token on a command line");
-    const again = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00" });
-    const next = again.docker.filter((c) => c.argv.includes("up")).at(-1)?.env["AUTOPILOT_PIPELINE_TOKEN"];
+    const profile = started(run.node, "src/hermes/main.ts");
+    assert.deepEqual(profile.argv.slice(1), ["install", "--home", join(s.tmp, ".hermes"), "--profile", "job-autopilot"]);
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp");
+    assert.equal(profile.env["PLAYWRIGHT_MCP_URL"], "http://127.0.0.1:8932/mcp", "Hermes reaches Playwright only through the browser proxy");
+    // Read-only copies of both skills, so Hermes's skill_manage cannot change them.
+    assert.equal(profile.env["AUTOPILOT_RUN_SKILLS"], join(s.repo, "runs/hermes-skills/run"));
+    assert.equal(profile.env["AUTOPILOT_APPLY_SKILLS"], join(s.repo, "runs/hermes-skills/resumes"));
+    const applyCopy = join(s.repo, "runs/hermes-skills/resumes/apply/SKILL.md");
+    assert.equal(readFileSync(applyCopy, "utf8"), "---\nname: apply\n---\n");
+    assert.ok(!lstatSync(join(s.repo, "runs/hermes-skills/resumes/apply")).isSymbolicLink());
+    assert.equal(statSync(applyCopy).mode & 0o222, 0, "the apply skill copy is read-only");
+    assert.equal(statSync(join(s.repo, "runs/hermes-skills/run/job-autopilot-run/SKILL.md")).mode & 0o222, 0);
+
+    // Every other process gets no secret at all.
+    for (const call of run.node.filter((c) => c !== pipeline)) {
+      for (const variable of Object.values(SECRETS)) assert.equal(call.env[variable], undefined, `${script(call)} gets ${variable}`);
+      if (call !== profile) assert.equal(call.env["AUTOPILOT_PIPELINE_TOKEN"], undefined, `${script(call)} gets the token`);
+    }
+    const review = started(run.node, "src/review/main.ts");
+    assert.equal(review.env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:6090");
+    assert.equal(review.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
+    assert.equal(review.env["AUTOPILOT_NOVNC_URL"], "");
+
+    // Never printed, never on a command line.
+    for (const secret of [token, ...Object.keys(SECRETS).map(fakeSecret)]) {
+      assert.ok(!run.output.includes(secret), "a secret was printed");
+      for (const call of run.node) assert.ok(!call.argv.join(" ").includes(secret), `a secret on ${script(call)}'s command line`);
+    }
+
+    // A second `up` refuses while the processes run; after `down` it starts with a new token.
+    const twice = launch(s, ["up", "--no-fetch"]);
+    assert.equal(twice.status, 1);
+    assert.match(twice.output, /already running.*down first/);
+    const down = launch(s, ["down"]);
+    assert.equal(down.status, 0, down.output);
+    for (const name of ["pipeline", "browser", "review"]) assert.ok(!existsSync(join(s.repo, `runs/services/${name}.pid`)), name);
+    const again = launch(s, ["up", "--no-fetch"]);
+    assert.equal(again.status, 0, again.output);
+    const next = started(again.node, "src/pipeline/main.ts").env["AUTOPILOT_PIPELINE_TOKEN"];
     assert.match(next ?? "", /^[0-9a-f]{64}$/);
     assert.notEqual(next, token);
 
-    for (const service of Object.keys(SECRETS)) {
-      assert.ok(!run.output.includes(fakeSecret(service)), `${service} printed`);
-      for (const call of run.docker) assert.ok(!call.argv.join(" ").includes(fakeSecret(service)), `${service} on a command line`);
-    }
-
     // 21:30 to 07:00 is 9.5 hours.
     assert.equal(run.caffeinate, "-i -m -s -t 34200");
-    assert.ok(existsSync(join(s.repo, "documents")), "an empty documents/ folder is created for the read-only mount");
+    assert.ok(existsSync(join(s.repo, "documents")), "an empty documents/ folder is created");
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
+  }
+});
+
+test("run starts tonight's run through Hermes in the job-autopilot profile, live or dry", () => {
+  const s = setup();
+  try {
+    const before = launch(s, ["run", "live"]);
+    assert.equal(before.status, 1);
+    assert.match(before.output, /up first/);
+
+    assert.equal(launch(s, ["up", "--no-fetch"]).status, 0);
+    const run = launch(s, ["run", "live"]);
+    assert.equal(run.status, 0, run.output);
+    // Hermes runs in the background: wait for its whole line.
+    const logged = (): boolean => existsSync(join(s.tmp, "hermes.log")) && readFileSync(join(s.tmp, "hermes.log"), "utf8").endsWith("\n");
+    for (let i = 0; i < 80 && !logged(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const hermes = readFileSync(join(s.tmp, "hermes.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]);
+    assert.deepEqual(hermes.at(-1), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q", "Start a live run now."]);
+    assert.equal(launch(s, ["run", "tonight"]).status, 2);
+  } finally {
+    cleanup(s);
   }
 });
 
@@ -158,7 +241,7 @@ if (args[0] === "collect") writeFileSync(args[args.indexOf("--out") + 1], "set")
 `);
 }
 
-test("up collects the public boards on the Mac when the fetched set is missing or stale, completes a fresh one, and copies it in", () => {
+test("up collects the public boards on the Mac when the fetched set is missing or stale, and completes a fresh one", () => {
   const s = setup();
   try {
     fakeCollection(s);
@@ -172,7 +255,7 @@ test("up collects the public boards on the Mac when the fetched set is missing o
       `collect --out ${set}.new --previous ${set}`,
     ]);
     assert.equal(readFileSync(set, "utf8"), "set");
-    assert.ok(run.docker.some((c) => c.argv.includes("cp")), "the collected set is copied in");
+    launch(s, ["down"]);
 
     // A fresh set is completed on the Mac: the sources it skipped or could not read are
     // read here, with the set the Mac had before as the previous one.
@@ -182,6 +265,7 @@ test("up collects the public boards on the Mac when the fetched set is missing o
     assert.equal(again.status, 0, again.output);
     assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", `fresh ${set}`, `complete ${set} --previous ${prev}`]);
     assert.equal(readFileSync(prev, "utf8"), "set");
+    launch(s, ["down"]);
 
     // When the set is stale, the local collection starts from the Mac's previous set.
     rmSync(log);
@@ -189,7 +273,7 @@ test("up collects the public boards on the Mac when the fetched set is missing o
     assert.equal(stale.status, 0, stale.output);
     assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["fetch", `fresh ${set}`, `collect --out ${set}.new --previous ${prev}`]);
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
   }
 });
 
@@ -199,148 +283,118 @@ test("up keeps the Mac awake until --until, rolling over to the next day", () =>
     const run = launch(s, ["up", "--no-fetch", "--until", "23:00"], { AUTOPILOT_CLOCK: "23:30:00" });
     assert.equal(run.status, 0, run.output);
     assert.equal(run.caffeinate, "-i -m -s -t 84600");
+    launch(s, ["down"]);
     const bad = launch(s, ["up", "--no-fetch", "--until", "7am"]);
     assert.notEqual(bad.status, 0);
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
   }
 });
 
 test("up refuses to start when a Keychain entry is missing, and names it", () => {
   const s = setup();
   try {
-    const run = launch(s, ["up", "--no-fetch"], { KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.gateway" });
+    const run = launch(s, ["up", "--no-fetch"], { KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.vault" });
     assert.equal(run.status, 1);
-    assert.match(run.output, /job-autopilot\.mailflare job-autopilot\.gateway/);
-    assert.equal(run.docker.length, 0);
+    assert.match(run.output, /job-autopilot\.mailflare job-autopilot\.vault/);
+    assert.equal(run.node.length, 0, "nothing started");
     assert.equal(run.caffeinate, "");
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
   }
 });
 
-test("up refuses to start when a mount source is missing, rather than letting Docker create it", () => {
+test("up refuses to start when a Resumes folder, the apply skill or Chrome is missing", () => {
   const s = setup();
   try {
     rmSync(join(s.resumes, "library/provisional.yml"));
     const run = launch(s, ["up", "--no-fetch"]);
     assert.equal(run.status, 1);
     assert.match(run.output, /provisional\.yml/);
-    assert.equal(run.docker.length, 0);
+    assert.equal(run.node.length, 0);
 
-    // The apply skill the Hermes job profile links in (#27) is checked the same way.
     writeFileSync(join(s.resumes, "library/provisional.yml"), "items: []\n");
     rmSync(join(s.resumes, ".claude/skills/apply"), { recursive: true });
     const noSkill = launch(s, ["up", "--no-fetch"]);
     assert.equal(noSkill.status, 1);
     assert.match(noSkill.output, /no apply skill at .*\.claude\/skills\/apply/);
-    assert.equal(noSkill.docker.length, 0);
+    assert.equal(noSkill.node.length, 0);
+
+    mkdirSync(join(s.resumes, ".claude/skills/apply"), { recursive: true });
+    writeFileSync(join(s.resumes, ".claude/skills/apply/SKILL.md"), "---\nname: apply\n---\n");
+    rmSync(join(s.tmp, "Applications"), { recursive: true });
+    if (!existsSync("/Applications/Google Chrome.app")) {
+      const noChrome = launch(s, ["up", "--no-fetch"]);
+      assert.equal(noChrome.status, 1);
+      assert.match(noChrome.output, /Google Chrome not found/);
+    }
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
   }
 });
 
-test("stop halts the run inside the pipeline container, without reading the Keychain or stopping the stack", () => {
+test("stop halts the run from the state database, without reading the Keychain or stopping the processes", () => {
   const s = setup();
   try {
     const run = launch(s, ["stop"], { KEYCHAIN_MISSING: Object.keys(SECRETS).join(" ") });
     assert.equal(run.status, 0, run.output);
-    assert.equal(run.docker.length, 1);
-    const argv = run.docker[0]?.argv ?? [];
-    assert.deepEqual(argv.slice(argv.indexOf("exec")), ["exec", "-T", "pipeline", "node", "/opt/autopilot/src/review/stop.ts"]);
+    assert.equal(run.node.length, 1);
+    assert.deepEqual(run.node[0]?.argv, ["src/review/stop.ts"]);
+    assert.equal(run.node[0]?.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(run.caffeinate, "");
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
   }
 });
 
-test("up removes an old agent network whose subnet differs from compose's, when nothing is attached to it", () => {
-  const s = setup();
-  try {
-    const run = launch(s, ["up", "--no-fetch"], { DOCKER_AGENT_NETWORK: "job-autopilot_agent|0|172.19.0.0/16" });
-    assert.equal(run.status, 0, run.output);
-    assert.match(run.output, /Removing the stale network job-autopilot_agent/);
-    const calls = run.docker.map((c) => c.argv.join(" "));
-    const rm = calls.findIndex((c) => c.endsWith("network rm job-autopilot_agent"));
-    const up = calls.findIndex((c) => / up --detach/.test(c));
-    assert.ok(rm >= 0, `the network was removed: ${calls.join(" | ")}`);
-    assert.ok(rm < up, "before docker compose up");
-  } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
-  }
-});
-
-test("up refuses, naming `down`, when an old agent network still has containers attached", () => {
-  const s = setup();
-  try {
-    const run = launch(s, ["up", "--no-fetch"], { DOCKER_AGENT_NETWORK: "job-autopilot_agent|2|172.19.0.0/16" });
-    assert.equal(run.status, 1);
-    assert.match(run.output, /job-autopilot_agent.*172\.19\.0\.0\/16.*10\.252\.52\.0\/28.*scripts\/autopilot\.sh down/s);
-    assert.ok(!run.docker.some((c) => c.argv.includes("rm") || c.argv.includes("up")), "nothing removed or started");
-  } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
-  }
-});
-
-test("up leaves an agent network that already has compose's subnet, and starts when there is none", () => {
-  const s = setup();
-  try {
-    const same = launch(s, ["up", "--no-fetch"], { DOCKER_AGENT_NETWORK: "job-autopilot_agent|3|10.252.52.0/28" });
-    assert.equal(same.status, 0, same.output);
-    assert.ok(!same.docker.some((c) => c.argv.includes("rm")));
-    assert.ok(same.docker.some((c) => c.argv.includes("up")));
-    const none = launch(s, ["up", "--no-fetch"]);
-    assert.equal(none.status, 0, none.output);
-    assert.ok(!none.docker.some((c) => c.argv.includes("rm")));
-  } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
-  }
-});
-
-test("acceptance runs its own compose project on scratch copies, without the Mailflare key, then starts Hermes and the checker", () => {
+test("acceptance runs its own processes on other ports on a scratch Resumes copy, without the Mailflare key, then Hermes and the checker", () => {
   const s = setup();
   try {
     writeFileSync(join(s.resumes, "applications/tracker.yml"), "- company: Real\n");
     writeFileSync(join(s.resumes, "library/provisional.yml"), "items: [real]\n");
-    // The acceptance stack never needs the real Mailflare key.
+    // The acceptance run never needs the real Mailflare key.
     const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "job-autopilot.mailflare" });
     assert.equal(run.status, 0, run.output);
-
-    // Every compose call names the acceptance project and the override file.
-    const compose = run.docker.filter((c) => c.argv[0] === "compose");
-    for (const c of compose) {
-      assert.equal(c.argv[c.argv.indexOf("-p") + 1], "job-autopilot-acceptance");
-      assert.ok(c.argv.some((a) => a.endsWith("/compose.acceptance.yaml")));
-    }
-    const verbs = compose.map((c) => c.argv.find((a) => ["down", "up", "exec"].includes(a)));
-    assert.deepEqual(verbs, ["down", "up", "exec", "exec", "exec"], "a fresh stack, the profile wait, Hermes, then the checker");
-    const wait = compose[2]?.argv ?? [];
-    assert.deepEqual(wait.slice(wait.indexOf("exec")), [
-      "exec", "-T", "agent", "test", "-f", "/opt/data/profiles/job-autopilot/config.yaml", "-a", "-f", "/opt/data/profiles/job-autopilot/.env",
-    ]);
-    assert.ok(compose[0]?.argv.includes("--volumes"), "the acceptance project's volumes only");
-    const up = compose[1];
-    assert.equal(up?.env["MAILFLARE_MCP_KEY"], null);
-    assert.equal(up?.env["AUTOPILOT_LISA_KEY"], fakeSecret("job-autopilot.lisa"));
-
-    const hermes = compose[3]?.argv ?? [];
-    assert.deepEqual(hermes.slice(hermes.indexOf("exec"), hermes.indexOf("-q")), [
-      "exec", "-T", "-u", "hermes", "-e", "HOME=/opt/data", "agent", "hermes", "-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run",
-    ]);
-    assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
-    const check = compose[4]?.argv ?? [];
-    assert.deepEqual(check.slice(check.indexOf("exec")), ["exec", "-T", "review", "node", "/opt/autopilot/src/acceptance/check-main.ts"]);
-
-    // Scratch copies; the real files are left alone.
     const scratch = join(s.repo, "runs/acceptance");
-    assert.equal(readFileSync(join(scratch, "applications/tracker.yml"), "utf8"), "- company: Real\n");
-    assert.equal(readFileSync(join(scratch, "library/provisional.yml"), "utf8"), "items: [real]\n");
-    assert.ok(existsSync(join(scratch, "applications/tracker.md")));
+
+    const pipeline = started(run.node, "src/acceptance/pipeline.ts");
+    assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8940");
+    assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8942");
+    assert.equal(pipeline.env["AUTOPILOT_LISA_KEY"], fakeSecret("job-autopilot.lisa"));
+    assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], "acceptance-mailflare-key");
+    assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "http://127.0.0.1:4320/mcp");
+    assert.equal(pipeline.env["AUTOPILOT_GREENHOUSE_BOARDS"], "http://127.0.0.1:4319/greenhouse");
+    assert.equal(pipeline.env["AUTOPILOT_RESUMES"], join(scratch, "resumes"));
+    assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(scratch, "state.db"));
+    assert.equal(pipeline.env["AUTOPILOT_ANSWERS"], join(scratch, "answers.yml"));
+    assert.equal(started(run.node, "src/mock-site/main.ts").env["MOCK_SITE_LOCAL_LINKS"], "1");
+    started(run.node, "src/mock-site/mailflare-main.ts");
+    const browser = started(run.node, "/cli.js");
+    assert.equal(browser.argv[browser.argv.indexOf("--user-data-dir") + 1], join(scratch, "browser-profile"));
+    assert.equal(started(run.node, "src/review/main.ts").env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:6091");
+    const profile = started(run.node, "src/hermes/main.ts");
+    assert.equal(profile.argv.at(-1), "job-autopilot-acceptance");
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8940/mcp");
+
+    const hermes = run.hermes.at(-1) ?? [];
+    assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "job-autopilot-acceptance", "chat", "-Q", "-s", "job-autopilot-run"]);
+    assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
+    const check = started(run.node, "src/acceptance/check-main.ts");
+    assert.deepEqual(check.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml")]);
+
+    // Scratch copies; the real files are left alone. cv/ is a copy (its scripts find the
+    // repository from their own path), only its node_modules is linked.
+    assert.equal(readFileSync(join(scratch, "resumes/applications/tracker.yml"), "utf8"), "- company: Real\n");
+    assert.equal(readFileSync(join(scratch, "resumes/library/provisional.yml"), "utf8"), "items: [real]\n");
+    assert.ok(!lstatSync(join(scratch, "resumes/cv")).isSymbolicLink());
+    assert.ok(existsSync(join(scratch, "resumes/cv/build.mjs")));
+    assert.ok(lstatSync(join(scratch, "resumes/cv/node_modules")).isSymbolicLink());
+    assert.match(readFileSync(join(scratch, "answers.yml"), "utf8"), /acc-work-authorization/);
 
     const live = launch(s, ["acceptance", "--live"]);
     assert.equal(live.status, 0, live.output);
-    assert.match(live.docker.filter((c) => c.argv.includes("hermes")).at(-1)?.argv.at(-1) ?? "", /^Start a live run now\./);
+    assert.match(live.hermes.at(-1)?.at(-1) ?? "", /^Start a live run now\./);
   } finally {
-    rmSync(s.tmp, { recursive: true, force: true });
+    cleanup(s);
   }
 });

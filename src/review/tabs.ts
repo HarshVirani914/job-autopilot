@@ -1,7 +1,7 @@
 // The review UI's view of the browser's tabs (issue #24). It talks to Playwright MCP in
-// the browser container directly, in a session of its own: with --shared-browser-context
-// every session sees the same tabs, so it can find the tab a flagged job was left in,
-// bring it to the front for noVNC and put up the your-turn banner. Its answers never
+// directly, in a session of its own: with --shared-browser-context every session sees the
+// same tabs, so it can find the tab a flagged job was left in, bring it to the front and
+// put up the your-turn banner. Its answers never
 // reach an agent, and it never reads a page's text, so the vault proxy is not in the way.
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";

@@ -1,5 +1,5 @@
 // Starts the mock application site: `npm run mock-site`. MOCK_SITE_PORT (default 4319)
-// and MOCK_SITE_HOST (default 127.0.0.1; 0.0.0.0 inside Docker) set where it listens.
+// and MOCK_SITE_HOST (default 127.0.0.1) set where it listens.
 // MOCK_SITE_LIST_UNLISTED=1 lists every job-board posting in the search results, and
 // MOCK_SITE_LOCAL_LINKS=1 points job-board links to a mocked ATS at the site's own flows;
 // the acceptance run (docs/acceptance.md) sets both.
