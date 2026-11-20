@@ -68,7 +68,7 @@ export function registerAnswerTools(server: McpServer, store: RunStore, config: 
     {
       title: "Get a personal field",
       description:
-        "Resolve a personal form field from application_details in Harsh's profile: street, postal_code, city, country, nationality, salutation (in the form's lang), salary_expectation (for the job's role_type: werkstudent, internship or full-time) or date_of_birth. The date of birth is given only when the form requires it (withheld otherwise: leave the field empty). A field the profile leaves empty, or a role type without a salary expectation, is unknown: leave it for Harsh. Works with or without a run.",
+        "Resolve a personal form field from application_details in Harsh's profile: street, postal_code, city, country, nationality, salutation (in the form's lang), salary_expectation (for the job's role_type: werkstudent, internship or full-time) or date_of_birth; first_name, last_name, email and phone from the personal block; school, degree (both in the form's lang, English by default), field_of_study and graduation_date (expected) of the current, in-progress degree from the education block. The date of birth is given only when the form requires it (withheld otherwise: leave the field empty). A field the profile leaves empty, or a role type without a salary expectation, is unknown: leave it for Harsh. Works with or without a run.",
       inputSchema: { field: z.enum(PERSONAL_FIELDS), required, lang, role_type: roleType },
       outputSchema: personalOutput,
       annotations: { readOnlyHint: true },

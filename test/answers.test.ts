@@ -270,6 +270,27 @@ describe("get_personal_field", () => {
     ]);
   });
 
+  test("school, degree and graduation date come from the in-progress degree in the education block, in the form's language", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const asks = [
+      { field: "school" },
+      { field: "degree" },
+      { field: "school", lang: "de" },
+      { field: "degree", lang: "de" },
+      { field: "graduation_date" },
+      { field: "field_of_study" },
+    ];
+    const got = await Promise.all(asks.map((a) => personal({ ...a, required: true })));
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "Hof University of Applied Sciences", "education.institution"],
+      ["answered", "Master of Science in AI & Robotics", "education.degree"],
+      ["answered", "Hochschule Hof, Bayern", "education.institution_de"],
+      ["answered", "M.Sc. AI and Robotics", "education.degree_de"],
+      ["answered", "2027-05", "education.expected_graduation"],
+      ["unknown", null, "education.field_of_study"],
+    ]);
+  });
+
   test("address parts and nationality come from application_details", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     assert.deepEqual(await personal({ field: "street", required: true }), {
