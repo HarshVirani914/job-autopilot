@@ -49,7 +49,9 @@ open; call `complete_phase` with the `phase` you finished, then `get_status` to 
    limit; an idle tailor only costs calls. They work at the same time.
 3. When every task has returned, call `get_status`. If the run is still in phase
    discovery or selection, finish those steps yourself (as in the browser brief). If
-   selected jobs are left, delegate tailoring tasks again. Then `gate_jobs`, and
+   selected jobs are left (`get_status` with `states` `["selected"]`; this is what a
+   `browser-1` that stopped after waiting for stopped tailors means), delegate tailoring
+   tasks again. Then `gate_jobs`, and
    `complete_phase` tailoring. If released jobs are left, delegate `browser-1` again with
    only its applying loop. Then the next round (below).
 
@@ -69,9 +71,10 @@ Tailoring brief:
 > `job-autopilot-run` skill, section "Tailoring one job", and the Resumes `apply` skill
 > for the judgement rules. Loop: `next_job` with `agent` `<name>`; when `job` is null
 > and `wait` is null, stop and report how many jobs you finished; when `wait` is set
-> (discovery still running, or LISA busy), ask `next_job` again at once (see Waiting);
-> after 3 answers in a row with `job` null, stop and report "idle": the caller finishes
-> the earlier phases and delegates you again. Report job ids and outcomes.
+> (discovery still running, or LISA busy), ask `next_job` again at once (see Waiting).
+> Never stop while `wait` is set, however many empty answers came: jobs may still be
+> selected, and a tailor that left early would leave them untouched. Report job ids and
+> outcomes.
 
 Browser brief:
 
@@ -80,7 +83,8 @@ Browser brief:
 > to one job". First read the job boards. Then loop:
 > 1. `gate_jobs`, then `next_application` with `agent` `browser-1`.
 > 2. A job: apply to it, then go to 1.
-> 3. `job` and `wait` both null: stop and report.
+> 3. `job` and `wait` both null: stop and report (say if `get_status` shows jobs still
+>    `selected`: their tailors have stopped).
 > 4. `wait` set: if `get_status` says the run is in phase discovery, call
 >    `start_discovery` (it starts nothing while reading and goes on after a restart);
 >    when its `state` is not reading, `complete_phase` discovery, `select_jobs`, and
