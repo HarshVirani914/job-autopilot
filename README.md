@@ -228,7 +228,7 @@ queued or running; when there is none and the newest set is `FETCH_MAX_AGE_HOURS
 minutes; `FETCH_DISPATCH=0` turns this off) and waits for that, up to
 `FETCH_WAIT_MINUTES` (default 30) in all. Then it downloads the newest set to
 `runs/collected/collected.json.gz` with Harsh's own `gh` login on the host, so no GitHub
-token enters the Docker stack. The launcher then reads on the Mac every source the set
+token reaches the processes the agents use. The launcher then reads on the Mac every source the set
 did not read completely, the skipped Workday boards first among them
 (`npm run collect -- complete FILE --previous FILE`); the set keeps its collection time.
 A default `run_discovery` stores each source the set read
@@ -312,7 +312,7 @@ test night does not mark postings as already handled. If the script fails, the j
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
-Skipping a queued job in the morning review sets its tracker row to `Skipped` through the same script (`node cv/tracker.mjs set {folder} Skipped`), which rewrites `tracker.yml` and `tracker.md`, so the review container mounts those two files read-write (not the `applications/` directory). The row is written before the decision, so if the script fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
+Skipping a queued job in the morning review sets its tracker row to `Skipped` through the same script (`node cv/tracker.mjs set {folder} Skipped`), which rewrites `tracker.yml` and `tracker.md`, so the review UI writes only those two files of `applications/`. The row is written before the decision, so if the script fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
 
 ### Document staging
 
@@ -444,10 +444,10 @@ a job's application back.
 ### Needs-you handoff and the review UI
 
 A flagged job waits in the review UI's needs-you queue (`npm run review`, or the
-`review` container on `http://127.0.0.1:6090`) with its reason, the screenshot and the
+`scripts/autopilot.sh up`, on `http://127.0.0.1:6090`) with its reason, the screenshot and the
 page it stopped on. **Resolve** takes the job's browser tab over: when the tab is still
 open (the agent opens every job in a new tab and leaves a flagged one open) it is brought
-to the front for noVNC with a "your turn" banner; when it is gone the job is released with
+to the front in the Chrome window with a "your turn" banner; when it is gone the job is released with
 a refill request, `next_application` hands it out first with `handoff.mode` `refill`, and
 the agent fills the recorded form values up to the blocking page and calls `hand_over`,
 which puts the job back in needs-you with the banner up. While Harsh holds a tab, the
@@ -455,17 +455,17 @@ browser proxy answers every agent browser call with a refusal and `next_applicat
 waits (`wait.reason` `held`). **Done** takes the banner down, hands the tab back and
 releases the job with `handoff.mode` `continue` and the page Harsh left it on; the agent
 takes it first and finishes from that page. **Stop** (or `scripts/autopilot.sh stop`,
-which runs `src/review/stop.ts` in the pipeline container) stops the run: every run tool and
+which runs `src/review/stop.ts`) stops the run: every run tool and
 every agent browser call is refused until `resume_run`.
 
 When a job needs Harsh while the run window is not open (Harsh is likely awake), the
-pipeline server posts a chat message with the reason, the noVNC link and the review link
+pipeline server posts a chat message with the reason, where the browser is and the review link
 through `AUTOPILOT_CHAT_COMMAND`, a shell command that gets the message on its stdin
 (the Hermes adapter plugs in there); without it the message goes to the server's log.
 
 The review UI is a small JSON API (`src/review/server.ts`) and a React app built with
 shadcn/ui and Tailwind in [`web/`](web/) (`npm run build:web` builds it into `web/dist`).
-It listens on loopback (or the internal Docker network), answers only to the host names
+It listens on loopback, answers only to the host names
 it is reached by, takes actions only as same-origin JSON requests and never reads the
 vault.
 
@@ -496,10 +496,9 @@ The review UI's other views are the morning review (issue #25):
 - **Tracker history.** The tracker's rows (read only), the employer replies with interview
   invites called out, and the provisional decisions.
 
-In Docker the review container mounts, besides the state volume, the Resumes `cv`
-(read-only) and `library` (read-write, for the promote command), the tracker file
-(read-only) and the repository's `answers.yml` (read-write); the pipeline container reads
-the same `answers.yml` read-only. The agent container mounts none of them (#52).
+The review UI reads the state database, the Resumes `cv` scripts and tracker, and writes
+`library` (through the promote command) and the repository's `answers.yml`; Hermes reads
+none of them (#52).
 
 ### Accounts and verification mail
 
@@ -537,8 +536,8 @@ tool result or log line holds a password.
 **The browser proxy.** Playwright's page snapshots show the value of every text field,
 password fields included, so the agent would read a password in its first snapshot
 after `fill_password`. The agent harness therefore reaches Playwright MCP only through
-the pipeline server's browser proxy (`AUTOPILOT_BROWSER_PROXY`, default `127.0.0.1:8932`;
-`pipeline:8932` in the Docker stack, in front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://browser:8931`). It passes every request
+the pipeline server's browser proxy (`AUTOPILOT_BROWSER_PROXY`, default `127.0.0.1:8932`,
+in front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://127.0.0.1:8931`). It passes every request
 through and replaces each vault password with `<secret>` in every answer, event streams
 included. It also remembers the browser session the agent works in, and `fill_password`
 presses the keys in that session, so they go to the agent's own tab and the answers come
@@ -841,7 +840,7 @@ its model provider, so every model call passes the controller, whatever the harn
   comma list, default `lisa-pro,lisa-flash`) that LISA has, image calls to the first of
   `AUTOPILOT_LISA_VISION_MODELS` (default `lisa-vision`). Without the lists the chains are
   `AUTOPILOT_LISA_MODEL` (default `lisa-pro`) then `lisa-flash`, and
-  `AUTOPILOT_LISA_VISION_MODEL` (default `lisa-vision`). compose passes all four. Whatever
+  `AUTOPILOT_LISA_VISION_MODEL` (default `lisa-vision`). The launcher passes the two lists. Whatever
   model the harness names, the proxy sends the call to its chain's working model: the
   vision chain when the name is in it, the text chain otherwise. When LISA answers a model
   with 400 or 404 "Model not found", the call goes to the next model, and the run keeps
@@ -858,7 +857,7 @@ model chains (`models.text` and `models.vision`: chain, active model, models not
 the run summary names the models in use.
 Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
 
-### Over HTTP (the pipeline container)
+### Over HTTP (the pipeline process)
 
 With `AUTOPILOT_PIPELINE_LISTEN` (host:port) the server serves MCP over Streamable HTTP at
 `http://host:port/mcp` instead of stdio (#52). Every request must carry
@@ -871,36 +870,34 @@ database, LISA controller and browser proxy, as each stdio subprocess did.
 
 ## Hermes adapter
 
-The agent container's gateway serves a Hermes profile, `job-autopilot`, that the
-container writes at every start (`src/hermes/main.ts`, from a cont-init hook): Harsh
-starts, resumes, stops or checks the night from a chat in Hermes.app connected to the
-gateway, and the `job-autopilot-run` skill
+`scripts/autopilot.sh up` writes a Hermes profile, `job-autopilot`, into the Mac's own
+Hermes home (`~/.hermes/profiles/job-autopilot`, from `src/hermes/main.ts`; nothing else
+there is touched). Harsh starts the night with `scripts/autopilot.sh run live` (or from a
+chat in Hermes.app in that profile), and the `job-autopilot-run` skill
 ([`hermes/skills/`](hermes/skills/job-autopilot-run/SKILL.md)) drives the run through the
 pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
-time. It starts a dry run unless Harsh asks for a live one.
+time. From a chat it starts a dry run unless Harsh asks for a live one.
 
 - **Model**: LISA through the pipeline's LISA proxy (the first model of each chain,
   `lisa-pro` falling back to `lisa-vision`, which the proxy maps to the chain's working
   model; 300 s per call); the profile holds no key.
-- **Tools**: the pipeline server (the pipeline container over HTTP, with the launcher's
-  bearer token) and Playwright MCP through the pipeline's browser proxy, nothing else. Every built-in Hermes toolset that drives a browser, the
-  desktop, a terminal, files, code, the web, memory or other services is disabled, for
-  delegated agents too; the installer refuses a Playwright URL that bypasses the proxy
-  (over HTTP: anything but the proxy in the pipeline container) and a model URL that is
-  not the pipeline's LISA proxy.
+- **Tools**: the pipeline server (its own process over HTTP, with the launcher's bearer
+  token) and Playwright MCP through the pipeline's browser proxy, nothing else. Every
+  built-in Hermes toolset that drives a browser, the desktop, a terminal, files, code, the
+  web, memory or other services is disabled, for delegated agents too; the installer
+  refuses a Playwright URL that bypasses the proxy (over HTTP: anything but the proxy on
+  the pipeline's host) and a model URL that is not the pipeline's LISA proxy.
 - **Approvals**: nothing is approved by default, every terminal command is denied, and
   a prompt nobody answers is denied after 30 s. Delegated agents auto-approve
   (`subagent_auto_approve: true`, as the spec says) so none stalls on a prompt; the deny
   rule and the disabled toolsets bind them just the same.
 - **Skills**: the orchestration skill from this repository and the Resumes apply skill,
-  bind-mounted read-only from `Resumes/.claude/skills/apply`, never copied.
-- The container's default profile is written inert (no model, tools or MCP servers).
+  as read-only copies the launcher makes at every `up` (`runs/hermes-skills/`), so
+  Hermes's `skill_manage` cannot change them; edit the originals.
 
-[`docs/hermes.md`](docs/hermes.md) records each setting, what was verified against
-Hermes 0.23.1 (all built-in browser and computer-use tools can be disabled; Keychain
-secrets reach the pipeline container through the launcher's environment, never the agent
-container) and how. `test/hermes-profile.test.ts` checks the profile the
-installer writes from the container's environment.
+[`docs/hermes.md`](docs/hermes.md) records each setting and what was verified against
+Hermes. `test/hermes-profile.test.ts` checks the profile the installer writes from the
+launcher's environment.
 
 ## Mock application site
 
@@ -910,66 +907,65 @@ on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mai
 `/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
 order, review versus success page, hidden duplicate Submit, step cap) has a flow that
 exercises it. The flows and the inspection API are described in
-[`docs/mock-site.md`](docs/mock-site.md); the acceptance run against it in Docker in
+[`docs/mock-site.md`](docs/mock-site.md); the acceptance run against it in
 [`docs/acceptance.md`](docs/acceptance.md).
 
-## Docker stack
+## Running on the Mac
 
-Everything the agents can touch runs in the Docker stack in [`compose.yaml`](compose.yaml),
-started on the Mac by the launcher:
+Everything runs as plain processes on the Mac, started by the launcher, all on
+127.0.0.1 only; there is no Docker:
 
 ```bash
-bash scripts/keychain-setup.sh gateway   # once: Hermes.app's sign-in to the gateway
-bash scripts/keychain-setup.sh vnc       # once: the noVNC password
-scripts/autopilot.sh up                  # collected set, build, start, keep the Mac awake until 07:00
-scripts/autopilot.sh check               # egress rules in the pipeline container, isolation of the agent
-scripts/autopilot.sh stop                # stop the run now (as the review UI's Stop button)
-scripts/autopilot.sh down                # stop; volumes are kept
+scripts/autopilot.sh up        # collected set, start the processes, keep the Mac awake until 07:00
+scripts/autopilot.sh run live  # start tonight's run through Hermes (or `run dry`)
+scripts/autopilot.sh status    # which processes run
+scripts/autopilot.sh stop      # stop the run now (as the review UI's Stop button)
+scripts/autopilot.sh down      # stop every process; state in runs/ is kept
 ```
 
-| Container | Runs | Network | Host files |
-| --- | --- | --- | --- |
-| `agent` | `hermes -p job-autopilot serve` on 9119, nothing else | `agent` (the pipeline only) and `gateway` (the ingress forwarder); no egress | the Resumes apply skill read-only |
-| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932, Node and the `Resumes/cv` scripts (Playwright Chromium, poppler) | `agent` at a fixed address (10.252.52.2), the only one it listens on; `outbound` to `egress`; `browser` to Playwright MCP | Resumes `profile`, `stories`, `library`, `config`, `cv` read-only; `applications` and `library/provisional.yml` read-write; `documents/` and `answers.yml` read-only |
-| `egress` | Squid: TLS to LISA and Mailflare only ([`docker/egress/allowlist.txt`](docker/egress/allowlist.txt)), checked by CONNECT host and TLS SNI | `outbound` (the pipeline only) and internet | none |
-| `browser` | Google Chrome headed on Xvfb with its own sandbox on ([`docker/browser/seccomp.json`](docker/browser/seccomp.json): Docker's default profile plus `clone`/`unshare` for namespaces), Playwright MCP at `http://browser:8931/mcp` (the agent reaches it only through the pipeline's browser proxy; it shares no network with the agent), noVNC at `http://127.0.0.1:6080/vnc.html` (password, own-origin WebSockets only) | `browser` and internet | none; profile in a volume, staged uploads read-only at `/staging` |
-| `review` | the review UI on 6090 with the morning review (the pipeline image, its own process; no secrets, no vault) | `browser` and `review` (its forwarder) | Resumes `cv` and the tracker file read-only, `library` and `answers.yml` read-write (#25); the state volume |
-| `ingress`, `review-ingress` | forward `127.0.0.1:9119` to the gateway and `127.0.0.1:6090` to the review UI | internal and a published bridge | none |
+| Process | Runs | Secrets |
+| --- | --- | --- |
+| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the `Resumes/cv` scripts | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
+| `browser` | Playwright MCP on 8931, driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
+| `review` | the review UI on 6090 with the morning review | none |
+| Hermes | the Mac's own Hermes Agent in the `job-autopilot` profile | the pipeline token, in the profile's `.env` (0600) |
 
-Docker volumes hold Hermes data (`/opt/data`, agent), the run state, logs and run
-summaries (`/data/state`, written by the pipeline, the review UI and `autopilot.sh stop`,
-which runs in the pipeline container), the vault (`/data/vault`) and the staged uploads (`/staging`,
-shared read-only with the browser), all three in the pipeline container, and the Chrome
-profile. The launcher reads the LISA, Mailflare, vault and gateway secrets from the login
-Keychain (`security find-generic-password`) and passes them to `docker compose` as
-environment variables: LISA, Mailflare and vault go to the pipeline container only, the
-gateway sign-in to the agent container only, the noVNC password to the browser container
-only. Each `up` also generates a random pipeline token (`AUTOPILOT_PIPELINE_TOKEN`, not a
-Keychain secret) that the agent and pipeline containers share, so `docker inspect` of the
-agent container shows no LISA, Mailflare or vault secret.
-`AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
+Pid files and logs are in `runs/services/`; the state database, run summaries, proof,
+logs, staged uploads and the vault are in `runs/`. The launcher reads the LISA,
+Mailflare and vault secrets from the login Keychain (`security find-generic-password`)
+and exports them to the pipeline process only; each `up` also generates a random
+pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
+get. `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
 `AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
 
-The pipeline container reaches LISA and Mailflare only, and the agent container nothing
-but the pipeline, so the job boards are never read from either. Before starting the stack, `up` fetches the newest collected set (dispatching
-a collection first when the newest is 3 or more hours old) and reads the sources it
-skipped or could not read on the Mac (`npm run collect -- complete`); when the set is
-missing or more than 12 hours old (`npm run collect -- fresh FILE`), it reads every
-public board on the Mac with the same adapters (`npm run collect -- collect`, Node 26
-on the Mac) instead. The set the Mac had before is kept as
-`runs/collected/previous.json.gz` for first-seen times and reusable details. Then `up`
-copies the set into the state volume. The check that a posting is still open
-right before applying happens in the browser container, which visits the posting anyway.
+Before starting the processes, `up` fetches the newest collected set (dispatching a
+collection first when the newest is 3 or more hours old) and reads the sources it skipped
+or could not read on the Mac (`npm run collect -- complete`); when the set is missing or
+more than 12 hours old (`npm run collect -- fresh FILE`), it reads every public board on
+the Mac with the same adapters (`npm run collect -- collect`) instead. The set the Mac had
+before is kept as `runs/collected/previous.json.gz` for first-seen times and reusable
+details.
+
+What keeps the agent contained without Docker: Hermes has no terminal, file, code, web or
+browser tool of its own (every such toolset is disabled and every approval denied), it
+reaches Chrome only through the redacting browser proxy, which uploads only files under
+the staging folder (links followed, on every site) and opens only http(s) pages, its
+skills are read-only copies, and it never holds the LISA, Mailflare or vault keys. The
+pipeline, the LISA proxy and the browser proxy refuse any request from a web page (an
+`Origin` or cross-site `Sec-Fetch-Site` header, or a Host that is not their own address,
+as in DNS rebinding), so no site open in a browser on the Mac can use them. What Docker added and this setup does not have: a network
+allowlist for the pipeline and a Chrome that cannot see the Mac's files.
 
 ## Acceptance run
 
-`scripts/autopilot.sh acceptance [--live]` runs real Hermes on real LISA in the Docker
-stack against the mock application site instead of real postings: a stack of its own
-(`compose.acceptance.yaml`, project `job-autopilot-acceptance`, fresh volumes) with the
-mock site and a fake Mailflare, discovery reading the mock site's APIs, and scratch
-copies of the Resumes `applications/` folder and `library/provisional.yml`. When Hermes
-is done, `scripts/autopilot.sh acceptance-check` prints pass or fail per criterion from
-the mock site's records and the pipeline state. See [`docs/acceptance.md`](docs/acceptance.md).
+`scripts/autopilot.sh acceptance [--live]` runs real Hermes on real LISA against the mock
+application site instead of real postings: processes of their own on other ports (review
+on 6091), the mock site and a fake Mailflare, its own Chrome profile and state, discovery
+reading the mock site's APIs, a Hermes profile of its own (`job-autopilot-acceptance`),
+and a scratch copy of the Resumes folders under `runs/acceptance`. When Hermes is done,
+`scripts/autopilot.sh acceptance-check` prints pass or fail per criterion from the mock
+site's records and the pipeline state; `acceptance-down` stops its processes. See
+[`docs/acceptance.md`](docs/acceptance.md).
 
 ## Credits
 
@@ -997,12 +993,6 @@ the mock site's records and the pipeline state. See [`docs/acceptance.md`](docs/
 - The runbook format in `runbooks/` (success detection, upload order, Submit-button and
   CAPTCHA notes per application system) is modelled on the site notes the AIHawk
   project published; no code or text was copied.
-
-- `docker/browser/seccomp.json` is Docker's default seccomp profile from
-  [moby/profiles](https://github.com/moby/profiles) (`seccomp/default.json` at tag
-  `seccomp/v0.3.0`), Apache License 2.0 (The Moby Project), with one rule
-  added: `clone` and `unshare` are allowed without `CAP_SYS_ADMIN`, so Chrome can create
-  the namespaces its sandbox uses.
 
 - The Greenhouse, Lever, Ashby, SmartRecruiters and Workday CXS adapters
   (`src/discovery/greenhouse.ts`, `lever.ts`, `ashby.ts`, `smartrecruiters.ts`,

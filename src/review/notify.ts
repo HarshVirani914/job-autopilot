@@ -1,6 +1,6 @@
 // The Hermes chat message for a block outside the run window (issue #24, spec story 58):
-// when a job needs Harsh while he is awake, he gets a message with the noVNC link and
-// the review page, so he can solve it right away.
+// when a job needs Harsh while he is awake, he gets a message saying where the browser is,
+// with the link to the review page, so he can solve it right away.
 //
 // The message goes through a ChatNotifier. Hermes 0.23.1 has one supported way for a
 // process to post a message: `hermes send --to <platform[:chat]>`, which delivers to a
@@ -22,13 +22,13 @@ export interface ChatNotifier {
 }
 
 export interface ChatLinks {
-  /** noVNC on the Mac, for example http://127.0.0.1:6080/vnc.html. */
+  /** A remote view of the browser (noVNC), when there is one; empty when Chrome runs on the Mac itself. */
   novnc: string;
   /** The review UI on the Mac, for example http://127.0.0.1:6090/. */
   review: string;
 }
 
-export const defaultChatLinks: ChatLinks = { novnc: "http://127.0.0.1:6080/vnc.html", review: "http://127.0.0.1:6090/" };
+export const defaultChatLinks: ChatLinks = { novnc: "", review: "http://127.0.0.1:6090/" };
 
 /** Runs `command` with `sh -c` for every message, the text on its stdin. Never waits for it. */
 export class CommandNotifier implements ChatNotifier {
@@ -87,7 +87,7 @@ export function needsYouMessage(event: NeedsYouEvent, links: ChatLinks): string 
   const head = event.kind === "your-turn" ? `Your turn: the form for ${job} is refilled up to where it stopped.` : `${job} needs you.`;
   const lines = [head, `Reason: ${event.reason}`];
   if (event.url) lines.push(`Page: ${event.url}`);
-  lines.push(`Browser (noVNC): ${links.novnc}`, `Review: ${links.review}`);
+  lines.push(links.novnc ? `Browser (noVNC): ${links.novnc}` : "Browser: the Chrome window on the Mac", `Review: ${links.review}`);
   return `${lines.join("\n")}\n`;
 }
 

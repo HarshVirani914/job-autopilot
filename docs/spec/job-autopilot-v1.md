@@ -176,6 +176,13 @@ All capability (files, browser, secrets, mail) lives inside Docker containers ex
 
 ### Containers
 
+> **Superseded (2026-11-20):** the Docker stack was removed to cut the overhead on an 8 GB
+> Mac. Everything now runs as plain processes on the Mac (`scripts/autopilot.sh`; README,
+> "Running on the Mac"). Kept from this section: the secrets reach the pipeline process
+> only, Hermes has no host-acting toolsets and reaches Chrome only through the redacting
+> browser proxy, and the browser proxy uploads only staged files. Given up: the egress
+> allowlist and the container file isolation (stories 72, 75 and 76).
+
 - **Agent container**: runs `hermes serve` with a dedicated `job-autopilot` profile, the pipeline MCP server and Node with the `Resumes/cv/` scripts. It sits on an internal Docker network. An egress proxy container allows outbound traffic only to LISA and Mailflare.
 - **Browser container**: real Chrome on a virtual display (Xvfb) with a persistent profile volume, `@playwright/mcp` exposed over HTTP to the agent network, and noVNC for Harsh. It has open internet access and no bind mounts from the host disk.
 - Mounts into the agent container: `Resumes/{profile, stories, library, config, cv}` read-only; `Resumes/applications/` read-write; `Resumes/library/provisional.yml` read-write; `job-autopilot/documents/` read-only. Docker volumes hold the vault, the run state and logs, and Hermes data.
