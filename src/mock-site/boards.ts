@@ -309,7 +309,7 @@ function jobPage(site: "linkedin" | "xing", p: BoardPosting, req: Request, prefi
     }
     case "easy-apply":
       // The button opens the modal; data-href is the page it shows then (/apply/).
-      apply = `<button type="button" data-apply="easy-apply" data-href="${esc(`${prefix}/jobs/view/${p.id}/apply/?openSDUIApplyFlow=true`)}" aria-label="Easy Apply to ${esc(p.title)} at ${esc(p.company)}">Easy Apply</button>`;
+      apply = `<button type="button" data-apply="easy-apply" data-href="${esc(`${prefix}/jobs/view/${p.id}/apply/?openSDUIApplyFlow=true`)}" onclick="location.href=this.dataset.href" aria-label="Easy Apply to ${esc(p.title)} at ${esc(p.company)}">Easy Apply</button>`;
       break;
     case "board":
     case "redirect":
