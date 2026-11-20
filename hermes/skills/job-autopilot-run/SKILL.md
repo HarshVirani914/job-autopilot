@@ -146,7 +146,9 @@ not click it yet. Then `classify_landing` with only the job id; fill nothing bef
 - Easy Apply (`linkedin-easy-apply`): only now click the posting's Easy Apply button, and
   walk the modal step by step as the runbook says: contact fields from the personal
   fields, the job's own staged CV uploaded with `browser_file_upload` (never a CV LinkedIn
-  has stored, even when it is ticked), the staged letter where the modal asks for one,
+  has stored, even when it is ticked; the modal does not show the chosen file until you go
+  on, so after `browser_file_upload` click Next and check the file name on the review
+  step instead of retrying or flagging), the staged letter where the modal asks for one,
   `resolve_questions` before filling any question, and on the review step
   `ready_to_submit` (it reads the review itself and wants the staged CV's file name).
   The browser lets you act on LinkedIn only inside this posting's modal: never message,
@@ -182,8 +184,9 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    included): the answer bank matches the page's own wording, so a shortened question
    looks unknown. If any comes back unknown the job is flagged; move on to the next job.
 5. On a page with an upload slot, upload first: the staged files with `browser_file_upload`
-   in the runbook's order, then click the page's own Upload button if it has one (choosing
-   a file alone may send nothing), then a fresh snapshot, and only then fill the page's fields
+   in the runbook's order, then, on a portal page with a separate Upload button next to the
+   file field (Workday's My Experience), click it (choosing a file alone sends nothing there),
+   then a fresh snapshot, and only then fill the page's fields
    (an upload may parse the CV and clear what was already filled, so nothing goes in
    before it, and never in the same call). Fill fields with `browser_type`,
    `browser_fill_form`, `browser_select_option` and `browser_click`. `staging.warnings` lists curated documents that were missing and left out: if
