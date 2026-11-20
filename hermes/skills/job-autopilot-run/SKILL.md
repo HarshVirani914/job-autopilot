@@ -176,12 +176,14 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    then `fill_password` (you never see or type the password). After signing up or when the
    site sends a code, `get_verification` with `since` the time you submitted, and open
    only the link it returns. If the site refuses the address, `use_reserve_address` once.
-4. Before filling anything, `resolve_questions` with every screening question on the
+4. On every page `record_step` comes first, before `resolve_questions` or anything else
+   on it: the step cap is checked there. Before filling anything, `resolve_questions` with every screening question on the
    form, each worded exactly as the page shows it (numbers, prefixes and brackets
    included): the answer bank matches the page's own wording, so a shortened question
    looks unknown. If any comes back unknown the job is flagged; move on to the next job.
 5. On a page with an upload slot, upload first: the staged files with `browser_file_upload`
-   in the runbook's order, then a fresh snapshot, and only then fill the page's fields
+   in the runbook's order, then click the page's own Upload button if it has one (choosing
+   a file alone may send nothing), then a fresh snapshot, and only then fill the page's fields
    (an upload may parse the CV and clear what was already filled, so nothing goes in
    before it, and never in the same call). Fill fields with `browser_type`,
    `browser_fill_form`, `browser_select_option` and `browser_click`. `staging.warnings` lists curated documents that were missing and left out: if
