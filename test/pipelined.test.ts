@@ -177,6 +177,32 @@ describe("the pipelined run", () => {
     assert.deepEqual(await kit.ok("next_application", { agent: "browser-1" }).then((d) => [d["job"], d["wait"]]), [null, null]);
   });
 
+  test("the applying agent stops waiting once selected jobs sit with no tailor drafting them", async (t) => {
+    const { env } = applyingEnv(t);
+    await kit.startServer({
+      ...env,
+      AUTOPILOT_SEARCH: searchConfig(t, [MOCKCO], { batch_size: 2, early_select_score: 0 }),
+      AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
+      AUTOPILOT_TAILOR_GONE_SECONDS: "1",
+    });
+    await kit.ok("start_run", { dry_run: true });
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    await kit.ok("start_discovery");
+    await discoveryUntil((d) => d.state === "done");
+    for (const phase of ["discovery", "selection"]) await kit.ok("complete_phase", { phase });
+
+    // Just selected: a tailor may be about to take them, so the applying agent keeps waiting.
+    const early = await kit.ok("next_application", { agent: "browser-1" });
+    assert.equal((early["wait"] as { reason: string }).reason, "upstream");
+    // No tailor came: its loop ends, so the caller can delegate tailors again.
+    await new Promise((r) => setTimeout(r, 1300));
+    assert.deepEqual(await kit.ok("next_application", { agent: "browser-1" }).then((d) => [d["job"], d["wait"]]), [null, null]);
+    // A tailor that has taken a job is alive: the applying agent waits for its draft.
+    await kit.ok("next_job", { agent: "tailor-1" });
+    const again = await kit.ok("next_application", { agent: "browser-1" });
+    assert.equal((again["wait"] as { reason: string }).reason, "upstream");
+  });
+
   test("next_job holds an empty answer while discovery is open, then returns it", async (t) => {
     const { env } = applyingEnv(t);
     await kit.startServer({
