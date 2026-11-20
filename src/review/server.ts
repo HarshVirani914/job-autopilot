@@ -40,6 +40,7 @@ import {
   VAULT_VIEW,
   type MorningConfig,
 } from "./morning.ts";
+import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
 import { buildSummary } from "./summary.ts";
 import type { TabControl } from "./tabs.ts";
 
@@ -56,6 +57,8 @@ export interface ReviewOptions {
   hosts?: string[];
   /** The morning review's files and commands; without it those views answer 503. */
   morning?: MorningConfig;
+  /** How Apply now starts Hermes (#102); without it Apply now is refused. */
+  applyNow?: ApplyNowConfig;
   now?: () => Date;
 }
 
@@ -114,8 +117,17 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "POST" && job?.[2] === "resolve") {
       return send(res, 200, { ...(await resolve(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""))), novncUrl: opts.novncUrl });
     }
-    if (method === "POST" && job?.[2] === "done") return send(res, 200, await done(opts.store, opts.tabs, decodeURIComponent(job[1] ?? "")));
+    if (method === "POST" && job?.[2] === "done") {
+      const note = body["note"];
+      if (note !== undefined && note !== null && typeof note !== "string") throw new ReviewError(400, "note is text.");
+      return send(res, 200, await done(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""), note ?? null));
+    }
     if (method === "POST" && path === "/api/stop") return send(res, 200, { run: stop(opts.store) });
+    if (method === "GET" && path === "/api/status") return send(res, 200, liveStatus(opts.store, opts.applyNow ?? null));
+    if (method === "POST" && path === "/api/apply-now") {
+      const started = applyNow(opts.store, opts.applyNow ?? null);
+      return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null) });
+    }
     const morning = await morningRoute(opts, method, path, url, body);
     if (morning !== undefined) return send(res, 200, morning);
     return send(res, 404, { error: "Not found." });
@@ -251,4 +263,40 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ReviewError(400, "The body is a JSON object.");
   return value as Record<string, unknown>;
+}
+
+/** What the review UI shows live (#102): the run, its job counts, the job being applied to, and Apply now. */
+export interface LiveStatus {
+  run: { id: string; phase: string; status: string; dryRun: boolean; applyOnly: boolean; stopReason: string | null } | null;
+  counts: Record<string, number>;
+  applying: { id: string; company: string | null; title: string | null; page: string | null; step: string | null; at: string | null; handedBack: boolean }[];
+  applyNow: ApplyNowState;
+}
+
+export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null): LiveStatus {
+  const run = store.latestRun() ?? null;
+  const jobs = run ? store.jobs(run.id) : [];
+  const counts: Record<string, number> = {};
+  for (const j of jobs) counts[j.state] = (counts[j.state] ?? 0) + 1;
+  const applying = jobs
+    .filter((j) => j.state === "applying")
+    .map((j) => {
+      const app = store.application(j.id);
+      const last = app?.steps.at(-1);
+      return {
+        id: j.id,
+        company: j.company,
+        title: j.title,
+        page: last?.url ?? app?.applyUrl ?? null,
+        step: last?.note ?? null,
+        at: last?.at ?? app?.claimedAt ?? null,
+        handedBack: app?.handoff != null,
+      };
+    });
+  return {
+    run: run && { id: run.id, phase: run.phase, status: run.status, dryRun: run.dryRun, applyOnly: run.applyOnly, stopReason: run.stopReason },
+    counts,
+    applying,
+    applyNow: applyNowState(store, cfg),
+  };
 }

@@ -26,6 +26,7 @@ export interface QueueItem {
 export interface Run {
   id: string
   dryRun: boolean
+  applyOnly: boolean
   phase: string
   status: "running" | "stopped" | "finished"
   stopReason: string | null
@@ -145,10 +146,27 @@ export const morning = {
   vault: () => call<VaultView>("/api/vault"),
 }
 
+export interface ApplyNowState {
+  action: "apply" | "resume" | null
+  reason: string | null
+  pending: { approved: number; handedBack: number }
+  hermesRunning: boolean
+}
+
+export interface LiveStatus {
+  run: { id: string; phase: string; status: Run["status"]; dryRun: boolean; applyOnly: boolean; stopReason: string | null } | null
+  counts: Record<string, number>
+  applying: { id: string; company: string | null; title: string | null; page: string | null; step: string | null; at: string | null; handedBack: boolean }[]
+  applyNow: ApplyNowState
+}
+
 export const api = {
   queue: () => call<Queue>("/api/queue"),
+  status: () => call<LiveStatus>("/api/status"),
+  applyNow: () => post<{ action: "apply" | "resume"; pid: number; status: LiveStatus }>("/api/apply-now"),
   resolve: (id: string) => post<ResolveResult>(`/api/jobs/${encodeURIComponent(id)}/resolve`),
-  done: (id: string) => post<{ state: string; url: string | null }>(`/api/jobs/${encodeURIComponent(id)}/done`),
+  done: (id: string, note?: string) =>
+    post<{ state: string; url: string | null; waits: boolean }>(`/api/jobs/${encodeURIComponent(id)}/done`, note ? { note } : {}),
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
 }

@@ -13,7 +13,7 @@ through its tools:
 
 | Tool | What it does |
 | --- | --- |
-| `start_run` | Start a run in phase `warm-up`; `dry_run: true` stops before every final Submit |
+| `start_run` | Start a run in phase `warm-up`; `dry_run: true` stops before every final Submit; `apply_only: true` (Apply now) starts a live run in phase `applying` for the approved and handed-back jobs only |
 | `get_status` | The latest run (phase, status, dry-run flag) and the state of each job |
 | `stop_run` | Halt the open run; its phase and jobs are kept |
 | `resume_run` | Continue the open run from its saved phase |
@@ -454,14 +454,38 @@ which puts the job back in needs-you with the banner up. While Harsh holds a tab
 browser proxy answers every agent browser call with a refusal and `next_application`
 waits (`wait.reason` `held`). **Done** takes the banner down, hands the tab back and
 releases the job with `handoff.mode` `continue` and the page Harsh left it on; the agent
-takes it first and finishes from that page. **Stop** (or `scripts/autopilot.sh stop`,
+takes it first and finishes from that page. The banner in the tab has its own
+**Continue** button, so Harsh can hand the job back without leaving the tab: the review UI
+checks the held tab every 2 seconds (`AUTOPILOT_BANNER_POLL_MS`), puts the banner back
+after a navigation and treats a Continue click as Done. A note for the agent (at most 500
+characters) is given with Done on the job card and reaches the agent as `handoff.note`.
+The banner takes no note: a page script can write to the page, so text read from it never
+reaches the agent as Harsh's words; the worst a forged click does is hand the job back early.
+Resolve and Done also work for a job of a run that has finished (#102): the job is handed
+back and waits for the next live run, or for **Apply now**. **Stop** (or `scripts/autopilot.sh stop`,
 which runs `src/review/stop.ts`) stops the run: every run tool and
 every agent browser call is refused until `resume_run`.
 
 When a job needs Harsh while the run window is not open (Harsh is likely awake), the
-pipeline server posts a chat message with the reason, where the browser is and the review link
-through `AUTOPILOT_CHAT_COMMAND`, a shell command that gets the message on its stdin
-(the Hermes adapter plugs in there); without it the message goes to the server's log.
+pipeline server posts a message with the reason, where the browser is and the review link.
+It also announces jobs the gate queued for approval and the end of every run, with its
+counts, outside the run window. Where the message goes, first match wins:
+`AUTOPILOT_CHAT_COMMAND`, a shell command that gets the message on its stdin;
+`AUTOPILOT_CHAT_TARGET`, a `hermes send` target; `AUTOPILOT_NOTIFY=mac`, a macOS
+notification through `terminal-notifier` (arguments only, never a shell string; osascript
+when it is missing), which the launcher sets; else the server's log. Clicking a
+notification opens the review UI on that job (`#job=<id>`).
+
+**Apply now** (#102), at the top of the review UI, applies the jobs Harsh approved or
+handed back without waiting for the night: with no run open it starts Hermes detached
+(`hermes -p job-autopilot chat -Q -s job-autopilot-run`, pid and log in
+`runs/services/hermes.*` like `scripts/autopilot.sh run`), which calls `start_run` with
+`apply_only` true. An apply-only run is live, starts in phase applying and has no
+discovery rounds; `next_application` hands out only those jobs. With the run stopped the
+button resumes it instead; while a run is running it takes the jobs at its next
+application anyway, so the button is off, as it is while Harsh holds a tab or Hermes is
+already working. `GET /api/status` gives the live status the UI shows: the run, its
+counts, each job being applied to with its last page and step, and the Apply now state.
 
 The review UI is a small JSON API (`src/review/server.ts`) and a React app built with
 shadcn/ui and Tailwind in [`web/`](web/) (`npm run build:web` builds it into `web/dist`).
@@ -484,8 +508,8 @@ The review UI's other views are the morning review (issue #25):
   it was held. Approve (as it is or edited) and Reject run the Resumes promote command,
   `node cv/provisional.mjs approve <id> [--en …] [--de …]` or `reject <id>`, as a black box.
 - **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out in
-  the next live (not dry) run: `next_application` releases it into that run as soon as it
-  is asked, with its draft. A dry run never takes it. A LinkedIn-only job is approved
+  the next live (not dry) run, or the apply-only run Apply now starts: `next_application`
+  releases it into that run as soon as it is asked, with its draft. A dry run never takes it. A LinkedIn-only job is approved
   like any other and applied to through Easy Apply (#71).
 - **Answers.** The screening questions flagged jobs asked that `answers.yml` does not
   answer. An answer is saved into `answers.yml` (as a new entry, or as another wording of

@@ -155,6 +155,18 @@ personal cookies, saved passwords or extensions.
   agent later (#23), so do not pre-create them. Then `scripts/autopilot.sh down`.
 - To reset: `scripts/autopilot.sh down`, delete `runs/browser-profile`, sign in again.
 
+## 7. Notifications
+
+```bash
+brew install terminal-notifier
+```
+
+The autopilot pokes you with a macOS notification when a job needs you, when the gate
+queues jobs for approval and when a run ends, outside the run window. Clicking one opens
+the review UI on that job. Without `terminal-notifier` the notification still shows
+(through osascript) but does not open anything; `scripts/autopilot.sh up` warns about it.
+Allow notifications for terminal-notifier in System Settings, Notifications.
+
 ## Check
 
 ```bash

@@ -28,6 +28,8 @@ import {
 export interface Run {
   id: string;
   dryRun: boolean;
+  /** An apply-only run (#102): it starts in phase applying and applies the approved and handed-back jobs only. */
+  applyOnly: boolean;
   phase: Phase;
   status: RunStatus;
   startedAt: string;
@@ -260,6 +262,8 @@ export interface Handoff {
   url: string | null;
   /** The flag the job had when Harsh took it, restored by hand_over after a refill. */
   flag: Record<string, unknown> | null;
+  /** What Harsh asks the agent to do for this job when he hands it back (#102), or null. */
+  note?: string | null;
   at: string;
 }
 
@@ -381,6 +385,7 @@ export class StateError extends Error {}
 interface RunRow {
   id: string;
   dry_run: number;
+  apply_only: number;
   phase: string;
   status: string;
   started_at: string;
@@ -608,6 +613,14 @@ CREATE TABLE IF NOT EXISTS run_usage (
   completion_tokens INTEGER NOT NULL DEFAULT 0,
   total_tokens INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS handbacks (
+  job_id TEXT NOT NULL,
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  at TEXT NOT NULL,
+  released_run_id TEXT,
+  released_at TEXT,
+  PRIMARY KEY (run_id, job_id)
+);
 CREATE TABLE IF NOT EXISTS queue_decisions (
   job_id TEXT NOT NULL,
   run_id TEXT NOT NULL REFERENCES runs(id),
@@ -668,7 +681,12 @@ export class RunStore {
     return row && toRun(row);
   }
 
-  startRun(dryRun: boolean): Run {
+  /**
+   * Starts a run in phase warm-up, or, with `applyOnly` (#102), a live run in phase applying
+   * that applies only the jobs Harsh approved or handed back (releaseApproved brings them in).
+   */
+  startRun(dryRun: boolean, applyOnly = false): Run {
+    if (applyOnly && dryRun) throw new StateError("An apply-only run is always live: it applies what Harsh approved or handed back.");
     const open = this.latestRun();
     if (open && open.status !== "finished") {
       throw new StateError(
@@ -677,12 +695,11 @@ export class RunStore {
     }
     const ts = this.#timestamp();
     const id = `run-${randomUUID()}`;
+    const phase = applyOnly ? "applying" : "warm-up";
     this.#db
-      .prepare(
-        "INSERT INTO runs (id, dry_run, phase, status, started_at, updated_at) VALUES (?, ?, 'warm-up', 'running', ?, ?)",
-      )
-      .run(id, dryRun ? 1 : 0, ts, ts);
-    this.#notePhase(id, "warm-up", ts);
+      .prepare("INSERT INTO runs (id, dry_run, apply_only, phase, status, started_at, updated_at) VALUES (?, ?, ?, ?, 'running', ?, ?)")
+      .run(id, dryRun ? 1 : 0, applyOnly ? 1 : 0, phase, ts, ts);
+    this.#notePhase(id, phase, ts);
     return this.#mustGetRun(id);
   }
 
@@ -1449,9 +1466,44 @@ export class RunStore {
     return this.#mustGetApplication(run.id, jobId);
   }
 
+  /**
+   * Harsh hands a needs-you job of the latest run back (#24, #102): its tab is released, the
+   * handoff recorded and the job released. In an open run the agent takes it next; in a
+   * finished run it is recorded as a handback, and the next live run takes it over with its
+   * draft and application (releaseApproved), so Apply now can finish it the same morning.
+   */
+  handBack(jobId: string, handoff: Omit<Handoff, "at">, reason: string): Application {
+    return this.transaction(() => {
+      const run = this.#latestRun();
+      const row = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, jobId) as { state: string } | undefined;
+      if (row?.state !== "needs-you") throw new StateError(`Job ${jobId} is ${row?.state ?? "not in the latest run"}, not waiting for you.`);
+      const ts = this.#timestamp();
+      this.#db
+        .prepare("UPDATE applications SET held_since = NULL, handoff = ? WHERE run_id = ? AND job_id = ?")
+        .run(JSON.stringify({ ...handoff, at: ts }), run.id, jobId);
+      this.#db.prepare("UPDATE jobs SET state = 'released', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?").run(reason, ts, run.id, jobId);
+      this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, jobId, ts);
+      if (run.status === "finished") {
+        this.#db
+          .prepare("INSERT INTO handbacks (job_id, run_id, at) VALUES (?, ?, ?) ON CONFLICT (run_id, job_id) DO UPDATE SET at = excluded.at, released_run_id = NULL, released_at = NULL")
+          .run(jobId, run.id, ts);
+      }
+      return this.#mustGetApplication(run.id, jobId);
+    });
+  }
+
+  /** What the next live run would take over now: approved queued jobs and jobs handed back after their run finished. */
+  carryPending(): { approved: number; handedBack: number } {
+    const n = (sql: string): number => (this.#db.prepare(sql).get() as { n: number }).n;
+    return {
+      approved: n("SELECT count(*) AS n FROM queue_decisions WHERE decision = 'approved' AND released_run_id IS NULL"),
+      handedBack: n("SELECT count(*) AS n FROM handbacks WHERE released_run_id IS NULL"),
+    };
+  }
+
   /** Marks the job's browser tab as held by Harsh, from now; agents leave the browser alone until releaseTab. */
   holdTab(jobId: string): Application {
-    const run = this.#openRun();
+    const run = this.#latestRun();
     this.#db
       .prepare("UPDATE applications SET held_since = coalesce(held_since, ?) WHERE run_id = ? AND job_id = ?")
       .run(this.#timestamp(), run.id, jobId);
@@ -1459,7 +1511,7 @@ export class RunStore {
   }
 
   releaseTab(jobId: string): Application {
-    const run = this.#openRun();
+    const run = this.#latestRun();
     this.#db.prepare("UPDATE applications SET held_since = NULL WHERE run_id = ? AND job_id = ?").run(run.id, jobId);
     return this.#mustGetApplication(run.id, jobId);
   }
@@ -1882,6 +1934,44 @@ export class RunStore {
           .run(run.id, ts, d.run_id, d.job_id);
         released.push(d.job_id);
       }
+      // Jobs Harsh handed back after their run finished (#102): the same takeover, with the
+      // application too, so the agent gets the handoff (continue or refill) and knows
+      // whether Submit was clicked before.
+      const handbacks = this.#db
+        .prepare("SELECT job_id, run_id FROM handbacks WHERE released_run_id IS NULL AND run_id <> ? ORDER BY at, job_id")
+        .all(run.id) as unknown as { job_id: string; run_id: string }[];
+      for (const h of handbacks) {
+        const from = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(h.run_id, h.job_id) as JobRow | undefined;
+        const here = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, h.job_id) as { state: string } | undefined;
+        if (!from || from.state !== "released" || (here && !["discovered", "filtered", "skipped"].includes(here.state))) {
+          this.#db.prepare("UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?").run(run.id, ts, h.run_id, h.job_id);
+          continue;
+        }
+        this.#db
+          .prepare(
+            `INSERT INTO jobs (run_id, job_id, state, updated_at, reason, change, score, breakdown) VALUES (?, ?, 'released', ?, ?, ?, ?, ?)
+             ON CONFLICT (run_id, job_id) DO UPDATE SET state = 'released', reason = excluded.reason, updated_at = excluded.updated_at,
+               score = excluded.score, breakdown = excluded.breakdown`,
+          )
+          .run(run.id, h.job_id, ts, from.reason, from.change, from.score, from.breakdown);
+        this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, h.job_id, ts);
+        for (const table of [
+          "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
+          "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
+          `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
+           SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
+        ]) {
+          this.#db.prepare(`INSERT OR REPLACE INTO ${table} WHERE run_id = ? AND job_id = ?`).run(run.id, h.run_id, h.job_id);
+        }
+        this.#db
+          .prepare(
+            `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
+             SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
+          )
+          .run(run.id, h.run_id, h.job_id);
+        this.#db.prepare("UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?").run(run.id, ts, h.run_id, h.job_id);
+        released.push(h.job_id);
+      }
       return released;
     });
   }
@@ -1951,6 +2041,7 @@ export class RunStore {
       if (!columns.some((c) => c.name === column)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     };
     add("runs", "round", "INTEGER NOT NULL DEFAULT 1");
+    add("runs", "apply_only", "INTEGER NOT NULL DEFAULT 0");
     add("runs", "round_seq", "INTEGER NOT NULL DEFAULT 0");
     add("jobs", "reason", "TEXT");
     add("jobs", "change", "TEXT");
@@ -2098,6 +2189,12 @@ export class RunStore {
     return this.#mustGetApplication(run.id, jobId);
   }
 
+  #latestRun(): Run {
+    const run = this.latestRun();
+    if (!run) throw new StateError("There is no run yet.");
+    return run;
+  }
+
   #openRun(): Run {
     const run = this.latestRun();
     if (!run || run.status === "finished") throw new StateError("No run is open; start one first.");
@@ -2144,6 +2241,7 @@ function toRun(row: RunRow): Run {
   return {
     id: row.id,
     dryRun: row.dry_run === 1,
+    applyOnly: row.apply_only === 1,
     phase: row.phase as Phase,
     status: row.status as RunStatus,
     startedAt: row.started_at,
