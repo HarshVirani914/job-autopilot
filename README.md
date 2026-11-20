@@ -483,9 +483,9 @@ The review UI's other views are the morning review (issue #25):
 - **Provisional text.** Each item of `Resumes/library/provisional.yml` with the reasons
   it was held. Approve (as it is or edited) and Reject run the Resumes promote command,
   `node cv/provisional.mjs approve <id> [--en …] [--de …]` or `reject <id>`, as a black box.
-- **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out on
-  a later night: `next_application` releases it into the first live (not dry) run after
-  the next opening of the run window, with its draft. A LinkedIn-only job is approved
+- **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out in
+  the next live (not dry) run: `next_application` releases it into that run as soon as it
+  is asked, with its draft. A dry run never takes it. A LinkedIn-only job is approved
   like any other and applied to through Easy Apply (#71).
 - **Answers.** The screening questions flagged jobs asked that `answers.yml` does not
   answer. An answer is saved into `answers.yml` (as a new entry, or as another wording of
