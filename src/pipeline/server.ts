@@ -62,7 +62,7 @@ import { nextJobWait, WAIT_REASONS, type Lisa } from "../lisa/run.ts";
 import { BackgroundDiscovery, registerFlowTools } from "./flow.ts";
 import { JOB_STATES, PHASES, RUN_STATUSES, type JobState } from "./states.ts";
 import { StateError, type Run, type RunStore } from "./store.ts";
-import { tailoringUpstreamWait } from "./upstream.ts";
+import { holdWhileUpstream, tailoringUpstreamWait } from "./upstream.ts";
 
 const runShape = {
   id: z.string(),
@@ -405,11 +405,12 @@ export function createPipelineServer(
     {
       title: "Get status",
       description:
-        "Read the latest run (phase, status, dry-run flag) and the state of each of its jobs. run is null when no run was ever started.",
+        "Read the latest run (phase, status, dry-run flag) and the state of each of its jobs. run is null when no run was ever started. jobCounts always counts every state; with states, jobs lists only the jobs in those states (a short read for a loop that polls).",
+      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional() },
       outputSchema: statusOutput,
       annotations: { readOnlyHint: true },
     },
-    () => guarded(() => statusResult(store)),
+    ({ states }) => guarded(() => statusResult(store, states)),
   );
 
   server.registerTool(
@@ -629,12 +630,16 @@ export function createPipelineServer(
       outputSchema: nextJobOutput,
     },
     ({ agent }) =>
-      guarded(() => {
+      guardedAsync(async () => {
         store.runningRunIn("tailoring");
-        const wait = lisa ? nextJobWait(store, lisa.controller, agent) : null;
-        if (wait) return result({ job: null, resumed: false, wait });
-        const next = nextJob(store, tailoring, agent);
-        return result({ ...next, wait: next.job === null ? tailoringUpstreamWait(store) : null });
+        // An empty answer is held server-side (holdWhileUpstream) rather than sent back for the agent to wait and ask again.
+        const answer = await holdWhileUpstream(() => {
+          const wait = lisa ? nextJobWait(store, lisa.controller, agent) : null;
+          if (wait) return { job: null, resumed: false, wait };
+          const next = nextJob(store, tailoring, agent);
+          return { ...next, wait: next.job === null ? tailoringUpstreamWait(store) : null };
+        });
+        return result({ ...answer });
       }),
   );
 
@@ -938,17 +943,17 @@ function runResult(run: Run): CallToolResult {
   return result({ run });
 }
 
-function statusResult(store: RunStore): CallToolResult {
+function statusResult(store: RunStore, states?: readonly JobState[]): CallToolResult {
   const run = store.latestRun() ?? null;
   const jobs = run ? store.jobs(run.id) : [];
   const jobCounts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
   for (const job of jobs) jobCounts[job.state] += 1;
-  return result({ run, jobCounts, jobs });
+  return result({ run, jobCounts, jobs: states ? jobs.filter((j) => states.includes(j.state)) : jobs });
 }
 
 function result(structuredContent: Record<string, unknown>): CallToolResult {
   return {
-    content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify(structuredContent) }],
     structuredContent,
   };
 }

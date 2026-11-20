@@ -84,6 +84,7 @@ const BUNDLES = ["all", "*", "hermes-cli", "hermes-api-server", "hermes-acp", "c
 test("the job profile turns off every built-in browser, computer-use and host-acting toolset", () => {
   const disabled = job["agent"]["disabled_toolsets"] as string[];
   for (const name of HOST_ACTING) assert.ok(disabled.includes(name), `${name} is in agent.disabled_toolsets`);
+  assert.equal(job["agent"]["reasoning_effort"], "high");
 
   // Desktop sessions (Hermes.app) and cron take the `cli` row; it names its toolsets one
   // by one, so no default bundle or default MCP server is merged in.

@@ -58,6 +58,8 @@ export class PipelineHarness {
     const env: Record<string, string> = {
       AUTOPILOT_COLLECTED: join(this.dir, "collected.json.gz"),
       AUTOPILOT_PIPELINE: PIPELINE_ANY_HOUR,
+      // next_job and next_application answer an empty queue at once; the long-poll test sets its own.
+      AUTOPILOT_LONG_POLL_SECONDS: "0",
       ...this.env,
       AUTOPILOT_STATE_DB: this.dbPath,
     };
