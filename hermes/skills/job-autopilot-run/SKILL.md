@@ -177,9 +177,11 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    only the link it returns. If the site refuses the address, `use_reserve_address` once.
 4. Before filling anything, `resolve_questions` with every screening question on the
    form. If any comes back unknown the job is flagged; move on to the next job.
-5. Fill fields with `browser_type`, `browser_fill_form`, `browser_select_option` and
-   `browser_click`; upload the staged files with `browser_file_upload` in the runbook's
-   order. `staging.warnings` lists curated documents that were missing and left out: if
+5. On a page with an upload slot, upload first: the staged files with `browser_file_upload`
+   in the runbook's order, then a fresh snapshot, and only then fill the page's fields
+   (an upload may parse the CV and clear what was already filled, so nothing goes in
+   before it, and never in the same call). Fill fields with `browser_type`,
+   `browser_fill_form`, `browser_select_option` and `browser_click`. `staging.warnings` lists curated documents that were missing and left out: if
    the portal has an upload slot or question that needs one of them, `flag_job` with kind
    `unknown-page` and the document named in `detail`; never upload anything else in its place.
    Use only values from the job's personal fields, `get_personal_field`,
