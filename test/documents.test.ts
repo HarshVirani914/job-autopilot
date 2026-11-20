@@ -14,6 +14,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -276,6 +277,8 @@ describe("stage_documents", () => {
     assert.equal(staged.jobId, id);
     assert.equal(staged.language, "en");
     assert.equal(staged.roleType, "werkstudent");
+    // The browser container reads the folder as another user.
+    assert.equal(statSync(staged.folder).mode & 0o055, 0o055);
     assert.deepEqual(
       staged.documents.map((d) => [d.id, d.name, d.from, d.source, d.language, d.pages]),
       [
