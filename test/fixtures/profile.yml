@@ -45,3 +45,9 @@ application_details:
     internship: "2800 €/month"
     full_time: ""
   date_of_birth: "2000-01-31"
+
+personal:
+  full_name: "Harsh Virani"
+  email: "harsh@example.test"
+  phone:
+    display: "+49 000 0000"

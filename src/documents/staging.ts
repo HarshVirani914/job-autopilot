@@ -8,7 +8,7 @@
 // documents folder. A path that leaves either folder, through ".." or a link, is
 // refused, and nothing is staged until every document has been checked.
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { PDFDocument } from "pdf-lib";
@@ -184,6 +184,9 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
       letter,
     };
     writeFileSync(join(temp, MANIFEST), `${JSON.stringify(staging, null, 2)}\n`);
+    // mkdtemp makes the folder private to the pipeline user; the browser container (another
+    // user, read-only mount) must be able to open it to upload the files.
+    chmodSync(temp, 0o755);
     rmSync(folder, { recursive: true, force: true });
     renameSync(temp, folder);
     return staging;
