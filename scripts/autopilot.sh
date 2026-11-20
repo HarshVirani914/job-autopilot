@@ -384,6 +384,9 @@ acceptance_scratch() {
   - id: acc-ros2
     questions: ["Wie viele Jahre Erfahrung haben Sie mit ROS 2? / Years of ROS 2 experience"]
     answer: "1"
+  - id: acc-robot-words
+    questions: ["Describe your favourite robot in exactly three words."]
+    answer: "Curious, precise, tireless"
   - id: acc-motivation
     questions:
 ANSWERS
