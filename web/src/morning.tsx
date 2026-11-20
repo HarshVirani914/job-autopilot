@@ -369,7 +369,7 @@ export function QueuedPage() {
     void run(`${decision}:${item.id}`, async () => {
       await morning.decideQueued(item.id, decision)
       return decision === "approve"
-        ? { tone: "info", title: "Approved", text: `${name(item)} goes out on the next night's run.` }
+        ? { tone: "info", title: "Approved", text: `${name(item)} goes out with the next live run. Press Apply now to send it right away.` }
         : { tone: "info", title: "Skipped", text: `${name(item)} will not be applied to, and its tracker row is Skipped.` }
     })
   return (
@@ -377,7 +377,7 @@ export function QueuedPage() {
       <NoticeAlert notice={notice} />
       <LoadState error={error} loading={data === null} />
       {data && open.length === 0 ? (
-        <Nothing icon={ListChecksIcon} title="No queued jobs" text="Drafted jobs that did not pass the overnight gate wait here for one click. Approved ones are submitted the next night." />
+        <Nothing icon={ListChecksIcon} title="No queued jobs" text="Drafted jobs that did not pass the overnight gate wait here for one click. Approved ones go out with the next live run, or right away with Apply now." />
       ) : null}
       {open.map((item) => (
         <Card key={item.id}>
@@ -416,7 +416,7 @@ export function QueuedPage() {
                     ? `Skipped ${when(item.decidedAt)}`
                     : item.releasedInRun
                       ? `Released ${when(item.releasedAt)}`
-                      : `Approved ${when(item.decidedAt)}, goes out next night`}
+                      : `Approved ${when(item.decidedAt)}, goes out with Apply now or the next run`}
                 </span>
               </li>
             ))}

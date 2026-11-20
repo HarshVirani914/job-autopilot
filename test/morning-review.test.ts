@@ -16,7 +16,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
 
@@ -226,6 +226,65 @@ describe("queued jobs", () => {
     assert.deepEqual([after.get(approve.id)?.decision, after.get(approve.id)?.releasedInRun], ["approved", run2]);
     assert.deepEqual([after.get(skip.id)?.decision, after.get(skip.id)?.releasedInRun], ["skipped", null]);
     assert.equal([...after.values()].filter((i) => i.decision === null).length, 2);
+  });
+});
+
+describe("apply now (#102)", () => {
+  test("an apply-only run hands out only the approved and handed-back jobs, with Harsh's note, and has no rounds", async (t) => {
+    const n = await night(t, { jobs: 4, queued: 1 });
+    // One job needs Harsh; the others are flagged off so the run can finish.
+    const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
+    for (let handed = await next(); handed.job; handed = await next()) {
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+
+    // The morning: Harsh answers the flagged job by hand and presses Done with a note,
+    // after the run finished; and approves the queued job.
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "  Licence question answered; upload the CV next.  " });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(done.data["waits"], true, "the finished run cannot take it; it waits for the next live run");
+    const [queued] = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;
+    assert.ok(queued);
+    assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(queued.id)}/approve`)).status, 200);
+    const status = await n.review.json<{ applyNow: { action: string | null; pending: { approved: number; handedBack: number } } }>("/api/status");
+    assert.deepEqual(status.applyNow.pending, { approved: 1, handedBack: 1 });
+    assert.equal(status.applyNow.action, "apply", "with no run open, Apply now starts an apply-only run");
+
+    await kit.restartAt(LATER_MORNING);
+    refused(await kit.h.call("start_run", { dry_run: true, apply_only: true }), /apply.only/i);
+    const run = (await kit.ok("start_run", { apply_only: true }))["run"] as { id: string; phase: string; applyOnly: boolean; dryRun: boolean };
+    assert.deepEqual([run.phase, run.applyOnly, run.dryRun], ["applying", true, false]);
+
+    const handedOut = new Map<string, Handed & { handoff: { mode: string; note: string | null } | null }>();
+    // A posting that closed since is set aside instead of handed out (the mock site's 1002 is closed).
+    const setAside = new Set<string>();
+    for (let handed = await next(); ; handed = await next()) {
+      for (const s of handed.setAside) setAside.add(s.id);
+      if (!handed.job) break;
+      handedOut.set(handed.job.id, handed as Handed & { handoff: { mode: string; note: string | null } | null });
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+    assert.deepEqual([...handedOut.keys(), ...setAside].sort(), [flagged, queued.id].sort(), "only the approved and handed-back jobs");
+    assert.deepEqual([...(await kit.jobs()).keys()].sort(), [flagged, queued.id].sort(), "the run has no other job");
+    const back = handedOut.get(flagged)?.handoff;
+    assert.deepEqual(back && { mode: back.mode, note: back.note }, { mode: "continue", note: "Licence question answered; upload the CV next." });
+
+    const round = await kit.ok("start_round");
+    assert.equal(round["started"], false);
+    assert.match(String(round["detail"]), /apply-only run/);
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    assert.deepEqual((await n.review.json<{ applyNow: { pending: unknown } }>("/api/status")).applyNow.pending, { approved: 0, handedBack: 0 });
+  });
+
+  test("a note longer than 500 characters is refused", async (t) => {
+    const n = await night(t, { jobs: 2, queued: 0 });
+    const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
+    const res = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "x".repeat(501) });
+    assert.equal(res.status, 409, JSON.stringify(res.data));
+    assert.equal(await stateOf(flagged), "needs-you");
   });
 });
 

@@ -31,11 +31,13 @@ export interface FakeTab {
   /** The page's HTML, as document.documentElement.outerHTML shows it. */
   html: string;
   elements: Map<string, { id: string; textContent: string }>;
+  /** document.documentElement.dataset: the banner's Continue click leaves its note here. */
+  dataset: Record<string, string>;
 }
 
 export class FakeBrowser {
   /** Every tab, as browser_tabs lists them; `current` is the one tools act on. */
-  readonly tabs: FakeTab[] = [{ url: "about:blank", title: "", html: "", elements: new Map() }];
+  readonly tabs: FakeTab[] = [{ url: "about:blank", title: "", html: "", elements: new Map(), dataset: {} }];
   current = 0;
   focused: Field | null = null;
   /** Every field typed into since the last reset, in focus order. */
@@ -88,11 +90,12 @@ export class FakeBrowser {
     const tab = this.#tab();
     tab.url = url;
     tab.elements.clear();
+    for (const key of Object.keys(tab.dataset)) delete tab.dataset[key];
   }
 
   /** Opens a tab at `url` and makes it current, as an agent opening a job in a new tab does. */
   openTab(url: string, title = ""): number {
-    this.tabs.push({ url, title, html: "", elements: new Map() });
+    this.tabs.push({ url, title, html: "", elements: new Map(), dataset: {} });
     this.current = this.tabs.length - 1;
     this.focused = null;
     return this.current;
@@ -114,7 +117,7 @@ export class FakeBrowser {
 
   reset(): void {
     this.tabs.length = 0;
-    this.tabs.push({ url: "about:blank", title: "", html: "", elements: new Map() });
+    this.tabs.push({ url: "about:blank", title: "", html: "", elements: new Map(), dataset: {} });
     this.current = 0;
     this.focused = null;
     this.fields.length = 0;
@@ -192,13 +195,20 @@ export class FakeBrowser {
       const tab = this.#tab();
       const page = {
         activeElement: this.focused ?? null,
-        documentElement: { outerHTML: tab.html },
+        documentElement: { outerHTML: tab.html, dataset: tab.dataset },
         body: { appendChild: (el: { id: string; textContent: string }) => void tab.elements.set(el.id, el) },
         getElementById: (id: string) => {
           const el = tab.elements.get(id);
           return el ? { ...el, remove: () => void tab.elements.delete(id) } : null;
         },
-        createElement: () => ({ id: "", textContent: "", style: {}, setAttribute: () => undefined }),
+        createElement: () => ({
+          id: "",
+          textContent: "",
+          style: {},
+          setAttribute: () => undefined,
+          addEventListener: () => undefined,
+          append: () => undefined,
+        }),
       };
       const run = new Function("document", "location", `return (${args.function})();`) as (d: unknown, l: unknown) => unknown;
       const value = run(page, { href: this.url });

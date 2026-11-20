@@ -270,7 +270,7 @@ async function handOut(
     personal,
     setAside,
     wait: null,
-    handoff: app.handoff ? { mode: app.handoff.mode, url: app.handoff.url, at: app.handoff.at } : null,
+    handoff: app.handoff ? { mode: app.handoff.mode, url: app.handoff.url, note: app.handoff.note ?? null, at: app.handoff.at } : null,
   };
 }
 

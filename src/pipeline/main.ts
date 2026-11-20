@@ -93,7 +93,7 @@ import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
 import { browserGuard } from "../review/handoff.ts";
-import { defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
+import { announceRunEnd, defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultSummaryDir, summariseRunEnds } from "../review/summary.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
@@ -146,6 +146,14 @@ if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932", "AUTOPILOT_BROWSER_PROXY");
   await browser.listen(port, host);
 }
+// Where Harsh is told about jobs that need him, queued jobs and run ends (#24, #102).
+const chat = {
+  notifier: notifierFromEnv(env),
+  links: {
+    novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
+    review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
+  },
+};
 // One server per MCP session: over HTTP each session (Hermes, a reconnect) gets its own.
 // They share the store, the LISA controller, the browser proxy and the process state (the
 // per-host limiters and the background discovery read).
@@ -184,13 +192,20 @@ const makeServer =() => createPipelineServer(store, {
   browser,
   mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
   mailFrom: mailSenders(env),
-}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, {
-  notifier: notifierFromEnv(env),
-  links: {
-    novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
-    review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
-  },
-}, processState);
+}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, chat, processState);
+
+// The end of every run is announced once, from this process (#102).
+store.onRunEnd((run) => {
+  const jobs = store.jobs(run.id);
+  const count = (state: string): number => jobs.filter((j) => j.state === state).length;
+  announceRunEnd(chat.notifier, chat.links, pipelineConfig, now, {
+    dryRun: run.dryRun,
+    applyOnly: run.applyOnly,
+    status: run.status === "finished" ? "finished" : "stopped",
+    stopReason: run.stopReason,
+    counts: { submitted: count("submitted"), needsYou: count("needs-you"), queued: count("queued") },
+  });
+});
 
 let http: PipelineHttp | null = null;
 const stdio = listen ? null : makeServer();
