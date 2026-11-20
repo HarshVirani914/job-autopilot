@@ -53,3 +53,32 @@ export function applyingUpstreamWait(store: RunStore): UpstreamWait | null {
     retryAfterSeconds: RETRY_SECONDS,
   };
 }
+
+/**
+ * How long next_job and next_application hold an empty answer before returning it
+ * (AUTOPILOT_LONG_POLL_SECONDS, default 45; 0 answers at once). An idle agent then costs one
+ * call per ~45 s instead of a wait call and a retry every 60 s, and gets its job the second
+ * it exists.
+ */
+export function longPollMs(): number {
+  const seconds = Number(process.env["AUTOPILOT_LONG_POLL_SECONDS"] ?? 45);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 55) * 1000 : 0;
+}
+
+/**
+ * Calls `next` again, once a second, while it answers "no job, ask again later because an
+ * earlier stage is still open" (wait.reason upstream), for up to longPollMs(). Any other answer
+ * (a job, the end of the loop, a LISA hold) returns at once.
+ */
+export async function holdWhileUpstream<T extends { job: unknown; wait: { reason: string } | null }>(
+  next: () => T | Promise<T>,
+): Promise<T> {
+  const deadline = Date.now() + longPollMs();
+  for (;;) {
+    const answer = await next();
+    if (answer.job !== null || answer.wait?.reason !== "upstream") return answer;
+    const left = deadline - Date.now();
+    if (left <= 0) return answer;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000, left)));
+  }
+}

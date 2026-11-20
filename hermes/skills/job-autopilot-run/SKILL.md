@@ -44,8 +44,9 @@ open; call `complete_phase` with the `phase` you finished, then `get_status` to 
 1. `start_discovery`. It returns at once and reads every source in the background;
    the best jobs are selected as they are scored, so drafting can start right away.
 2. Read `get_lisa` for the parallelism limit. In one go, delegate one browser task
-   (`browser-1`) and up to 7 tailoring tasks (`tailor-1`, `tailor-2`, ..., no more than
-   the limit), with the briefs below. They work at the same time.
+   (`browser-1`) and tailoring tasks (`tailor-1`, `tailor-2`, ...): as many as there are
+   selected jobs (`jobCounts.selected` of `get_status`), at least 2, at most 7 and the
+   limit; an idle tailor only costs calls. They work at the same time.
 3. When every task has returned, call `get_status`. If the run is still in phase
    discovery or selection, finish those steps yourself (as in the browser brief). If
    selected jobs are left, delegate tailoring tasks again. Then `gate_jobs`, and
@@ -210,11 +211,17 @@ file is written when it ends; when Harsh asks about a night later, read it with
 
 ## Waiting
 
-To wait, call the pipeline's `wait` tool with `seconds` (at most 60). For a longer
+`next_job` and `next_application` already hold an empty answer for up to 45 seconds and
+return the moment a job exists, so when one returns `wait`, call it again at once; do not
+call `wait` between them. Otherwise, to wait, call the pipeline's `wait` tool with `seconds` (at most 60). For a longer
 `retryAfterSeconds`, call `wait` several times, 60 seconds at a time, until it has passed;
 never ask for more than 60 in one call. It touches nothing, the browser included, so it is
 safe while another agent uses the browser. Do not wait in a busy loop of other tool
-calls.
+calls. Call `wait` on its own in a turn, never together with other tool calls: parallel
+calls run one after the other, so a wait in a batch delays all of them.
+
+For a quick look at a run, call `get_status` with `states` (for example
+`["selected","drafted"]`) to get only those jobs; `jobCounts` always lists every state.
 
 ## Stopping
 

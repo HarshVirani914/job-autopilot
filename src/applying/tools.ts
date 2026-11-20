@@ -25,6 +25,7 @@ import {
 } from "./apply.ts";
 import { classifyLanding, LANDING_KINDS } from "./landing.ts";
 import { ApplyingError } from "./runbook.ts";
+import { holdWhileUpstream } from "../pipeline/upstream.ts";
 
 const agent = z.string().min(1).describe("The calling agent's own name; a job is applied to only by the agent it was handed to.");
 const jobId = z.string().min(1);
@@ -157,7 +158,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
       inputSchema: { agent },
       outputSchema: nextOutput,
     },
-    async ({ agent }) => guardedAsync(async () => result({ ...(await nextApplication(store, deps, agent)) })),
+    async ({ agent }) => guardedAsync(async () => result({ ...(await holdWhileUpstream(() => nextApplication(store, deps, agent))) })),
   );
 
   server.registerTool(
@@ -324,7 +325,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
 }
 
 function result(structuredContent: Record<string, unknown>): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }], structuredContent };
+  return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent };
 }
 
 function refusal(error: unknown): CallToolResult {
