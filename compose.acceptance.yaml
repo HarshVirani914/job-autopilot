@@ -122,6 +122,8 @@ services:
     volumes:
       - { type: bind, source: "${AUTOPILOT_ACCEPTANCE_DIR:?run scripts/autopilot.sh acceptance}/applications", target: /resumes/applications }
       - { type: bind, source: "${AUTOPILOT_ACCEPTANCE_DIR}/library/provisional.yml", target: /resumes/library/provisional.yml }
+      # Harsh's answers.yml plus the mock site's own questions (scripts/autopilot.sh), never the real file.
+      - { type: bind, source: "${AUTOPILOT_ACCEPTANCE_DIR}/answers.yml", target: /config/answers.yml, read_only: true }
 
   review:
     environment:
@@ -130,4 +132,4 @@ services:
       - { type: bind, source: "${AUTOPILOT_RESUMES_DIR}/library", target: /resumes/library, read_only: true }
       - { type: bind, source: "${AUTOPILOT_ACCEPTANCE_DIR}/applications/tracker.yml", target: /resumes/applications/tracker.yml }
       - { type: bind, source: "${AUTOPILOT_ACCEPTANCE_DIR}/applications/tracker.md", target: /resumes/applications/tracker.md }
-      - { type: bind, source: ./answers.yml, target: /config/answers.yml, read_only: true }
+      - { type: bind, source: "${AUTOPILOT_ACCEPTANCE_DIR}/answers.yml", target: /config/answers.yml, read_only: true }
