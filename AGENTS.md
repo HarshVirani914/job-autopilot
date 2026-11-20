@@ -3,7 +3,8 @@
 Job Autopilot: an overnight pipeline that finds about 15 relevant jobs, tailors a CV and
 cover letter for each with the existing `Resumes/cv/` scripts, and applies to them one by
 one, flagging any job that needs Harsh (CAPTCHA, login, unknown question) for the morning.
-Hermes Agent is the primary harness; everything the agents can touch runs inside Docker.
+Hermes Agent is the primary harness; everything runs as plain processes on the Mac, started
+by `scripts/autopilot.sh` (no Docker).
 
 ## Agent skills
 

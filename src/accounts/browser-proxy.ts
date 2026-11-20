@@ -1,5 +1,5 @@
 // The browser proxy: the Playwright MCP endpoint the agent harness uses. Every request
-// is passed through to Playwright MCP in the browser container, and every answer comes
+// is passed through to Playwright MCP, and every answer comes
 // back with the vault's passwords replaced by <secret>. Playwright's page snapshots
 // show the value of every text field, password fields included, so without this the
 // agent would read a password in the first snapshot after fill_password.
@@ -22,6 +22,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 
 import type { BrowserGuard, PageState } from "../boards/guard.ts";
+import { pageRequestRefusal } from "../pipeline/loopback.ts";
 import { AccountsError } from "./vault.ts";
 
 export const SECRET_PLACEHOLDER = "<secret>";
@@ -99,6 +100,11 @@ export class BrowserProxy {
 
   async listen(port: number, host: string): Promise<string> {
     const server = createServer((req, res) => {
+      const refusal = pageRequestRefusal(req, host, (server.address() as AddressInfo).port);
+      if (refusal !== null) {
+        res.writeHead(403, { "content-type": "text/plain" }).end(refusal);
+        return;
+      }
       this.#handle(req, res).catch(() => {
         if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" }).end("The browser could not be reached.");
         else res.destroy();

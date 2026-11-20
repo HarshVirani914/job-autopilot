@@ -19,6 +19,9 @@
 // judged by the element's own label as the agent saw it, not only by the agent's
 // description of it.
 
+import { realpathSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
@@ -248,4 +251,48 @@ export function onPosting(url: string, posting: string): boolean {
   const base = p.pathname.replace(/\/+$/, "");
   const path = u.pathname.replace(/\/+$/, "");
   return path === base || path === `${base}/apply` || path.startsWith(`${base}/apply/`);
+}
+
+/**
+ * Keeps the agent's browser off the Mac's own files, on every site: Chrome runs on the Mac
+ * with the whole disk behind it, and Playwright MCP's own workspace check is no security
+ * boundary. Pages are opened only over http(s) (no file:, chrome:, view-source: or other
+ * scheme; about:blank is fine), and uploads come only from the staging folder. An upload
+ * path counts by where it really is (links followed), so `..` and a link out of the folder
+ * are refused too. `next` (the job-board rules) decides first.
+ */
+export function noLocalFiles(stagingDir: string, next: BrowserGuard): BrowserGuard {
+  return (tool, args, page) => {
+    const refusal = next(tool, args, page);
+    if (refusal !== null) return refusal;
+    const url = args["url"];
+    if (typeof url === "string" && url !== "about:blank" && !/^https?:\/\//i.test(url.trim())) {
+      return `Refused by the autopilot: ${tool} to ${url}. Only http and https pages are opened.`;
+    }
+    if (tool === "browser_file_upload") {
+      const root = realOrResolved(stagingDir);
+      const paths = Array.isArray(args["paths"]) ? (args["paths"] as unknown[]) : [];
+      const outside = paths.filter((p) => typeof p !== "string" || !isAbsolute(p) || !inside(root, realOrResolved(p)));
+      if (outside.length > 0) {
+        return `Refused by the autopilot: browser_file_upload of ${outside.map(String).join(", ")}. Only the job's own staged files (staging.documents from next_application, under ${stagingDir}) are ever uploaded.`;
+      }
+    }
+    return null;
+  };
+}
+
+/** The real path of `p`, or of its nearest existing parent with the rest appended. */
+function realOrResolved(p: string): string {
+  const full = resolve(p);
+  try {
+    return realpathSync(full);
+  } catch {
+    const parent = dirname(full);
+    return parent === full ? full : resolve(realOrResolved(parent), relative(parent, full));
+  }
+}
+
+function inside(root: string, p: string): boolean {
+  const rel = relative(root, p);
+  return rel !== "" && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
 }

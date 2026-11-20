@@ -8,7 +8,7 @@ or contacts another host.
 
 ```bash
 npm run mock-site                      # http://127.0.0.1:4319
-MOCK_SITE_PORT=8080 MOCK_SITE_HOST=0.0.0.0 npm run mock-site   # inside Docker
+MOCK_SITE_PORT=8080 npm run mock-site  # another port
 ```
 
 The index page (`/`) links every flow, the mailbox and the inspection endpoints. In
@@ -20,8 +20,8 @@ the unlisted job-board postings in the search results too, and `localLinks`
 (`https://job-boards.greenhouse.io/mockco/...`) at the site's own flow, so a browser
 with internet access never leaves the site; the acceptance run sets both.
 
-The acceptance run ([`docs/acceptance.md`](acceptance.md)) runs real Hermes in the Docker
-stack against this site and checks its records.
+The acceptance run ([`docs/acceptance.md`](acceptance.md)) runs real Hermes on the Mac
+against this site and checks its records.
 
 ## Flows
 

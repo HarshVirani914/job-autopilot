@@ -1,6 +1,5 @@
-// The Hermes job profile (issue #27): the thin harness adapter. It turns the agent
-// container's settings into Hermes Agent 0.23.1's config.yaml for the `job-autopilot`
-// profile, and an inert config for the container's default profile. The pipeline server
+// The Hermes job profile (issue #27): the thin harness adapter. It turns the launcher's
+// settings into Hermes Agent's config.yaml for the `job-autopilot` profile. The pipeline server
 // and Playwright (through the pipeline's redacting proxy) are the only tools the job
 // profile has; docs/hermes.md records what each setting does in Hermes and how that was
 // checked.
@@ -31,7 +30,7 @@ export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "brow
 /** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s and a wait 60 s (#81), Hermes's own deadline is 420 s. */
 const PIPELINE_TIMEOUT = 400;
 
-/** How Hermes reaches the pipeline server: a stdio subprocess (v1), or its own container over HTTP (#52). */
+/** How Hermes reaches the pipeline server: a stdio subprocess (development), or its own process over HTTP (the launcher). */
 export type PipelineServer =
   | { transport: "stdio"; command: string; args: string[]; env: string[] }
   | { transport: "http"; url: string; tokenEnv: string };
@@ -56,8 +55,8 @@ function lockedDown(toolsets: string[]): Config {
     platform_toolsets: { cli: toolsets, cron: toolsets },
     agent: { disabled_toolsets: [...DISABLED_TOOLSETS], reasoning_effort: REASONING_EFFORT },
     terminal: {
-      // No Docker socket reaches the agent container, so this backend cannot run a command;
-      // the terminal toolset is off as well.
+      // The terminal toolset is off and every approval is denied; should a command ever get
+      // through, this backend runs it in a throwaway container with nothing of the Mac mounted.
       backend: "docker",
       docker_mount_cwd_to_workspace: false,
       docker_forward_env: [],
@@ -113,7 +112,7 @@ export function jobProfile(o: JobProfileOptions): Config {
 
 /**
  * The environment variables the profile's `${NAME}` references name: Hermes 0.23.1 resolves
- * them from the profile's own `.env`, so the installer writes those, from the container env.
+ * them from the profile's own `.env`, so the installer writes those, from its environment.
  */
 export function referencedVariables(config: Config): string[] {
   const names = new Set<string>();
@@ -140,14 +139,9 @@ function pipelineServer(p: PipelineServer): Config {
   };
 }
 
-/** The container's default profile: no model, no tools, no MCP servers, so a chat there can do nothing. */
-export function inertProfile(): Config {
-  return { ...lockedDown([]), mcp_servers: {}, skills: { creation_nudge_interval: 0 } };
-}
-
 /**
  * Why a job profile must not be written: Playwright not behind the proxy (over HTTP: not the
- * proxy in the pipeline container), the model not the pipeline's LISA proxy, the pipeline
+ * proxy on the pipeline's host), the model not the pipeline's LISA proxy, the pipeline
  * called without its token, or a host-acting toolset left on.
  */
 export function checkJobProfile(config: Config, expect: { browserProxy: string; browserUpstream: string | undefined }): string[] {
@@ -163,11 +157,11 @@ export function checkJobProfile(config: Config, expect: { browserProxy: string; 
       problems.push(`Playwright MCP must be the pipeline's browser proxy (${expect.browserProxy}), not ${url.host}`);
     }
     const upstream = parseUrl(expect.browserUpstream);
-    if (upstream && (url.host === upstream.host || url.hostname === upstream.hostname)) {
-      problems.push(`Playwright MCP points at the browser container (${url.host}), past the browser proxy`);
+    if (upstream && url.host === upstream.host) {
+      problems.push(`Playwright MCP points at Playwright itself (${url.host}), past the browser proxy`);
     }
   }
-  // Over HTTP (#52) the browser proxy and the LISA proxy live in the pipeline container,
+  // Over HTTP the browser proxy and the LISA proxy live in the pipeline process, on its host,
   // and every pipeline call carries the token.
   const pipeline = servers["pipeline"];
   const pipelineUrl = parseUrl(pipeline?.["url"]);
@@ -176,12 +170,12 @@ export function checkJobProfile(config: Config, expect: { browserProxy: string; 
       problems.push("the pipeline server has no valid URL");
     } else {
       if (url && url.hostname !== pipelineUrl.hostname) {
-        problems.push(`Playwright MCP must be the browser proxy in the pipeline container (${pipelineUrl.hostname}), not ${url.hostname}`);
+        problems.push(`Playwright MCP must be the browser proxy on the pipeline's host (${pipelineUrl.hostname}), not ${url.hostname}`);
       }
       const provider = ((config["providers"] as Record<string, Config> | undefined)?.["lisa"] ?? {}) as Config;
       const model = parseUrl(provider["base_url"]);
       if (!model || model.hostname !== pipelineUrl.hostname) {
-        problems.push(`the model must be the LISA proxy in the pipeline container (${pipelineUrl.hostname}), not ${model?.host ?? "nothing"}`);
+        problems.push(`the model must be the LISA proxy on the pipeline's host (${pipelineUrl.hostname}), not ${model?.host ?? "nothing"}`);
       }
     }
     const auth = ((pipeline["headers"] ?? {}) as Record<string, unknown>)["Authorization"];

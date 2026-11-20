@@ -1,5 +1,5 @@
 // The needs-you handoff (issue #24): the queue of jobs that need Harsh, Resolve (take
-// the job's tab over in noVNC), Done (hand it back so the agent finishes from the
+// the job's tab over in Chrome), Done (hand it back so the agent finishes from the
 // current page) and Stop. The review UI calls these; the pipeline server's browser proxy
 // and next_application honour the hold they leave in the state database.
 
@@ -100,7 +100,7 @@ export interface ResolveResult {
   /**
    * live-tab: the job's tab was still open; it is in front with the banner and is Harsh's now.
    * refill: the tab is gone; the agent refills the form up to the blocking page, then hands it over.
-   * held: the tab could not be checked (no browser reachable); the job is Harsh's, find it in noVNC.
+   * held: the tab could not be checked (no browser reachable); the job is Harsh's, find it in the Chrome window.
    */
   outcome: "live-tab" | "refill" | "held";
   detail: string;
@@ -125,7 +125,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
       }
     } catch {
       store.holdTab(jobId);
-      return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in noVNC." };
+      return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in the Chrome window." };
     }
     store.transaction(() => {
       needsYou(store, jobId);
@@ -135,7 +135,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
     return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner." };
   }
   store.holdTab(jobId);
-  return { outcome: "held", detail: "No browser is connected to check the tab; it is yours, look for it in noVNC." };
+  return { outcome: "held", detail: "No browser is connected to check the tab; it is yours, look for it in the Chrome window." };
 }
 
 export interface DoneResult {

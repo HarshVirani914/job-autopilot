@@ -1,16 +1,14 @@
-// Starts the review UI (issue #24). In its own container (the pipeline image) it
-// shares the state volume with the pipeline server; the review-ingress container forwards
-// the Mac's 127.0.0.1:6090 to it.
+// Starts the review UI (issue #24), a process of its own next to the pipeline server
+// (scripts/autopilot.sh up), reading the same state database.
 //
 // AUTOPILOT_STATE_DB sets the state database (default runs/state.db).
 // AUTOPILOT_REVIEW_LISTEN sets where it listens, host:port (default 127.0.0.1:6090);
 //   port 0 picks a free one. It prints `review UI listening on <url>` once it listens.
-// AUTOPILOT_REVIEW_HOSTS lists further host names it answers to, comma-separated (the
-//   container's own name, for the ingress forward).
+// AUTOPILOT_REVIEW_HOSTS lists further host names it answers to, comma-separated.
 // AUTOPILOT_REVIEW_STATIC sets the built web app (default web/dist next to src/).
 // AUTOPILOT_BROWSER_UPSTREAM sets Playwright MCP's origin, for finding a flagged job's
 //   tab; without it Resolve cannot check the tab.
-// AUTOPILOT_NOVNC_URL is the noVNC page on the Mac (default http://127.0.0.1:6080/vnc.html).
+// AUTOPILOT_NOVNC_URL is a remote view of the browser, when there is one (default: none; Chrome runs on the Mac).
 // AUTOPILOT_PROOF is where flag screenshots are saved (default runs/proof).
 // The morning review (#25): AUTOPILOT_SUMMARY_DIR is where every run's summary is written
 //   when it ends (a Stop here included; default runs/summaries). AUTOPILOT_RESUMES is the
