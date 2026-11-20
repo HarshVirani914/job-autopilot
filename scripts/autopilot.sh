@@ -347,6 +347,33 @@ acceptance_scratch() {
   # The review container mounts tracker.md (the same file on the Mac's case-insensitive disk).
   touch "$scratch/applications/tracker.md"
   cp "$resumes/library/provisional.yml" "$scratch/library/provisional.yml"
+  # Harsh's answers plus answers for the mock site's questions. Two of its questions
+  # (ROS 2 experience, why Nordlicht) stay unanswered on purpose: they exercise the flag.
+  if [ -f "$root/answers.yml" ]; then cp "$root/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
+  cat >>"$scratch/answers.yml" <<'ANSWERS'
+  # Acceptance only: answers for the mock application site, never Harsh's.
+  - id: acc-work-authorization
+    questions: ["Are you legally authorized to work in Germany?"]
+    answer: "Yes"
+  - id: acc-notice-period
+    questions: ["What is your notice period or earliest start date?"]
+    answer: "Immediately"
+  - id: acc-salary
+    questions: ["What are your salary expectations (EUR per year)?", "What is your expected hourly rate (EUR)?"]
+    answer: "Negotiable"
+  - id: acc-how-heard
+    questions: ["How did you hear about this job?", "Wie sind Sie auf uns aufmerksam geworden? / How did you find us?"]
+    answer: "Job board"
+  - id: acc-relocate
+    questions: ["Are you willing to relocate to Munich?"]
+    answer: "Yes"
+  - id: acc-hours
+    questions: ["Wie viele Stunden pro Woche können Sie arbeiten? / Hours per week"]
+    answer: "20"
+  - id: acc-langchain
+    questions: ["How many years of work experience do you have with LangChain?"]
+    answer: "1"
+ANSWERS
 }
 
 cmd_acceptance() {
@@ -366,9 +393,13 @@ cmd_acceptance() {
   [ -n "$version" ] && export CV_PLAYWRIGHT_VERSION="$version"
 
   # A fresh acceptance stack every time: its own volumes only (project $ACCEPTANCE_PROJECT).
-  acceptance_compose down --volumes --remove-orphans >/dev/null 2>&1 || true
-  acceptance_scratch "$scratch"
+  # The scratch directory is exported first: compose refuses to read compose.acceptance.yaml
+  # without it, and a failed down would silently keep the last run's volumes (and its run).
   export AUTOPILOT_ACCEPTANCE_DIR="$scratch"
+  acceptance_compose down --volumes --remove-orphans >/dev/null 2>&1 \
+    || [ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$ACCEPTANCE_PROJECT")" ] \
+    || die "could not remove the previous acceptance stack's volumes"
+  acceptance_scratch "$scratch"
   export GATEWAY_PORT="${ACCEPTANCE_GATEWAY_PORT:-9129}" NOVNC_PORT="${ACCEPTANCE_NOVNC_PORT:-6081}" REVIEW_PORT="${ACCEPTANCE_REVIEW_PORT:-6091}"
   acceptance_compose up --detach --build --wait
   # The secrets are in the containers now; drop them from this shell.
@@ -409,6 +440,7 @@ cmd_acceptance_check() {
 }
 
 cmd_acceptance_down() {
+  export AUTOPILOT_ACCEPTANCE_DIR="$runs/acceptance"
   acceptance_compose down --volumes --remove-orphans
   echo "Acceptance stack stopped and its volumes deleted; the real stack is untouched."
 }
