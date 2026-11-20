@@ -51,3 +51,17 @@ personal:
   email: "harsh@example.test"
   phone:
     display: "+49 000 0000"
+
+# Education, shaped like the real profile's list: the in-progress degree is the current one.
+education:
+  - id: "msc_ai_robotics"
+    degree: "Master of Science in AI & Robotics"
+    degree_de: "M.Sc. AI and Robotics"
+    institution: "Hof University of Applied Sciences"
+    institution_de: "Hochschule Hof, Bayern"
+    end_date: null
+    expected_graduation: "2027-05"
+  - id: "bsc"
+    degree: "Bachelor of Engineering"
+    institution: "Example University"
+    end_date: "2023-06"

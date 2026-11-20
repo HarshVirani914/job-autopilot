@@ -470,6 +470,27 @@ describe("LinkedIn Easy Apply", () => {
     assert.equal((await kit.ok("ready_to_submit", { agent: "browser", job_id: handed.job.id }))["submit"], true);
     assert.equal((await linkedinLimits()).applications.used, 0, "an application on the company's page counts nothing on LinkedIn");
   });
+
+  test("with a real Playwright MCP 0.0.84 snapshot, fields inside the modal can be filled by target and anything outside is refused", async (t) => {
+    // test/fixtures/playwright/easy-apply-contact.md is browser_snapshot's answer from Playwright MCP 0.0.84 on the mock
+    // site's Easy Apply contact step; 0.0.84 names the element an action is on `target`, not `ref`.
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record(["4002"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    await kit.ok("use_site", { site: "linkedin", action: "view" });
+    await open(browser, handed.job.applyUrl);
+    await classify(handed.job.id);
+    const apply = await open(browser, `${site.url}/boards/linkedin/jobs/view/4002/apply/?openSDUIApplyFlow=true`);
+    browser.fake.snapshotText = readFileSync(join(import.meta.dirname, "fixtures/playwright/easy-apply-contact.md"), "utf8").replaceAll("http://MOCK_SITE", site.url);
+    await browser.call("browser_snapshot");
+    assert.equal(browser.fake.url, apply);
+
+    // e20 is the dialog's "Mobile phone number *", e14 its "First name *"; e9 is the posting's Easy Apply button, outside the dialog.
+    assert.doesNotMatch(await browser.call("browser_type", { element: "Mobile phone number", target: "e20", text: "+49 000 000000" }), /Refused/);
+    assert.doesNotMatch(await browser.call("browser_fill_form", { fields: [{ name: "First name", type: "textbox", target: "e14", value: "Harsh" }] }), /Refused/);
+    assert.match(await browser.call("browser_type", { element: "Easy Apply", target: "e9", text: "x" }), /outside the Easy Apply modal/);
+    assert.match(await browser.call("browser_type", { element: "First name", target: "#first_name", text: "x" }), /outside the Easy Apply modal/);
+  });
 });
 
 /** The review step's URL of the draft the agent's tab last showed in the modal. */

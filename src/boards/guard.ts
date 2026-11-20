@@ -186,7 +186,7 @@ function easyApplyRule(tool: string, args: Record<string, unknown>, page: PageSt
   switch (tool) {
     case "browser_click": {
       const label = labelOf(args, page);
-      if (inModal(args["ref"])) {
+      if (inModal(targetOf(args))) {
         if (SUBMIT_LABEL.test(label) && !hold.submitCleared) {
           return "Refused by the autopilot: the Easy Apply Submit button is clicked only after ready_to_submit cleared it. Check the review step, then call ready_to_submit.";
         }
@@ -199,10 +199,10 @@ function easyApplyRule(tool: string, args: Record<string, unknown>, page: PageSt
       return null;
     case "browser_type":
     case "browser_select_option":
-      return inModal(args["ref"]) ? null : outside;
+      return inModal(targetOf(args)) ? null : outside;
     case "browser_fill_form": {
       const fields = Array.isArray(args["fields"]) ? (args["fields"] as unknown[]) : [];
-      const all = fields.length > 0 && fields.every((f) => typeof f === "object" && f !== null && inModal((f as Record<string, unknown>)["ref"]));
+      const all = fields.length > 0 && fields.every((f) => typeof f === "object" && f !== null && inModal(targetOf(f as Record<string, unknown>)));
       return all ? null : outside;
     }
     case "browser_file_upload": {
@@ -221,8 +221,18 @@ function easyApplyRule(tool: string, args: Record<string, unknown>, page: PageSt
 
 /** The element's label: its role and name in the snapshot, and the agent's description of it. */
 function labelOf(args: Record<string, unknown>, page: PageState): string {
-  const ref = typeof args["ref"] === "string" ? args["ref"] : "";
+  const ref = targetOf(args) ?? "";
   return `${page.refs.get(ref) ?? ""} ${typeof args["element"] === "string" ? args["element"] : ""}`;
+}
+
+/**
+ * The snapshot ref an action is on. Playwright MCP 0.0.84 names it `target` (a ref, or a
+ * selector, which matches no ref and so is never judged inside the modal); earlier
+ * versions named it `ref`.
+ */
+function targetOf(args: Record<string, unknown>): string | undefined {
+  const target = args["target"] ?? args["ref"];
+  return typeof target === "string" ? target : undefined;
 }
 
 /**

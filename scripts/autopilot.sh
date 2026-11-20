@@ -347,8 +347,10 @@ acceptance_scratch() {
   # The review container mounts tracker.md (the same file on the Mac's case-insensitive disk).
   touch "$scratch/applications/tracker.md"
   cp "$resumes/library/provisional.yml" "$scratch/library/provisional.yml"
-  # Harsh's answers plus answers for the mock site's questions. Two of its questions
-  # (ROS 2 experience, why Nordlicht) stay unanswered on purpose: they exercise the flag.
+  # Harsh's answers plus answers for the mock site's questions. One of its questions
+  # ("Warum möchtest du ausgerechnet bei Nordlicht arbeiten?") stays unanswered on
+  # purpose: it exercises the unknown-question flag. Workday 2002's endless questions are
+  # answered for every page up to its step cap (15), so it hits the cap, not a question.
   if [ -f "$root/answers.yml" ]; then cp "$root/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
   cat >>"$scratch/answers.yml" <<'ANSWERS'
   # Acceptance only: answers for the mock application site, never Harsh's.
@@ -373,7 +375,22 @@ acceptance_scratch() {
   - id: acc-langchain
     questions: ["How many years of work experience do you have with LangChain?"]
     answer: "1"
+  - id: acc-start-date
+    questions: ["Frühester Eintrittstermin / Earliest start date"]
+    answer: "Immediately"
+  - id: acc-salary-de
+    questions: ["Gehaltsvorstellung / Salary expectations"]
+    answer: "Negotiable"
+  - id: acc-ros2
+    questions: ["Wie viele Jahre Erfahrung haben Sie mit ROS 2? / Years of ROS 2 experience"]
+    answer: "1"
+  - id: acc-motivation
+    questions:
 ANSWERS
+  for n in $(seq 1 15); do
+    printf '      - "Additional question %s: please tell us more about your motivation (%s)."\n' "$n" "$n" >>"$scratch/answers.yml"
+  done
+  printf '    answer: "I want to build AI systems that ship."\n' >>"$scratch/answers.yml"
 }
 
 cmd_acceptance() {
