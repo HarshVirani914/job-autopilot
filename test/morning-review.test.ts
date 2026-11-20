@@ -168,7 +168,7 @@ describe("run summary", () => {
 });
 
 describe("queued jobs", () => {
-  test("an approved job goes out on the next night's run, not before; a skipped one ends", async (t) => {
+  test("an approved job goes out in the next live run; a skipped one ends", async (t) => {
     const n = await night(t, { jobs: 4, queued: 4 });
     const run1 = ((await kit.ok("get_status"))["run"] as { id: string }).id;
     await kit.ok("complete_phase", { phase: "applying" });
@@ -202,21 +202,23 @@ describe("queued jobs", () => {
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/skip`)).status, 409, "a job is decided once");
     assert.equal((await n.review.post("/api/queued/nope/approve")).status, 404);
 
-    // Later that morning a new run reaches applying: nothing approved today goes out yet.
+    // A dry run never takes an approved job: nothing is sent.
     await kit.restartAt(LATER_MORNING);
-    await kit.ok("start_run");
+    await kit.ok("start_run", { dry_run: true });
     for (const phase of ["warm-up", "discovery", "selection", "tailoring"]) await kit.ok("complete_phase", { phase });
     assert.equal((await next()).job, null);
     assert.equal(await stateOf(approve.id), undefined);
-    await kit.ok("stop_run", { reason: "morning" });
+    for (const phase of ["applying", "reporting"]) await kit.ok("complete_phase", { phase });
 
-    // The next night: the approved job is released into the run and handed out, with its draft.
-    await kit.restartAt(NEXT_NIGHT);
-    const run2 = ((await kit.ok("resume_run"))["run"] as { id: string }).id;
+    // The next live run, whenever it starts (here the same morning): the approved job is released into it and handed out, with its draft.
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run");
+    for (const phase of ["warm-up", "discovery", "selection", "tailoring"]) await kit.ok("complete_phase", { phase });
+    const run2 = ((await kit.ok("get_status"))["run"] as { id: string }).id;
     const handed = await next();
     assert.equal(handed.job?.id, approve.id, JSON.stringify(handed.setAside));
     assert.ok(handed.staging?.documents.some((d) => d.id === "cv"), "its CV is staged");
-    assert.equal(await stateOf(skip.id), undefined, "the skipped job is not in tonight's run");
+    assert.equal(await stateOf(skip.id), undefined, "the skipped job is not in the run");
     // Only the approved job joined the run; the undecided ones wait for Harsh.
     assert.deepEqual([...(await kit.jobs()).keys()], [approve.id]);
 
