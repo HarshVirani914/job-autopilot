@@ -99,6 +99,8 @@ export function jobProfile(o: JobProfileOptions): Config {
     },
     delegation: {
       max_concurrent_children: 8,
+      // Hermes stops a child after max_iterations tool calls (default 250). The browser agent applies to every job in one go, so a night needs far more.
+      max_iterations: 1000,
       oneshot_max_children: 20,
       max_spawn_depth: 1,
       orchestrator_enabled: false,

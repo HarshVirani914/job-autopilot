@@ -69,8 +69,9 @@ Tailoring brief:
 > `job-autopilot-run` skill, section "Tailoring one job", and the Resumes `apply` skill
 > for the judgement rules. Loop: `next_job` with `agent` `<name>`; when `job` is null
 > and `wait` is null, stop and report how many jobs you finished; when `wait` is set
-> (discovery still running, or LISA busy), wait `wait.retryAfterSeconds` (see Waiting)
-> and ask again. Report job ids and outcomes.
+> (discovery still running, or LISA busy), ask `next_job` again at once (see Waiting);
+> after 3 answers in a row with `job` null, stop and report "idle": the caller finishes
+> the earlier phases and delegates you again. Report job ids and outcomes.
 
 Browser brief:
 
@@ -176,7 +177,9 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    site sends a code, `get_verification` with `since` the time you submitted, and open
    only the link it returns. If the site refuses the address, `use_reserve_address` once.
 4. Before filling anything, `resolve_questions` with every screening question on the
-   form. If any comes back unknown the job is flagged; move on to the next job.
+   form, each worded exactly as the page shows it (numbers, prefixes and brackets
+   included): the answer bank matches the page's own wording, so a shortened question
+   looks unknown. If any comes back unknown the job is flagged; move on to the next job.
 5. On a page with an upload slot, upload first: the staged files with `browser_file_upload`
    in the runbook's order, then a fresh snapshot, and only then fill the page's fields
    (an upload may parse the CV and clear what was already filled, so nothing goes in
