@@ -25,6 +25,11 @@ export const PERSONAL_FIELDS = [
   "last_name",
   "email",
   "phone",
+  // The current, in-progress degree, from the profile's `education` block.
+  "school",
+  "degree",
+  "field_of_study",
+  "graduation_date",
 ] as const;
 export type PersonalField = (typeof PERSONAL_FIELDS)[number];
 
@@ -68,7 +73,7 @@ export function loadApplicationDetails(profilePath: string): Record<string, unkn
   if (typeof details !== "object" || details === null || Array.isArray(details)) {
     throw new AnswersError(`The profile ${profilePath} has no application_details block; Harsh fills it once (spec, prerequisites).`);
   }
-  return { ...(details as Record<string, unknown>), contact: contactOf(doc) };
+  return { ...(details as Record<string, unknown>), contact: contactOf(doc), education: educationOf(doc) };
 }
 
 /** Name, email and phone from the profile's `personal` block, as the `contact` details. */
@@ -87,9 +92,44 @@ function contactOf(doc: unknown): Record<string, string> {
   };
 }
 
+/**
+ * The current degree from the profile's `education` list: the entry still in progress (no
+ * end_date), as the `education` details. School and degree have English and German variants
+ * (`institution_de`, `degree_de`); a key the profile does not have stays missing.
+ */
+function educationOf(doc: unknown): Record<string, unknown> {
+  const list = (doc as Record<string, unknown>)["education"];
+  if (!Array.isArray(list)) return {};
+  const current = (list as unknown[]).find(
+    (e): e is Record<string, unknown> => typeof e === "object" && e !== null && (e as Record<string, unknown>)["end_date"] == null,
+  );
+  if (current === undefined) return {};
+  return {
+    school: { en: current["institution"], de: current["institution_de"] ?? current["institution"] },
+    degree: { en: current["degree"], de: current["degree_de"] ?? current["degree"] },
+    field_of_study: current["field_of_study"],
+    graduation_date: current["expected_graduation"],
+  };
+}
+
+/** The profile keys each education field comes from. */
+const EDUCATION_KEYS: Record<string, string> = {
+  school: "institution",
+  degree: "degree",
+  field_of_study: "field_of_study",
+  graduation_date: "expected_graduation",
+};
+
+/** Where a details path sits in the profile, for the value's ref. */
+function refOf(path: string[]): string {
+  if (path[0] === "contact") return ["personal", ...path.slice(1)].join(".");
+  if (path[0] === "education") return `education.${EDUCATION_KEYS[path[1] ?? ""] ?? ""}${path[2] === "de" ? "_de" : ""}`;
+  return ["application_details", ...path].join(".");
+}
+
 export function personalField(details: Record<string, unknown>, req: PersonalRequest): PersonalValue {
   const path = pathOf(req);
-  const ref = [path[0] === "contact" ? "personal" : "application_details", ...path.filter((k) => k !== "contact")].join(".");
+  const ref = refOf(path);
   if (path.length === 0) {
     return unknown("application_details.salary_expectation",`The profile has no salary expectation for role type ${String(req.roleType)}; leave the field for Harsh.`);
   }
@@ -139,6 +179,12 @@ function pathOf(req: PersonalRequest): string[] {
     case "email":
     case "phone":
       return ["contact", req.field];
+    case "school":
+    case "degree":
+      return ["education", req.field, req.lang ?? "en"];
+    case "field_of_study":
+    case "graduation_date":
+      return ["education", req.field];
     case "nationality":
     case "date_of_birth":
       return [req.field];

@@ -14,6 +14,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
+/** The element an action is on: `target` as Playwright MCP 0.0.84 names it, or `ref` as earlier versions did. */
+const TARGET = { ref: z.string().optional(), target: z.string().optional() };
+
 export interface Field {
   tagName: string;
   type: string;
@@ -45,6 +48,8 @@ export class FakeBrowser {
    * a dialog), as Playwright's snapshot indents it.
    */
   elements: { role: string; name: string; depth?: number }[] = [];
+  /** A snapshot answer captured from real Playwright MCP, given by browser_snapshot in place of the generated one. */
+  snapshotText: string | null = null;
   /** The role and name of every element clicked, in order. */
   readonly clicked: string[] = [];
   /** Text typed with browser_type, in order. */
@@ -157,6 +162,7 @@ export class FakeBrowser {
     });
     server.registerTool("browser_snapshot", {}, () => {
       this.calls.push("browser_snapshot");
+      if (this.snapshotText !== null) return text(this.snapshotText);
       const field = this.focused ? `\n- textbox "${this.focused.label}" [active] [ref=e2]: ${this.focused.value}` : "";
       const elements = this.elements
         .map((e, i) => {
@@ -207,13 +213,14 @@ export class FakeBrowser {
         return { content: [{ type: "image" as const, data: this.screenshotPng, mimeType: "image/png" }] };
       },
     );
-    server.registerTool("browser_click", { inputSchema: { element: z.string(), ref: z.string() } }, ({ ref }) => {
+    server.registerTool("browser_click", { inputSchema: { element: z.string(), ...TARGET } }, (args) => {
       this.calls.push("browser_click");
+      const ref = args.ref ?? args.target ?? "";
       const e = this.elements[Number(ref.slice(1)) - 10];
       this.clicked.push(e ? `${e.role} ${e.name}` : ref);
       return text(`### Ran Playwright code\n\`\`\`js\nawait page.getByRef('${ref}').click();\n\`\`\``);
     });
-    server.registerTool("browser_type", { inputSchema: { element: z.string(), ref: z.string(), text: z.string() } }, (args) => {
+    server.registerTool("browser_type", { inputSchema: { element: z.string(), ...TARGET, text: z.string() } }, (args) => {
       this.calls.push("browser_type");
       this.typed.push(args.text);
       return text("### Ran Playwright code");
@@ -225,16 +232,16 @@ export class FakeBrowser {
     });
     server.registerTool(
       "browser_fill_form",
-      { inputSchema: { fields: z.array(z.object({ name: z.string(), type: z.string(), ref: z.string(), value: z.string() })) } },
+      { inputSchema: { fields: z.array(z.object({ name: z.string(), type: z.string(), ...TARGET, value: z.string() })) } },
       ({ fields }) => {
         this.calls.push("browser_fill_form");
-        this.filled.push(...fields.map((f) => f.ref));
+        this.filled.push(...fields.map((f) => f.ref ?? f.target ?? ""));
         return text("### Ran Playwright code");
       },
     );
-    server.registerTool("browser_select_option", { inputSchema: { element: z.string(), ref: z.string(), values: z.array(z.string()) } }, ({ ref }) => {
+    server.registerTool("browser_select_option", { inputSchema: { element: z.string(), ...TARGET, values: z.array(z.string()) } }, (args) => {
       this.calls.push("browser_select_option");
-      this.filled.push(ref);
+      this.filled.push(args.ref ?? args.target ?? "");
       return text("### Ran Playwright code");
     });
     server.registerTool("browser_press_key", { inputSchema: { key: z.string() } }, ({ key }) => {
