@@ -109,7 +109,7 @@ export function App() {
   const resolve = (item: QueueItem) =>
     act(`resolve:${item.id}`, async () => {
       const res = await api.resolve(item.id)
-      if (res.outcome !== "refill") window.open(res.novncUrl, "autopilot-novnc", "noopener")
+      if (res.outcome !== "refill" && res.novncUrl) window.open(res.novncUrl, "autopilot-novnc", "noopener")
       return { tone: "info", title: res.outcome === "refill" ? "Refilling the form" : "Your turn", text: res.detail }
     })
 
@@ -163,7 +163,7 @@ export function App() {
             <p className="max-w-2xl text-sm text-muted-foreground">{view === "needs-you" ? runLine(queue) : current.intro}</p>
           </div>
           <div className="flex items-center gap-2">
-            {queue ? (
+            {queue?.novncUrl ? (
               <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
                 <MonitorIcon data-icon="inline-start" />
                 Open browser
@@ -301,10 +301,14 @@ function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; on
           <CardFooter className="justify-end gap-2">
             {finished ? <span className="mr-auto text-sm text-muted-foreground">The run is finished; this job carries over with the morning review.</span> : null}
             {held ? (
-              <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
-                <MonitorIcon data-icon="inline-start" />
-                Open browser
-              </Button>
+              queue.novncUrl ? (
+                <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
+                  <MonitorIcon data-icon="inline-start" />
+                  Open browser
+                </Button>
+              ) : (
+                <span className="mr-auto text-sm text-muted-foreground">The tab is in front in the Chrome window.</span>
+              )
             ) : (
               <Button variant="outline" onClick={props.onResolve} disabled={busy !== null || otherHeld || finished}>
                 {busy === `resolve:${item.id}` ? <Spinner data-icon="inline-start" /> : <HandIcon data-icon="inline-start" />}

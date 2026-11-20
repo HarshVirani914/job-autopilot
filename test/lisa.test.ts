@@ -191,6 +191,21 @@ describe("LISA controller", () => {
     assert.equal(view.calls.ok, 1);
   });
 
+  test("the proxy refuses a call from a web page, so no site open on the Mac can spend LISA with the key", async () => {
+    const proxy = await startWithLisa();
+    const before = lisa.requests.length;
+    const pages: Record<string, string>[] = [{ origin: "https://evil.example" }, { "sec-fetch-site": "cross-site" }];
+    for (const headers of pages) {
+      const res = await fetch(`${proxy}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "text/plain", ...headers },
+        body: JSON.stringify({ model: "lisa-pro", messages: [{ role: "user", content: "Hello" }] }),
+      });
+      assert.equal(res.status, 403, JSON.stringify(headers));
+    }
+    assert.equal(lisa.requests.length, before, "nothing reached LISA");
+  });
+
   test("an image lisa-pro refuses goes to lisa-vision; other refusals come back as they are", async () => {
     const proxy = await startWithLisa();
     const res = await chat(proxy, { image: true });

@@ -3,7 +3,7 @@
 # runs/collected/collected.json.gz, for the nightly run's run_discovery.
 #
 # Runs on the host before the run starts, with Harsh's own gh login, so no GitHub
-# token enters the Docker stack the agents use. GitHub starts scheduled runs late or
+# token reaches the processes the agents use. GitHub starts scheduled runs late or
 # drops them, so the launcher cannot count on one having landed just before 22:00:
 #
 # 1. When a Collect run is queued or running, it waits for it.

@@ -13,7 +13,7 @@ State on 2026-11-15:
 | 3. Mailflare MCP key, read and search only | Done, verified by the check script |
 | 4. Keychain: LISA, Mailflare, vault | Done |
 | 5. Revoke the exposed LISA key, scrub history | Done (new key stored and tested, history scrubbed) |
-| 6. Chrome profile for the browser container | Planned below; log in after #20 lands |
+| 6. Chrome profile for the autopilot | Sign in once, below |
 
 ## 1. `application_details`
 
@@ -140,23 +140,20 @@ makes it safe; removing it from history only stops it being copied again.
 If the regenerate button is missing, your LISA admin may have API keys managed
 centrally: ask them to revoke the old key and issue a new one.
 
-## 6. Chrome profile for the browser container (plan)
+## 6. Chrome profile for the autopilot
 
-The browser container (#20) gets its own Chrome profile in a Docker volume, never
-your normal Chrome profile, so the agent never sees your personal cookies, saved
-passwords or extensions.
+Playwright MCP drives the Mac's Google Chrome with a profile of its own,
+`runs/browser-profile`, never your normal Chrome profile, so the agent never sees your
+personal cookies, saved passwords or extensions.
 
-- Volume `browser-profile`, mounted only into the browser container.
 - No password manager, no sync, no Google account sign-in. Passwords come from the
   vault through `fill_password`, never from Chrome.
-- After the Docker stack lands, start it once with the run window closed, open the
-  browser through the review UI or noVNC, and sign in by hand only where a session
-  helps: LinkedIn (discovery, and Easy Apply for postings with no company page, #71) and
-  job boards that need a login. The autopilot never logs in itself.
-  ATS accounts are created by the agent later (#23), so do not pre-create them.
-- Language `de-DE,en`, time zone `Europe/Berlin`, so portals behave as they do
-  for you.
-- To reset: delete the volume and sign in again.
+- Start it once with `scripts/autopilot.sh up --no-fetch` outside the run window, and in
+  the Chrome window it opens sign in by hand only where a session helps: LinkedIn
+  (discovery, and Easy Apply for postings with no company page, #71) and job boards that
+  need a login. The autopilot never logs in itself. ATS accounts are created by the
+  agent later (#23), so do not pre-create them. Then `scripts/autopilot.sh down`.
+- To reset: `scripts/autopilot.sh down`, delete `runs/browser-profile`, sign in again.
 
 ## Check
 

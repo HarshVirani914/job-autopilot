@@ -1,5 +1,5 @@
-// Starts the pipeline MCP server: on stdio, or over Streamable HTTP when it runs in its own
-// container (#52).
+// Starts the pipeline MCP server: on stdio, or over Streamable HTTP when it runs as its own
+// process (#52; scripts/autopilot.sh up).
 // AUTOPILOT_PIPELINE_LISTEN (host:port, for example 0.0.0.0:8930) serves MCP at
 //   http://host:port/mcp instead of stdio; every request must carry
 //   `Authorization: Bearer $AUTOPILOT_PIPELINE_TOKEN` (at least 32 characters, made by the
@@ -72,8 +72,8 @@
 //   (#24) with `hermes send --to <target>` (a messaging platform Hermes is configured
 //   for); AUTOPILOT_CHAT_COMMAND, a shell command that gets the message on its stdin,
 //   takes precedence. Without either the message goes to stderr. AUTOPILOT_NOVNC_URL and
-//   AUTOPILOT_REVIEW_URL are the links the message carries (default
-//   http://127.0.0.1:6080/vnc.html and http://127.0.0.1:6090/). While Harsh holds a tab
+//   AUTOPILOT_REVIEW_URL are the links the message carries (default: no noVNC link, since
+//   Chrome runs on the Mac, and http://127.0.0.1:6090/). While Harsh holds a tab
 //   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
@@ -84,7 +84,7 @@ import { MailflareSource } from "../accounts/mailflare.ts";
 import { Vault } from "../accounts/vault.ts";
 
 import { defaultAnswersConfig } from "../answers/provenance.ts";
-import { boardGuard } from "../boards/guard.ts";
+import { boardGuard, noLocalFiles } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
@@ -138,7 +138,7 @@ const browser = upstream
   ? new BrowserProxy(
       upstream,
       () => vault.secrets(),
-      boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) }),
+      noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) })),
       browserGuard(store),
     )
   : null;

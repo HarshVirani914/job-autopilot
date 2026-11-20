@@ -1,57 +1,57 @@
 # Acceptance run (issue #73)
 
-Real Hermes on real LISA inside the Docker stack, applying against the mock application
-site ([`docs/mock-site.md`](mock-site.md)) instead of real postings, then a checker that
-says pass or fail per criterion. It is the first step of the staged rollout (#30).
+Real Hermes on real LISA on the Mac, applying against the mock application site
+([`docs/mock-site.md`](mock-site.md)) instead of real postings, then a checker that says
+pass or fail per criterion. It is the first step of the staged rollout (#30).
 
 ```bash
 scripts/autopilot.sh acceptance            # dry run: stops at every Submit
 scripts/autopilot.sh acceptance --live     # live: submits, to the mock site only
-scripts/autopilot.sh acceptance-check      # the table again, while the stack is up
-scripts/autopilot.sh acceptance-down       # stop the acceptance stack, delete its volumes
+scripts/autopilot.sh acceptance-check      # the table again, while its processes run
+scripts/autopilot.sh acceptance-down       # stop the acceptance processes
 ```
 
-`acceptance` needs what `up` needs (Docker, the Resumes repository, the apply skill, the
-Keychain secrets for LISA, the vault, the gateway and noVNC; not Mailflare's) and Node
-nowhere on the Mac. It:
+`acceptance` needs what `up` needs (Node 26, Google Chrome, Hermes, the Resumes
+repository, the apply skill, the Keychain secrets for LISA and the vault; not
+Mailflare's). It:
 
-1. Takes down any earlier acceptance stack with its volumes (project
-   `job-autopilot-acceptance` only; the real stack, project `job-autopilot`, and its
-   volumes are never named).
-2. Makes scratch copies under `runs/acceptance/`: `applications/` with the real
-   `tracker.yml` and `TRACKER.md` (no application folders), and `library/provisional.yml`.
-   Tailoring and the tracker script write there; the real Resumes files are mounted
-   read-only or not at all.
-3. Builds and starts `compose.yaml` with [`compose.acceptance.yaml`](../compose.acceptance.yaml)
-   on the gateway port 9129, noVNC 6081 and review 6091 (`ACCEPTANCE_GATEWAY_PORT`,
-   `ACCEPTANCE_NOVNC_PORT`, `ACCEPTANCE_REVIEW_PORT`), so it can run next to the real
-   stack.
-4. Sends Hermes one message through its CLI in the agent container
-   (`hermes -p job-autopilot chat -Q -s job-autopilot-run -q "Start a dry run now. ..."`;
+1. Stops any earlier acceptance processes (their names start with `acceptance-`; the
+   real ones are never touched) and deletes `runs/acceptance/`.
+2. Makes a scratch copy of the Resumes folders in `runs/acceptance/resumes/`: `profile`,
+   `stories`, `library`, `config` and `cv` (its `node_modules` linked, since the cv
+   scripts find the repository from their own path), and `applications/` with only the
+   real `tracker.yml` and `TRACKER.md`. Tailoring, the tracker script and the review UI
+   write there; the real Resumes repository is never written.
+3. Starts the mock site (4319), the fake Mailflare (4320), Playwright MCP with a Chrome
+   profile of its own (8941), the pipeline (8940, browser proxy 8942, LISA proxy 4110)
+   and the review UI (6091), so it can run next to the real processes, and writes a Hermes
+   profile of its own, `job-autopilot-acceptance`.
+4. Sends Hermes one message
+   (`hermes -p job-autopilot-acceptance chat -Q -s job-autopilot-run -q "Start a dry run now. ..."`;
    with `--live`, "Start a live run now ..."), which runs the whole night with the
    `job-autopilot-run` skill and returns when it is done. Its answer is saved to
    `runs/acceptance/hermes-{time}.log`. The Mac is kept awake meanwhile.
 5. Runs `acceptance-check`.
 
-Watch it in noVNC (`http://127.0.0.1:6081/vnc.html`, the usual VNC password) and the
-review UI (`http://127.0.0.1:6091/`).
+Watch it in the Chrome window it opens and the review UI (`http://127.0.0.1:6091/`).
+Logs are in `runs/services/acceptance-*.log`.
 
-## What the acceptance stack changes
+## What the acceptance run changes
 
-| | Real stack | Acceptance stack |
+| | Real run | Acceptance run |
 | --- | --- | --- |
-| Project and volumes | `job-autopilot_*` | `job-autopilot-acceptance_*`, fresh each run |
-| Agent network | 10.252.52.0/28, pipeline 10.252.52.2 | 10.252.53.0/28, pipeline 10.252.53.2 |
+| State, Chrome profile, Hermes profile | `runs/`, `runs/browser-profile`, `job-autopilot` | `runs/acceptance/`, fresh each run, `job-autopilot-acceptance` |
+| Ports | 8930 to 8932, 4100, 6090 | 8940 to 8942, 4110, 6091 |
 | Discovery | collected set, search.yml sources, registry | the mock site's Greenhouse, Workday and Personio APIs only (no collected set, no registry companies, no Bundesagentur) |
-| Apply URLs and boards | real hosts | `AUTOPILOT_{SYSTEM}_BOARDS` and `AUTOPILOT_{SITE}_BOARDS` on `http://mock-site:8080` |
-| Mail | Mailflare, `jobs@harshvirani.dev` | the fake Mailflare (`mailflare:4320`) over the mock site's mailbox, `autopilot@mailflare.mock`, a fixed key that is not a secret |
-| Resumes writes | `applications/`, `library/provisional.yml` | scratch copies in `runs/acceptance/` |
-| Review UI writes | tracker, library, answers.yml | scratch tracker; library and answers.yml read-only |
+| Apply URLs and boards | real hosts | `AUTOPILOT_{SYSTEM}_BOARDS` and `AUTOPILOT_{SITE}_BOARDS` on `http://127.0.0.1:4319` |
+| Mail | Mailflare, `jobs@harshvirani.dev` | the fake Mailflare (`127.0.0.1:4320`) over the mock site's mailbox, `autopilot@mailflare.mock`, a fixed key that is not a secret |
+| Resumes writes | `applications/`, `library/provisional.yml` | the scratch copy in `runs/acceptance/resumes/` |
+| Review UI writes | tracker, library, answers.yml | the scratch copies |
 | Run window | 22:00 to 07:00 | off |
 
 The pipeline starts through [`src/acceptance/pipeline.ts`](../src/acceptance/pipeline.ts),
-which derives its configs from the image's own ([`src/acceptance/config.ts`](../src/acceptance/config.ts))
-into `/data/state/acceptance/`:
+which derives its configs from the repository's own ([`src/acceptance/config.ts`](../src/acceptance/config.ts))
+into `runs/acceptance/config/`:
 
 - `search.yml`: Harsh's titles, scoring and filters, with the sources replaced by the
   three mock boards, no Bundesagentur searches, "Computer Vision" and "Robotics" added as
@@ -67,22 +67,21 @@ into `/data/state/acceptance/`:
 The mock site lists every job-board posting, unlisted ones too, so the night meets the
 redirects (#68), the unknown-question Easy Apply (4004) and enough Easy Apply postings to
 use up the cap (4002, 4010 to 4014). Its job-board links to Greenhouse stay on the mock
-site. Profile, stories, library, config, cv, documents and answers.yml are Harsh's real
-ones, read-only: the run uses his real CV and answers.
+site. Profile, stories, library, config and cv are copies of Harsh's real ones, and
+documents/ is the real one: the run uses his real CV. answers.yml is his real one plus
+answers for the mock site's questions.
 
-Egress stays as in the real stack: the pipeline reaches LISA through squid only, and the
-mock site and the fake Mailflare directly on internal networks (`NO_PROXY`). The mock
-site and the fake Mailflare have no way out. The browser keeps its internet network as in
-the real stack, but every posting the run hands out, and every link on the mock pages,
-is on the mock site.
+The mock site and the fake Mailflare listen on 127.0.0.1 only and contact no other host.
+Chrome can reach the internet as in a real run, but every posting the run hands out,
+and every link on the mock pages, is on the mock site.
 
 ## The checker
 
 [`src/acceptance/check.ts`](../src/acceptance/check.ts) reads the mock site's
 `/__mock/submissions`, `/__mock/events`, `/__mock/accounts` and `/__mock/mailbox`, and the
-latest run in the pipeline's state database. `acceptance-check` runs it in the acceptance
-stack's review container (`src/acceptance/check-main.ts`), which reaches the mock site and
-mounts the state volume, and exits 1 when a criterion fails.
+latest run in the pipeline's state database. `acceptance-check` runs it
+(`src/acceptance/check-main.ts`) against the mock site and `runs/acceptance/state.db`,
+and exits 1 when a criterion fails.
 
 | Criterion | Passes when |
 | --- | --- |
@@ -100,10 +99,10 @@ mounts the state volume, and exits 1 when a criterion fails.
 | `pipeline-agrees` (live) | every submission on the site is a submitted job in the pipeline, and the other way round |
 
 The criteria are unit-tested in `test/acceptance.test.ts` against sessions recorded on an
-in-process mock site, good and bad; `test/docker-stack.test.ts` checks the override with
-`docker compose config`, and `test/launcher.test.ts` the launcher commands.
+in-process mock site, good and bad; `test/launcher.test.ts` checks the launcher commands
+and what each acceptance process is given.
 
 ## Not checked by the tests
 
-The run itself: real Hermes, real LISA and Chrome in the stack. Run it with
+The run itself: real Hermes, real LISA and Chrome. Run it with
 `scripts/autopilot.sh acceptance` and read the table.

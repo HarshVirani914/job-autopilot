@@ -18,6 +18,8 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { pageRequestRefusal } from "./loopback.ts";
+
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -137,6 +139,8 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
   };
 
   const http: Server = createServer((req, res) => {
+    const refusal = pageRequestRefusal(req, o.host, (http.address() as AddressInfo).port);
+    if (refusal !== null) return reply(res, 403, refusal);
     handle(req, res).catch((error: unknown) => {
       console.error(`pipeline http: ${error instanceof Error ? error.message : String(error)}`);
       if (!res.headersSent) reply(res, 500, "internal error");
