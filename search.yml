@@ -185,6 +185,11 @@ german:
 # Systems: greenhouse, lever, ashby, smartrecruiters, workday, personio, recruitee,
 # join, workable, softgarden, dvinci, bundesagentur. The README lists what each takes
 # as its board. Bundesagentur searches are set under `bundesagentur` below.
+# Nightly company-board reads, kept short on purpose (2026-11-20): LinkedIn, XING, StepStone and
+# Indeed (`job_boards` below) are the main sources now, and reading hundreds of ATS boards plus
+# every Bundesagentur search was the slowest part of a night. The boards below are the German
+# companies; the rest are parked under "Parked sources" at the end of this block. To read one
+# again, move its line back up and remove the leading "#".
 sources:
   # Germany
   - { system: greenhouse, board: celonis }
@@ -206,23 +211,6 @@ sources:
   - { system: greenhouse, board: stabilityai }
   - { system: greenhouse, board: templafy }
   - { system: greenhouse, board: amplemarket }
-  # Global, mostly US
-  - { system: greenhouse, board: anthropic }
-  - { system: greenhouse, board: humeai }
-  - { system: greenhouse, board: airtable }
-  - { system: greenhouse, board: vercel }
-  - { system: ashby, board: temporal, company: "Temporal" }  # moved from Greenhouse
-  - { system: greenhouse, board: arizeai }
-  - { system: ashby, board: runpod, company: "Runpod" }  # moved from Greenhouse
-  - { system: greenhouse, board: coreweave }
-  - { system: greenhouse, board: gleanwork }
-  - { system: greenhouse, board: boomilp }
-  - { system: greenhouse, board: later }
-  - { system: greenhouse, board: safariai }
-  - { system: greenhouse, board: hootsuite }
-  - { system: greenhouse, board: runwayml }
-  - { system: ashby, board: hightouch, company: "Hightouch" }  # moved from Greenhouse
-  - { system: greenhouse, board: planetscale }
   # German startups, scale-ups and Mittelstand (2026-11-15 scan)
   - { system: greenhouse, board: agilerobotsse }        # Agile Robots, Munich: robotics
   - { system: greenhouse, board: tensordyne }           # Tensordyne: LLM inference working students
@@ -267,216 +255,17 @@ sources:
   - { system: greenhouse, board: capgeminideutschlandgmbh } # Capgemini Invent: AI consulting
   - { system: greenhouse, board: databricks }           # Databricks, Berlin: 2027 interns
   - { system: greenhouse, board: jetbrains }            # JetBrains, Munich and Berlin
-
-  # Lever, Ashby, SmartRecruiters and Workday boards from a scan on 2026-11-15 of the
   # candidates listed by kalil0321/ats-scrapers (ats-companies/{lever,ashby,
   # smartrecruiters,workday}.csv, MIT) and ashishtiwari03/work-in-germany (config.yml,
-  # MIT). Each candidate's listing was read once (Workday: one search, then the
   # Germany country facet) and kept, by hand, when it had technical roles (software,
   # data, AI, robotics, automation) in Germany, or remote roles open to Europe, that
-  # pass the titles and exclusions above. Left out: Workday sites that report 2,000
   # jobs (the adapter cannot read past that cap), boards with only apprenticeships,
-  # dual-study places, AI-trainer gigs or sales roles, and SmartRecruiters boards
   # whose postings are years old or that hold hundreds of postings (the adapter reads
-  # a detail per posting, and SmartRecruiters walls an IP after a few hundred
-  # requests). Of the 11,876 SmartRecruiters candidates only the 287 with a German
   # legal form or city in their name were probed, to keep requests low.
   # Wayve moved here from Greenhouse, whose board for it now answers 404.
-  # Lever
-  - { system: lever, board: apex-ai, company: "Apex.AI" }  # Munich
-  - { system: lever, board: freiheit-2, company: "freiheit.com technologies" }  # Hamburg
-  - { system: lever, board: netlight, company: "Netlight" }  # Hamburg
-  - { system: lever, board: rover, company: "Rover" }  # Berlin
-  - { system: lever, board: oddin, company: "Oddin" }
-  - { system: lever, board: metabase, company: "Metabase" }
-  - { system: lever, board: futureof-life, company: "Future of Life Organizations" }
-  # Ashby, Germany
-  - { system: ashby, board: plancraft, company: "plancraft" }  # Hamburg
-  - { system: ashby, board: adjoe, company: "adjoe" }  # Hamburg
-  - { system: ashby, board: airapps, company: "Air Apps" }  # Berlin
-  - { system: ashby, board: alephalpha, company: "Aleph Alpha" }  # Heidelberg
-  - { system: ashby, board: almedia, company: "Almedia" }  # Berlin
-  - { system: ashby, board: almetra, company: "Almetra" }  # Berlin
-  - { system: ashby, board: amber, company: "amber" }  # Aachen
-  - { system: ashby, board: amboss, company: "AMBOSS" }  # Berlin
-  - { system: ashby, board: applied, company: "Applied Intuition" }  # Stuttgart
-  - { system: ashby, board: atira, company: "Atira" }  # Munich
-  - { system: ashby, board: basecompute, company: "Base Compute" }  # Berlin
-  - { system: ashby, board: bettermile, company: "Bettermile" }  # Berlin
-  - { system: ashby, board: bowatt, company: "BoWatt" }  # remote in Germany
-  - { system: ashby, board: causaprima, company: "Causa Prima" }  # Munich
-  - { system: ashby, board: clar, company: "CLAR AI" }  # Munich
-  - { system: ashby, board: clera, company: "Clera" }  # Berlin
-  - { system: ashby, board: clickhouse, company: "ClickHouse" }  # remote in Germany
-  - { system: ashby, board: cohere, company: "Cohere" }  # Munich
-  - { system: ashby, board: dataguard, company: "DataGuard" }  # Munich
-  - { system: ashby, board: deepslate, company: "Deepslate" }  # remote in Germany
-  - { system: ashby, board: differential.bio, company: "Differential Bio" }  # Munich
-  - { system: ashby, board: doctolib, company: "Doctolib" }  # Berlin
-  - { system: ashby, board: egym, company: "EGYM" }  # Munich
-  - { system: ashby, board: ekumenlabs, company: "Ekumen" }  # Munich
-  - { system: ashby, board: enpal, company: "Enpal" }  # Berlin
-  - { system: ashby, board: everfield, company: "Everfield" }  # Regensburg
-  - { system: ashby, board: focused, company: "Focused" }  # Darmstadt
-  - { system: ashby, board: globex, company: "Globex" }  # Berlin
-  - { system: ashby, board: gotphoto, company: "GotPhoto" }  # Berlin
-  - { system: ashby, board: hawk, company: "Hawk" }  # Munich
-  - { system: ashby, board: iceye, company: "ICEYE" }  # Munich
-  - { system: ashby, board: iwoca.co.uk, company: "iwoca" }  # Berlin
-  - { system: ashby, board: kayak, company: "KAYAK" }  # Berlin
-  - { system: ashby, board: kijimea, company: "Kijimea" }  # Gräfelfing
-  - { system: ashby, board: kuro, company: "Kuro Technology" }  # Berlin
-  - { system: ashby, board: linro, company: "Linro" }  # remote in Germany
-  - { system: ashby, board: lio, company: "Lio" }  # Munich
-  - { system: ashby, board: lyceum, company: "Lyceum" }  # Berlin
-  - { system: ashby, board: manex, company: "Manex AI" }  # Munich
-  - { system: ashby, board: mapbox, company: "Mapbox" }  # remote in Germany
-  - { system: ashby, board: melotech, company: "Melotech" }  # Berlin
-  - { system: ashby, board: mindpeak, company: "Mindpeak" }  # Hamburg
-  - { system: ashby, board: mirelo, company: "Mirelo AI" }  # Berlin
-  - { system: ashby, board: mistral.ai, company: "Mistral AI" }  # Munich
-  - { system: ashby, board: moss, company: "Moss" }  # Berlin
-  - { system: ashby, board: motherduck, company: "MotherDuck" }  # Berlin
-  - { system: ashby, board: netbird, company: "NetBird" }  # Berlin
-  - { system: ashby, board: neura-robotics-gmbh, company: "NEURA Robotics" }  # Stuttgart
-  - { system: ashby, board: nexxa, company: "Nexxa.AI" }  # Munich
-  - { system: ashby, board: nomos, company: "Nomos" }  # Berlin
-  - { system: ashby, board: openai, company: "OpenAI" }  # Munich
-  - { system: ashby, board: oviva, company: "Oviva" }  # Berlin
-  - { system: ashby, board: owkin, company: "Owkin" }  # remote in Germany
-  - { system: ashby, board: pliant, company: "Pliant" }  # Berlin
-  - { system: ashby, board: codesphere, company: "Codesphere" }  # Karlsruhe
-  - { system: ashby, board: cosuno, company: "Cosuno" }  # Berlin
-  - { system: ashby, board: pplwise, company: "pplwise" }  # Munich
-  - { system: ashby, board: prior-labs, company: "Prior Labs" }  # Berlin and Freiburg
-  - { system: ashby, board: proxima-fusion, company: "Proxima Fusion" }  # Munich
-  - { system: ashby, board: qontext, company: "Qontext" }  # Berlin
-  - { system: ashby, board: reonic, company: "Reonic" }  # Augsburg
-  - { system: ashby, board: rivianvw.tech, company: "Rivian and Volkswagen Group Technologies" }  # Berlin
-  - { system: ashby, board: robco, company: "RobCo" }  # Munich
-  - { system: ashby, board: rootglobal, company: "Root Global" }  # Berlin
-  - { system: ashby, board: se3, company: "SE3 Labs" }  # Munich
-  - { system: ashby, board: sensmore, company: "Sensmore" }  # Berlin
-  - { system: ashby, board: sierra, company: "Sierra" }  # Munich
-  - { system: ashby, board: skr-reisen, company: "SKR Reisen" }  # Cologne
-  - { system: ashby, board: snowflake, company: "Snowflake" }  # Berlin
-  - { system: ashby, board: spaitial, company: "SpAItial" }  # Munich
-  - { system: ashby, board: statista, company: "Statista" }  # Hamburg and Berlin
-  - { system: ashby, board: steuerbot, company: "Steuerbot" }  # Stuttgart
-  - { system: ashby, board: tacto, company: "Tacto" }  # Munich
-  - { system: ashby, board: taktile, company: "Taktile" }  # Berlin
-  - { system: ashby, board: telli, company: "telli" }  # Berlin
-  - { system: ashby, board: the-exploration-company, company: "The Exploration Company" }  # Munich
-  - { system: ashby, board: tilla, company: "Tilla" }  # Berlin
-  - { system: ashby, board: trawa, company: "trawa" }  # Berlin
-  - { system: ashby, board: viktor, company: "Viktor" }  # Munich
-  - { system: ashby, board: vrey, company: "VREY" }  # Berlin
-  - { system: ashby, board: wayve, company: "Wayve" }  # Leonberg
-  - { system: ashby, board: blacksemiconductor, company: "Black Semiconductor" }  # Aachen
-  - { system: ashby, board: blp-digital, company: "BLP Digital" }  # Munich
-  - { system: ashby, board: wonderful, company: "Wonderful" }  # remote in Germany
-  - { system: ashby, board: zenjob, company: "Zenjob" }  # Berlin
-  # Ashby, remote roles open to Europe
-  - { system: ashby, board: cantina, company: "Cantina" }
-  - { system: ashby, board: coder, company: "Coder" }
-  - { system: ashby, board: constructor, company: "Constructor" }
-  - { system: ashby, board: crackenagi, company: "Cracken" }
-  - { system: ashby, board: duna, company: "Duna" }
-  - { system: ashby, board: duvo, company: "Duvo" }
-  - { system: ashby, board: elevenlabs, company: "ElevenLabs" }
-  - { system: ashby, board: eneba, company: "Eneba" }
-  - { system: ashby, board: everai, company: "EverAI" }
-  - { system: ashby, board: fal-ai, company: "fal" }
-  - { system: ashby, board: fieldmaterials, company: "Field Materials" }
-  - { system: ashby, board: finary, company: "Finary" }
-  - { system: ashby, board: flutterflow, company: "FlutterFlow" }
-  - { system: ashby, board: fundamental, company: "Fundamental" }
-  - { system: ashby, board: gradient, company: "gradient" }
-  - { system: ashby, board: livekit, company: "LiveKit" }
-  - { system: ashby, board: nevis, company: "Nevis Wealth" }
-  - { system: ashby, board: northflank.com, company: "Northflank" }
-  - { system: ashby, board: oh, company: "Oh" }
-  - { system: ashby, board: oneleet, company: "Oneleet" }
-  - { system: ashby, board: rerun, company: "Rerun" }
-  - { system: ashby, board: resend, company: "Resend" }
-  - { system: ashby, board: reteam, company: "Reteam" }
-  - { system: ashby, board: sardine, company: "Sardine" }
-  - { system: ashby, board: supabase, company: "Supabase" }
-  - { system: ashby, board: vclusterlabs, company: "vCluster Labs" }
-  - { system: ashby, board: vitvio, company: "VitVio" }
-  - { system: ashby, board: wayflyer, company: "Wayflyer" }
-  - { system: ashby, board: whetstoneresearch, company: "Whetstone Research" }
-  - { system: ashby, board: wincent, company: "Wincent" }
-  - { system: ashby, board: xbowcareers, company: "XBOW" }
-  # SmartRecruiters
-  - { system: smartrecruiters, board: aboutyougmbh }      # ABOUT YOU SE & Co. KG, Hamburg
-  - { system: smartrecruiters, board: scalablegmbh }      # Scalable GmbH, Munich
-  - { system: smartrecruiters, board: repriskag }         # RepRisk AG, Berlin
-  - { system: smartrecruiters, board: MontamoGmbH }       # montamo GmbH, Stuttgart
-  # Workday
-  - { system: workday, board: https://cerence.wd5.myworkdayjobs.com/Cerence, company: "Cerence" }  # Ulm
-  - { system: workday, board: https://sandvik.wd3.myworkdayjobs.com/sandvik-jobs, company: "Sandvik" }  # Herzogenrath
-  - { system: workday, board: https://agilent.wd5.myworkdayjobs.com/agilent_careers, company: "Agilent" }  # Waldbronn
-  - { system: workday, board: https://mksinst.wd1.myworkdayjobs.com/MKSCareersEMEA, company: "MKS Instruments" }  # Feucht
-  - { system: workday, board: https://avnet.wd1.myworkdayjobs.com/external, company: "Avnet" }  # Eschbach
-  - { system: workday, board: https://ayvens.wd3.myworkdayjobs.com/ayvenscareers, company: "Ayvens" }
-  - { system: workday, board: https://burkert.wd502.myworkdayjobs.com/burkert-career, company: "Bürkert" }  # Ingelfingen
-  - { system: workday, board: https://barrywehmiller.wd1.myworkdayjobs.com/bwcareers, company: "Barry-Wehmiller" }  # Neuwied
-  - { system: workday, board: https://borgwarner.wd5.myworkdayjobs.com/borgwarner_careers, company: "BorgWarner" }  # Darmstadt
-  - { system: workday, board: https://cadence.wd1.myworkdayjobs.com/external_careers, company: "Cadence" }  # Feldkirchen (Munich)
-  - { system: workday, board: https://ggwgroup.wd103.myworkdayjobs.com/GGWGroup, company: "GGW Group" }
-  - { system: workday, board: https://goldbeck.wd103.myworkdayjobs.com/goldbeck-jobs, company: "GOLDBECK" }  # Mannheim
-  - { system: workday, board: https://cgm.wd3.myworkdayjobs.com/cgm, company: "CGM" }  # Waldems
-  - { system: workday, board: https://lgigroup.wd3.myworkdayjobs.com/LGI, company: "LGI" }  # Böblingen
-  - { system: workday, board: https://creditreform.wd103.myworkdayjobs.com/Verband_Creditreform, company: "Creditreform" }  # Neuss
-  - { system: workday, board: https://daw.wd3.myworkdayjobs.com/DAW_Careers, company: "DAW SE" }  # Ober-Ramstadt
-  - { system: workday, board: https://edenpeople.wd3.myworkdayjobs.com/Edenred_Careers, company: "Edenred" }
-  - { system: workday, board: https://flaschenpost.wd103.myworkdayjobs.com/flaschenpost, company: "flaschenpost" }  # Münster
-  - { system: workday, board: https://fticonsulting.wd108.myworkdayjobs.com/FTIConsultingCareers, company: "FTI Consulting" }  # Frankfurt
-  - { system: workday, board: https://techem.wd3.myworkdayjobs.com/techemgermanyexternalcareersitealljobs, company: "Techem" }  # Bielefeld
-  - { system: workday, board: https://trumpf.wd3.myworkdayjobs.com/TRUMPF_Students, company: "TRUMPF" }  # Ditzingen
-  - { system: workday, board: https://trumpf.wd3.myworkdayjobs.com/trumpf_graduates_and_professionals, company: "TRUMPF" }  # Ditzingen
-  - { system: workday, board: https://flender.wd3.myworkdayjobs.com/Flender_Global, company: "Flender" }  # Penig
-  - { system: workday, board: https://flir.wd1.myworkdayjobs.com/flircareers, company: "Teledyne FLIR" }  # Hamburg
-  - { system: workday, board: https://freudenberg.wd3.myworkdayjobs.com/freudenberg-group, company: "Freudenberg" }  # Weinheim
-  - { system: workday, board: https://gsk.wd5.myworkdayjobs.com/gskcareers, company: "GSK" }  # Heidelberg
-  - { system: workday, board: https://harriscomputer.wd3.myworkdayjobs.com/SIV, company: "SIV" }
-  - { system: workday, board: https://heidelberg.wd502.myworkdayjobs.com/careersHEIDELBERG, company: "Heidelberger Druckmaschinen" }  # Amstetten
-  - { system: workday, board: https://icon.wd3.myworkdayjobs.com/broadbean_external, company: "ICON" }
-  - { system: workday, board: https://ingredion.wd1.myworkdayjobs.com/ingredioncareers, company: "Ingredion" }  # Wesenberg
-  - { system: workday, board: https://kla.wd1.myworkdayjobs.com/search, company: "KLA" }  # Dresden
-  - { system: workday, board: https://kiongroup.wd3.myworkdayjobs.com/kiongroup, company: "KION Group" }  # Hamburg
-  - { system: workday, board: https://ksb.wd3.myworkdayjobs.com/ksb_externalcareersite, company: "KSB" }  # Frankenthal
-  - { system: workday, board: https://leonardocompany.wd3.myworkdayjobs.com/leonardocareersite, company: "Leonardo" }  # Darmstadt
-  - { system: workday, board: https://lighting.wd3.myworkdayjobs.com/jobs-and-careers, company: "Signify" }  # Hamburg
-  - { system: workday, board: https://miele.wd3.myworkdayjobs.com/miele-jobs, company: "Miele" }  # Gütersloh
-  - { system: workday, board: https://nkg.wd103.myworkdayjobs.com/nkg, company: "Neumann Kaffee Gruppe" }  # Hamburg
-  - { system: workday, board: https://philips.wd3.myworkdayjobs.com/jobs-and-careers, company: "Philips" }  # Böblingen
-  - { system: workday, board: https://relx.wd3.myworkdayjobs.com/relx, company: "RELX" }
-  - { system: workday, board: https://rockwellautomation.wd1.myworkdayjobs.com/external_rockwell_automation, company: "Rockwell Automation" }
-  - { system: workday, board: https://rollsroyce.wd3.myworkdayjobs.com/Intern_Graduate, company: "Rolls-Royce Power Systems" }  # Friedrichshafen
-  - { system: workday, board: https://sanofi.wd3.myworkdayjobs.com/sanoficareers, company: "Sanofi" }  # Berlin
-  - { system: workday, board: https://statestreet.wd1.myworkdayjobs.com/global, company: "State Street" }  # Frankfurt
-  - { system: workday, board: https://wk.wd3.myworkdayjobs.com/external, company: "Wolters Kluwer" }  # Berlin
-  - { system: workday, board: https://constructoruniversity.wd103.myworkdayjobs.com/careers, company: "Constructor University" }  # Bremen
-  - { system: workday, board: https://dedalus.wd3.myworkdayjobs.com/external, company: "Dedalus Group" }
-  - { system: workday, board: https://zrg.wd3.myworkdayjobs.com/teleclinic-jobs, company: "TeleClinic" }  # Munich
-  - { system: workday, board: https://zeissgroup.wd3.myworkdayjobs.com/external, company: "ZEISS" }  # Oberkochen
-  - { system: workday, board: https://allegion.wd5.myworkdayjobs.com/Interflex_German, company: "Interflex" }  # Durchhausen
-  - { system: workday, board: https://arianegroup.wd3.myworkdayjobs.com/EXTERNALALL, company: "ArianeGroup" }  # Bremen
-  - { system: workday, board: https://debeka.wd3.myworkdayjobs.com/Karriere, company: "Debeka" }  # Koblenz
-  - { system: workday, board: https://mbda.wd3.myworkdayjobs.com/MBDA-DE, company: "MBDA" }  # Schrobenhausen
-  - { system: workday, board: https://rosennxt.wd103.myworkdayjobs.com/rosenxt, company: "ROSEN nxt" }
-  - { system: workday, board: https://turck.wd3.myworkdayjobs.com/Turck_Careers, company: "Turck" }  # Detmold
-  # Personio, Recruitee, Join, Workable, softgarden and d.vinci boards from a scan on
   # 2026-11-15. Candidates: the accounts listed by kalil0321/ats-scrapers
-  # (ats-companies/{personio,recruitee,join_com,workable,softgarden}.csv, MIT) and the
-  # Personio accounts of ashishtiwari03/work-in-germany (config.yml, MIT); d.vinci has
   # no public account list, so its 12 candidates came from a web search for portals on
   # dvinci-hr.com. To keep requests low, only candidates with a German legal form or
-  # city in their name were read for Personio (1,812 of 5,580) and Recruitee (567 of
-  # 2,972), and for Join only those with a legal form and a technical word in the name
-  # (1,258 of 23,547); all 912 softgarden accounts were read. Workable put up a
   # challenge page (HTTP 429) after about 900 of its 4,752 accounts, so the rest were
   # not read. Each listing was read once and the board kept, by hand, when it had
   # technical roles (software, data, AI, robotics) in Germany that pass the titles and
@@ -484,122 +273,339 @@ sources:
   # out: staffing agencies, boards whose only matches are apprenticeships, dual-study
   # places, electricians or automation technicians, and boards with roles only in
   # Austria or Switzerland.
+
+  # --- Parked sources (not read; move a line up and remove the "#" to read it again) ---
+  # Global, mostly US
+  # - { system: greenhouse, board: anthropic }
+  # - { system: greenhouse, board: humeai }
+  # - { system: greenhouse, board: airtable }
+  # - { system: greenhouse, board: vercel }
+  # - { system: ashby, board: temporal, company: "Temporal" }  # moved from Greenhouse
+  # - { system: greenhouse, board: arizeai }
+  # - { system: ashby, board: runpod, company: "Runpod" }  # moved from Greenhouse
+  # - { system: greenhouse, board: coreweave }
+  # - { system: greenhouse, board: gleanwork }
+  # - { system: greenhouse, board: boomilp }
+  # - { system: greenhouse, board: later }
+  # - { system: greenhouse, board: safariai }
+  # - { system: greenhouse, board: hootsuite }
+  # - { system: greenhouse, board: runwayml }
+  # - { system: ashby, board: hightouch, company: "Hightouch" }  # moved from Greenhouse
+  # - { system: greenhouse, board: planetscale }
+  # Lever, Ashby, SmartRecruiters and Workday boards from a scan on 2026-11-15 of the
+  # MIT). Each candidate's listing was read once (Workday: one search, then the
+  # pass the titles and exclusions above. Left out: Workday sites that report 2,000
+  # dual-study places, AI-trainer gigs or sales roles, and SmartRecruiters boards
+  # a detail per posting, and SmartRecruiters walls an IP after a few hundred
+  # requests). Of the 11,876 SmartRecruiters candidates only the 287 with a German
+  # Lever
+  # - { system: lever, board: apex-ai, company: "Apex.AI" }  # Munich
+  # - { system: lever, board: freiheit-2, company: "freiheit.com technologies" }  # Hamburg
+  # - { system: lever, board: netlight, company: "Netlight" }  # Hamburg
+  # - { system: lever, board: rover, company: "Rover" }  # Berlin
+  # - { system: lever, board: oddin, company: "Oddin" }
+  # - { system: lever, board: metabase, company: "Metabase" }
+  # - { system: lever, board: futureof-life, company: "Future of Life Organizations" }
+  # Ashby, Germany
+  # - { system: ashby, board: plancraft, company: "plancraft" }  # Hamburg
+  # - { system: ashby, board: adjoe, company: "adjoe" }  # Hamburg
+  # - { system: ashby, board: airapps, company: "Air Apps" }  # Berlin
+  # - { system: ashby, board: alephalpha, company: "Aleph Alpha" }  # Heidelberg
+  # - { system: ashby, board: almedia, company: "Almedia" }  # Berlin
+  # - { system: ashby, board: almetra, company: "Almetra" }  # Berlin
+  # - { system: ashby, board: amber, company: "amber" }  # Aachen
+  # - { system: ashby, board: amboss, company: "AMBOSS" }  # Berlin
+  # - { system: ashby, board: applied, company: "Applied Intuition" }  # Stuttgart
+  # - { system: ashby, board: atira, company: "Atira" }  # Munich
+  # - { system: ashby, board: basecompute, company: "Base Compute" }  # Berlin
+  # - { system: ashby, board: bettermile, company: "Bettermile" }  # Berlin
+  # - { system: ashby, board: bowatt, company: "BoWatt" }  # remote in Germany
+  # - { system: ashby, board: causaprima, company: "Causa Prima" }  # Munich
+  # - { system: ashby, board: clar, company: "CLAR AI" }  # Munich
+  # - { system: ashby, board: clera, company: "Clera" }  # Berlin
+  # - { system: ashby, board: clickhouse, company: "ClickHouse" }  # remote in Germany
+  # - { system: ashby, board: cohere, company: "Cohere" }  # Munich
+  # - { system: ashby, board: dataguard, company: "DataGuard" }  # Munich
+  # - { system: ashby, board: deepslate, company: "Deepslate" }  # remote in Germany
+  # - { system: ashby, board: differential.bio, company: "Differential Bio" }  # Munich
+  # - { system: ashby, board: doctolib, company: "Doctolib" }  # Berlin
+  # - { system: ashby, board: egym, company: "EGYM" }  # Munich
+  # - { system: ashby, board: ekumenlabs, company: "Ekumen" }  # Munich
+  # - { system: ashby, board: enpal, company: "Enpal" }  # Berlin
+  # - { system: ashby, board: everfield, company: "Everfield" }  # Regensburg
+  # - { system: ashby, board: focused, company: "Focused" }  # Darmstadt
+  # - { system: ashby, board: globex, company: "Globex" }  # Berlin
+  # - { system: ashby, board: gotphoto, company: "GotPhoto" }  # Berlin
+  # - { system: ashby, board: hawk, company: "Hawk" }  # Munich
+  # - { system: ashby, board: iceye, company: "ICEYE" }  # Munich
+  # - { system: ashby, board: iwoca.co.uk, company: "iwoca" }  # Berlin
+  # - { system: ashby, board: kayak, company: "KAYAK" }  # Berlin
+  # - { system: ashby, board: kijimea, company: "Kijimea" }  # Gräfelfing
+  # - { system: ashby, board: kuro, company: "Kuro Technology" }  # Berlin
+  # - { system: ashby, board: linro, company: "Linro" }  # remote in Germany
+  # - { system: ashby, board: lio, company: "Lio" }  # Munich
+  # - { system: ashby, board: lyceum, company: "Lyceum" }  # Berlin
+  # - { system: ashby, board: manex, company: "Manex AI" }  # Munich
+  # - { system: ashby, board: mapbox, company: "Mapbox" }  # remote in Germany
+  # - { system: ashby, board: melotech, company: "Melotech" }  # Berlin
+  # - { system: ashby, board: mindpeak, company: "Mindpeak" }  # Hamburg
+  # - { system: ashby, board: mirelo, company: "Mirelo AI" }  # Berlin
+  # - { system: ashby, board: mistral.ai, company: "Mistral AI" }  # Munich
+  # - { system: ashby, board: moss, company: "Moss" }  # Berlin
+  # - { system: ashby, board: motherduck, company: "MotherDuck" }  # Berlin
+  # - { system: ashby, board: netbird, company: "NetBird" }  # Berlin
+  # - { system: ashby, board: neura-robotics-gmbh, company: "NEURA Robotics" }  # Stuttgart
+  # - { system: ashby, board: nexxa, company: "Nexxa.AI" }  # Munich
+  # - { system: ashby, board: nomos, company: "Nomos" }  # Berlin
+  # - { system: ashby, board: openai, company: "OpenAI" }  # Munich
+  # - { system: ashby, board: oviva, company: "Oviva" }  # Berlin
+  # - { system: ashby, board: owkin, company: "Owkin" }  # remote in Germany
+  # - { system: ashby, board: pliant, company: "Pliant" }  # Berlin
+  # - { system: ashby, board: codesphere, company: "Codesphere" }  # Karlsruhe
+  # - { system: ashby, board: cosuno, company: "Cosuno" }  # Berlin
+  # - { system: ashby, board: pplwise, company: "pplwise" }  # Munich
+  # - { system: ashby, board: prior-labs, company: "Prior Labs" }  # Berlin and Freiburg
+  # - { system: ashby, board: proxima-fusion, company: "Proxima Fusion" }  # Munich
+  # - { system: ashby, board: qontext, company: "Qontext" }  # Berlin
+  # - { system: ashby, board: reonic, company: "Reonic" }  # Augsburg
+  # - { system: ashby, board: rivianvw.tech, company: "Rivian and Volkswagen Group Technologies" }  # Berlin
+  # - { system: ashby, board: robco, company: "RobCo" }  # Munich
+  # - { system: ashby, board: rootglobal, company: "Root Global" }  # Berlin
+  # - { system: ashby, board: se3, company: "SE3 Labs" }  # Munich
+  # - { system: ashby, board: sensmore, company: "Sensmore" }  # Berlin
+  # - { system: ashby, board: sierra, company: "Sierra" }  # Munich
+  # - { system: ashby, board: skr-reisen, company: "SKR Reisen" }  # Cologne
+  # - { system: ashby, board: snowflake, company: "Snowflake" }  # Berlin
+  # - { system: ashby, board: spaitial, company: "SpAItial" }  # Munich
+  # - { system: ashby, board: statista, company: "Statista" }  # Hamburg and Berlin
+  # - { system: ashby, board: steuerbot, company: "Steuerbot" }  # Stuttgart
+  # - { system: ashby, board: tacto, company: "Tacto" }  # Munich
+  # - { system: ashby, board: taktile, company: "Taktile" }  # Berlin
+  # - { system: ashby, board: telli, company: "telli" }  # Berlin
+  # - { system: ashby, board: the-exploration-company, company: "The Exploration Company" }  # Munich
+  # - { system: ashby, board: tilla, company: "Tilla" }  # Berlin
+  # - { system: ashby, board: trawa, company: "trawa" }  # Berlin
+  # - { system: ashby, board: viktor, company: "Viktor" }  # Munich
+  # - { system: ashby, board: vrey, company: "VREY" }  # Berlin
+  # - { system: ashby, board: wayve, company: "Wayve" }  # Leonberg
+  # - { system: ashby, board: blacksemiconductor, company: "Black Semiconductor" }  # Aachen
+  # - { system: ashby, board: blp-digital, company: "BLP Digital" }  # Munich
+  # - { system: ashby, board: wonderful, company: "Wonderful" }  # remote in Germany
+  # - { system: ashby, board: zenjob, company: "Zenjob" }  # Berlin
+  # Ashby, remote roles open to Europe
+  # - { system: ashby, board: cantina, company: "Cantina" }
+  # - { system: ashby, board: coder, company: "Coder" }
+  # - { system: ashby, board: constructor, company: "Constructor" }
+  # - { system: ashby, board: crackenagi, company: "Cracken" }
+  # - { system: ashby, board: duna, company: "Duna" }
+  # - { system: ashby, board: duvo, company: "Duvo" }
+  # - { system: ashby, board: elevenlabs, company: "ElevenLabs" }
+  # - { system: ashby, board: eneba, company: "Eneba" }
+  # - { system: ashby, board: everai, company: "EverAI" }
+  # - { system: ashby, board: fal-ai, company: "fal" }
+  # - { system: ashby, board: fieldmaterials, company: "Field Materials" }
+  # - { system: ashby, board: finary, company: "Finary" }
+  # - { system: ashby, board: flutterflow, company: "FlutterFlow" }
+  # - { system: ashby, board: fundamental, company: "Fundamental" }
+  # - { system: ashby, board: gradient, company: "gradient" }
+  # - { system: ashby, board: livekit, company: "LiveKit" }
+  # - { system: ashby, board: nevis, company: "Nevis Wealth" }
+  # - { system: ashby, board: northflank.com, company: "Northflank" }
+  # - { system: ashby, board: oh, company: "Oh" }
+  # - { system: ashby, board: oneleet, company: "Oneleet" }
+  # - { system: ashby, board: rerun, company: "Rerun" }
+  # - { system: ashby, board: resend, company: "Resend" }
+  # - { system: ashby, board: reteam, company: "Reteam" }
+  # - { system: ashby, board: sardine, company: "Sardine" }
+  # - { system: ashby, board: supabase, company: "Supabase" }
+  # - { system: ashby, board: vclusterlabs, company: "vCluster Labs" }
+  # - { system: ashby, board: vitvio, company: "VitVio" }
+  # - { system: ashby, board: wayflyer, company: "Wayflyer" }
+  # - { system: ashby, board: whetstoneresearch, company: "Whetstone Research" }
+  # - { system: ashby, board: wincent, company: "Wincent" }
+  # - { system: ashby, board: xbowcareers, company: "XBOW" }
+  # SmartRecruiters
+  # - { system: smartrecruiters, board: aboutyougmbh }      # ABOUT YOU SE & Co. KG, Hamburg
+  # - { system: smartrecruiters, board: scalablegmbh }      # Scalable GmbH, Munich
+  # - { system: smartrecruiters, board: repriskag }         # RepRisk AG, Berlin
+  # - { system: smartrecruiters, board: MontamoGmbH }       # montamo GmbH, Stuttgart
+  # Workday
+  # - { system: workday, board: https://cerence.wd5.myworkdayjobs.com/Cerence, company: "Cerence" }  # Ulm
+  # - { system: workday, board: https://sandvik.wd3.myworkdayjobs.com/sandvik-jobs, company: "Sandvik" }  # Herzogenrath
+  # - { system: workday, board: https://agilent.wd5.myworkdayjobs.com/agilent_careers, company: "Agilent" }  # Waldbronn
+  # - { system: workday, board: https://mksinst.wd1.myworkdayjobs.com/MKSCareersEMEA, company: "MKS Instruments" }  # Feucht
+  # - { system: workday, board: https://avnet.wd1.myworkdayjobs.com/external, company: "Avnet" }  # Eschbach
+  # - { system: workday, board: https://ayvens.wd3.myworkdayjobs.com/ayvenscareers, company: "Ayvens" }
+  # - { system: workday, board: https://burkert.wd502.myworkdayjobs.com/burkert-career, company: "Bürkert" }  # Ingelfingen
+  # - { system: workday, board: https://barrywehmiller.wd1.myworkdayjobs.com/bwcareers, company: "Barry-Wehmiller" }  # Neuwied
+  # - { system: workday, board: https://borgwarner.wd5.myworkdayjobs.com/borgwarner_careers, company: "BorgWarner" }  # Darmstadt
+  # - { system: workday, board: https://cadence.wd1.myworkdayjobs.com/external_careers, company: "Cadence" }  # Feldkirchen (Munich)
+  # - { system: workday, board: https://ggwgroup.wd103.myworkdayjobs.com/GGWGroup, company: "GGW Group" }
+  # - { system: workday, board: https://goldbeck.wd103.myworkdayjobs.com/goldbeck-jobs, company: "GOLDBECK" }  # Mannheim
+  # - { system: workday, board: https://cgm.wd3.myworkdayjobs.com/cgm, company: "CGM" }  # Waldems
+  # - { system: workday, board: https://lgigroup.wd3.myworkdayjobs.com/LGI, company: "LGI" }  # Böblingen
+  # - { system: workday, board: https://creditreform.wd103.myworkdayjobs.com/Verband_Creditreform, company: "Creditreform" }  # Neuss
+  # - { system: workday, board: https://daw.wd3.myworkdayjobs.com/DAW_Careers, company: "DAW SE" }  # Ober-Ramstadt
+  # - { system: workday, board: https://edenpeople.wd3.myworkdayjobs.com/Edenred_Careers, company: "Edenred" }
+  # - { system: workday, board: https://flaschenpost.wd103.myworkdayjobs.com/flaschenpost, company: "flaschenpost" }  # Münster
+  # - { system: workday, board: https://fticonsulting.wd108.myworkdayjobs.com/FTIConsultingCareers, company: "FTI Consulting" }  # Frankfurt
+  # - { system: workday, board: https://techem.wd3.myworkdayjobs.com/techemgermanyexternalcareersitealljobs, company: "Techem" }  # Bielefeld
+  # - { system: workday, board: https://trumpf.wd3.myworkdayjobs.com/TRUMPF_Students, company: "TRUMPF" }  # Ditzingen
+  # - { system: workday, board: https://trumpf.wd3.myworkdayjobs.com/trumpf_graduates_and_professionals, company: "TRUMPF" }  # Ditzingen
+  # - { system: workday, board: https://flender.wd3.myworkdayjobs.com/Flender_Global, company: "Flender" }  # Penig
+  # - { system: workday, board: https://flir.wd1.myworkdayjobs.com/flircareers, company: "Teledyne FLIR" }  # Hamburg
+  # - { system: workday, board: https://freudenberg.wd3.myworkdayjobs.com/freudenberg-group, company: "Freudenberg" }  # Weinheim
+  # - { system: workday, board: https://gsk.wd5.myworkdayjobs.com/gskcareers, company: "GSK" }  # Heidelberg
+  # - { system: workday, board: https://harriscomputer.wd3.myworkdayjobs.com/SIV, company: "SIV" }
+  # - { system: workday, board: https://heidelberg.wd502.myworkdayjobs.com/careersHEIDELBERG, company: "Heidelberger Druckmaschinen" }  # Amstetten
+  # - { system: workday, board: https://icon.wd3.myworkdayjobs.com/broadbean_external, company: "ICON" }
+  # - { system: workday, board: https://ingredion.wd1.myworkdayjobs.com/ingredioncareers, company: "Ingredion" }  # Wesenberg
+  # - { system: workday, board: https://kla.wd1.myworkdayjobs.com/search, company: "KLA" }  # Dresden
+  # - { system: workday, board: https://kiongroup.wd3.myworkdayjobs.com/kiongroup, company: "KION Group" }  # Hamburg
+  # - { system: workday, board: https://ksb.wd3.myworkdayjobs.com/ksb_externalcareersite, company: "KSB" }  # Frankenthal
+  # - { system: workday, board: https://leonardocompany.wd3.myworkdayjobs.com/leonardocareersite, company: "Leonardo" }  # Darmstadt
+  # - { system: workday, board: https://lighting.wd3.myworkdayjobs.com/jobs-and-careers, company: "Signify" }  # Hamburg
+  # - { system: workday, board: https://miele.wd3.myworkdayjobs.com/miele-jobs, company: "Miele" }  # Gütersloh
+  # - { system: workday, board: https://nkg.wd103.myworkdayjobs.com/nkg, company: "Neumann Kaffee Gruppe" }  # Hamburg
+  # - { system: workday, board: https://philips.wd3.myworkdayjobs.com/jobs-and-careers, company: "Philips" }  # Böblingen
+  # - { system: workday, board: https://relx.wd3.myworkdayjobs.com/relx, company: "RELX" }
+  # - { system: workday, board: https://rockwellautomation.wd1.myworkdayjobs.com/external_rockwell_automation, company: "Rockwell Automation" }
+  # - { system: workday, board: https://rollsroyce.wd3.myworkdayjobs.com/Intern_Graduate, company: "Rolls-Royce Power Systems" }  # Friedrichshafen
+  # - { system: workday, board: https://sanofi.wd3.myworkdayjobs.com/sanoficareers, company: "Sanofi" }  # Berlin
+  # - { system: workday, board: https://statestreet.wd1.myworkdayjobs.com/global, company: "State Street" }  # Frankfurt
+  # - { system: workday, board: https://wk.wd3.myworkdayjobs.com/external, company: "Wolters Kluwer" }  # Berlin
+  # - { system: workday, board: https://constructoruniversity.wd103.myworkdayjobs.com/careers, company: "Constructor University" }  # Bremen
+  # - { system: workday, board: https://dedalus.wd3.myworkdayjobs.com/external, company: "Dedalus Group" }
+  # - { system: workday, board: https://zrg.wd3.myworkdayjobs.com/teleclinic-jobs, company: "TeleClinic" }  # Munich
+  # - { system: workday, board: https://zeissgroup.wd3.myworkdayjobs.com/external, company: "ZEISS" }  # Oberkochen
+  # - { system: workday, board: https://allegion.wd5.myworkdayjobs.com/Interflex_German, company: "Interflex" }  # Durchhausen
+  # - { system: workday, board: https://arianegroup.wd3.myworkdayjobs.com/EXTERNALALL, company: "ArianeGroup" }  # Bremen
+  # - { system: workday, board: https://debeka.wd3.myworkdayjobs.com/Karriere, company: "Debeka" }  # Koblenz
+  # - { system: workday, board: https://mbda.wd3.myworkdayjobs.com/MBDA-DE, company: "MBDA" }  # Schrobenhausen
+  # - { system: workday, board: https://rosennxt.wd103.myworkdayjobs.com/rosenxt, company: "ROSEN nxt" }
+  # - { system: workday, board: https://turck.wd3.myworkdayjobs.com/Turck_Careers, company: "Turck" }  # Detmold
+  # Personio, Recruitee, Join, Workable, softgarden and d.vinci boards from a scan on
+  # (ats-companies/{personio,recruitee,join_com,workable,softgarden}.csv, MIT) and the
+  # Personio accounts of ashishtiwari03/work-in-germany (config.yml, MIT); d.vinci has
+  # city in their name were read for Personio (1,812 of 5,580) and Recruitee (567 of
+  # 2,972), and for Join only those with a legal form and a technical word in the name
+  # (1,258 of 23,547); all 912 softgarden accounts were read. Workable put up a
   # Personio
-  - { system: personio, board: bloomwell, company: "Bloomwell Group GmbH" }
-  - { system: personio, board: eqs-group, company: "EQS Group GmbH" }
-  - { system: personio, board: hsv-fussball-ag, company: "HSV Fußball AG & Co. KGaA" }
-  - { system: personio, board: leitwerk-ag, company: "LeitWerk AG" }
-  - { system: personio, board: lidrotec, company: "Lidrotec GmbH" }
-  - { system: personio, board: now-gmbh, company: "NOW GmbH Nationale Organisation für den Wandel in der Mobilität" }
-  - { system: personio, board: nesto-1, company: "Nesto Software GmbH" }
-  - { system: personio, board: prematch-sports-gmbh, company: "PREMATCH Sports GmbH" }
-  - { system: personio, board: reflex-aerospace-gmbh, company: "Reflex Aerospace GmbH" }
-  - { system: personio, board: smight-gmbh, company: "SMIGHT GmbH" }
-  - { system: personio, board: schlafender-hase-gmbh, company: "Schlafender Hase GmbH" }
-  - { system: personio, board: sportec-solutions, company: "Sportec Solutions AG" }
-  - { system: personio, board: stuzubi-gmbh, company: "Stuzubi GmbH" }
-  - { system: personio, board: team-gmbh, company: "TEAM GmbH" }
-  - { system: personio, board: thomassabo, company: "Thomas Sabo GmbH & Co. KG" }
-  - { system: personio, board: wandelbots, company: "Wandelbots GmbH" }
-  - { system: personio, board: adorsys, company: "adorsys GmbH" }
-  - { system: personio, board: audi-formula-racing, company: "Audi Formula Racing GmbH" }
-  - { system: personio, board: reisenthel, company: "Reisenthel Accessoires GmbH & Co. KG" }
-  - { system: personio, board: duh-group-gmbh, company: "d.u.h.Group GmbH" }
-  - { system: personio, board: ercsystem, company: "eRC System GmbH" }
-  - { system: personio, board: fruitcore-robotics-gmbh, company: "fruitcore robotics GmbH" }
-  - { system: personio, board: getpress-gmbh, company: "getpress GmbH" }
-  - { system: personio, board: meinphysio-gmbh, company: "meinphysio+ Berlin 2 GmbH" }
-  - { system: personio, board: brainchild, company: "brainchild GmbH" }
-  - { system: personio, board: codecentric, company: "codecentric AG" }
-  - { system: personio, board: e-sic-gmbh, company: "e.SIC GmbH" }
-  - { system: personio, board: indibit, company: "indibit GmbH" }
-  - { system: personio, board: marcapo, company: "marcapo GmbH" }
-  - { system: personio, board: ng-voice, company: "ng-voice GmbH" }
-  - { system: personio, board: othermo, company: "othermo GmbH" }
-  - { system: personio, board: pco-online, company: "pco GmbH" }
-  - { system: personio, board: planqc-gmbh, company: "planqc GmbH" }
-  - { system: personio, board: prenode, company: "prenode GmbH" }
-  - { system: personio, board: reltix, company: "reltix GmbH" }
-  - { system: personio, board: sikwel-gmbh, company: "sikwel GmbH" }
-  - { system: personio, board: synaforce-gmbh, company: "synaforce GmbH" }
-  - { system: personio, board: telc-ggmbh, company: "telc gGmbH" }
-  - { system: personio, board: truckoo-gmbh, company: "truckoo GmbH" }
-  - { system: personio, board: zarinfar-gmbh, company: "zarinfar GmbH" }
-  - { system: personio, board: zollsoft, company: "zollsoft GmbH" }
+  # - { system: personio, board: bloomwell, company: "Bloomwell Group GmbH" }
+  # - { system: personio, board: eqs-group, company: "EQS Group GmbH" }
+  # - { system: personio, board: hsv-fussball-ag, company: "HSV Fußball AG & Co. KGaA" }
+  # - { system: personio, board: leitwerk-ag, company: "LeitWerk AG" }
+  # - { system: personio, board: lidrotec, company: "Lidrotec GmbH" }
+  # - { system: personio, board: now-gmbh, company: "NOW GmbH Nationale Organisation für den Wandel in der Mobilität" }
+  # - { system: personio, board: nesto-1, company: "Nesto Software GmbH" }
+  # - { system: personio, board: prematch-sports-gmbh, company: "PREMATCH Sports GmbH" }
+  # - { system: personio, board: reflex-aerospace-gmbh, company: "Reflex Aerospace GmbH" }
+  # - { system: personio, board: smight-gmbh, company: "SMIGHT GmbH" }
+  # - { system: personio, board: schlafender-hase-gmbh, company: "Schlafender Hase GmbH" }
+  # - { system: personio, board: sportec-solutions, company: "Sportec Solutions AG" }
+  # - { system: personio, board: stuzubi-gmbh, company: "Stuzubi GmbH" }
+  # - { system: personio, board: team-gmbh, company: "TEAM GmbH" }
+  # - { system: personio, board: thomassabo, company: "Thomas Sabo GmbH & Co. KG" }
+  # - { system: personio, board: wandelbots, company: "Wandelbots GmbH" }
+  # - { system: personio, board: adorsys, company: "adorsys GmbH" }
+  # - { system: personio, board: audi-formula-racing, company: "Audi Formula Racing GmbH" }
+  # - { system: personio, board: reisenthel, company: "Reisenthel Accessoires GmbH & Co. KG" }
+  # - { system: personio, board: duh-group-gmbh, company: "d.u.h.Group GmbH" }
+  # - { system: personio, board: ercsystem, company: "eRC System GmbH" }
+  # - { system: personio, board: fruitcore-robotics-gmbh, company: "fruitcore robotics GmbH" }
+  # - { system: personio, board: getpress-gmbh, company: "getpress GmbH" }
+  # - { system: personio, board: meinphysio-gmbh, company: "meinphysio+ Berlin 2 GmbH" }
+  # - { system: personio, board: brainchild, company: "brainchild GmbH" }
+  # - { system: personio, board: codecentric, company: "codecentric AG" }
+  # - { system: personio, board: e-sic-gmbh, company: "e.SIC GmbH" }
+  # - { system: personio, board: indibit, company: "indibit GmbH" }
+  # - { system: personio, board: marcapo, company: "marcapo GmbH" }
+  # - { system: personio, board: ng-voice, company: "ng-voice GmbH" }
+  # - { system: personio, board: othermo, company: "othermo GmbH" }
+  # - { system: personio, board: pco-online, company: "pco GmbH" }
+  # - { system: personio, board: planqc-gmbh, company: "planqc GmbH" }
+  # - { system: personio, board: prenode, company: "prenode GmbH" }
+  # - { system: personio, board: reltix, company: "reltix GmbH" }
+  # - { system: personio, board: sikwel-gmbh, company: "sikwel GmbH" }
+  # - { system: personio, board: synaforce-gmbh, company: "synaforce GmbH" }
+  # - { system: personio, board: telc-ggmbh, company: "telc gGmbH" }
+  # - { system: personio, board: truckoo-gmbh, company: "truckoo GmbH" }
+  # - { system: personio, board: zarinfar-gmbh, company: "zarinfar GmbH" }
+  # - { system: personio, board: zollsoft, company: "zollsoft GmbH" }
   # Recruitee
-  - { system: recruitee, board: bonial }  # Bonial International GmbH
-  - { system: recruitee, board: godelmannjobs }  # Godelmann GmbH & Co. KG
-  - { system: recruitee, board: mittwaldcmservicegmbhcokg }  # Mittwald CM Service GmbH & Co. KG
-  - { system: recruitee, board: netconomy }  # Netconomy GmbH
-  - { system: recruitee, board: quantumsystemsgmbh }  # Quantum-Systems GmbH
-  - { system: recruitee, board: kigroup }  # KI group GmbH
-  - { system: recruitee, board: tytantechnologiesgmbh }  # TYTAN Technologies GmbH
-  - { system: recruitee, board: dps }  # UnternehmerTUM GmbH
-  - { system: recruitee, board: vertigis }  # VertiGIS GmbH
-  - { system: recruitee, board: wetteronline }  # WetterOnline GmbH
-  - { system: recruitee, board: askdante }  # askDANTE systems GmbH
-  - { system: recruitee, board: cbsconsulting }  # cbs Corporate Business Solutions GmbH
-  - { system: recruitee, board: consulting1x1 }  # consulting1x1 GmbH
-  - { system: recruitee, board: inovex }  # inovex GmbH
-  - { system: recruitee, board: picard }  # Friedrich PICARD GmbH & Co. KG
-  - { system: recruitee, board: recaregmbh }  # Recare Deutschland GmbH
-  - { system: recruitee, board: karriereresonads }  # resonads GmbH
-  - { system: recruitee, board: virtual7jobs }  # virtual7 GmbH
+  # - { system: recruitee, board: bonial }  # Bonial International GmbH
+  # - { system: recruitee, board: godelmannjobs }  # Godelmann GmbH & Co. KG
+  # - { system: recruitee, board: mittwaldcmservicegmbhcokg }  # Mittwald CM Service GmbH & Co. KG
+  # - { system: recruitee, board: netconomy }  # Netconomy GmbH
+  # - { system: recruitee, board: quantumsystemsgmbh }  # Quantum-Systems GmbH
+  # - { system: recruitee, board: kigroup }  # KI group GmbH
+  # - { system: recruitee, board: tytantechnologiesgmbh }  # TYTAN Technologies GmbH
+  # - { system: recruitee, board: dps }  # UnternehmerTUM GmbH
+  # - { system: recruitee, board: vertigis }  # VertiGIS GmbH
+  # - { system: recruitee, board: wetteronline }  # WetterOnline GmbH
+  # - { system: recruitee, board: askdante }  # askDANTE systems GmbH
+  # - { system: recruitee, board: cbsconsulting }  # cbs Corporate Business Solutions GmbH
+  # - { system: recruitee, board: consulting1x1 }  # consulting1x1 GmbH
+  # - { system: recruitee, board: inovex }  # inovex GmbH
+  # - { system: recruitee, board: picard }  # Friedrich PICARD GmbH & Co. KG
+  # - { system: recruitee, board: recaregmbh }  # Recare Deutschland GmbH
+  # - { system: recruitee, board: karriereresonads }  # resonads GmbH
+  # - { system: recruitee, board: virtual7jobs }  # virtual7 GmbH
   # Join
-  - { system: join, board: datacluebi }  # DataClue GmbH
-  - { system: join, board: gw-software }  # G&W Software AG
-  - { system: join, board: mh-software }  # mh-software GmbH
-  - { system: join, board: salfy }  # Salfy (SalLab GmbH)
-  - { system: join, board: softwareschmiede }  # Software-Schmiede Vogler & Hauke GmbH
-  - { system: join, board: waits-gmbh }  # WAITS Software- und Prozessberatungsgesellschaft mbH
-  - { system: join, board: freedos }  # freedos IT GmbH
-  - { system: join, board: gs-it-group }  # G&S IT Group GmbH
-  - { system: join, board: ite-ms }  # iT Engineering Manufacturing Solutions GmbH
-  - { system: join, board: lox-solutionseu }  # LOX Solutions GmbH
-  - { system: join, board: metanoia-itde }  # Metanoia IT Solutions GmbH
-  - { system: join, board: tprime }  # tprime IT GmbH
-  - { system: join, board: ristl-it }  # ristl.IT GmbH
+  # - { system: join, board: datacluebi }  # DataClue GmbH
+  # - { system: join, board: gw-software }  # G&W Software AG
+  # - { system: join, board: mh-software }  # mh-software GmbH
+  # - { system: join, board: salfy }  # Salfy (SalLab GmbH)
+  # - { system: join, board: softwareschmiede }  # Software-Schmiede Vogler & Hauke GmbH
+  # - { system: join, board: waits-gmbh }  # WAITS Software- und Prozessberatungsgesellschaft mbH
+  # - { system: join, board: freedos }  # freedos IT GmbH
+  # - { system: join, board: gs-it-group }  # G&S IT Group GmbH
+  # - { system: join, board: ite-ms }  # iT Engineering Manufacturing Solutions GmbH
+  # - { system: join, board: lox-solutionseu }  # LOX Solutions GmbH
+  # - { system: join, board: metanoia-itde }  # Metanoia IT Solutions GmbH
+  # - { system: join, board: tprime }  # tprime IT GmbH
+  # - { system: join, board: ristl-it }  # ristl.IT GmbH
   # Workable
-  - { system: workable, board: control-risks-6 }  # Control Risks
+  # - { system: workable, board: control-risks-6 }  # Control Risks
   # softgarden
-  - { system: softgarden, board: abel-gruppe }  # ABEL Mobilfunk GmbH & Co. KG
-  - { system: softgarden, board: ari-armaturen }  # ARI-Armaturen Albert Richter GmbH & Co. KG
-  - { system: softgarden, board: axians }  # Axians Digital Business Solutions GmbH
-  - { system: softgarden, board: beck }  # Verlag C.H.Beck
-  - { system: softgarden, board: betasystems }  # Beta Systems Software AG
-  - { system: softgarden, board: btelligent }  # b.telligent Gruppe
-  - { system: softgarden, board: companyocchio }  # Occhio GmbH
-  - { system: softgarden, board: deutsche-windtechnik }  # Deutsche Windtechnik
-  - { system: softgarden, board: elmos }  # Elmos Semiconductor SE
-  - { system: softgarden, board: exxcellent }  # eXXcellent solutions
-  - { system: softgarden, board: fega-schmitt-jobs }  # FEGA & Schmitt Elektrogroßhandel GmbH
-  - { system: softgarden, board: funkwerk1 }  # Funkwerk AG
-  - { system: softgarden, board: gelsenwasser }  # GELSENWASSER AG
-  - { system: softgarden, board: gobjobs }  # GOB Software & Systeme GmbH & Co. KG
-  - { system: softgarden, board: hisolutions1 }  # HiSolutions
-  - { system: softgarden, board: inform-software }  # INFORM GmbH
-  - { system: softgarden, board: intrealkarriere }  # IntReal International Real Estate KVG mbH
-  - { system: softgarden, board: intersport }  # INTERSPORT Deutschland eG
-  - { system: softgarden, board: nect }  # NECT GmbH
-  - { system: softgarden, board: newtec }  # NewTec GmbH
-  - { system: softgarden, board: pulspower }  # PULS GmbH
-  - { system: softgarden, board: safetec }  # Safetec GmbH
-  - { system: softgarden, board: schneider-om }  # Schneider GmbH & Co. KG
-  - { system: softgarden, board: senckenberg }  # Senckenberg Gesellschaft für Naturforschung
-  - { system: softgarden, board: serviceplan }  # SERVICEPLAN Gruppe
-  - { system: softgarden, board: simplicity }  # simplicity networks GmbH
-  - { system: softgarden, board: sinc }  # SINC GmbH
-  - { system: softgarden, board: swsg }  # Stuttgarter Wohnungs- und Städtebaugesellschaft mbH
-  - { system: softgarden, board: synyx }  # synyx GmbH & Co. KG
-  - { system: softgarden, board: trox }  # TROX SE
-  - { system: softgarden, board: vr-payment }  # VR-Payment GmbH
-  - { system: softgarden, board: vrgjobs }  # VRG GmbH
-  - { system: softgarden, board: xsuite }  # xSuite Group GmbH
+  # - { system: softgarden, board: abel-gruppe }  # ABEL Mobilfunk GmbH & Co. KG
+  # - { system: softgarden, board: ari-armaturen }  # ARI-Armaturen Albert Richter GmbH & Co. KG
+  # - { system: softgarden, board: axians }  # Axians Digital Business Solutions GmbH
+  # - { system: softgarden, board: beck }  # Verlag C.H.Beck
+  # - { system: softgarden, board: betasystems }  # Beta Systems Software AG
+  # - { system: softgarden, board: btelligent }  # b.telligent Gruppe
+  # - { system: softgarden, board: companyocchio }  # Occhio GmbH
+  # - { system: softgarden, board: deutsche-windtechnik }  # Deutsche Windtechnik
+  # - { system: softgarden, board: elmos }  # Elmos Semiconductor SE
+  # - { system: softgarden, board: exxcellent }  # eXXcellent solutions
+  # - { system: softgarden, board: fega-schmitt-jobs }  # FEGA & Schmitt Elektrogroßhandel GmbH
+  # - { system: softgarden, board: funkwerk1 }  # Funkwerk AG
+  # - { system: softgarden, board: gelsenwasser }  # GELSENWASSER AG
+  # - { system: softgarden, board: gobjobs }  # GOB Software & Systeme GmbH & Co. KG
+  # - { system: softgarden, board: hisolutions1 }  # HiSolutions
+  # - { system: softgarden, board: inform-software }  # INFORM GmbH
+  # - { system: softgarden, board: intrealkarriere }  # IntReal International Real Estate KVG mbH
+  # - { system: softgarden, board: intersport }  # INTERSPORT Deutschland eG
+  # - { system: softgarden, board: nect }  # NECT GmbH
+  # - { system: softgarden, board: newtec }  # NewTec GmbH
+  # - { system: softgarden, board: pulspower }  # PULS GmbH
+  # - { system: softgarden, board: safetec }  # Safetec GmbH
+  # - { system: softgarden, board: schneider-om }  # Schneider GmbH & Co. KG
+  # - { system: softgarden, board: senckenberg }  # Senckenberg Gesellschaft für Naturforschung
+  # - { system: softgarden, board: serviceplan }  # SERVICEPLAN Gruppe
+  # - { system: softgarden, board: simplicity }  # simplicity networks GmbH
+  # - { system: softgarden, board: sinc }  # SINC GmbH
+  # - { system: softgarden, board: swsg }  # Stuttgarter Wohnungs- und Städtebaugesellschaft mbH
+  # - { system: softgarden, board: synyx }  # synyx GmbH & Co. KG
+  # - { system: softgarden, board: trox }  # TROX SE
+  # - { system: softgarden, board: vr-payment }  # VR-Payment GmbH
+  # - { system: softgarden, board: vrgjobs }  # VRG GmbH
+  # - { system: softgarden, board: xsuite }  # xSuite Group GmbH
   # d.vinci
-  - { system: dvinci, board: psi-hr }  # PSI Software
-  - { system: dvinci, board: inverto }  # Inverto
-  - { system: dvinci, board: generali-gruppe }  # Generali Deutschland
-  - { system: dvinci, board: cadenas }  # CADENAS
+  # - { system: dvinci, board: psi-hr }  # PSI Software
+  # - { system: dvinci, board: inverto }  # Inverto
+  # - { system: dvinci, board: generali-gruppe }  # Generali Deutschland
+  # - { system: dvinci, board: cadenas }  # CADENAS
 
 # --- Bundesagentur searches -----------------------------------------------------------
 # The Bundesagentur für Arbeit's Jobsuche is the widest source for German SMEs and
@@ -615,14 +621,9 @@ sources:
 bundesagentur:
   keywords:
     - Werkstudent KI
-    - Werkstudent Künstliche Intelligenz
     - Werkstudent Machine Learning
-    - Werkstudent Data Science
     - Werkstudent Softwareentwicklung
-    - Werkstudent Automatisierung
     - Praktikum KI
-    - Praktikum Machine Learning
-    - Junior AI Engineer
   places: [Hof, Nürnberg, München]
   radius_km: 100
   germany_wide: true
@@ -877,7 +878,7 @@ early_select_score: 0.9
 
 # Wall-clock minutes one discovery read may take. Sources not read by then carry over
 # to the next run and are read first.
-discovery_budget_minutes: 75
+discovery_budget_minutes: 15
 
 # --- Rate limiting -------------------------------------------------------------------
 # Per-host limits for every adapter's requests. A 403 or 429 is retried after a
