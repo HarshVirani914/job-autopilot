@@ -69,8 +69,9 @@ Tailoring brief:
 > `job-autopilot-run` skill, section "Tailoring one job", and the Resumes `apply` skill
 > for the judgement rules. Loop: `next_job` with `agent` `<name>`; when `job` is null
 > and `wait` is null, stop and report how many jobs you finished; when `wait` is set
-> (discovery still running, or LISA busy), wait `wait.retryAfterSeconds` (see Waiting)
-> and ask again. Report job ids and outcomes.
+> (discovery still running, or LISA busy), ask `next_job` again at once (see Waiting);
+> after 3 answers in a row with `job` null, stop and report "idle": the caller finishes
+> the earlier phases and delegates you again. Report job ids and outcomes.
 
 Browser brief:
 
