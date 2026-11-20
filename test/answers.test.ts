@@ -259,6 +259,17 @@ describe("lookup_answer", () => {
 });
 
 describe("get_personal_field", () => {
+  test("name, email and phone come from the profile's personal block", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const got = await Promise.all(["first_name", "last_name", "email", "phone"].map((field) => personal({ field, required: true })));
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "Harsh", "personal.first_name"],
+      ["answered", "Virani", "personal.last_name"],
+      ["answered", "harsh@example.test", "personal.email"],
+      ["answered", "+49 000 0000", "personal.phone"],
+    ]);
+  });
+
   test("address parts and nationality come from application_details", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     assert.deepEqual(await personal({ field: "street", required: true }), {

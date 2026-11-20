@@ -20,6 +20,11 @@ export const PERSONAL_FIELDS = [
   "salutation",
   "salary_expectation",
   "date_of_birth",
+  // Contact details, from the profile's `personal` block (every form asks for them).
+  "first_name",
+  "last_name",
+  "email",
+  "phone",
 ] as const;
 export type PersonalField = (typeof PERSONAL_FIELDS)[number];
 
@@ -63,12 +68,28 @@ export function loadApplicationDetails(profilePath: string): Record<string, unkn
   if (typeof details !== "object" || details === null || Array.isArray(details)) {
     throw new AnswersError(`The profile ${profilePath} has no application_details block; Harsh fills it once (spec, prerequisites).`);
   }
-  return details as Record<string, unknown>;
+  return { ...(details as Record<string, unknown>), contact: contactOf(doc) };
+}
+
+/** Name, email and phone from the profile's `personal` block, as the `contact` details. */
+function contactOf(doc: unknown): Record<string, string> {
+  const personal = (doc as Record<string, unknown>)["personal"];
+  if (typeof personal !== "object" || personal === null) return {};
+  const p = personal as Record<string, unknown>;
+  const [first = "", ...rest] = typeof p["full_name"] === "string" ? p["full_name"].trim().split(/\s+/) : [];
+  const phone = p["phone"];
+  const display = typeof phone === "object" && phone !== null ? (phone as Record<string, unknown>)["display"] : phone;
+  return {
+    first_name: first,
+    last_name: rest.join(" "),
+    email: typeof p["email"] === "string" ? p["email"] : "",
+    phone: typeof display === "string" ? display : "",
+  };
 }
 
 export function personalField(details: Record<string, unknown>, req: PersonalRequest): PersonalValue {
   const path = pathOf(req);
-  const ref = ["application_details", ...path].join(".");
+  const ref = [path[0] === "contact" ? "personal" : "application_details", ...path.filter((k) => k !== "contact")].join(".");
   if (path.length === 0) {
     return unknown("application_details.salary_expectation",`The profile has no salary expectation for role type ${String(req.roleType)}; leave the field for Harsh.`);
   }
@@ -113,6 +134,11 @@ function pathOf(req: PersonalRequest): string[] {
       const key = SALARY_KEYS[req.roleType];
       return key === undefined ? [] : ["salary_expectation", key];
     }
+    case "first_name":
+    case "last_name":
+    case "email":
+    case "phone":
+      return ["contact", req.field];
     case "nationality":
     case "date_of_birth":
       return [req.field];
