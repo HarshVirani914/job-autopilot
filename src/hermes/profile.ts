@@ -20,6 +20,9 @@ export const DISABLED_TOOLSETS: readonly string[] = [
 ];
 
 /** The built-in toolsets the job profile keeps: loading skills, a task list, and delegation. */
+/** How much the model thinks before it answers (Hermes agent.reasoning_effort); the apply steps judge fit and answers, so high. */
+export const REASONING_EFFORT = "high";
+
 export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
 
 /** Playwright MCP tools left out (0.0.84 renamed browser_run_code to browser_run_code_unsafe): a page script could read a password back past the proxy's redaction. */
@@ -51,7 +54,7 @@ type Config = Record<string, unknown>;
 function lockedDown(toolsets: string[]): Config {
   return {
     platform_toolsets: { cli: toolsets, cron: toolsets },
-    agent: { disabled_toolsets: [...DISABLED_TOOLSETS] },
+    agent: { disabled_toolsets: [...DISABLED_TOOLSETS], reasoning_effort: REASONING_EFFORT },
     terminal: {
       // No Docker socket reaches the agent container, so this backend cannot run a command;
       // the terminal toolset is off as well.

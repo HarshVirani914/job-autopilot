@@ -23,7 +23,7 @@ export function registerRetentionTools(server: McpServer, store: RunStore, confi
     },
     () => {
       const structuredContent: Record<string, unknown> = { ...runRetention(store, config, now()) };
-      return { content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }], structuredContent };
+      return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent };
     },
   );
 }
