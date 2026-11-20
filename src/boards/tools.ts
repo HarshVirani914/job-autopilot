@@ -201,7 +201,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
 }
 
 function result(structuredContent: Record<string, unknown>): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }], structuredContent };
+  return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent };
 }
 
 function guarded(fn: () => CallToolResult): CallToolResult {

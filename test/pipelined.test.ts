@@ -177,6 +177,37 @@ describe("the pipelined run", () => {
     assert.deepEqual(await kit.ok("next_application", { agent: "browser-1" }).then((d) => [d["job"], d["wait"]]), [null, null]);
   });
 
+  test("next_job holds an empty answer while discovery is open, then returns it", async (t) => {
+    const { env } = applyingEnv(t);
+    await kit.startServer({
+      ...env,
+      AUTOPILOT_SEARCH: searchConfig(t, [SLOW], { batch_size: 2, early_select_score: 0 }),
+      AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
+      AUTOPILOT_LONG_POLL_SECONDS: "2",
+    });
+    const release = kit.servers.lever.hold();
+    t.after(release);
+    await kit.ok("start_run", { dry_run: true });
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    await kit.ok("start_discovery");
+    const started = Date.now();
+    const job = await kit.ok("next_job", { agent: "tailor-1" });
+    assert.ok(Date.now() - started >= 1500, "the empty answer was held, not returned at once");
+    assert.equal(job["job"], null);
+    assert.equal((job["wait"] as { reason: string }).reason, "upstream");
+  });
+
+  test("get_status lists only the jobs in the given states", async (t) => {
+    await startServer(t, [SLOW], { batch_size: 2, early_select_score: 0 });
+    const release = kit.servers.lever.hold();
+    t.after(release);
+    await kit.ok("start_run", { dry_run: true });
+    const all = await kit.ok("get_status");
+    const none = await kit.ok("get_status", { states: ["released"] });
+    assert.deepEqual(none["jobs"], []);
+    assert.deepEqual(none["jobCounts"], all["jobCounts"]);
+  });
+
   test("the wait tool waits the given seconds and touches nothing", async (t) => {
     await startServer(t, [MOCKCO], {});
     const before = performance.now();
