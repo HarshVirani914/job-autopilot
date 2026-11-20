@@ -308,6 +308,15 @@ describe("classify_landing", () => {
     assert.deepEqual(await xingApplications(), { used: 0, cap: 5 });
   });
 
+  test("a Bundesagentur posting is applied to where its apply button leads, not flagged for lack of a runbook", async (t) => {
+    await applyingRun(t, kit, { env: env(t), discover: () => kit.discoverFrom({ system: "bundesagentur", board: "Werkstudent KI" }), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job, JSON.stringify(handed));
+    assert.equal(handed.runbook, null);
+    assert.equal(handed.job.landing?.status, "pending", "its apply button is followed and the page classified");
+    assert.deepEqual(handed.setAside, []);
+  });
+
   test("a button that leads to an unknown company page flags the job for Harsh with the URL", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
     const handed = await next();
