@@ -1821,12 +1821,12 @@ export class RunStore {
   }
 
   /**
-   * Releases into the running live run (never a dry run) every job Harsh approved on a
-   * night before `night` (`nightOf` gives a decision's night). A job queued in this run
-   * moves from queued to released; one from an earlier run joins this run as released,
-   * with its draft. Returns the released job ids.
+   * Releases into the running live run (never a dry run) every job Harsh approved and no run
+   * took yet, the moment it is asked, not on a later night. A job queued in this run moves
+   * from queued to released; one from an earlier run joins this run as released, with its
+   * draft. Returns the released job ids.
    */
-  releaseApproved(night: string, nightOf: (iso: string) => string): string[] {
+  releaseApproved(): string[] {
     return this.transaction(() => {
       const run = this.#openRun();
       if (run.status !== "running" || run.dryRun) return [];
@@ -1837,7 +1837,6 @@ export class RunStore {
       const ts = this.#timestamp();
       const reason = "approved by Harsh in the morning review";
       for (const d of pending) {
-        if (nightOf(d.at) >= night) continue;
         const queued = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(d.run_id, d.job_id) as JobRow | undefined;
         if (!queued) continue;
         if (d.run_id === run.id) {

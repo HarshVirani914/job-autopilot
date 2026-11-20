@@ -39,7 +39,6 @@ import { registerRetentionTools } from "../retention/tools.ts";
 import { Vault } from "../accounts/vault.ts";
 import { gateJobs } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
-import { openingOf } from "../pacing/window.ts";
 import { buildSummary, renderSummary } from "../review/summary.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
@@ -836,14 +835,8 @@ export function createPipelineServer(
     needsYou: chatOutsideWindow(chat.notifier, chat.links, pacing.configPath, discovery.now),
     browser: accounts.browser,
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
-    // Queued jobs Harsh approved in the morning review go out on a later night (#25).
-    releaseApproved: () => {
-      const config = loadPipelineConfig(pacing.configPath);
-      return store.releaseApproved(
-        openingOf(config, discovery.now()),
-        (iso) => openingOf(config, new Date(iso)),
-      );
-    },
+    // Queued jobs Harsh approved in the morning review go out in the next live run (#25).
+    releaseApproved: () => store.releaseApproved(),
     // An application that finished: its step screenshots and staged uploads go at once.
     onSubmitted: (runId: string, jobId: string) => {
       try {
