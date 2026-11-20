@@ -301,7 +301,8 @@ function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: strin
   if (pick) {
     // A job-board posting that links to a company page without a runbook is that page's, not the board's.
     const site = siteOfUrl(pick.applyUrl, deps.sites?.origins);
-    const board = (SITES as readonly string[]).includes(pick.source) && site !== pick.source;
+    // A Bundesagentur posting is the same: its apply button leads to the employer's own page.
+    const board = ((SITES as readonly string[]).includes(pick.source) && site !== pick.source) || pick.source === "bundesagentur";
     const applyUrl = site !== null && site === pick.source ? withOrigin(site, pick.applyUrl, deps.sites?.origins ?? {}) : pick.applyUrl;
     return { system: board ? "unknown" : pick.source, applyUrl };
   }
