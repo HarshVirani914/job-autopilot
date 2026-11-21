@@ -23,6 +23,7 @@ import type { AddressInfo } from "node:net";
 
 import type { BrowserGuard, PageState } from "../boards/guard.ts";
 import { NO_FOCUS_KEEPER, type FocusKeeper } from "./focus.ts";
+import { parseTabs, PlaywrightTabs, type Tab } from "../review/tabs.ts";
 import { pageRequestRefusal } from "../pipeline/loopback.ts";
 import { AccountsError } from "./vault.ts";
 
@@ -67,6 +68,7 @@ interface Session {
 
 export class BrowserProxy {
   readonly #upstream: string;
+  #lister: PlaywrightTabs | null = null;
   readonly #secrets: () => Promise<string[]>;
   readonly #hold: () => string | null;
   #server: Server | undefined;
@@ -136,6 +138,21 @@ export class BrowserProxy {
    * the pipeline only; the agent never sees it. `redact: false` leaves the text as it is,
    * for an answer the caller decodes and redacts itself (a base64 payload).
    */
+  /**
+   * The browser's open tabs. From the agent's session when it has one (so `current` is the
+   * agent's current tab), else from a session of the pipeline's own, which only lists: it
+   * opens no tab and none is current in it.
+   */
+  async listTabs(): Promise<Tab[]> {
+    if (this.#session) {
+      const res = await this.callTool("browser_tabs", { action: "list" });
+      if (res.isError) throw new AccountsError("The browser refused browser_tabs.");
+      return parseTabs(res.text);
+    }
+    this.#lister ??= new PlaywrightTabs(this.#upstream);
+    return (await this.#lister.list()).map((t) => ({ ...t, current: false }));
+  }
+
   async callTool(name: string, args: Record<string, unknown>, options: { redact?: boolean } = {}): Promise<ToolCallResult> {
     const blocked = this.#hold();
     if (blocked) throw new AccountsError(blocked);

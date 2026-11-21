@@ -50,6 +50,8 @@ export interface Handed {
   personal: { field: string; status: string; value: string | null }[];
   setAside: { id: string; state: string; reason: string }[];
   wait: { reason: string; detail: string } | null;
+  /** An open tab that already shows the job. */
+  tab: { index: number; url: string; current: boolean } | null;
 }
 
 /**

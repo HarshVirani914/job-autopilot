@@ -332,6 +332,18 @@ describe("classify_landing", () => {
     assert.equal(app["system"], "xing", "the job's site is unchanged");
   });
 
+  test("a button that leads to an unknown company page with an application form applies there with the generic runbook (#107)", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const landed = await follow(browser, handed.job.applyUrl);
+    await browser.show(landed, `<html><body><h1>Bewerbung</h1><form action="/careers/nordlicht/jobs/88/submit" method="post"><input type="file" name="cv"><button type="submit">Bewerbung absenden</button></form></body></html>`);
+    const c = (await classify(handed.job.id)) as unknown as Record<string, unknown> & { runbook?: { system: string; captcha: string[] } };
+    assert.deepEqual([c["kind"], c["next"], c["state"], c["system"]], ["runbook", "apply", "applying", "generic"]);
+    assert.ok(c.runbook?.captcha.some((r) => /never solved/i.test(r)), "a bot check still goes to Harsh");
+    assert.equal((await application(handed.job.id))["system"], "generic");
+  });
+
   test("a button that leads to XING's login flags the job and stops XING for the night", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5008"]), jobs: 1 });
     const handed = await next();
