@@ -662,6 +662,10 @@ export function createPipelineServer(
           city: z.string().describe("Where the work happens; empty when fully remote."),
           work_mode: z.enum(JD_ENUMS.workMode),
           role_type: z.enum(JD_ENUMS.roleType),
+          internship_kind: z
+            .enum(JD_ENUMS.internshipKind)
+            .optional()
+            .describe("Internships only: mandatory when the posting takes only a Pflichtpraktikum, voluntary, either, or unknown."),
           hours_per_week: z.number().nullable(),
           start: z.string().nullable().describe('"YYYY-MM-DD", "asap" or null.'),
           duration_months: z.number().nullable(),
