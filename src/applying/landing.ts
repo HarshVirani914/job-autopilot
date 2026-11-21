@@ -151,11 +151,49 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   }
   if (site !== null && form) return boardForm(ctx, site);
   // An application form no runbook covers: applied to with the generic runbook (#107),
-  // which flags whatever it cannot do. A page without a form (an email address to write
-  // to, a list of jobs) still goes to Harsh.
+  // which flags whatever it cannot do.
   const generic = form ? loadRunbook(deps.applying.runbooksDir, GENERIC) : undefined;
   if (generic) return onRunbook(ctx, generic);
-  return flag(ctx, "unknown", "unknown-page", `the apply button led to ${url}, a page with no application form the autopilot can fill; apply by hand`);
+  // A page without a form is usually a step on the way (the employer's own job page, a
+  // board's "continue to the company" page, a careers portal): the agent follows it
+  // further, under the landing step cap, and flags the job only when the page offers no
+  // way on (#108).
+  throw new ApplyingError(noFormYet(url, "classify_landing", "flag the job with kind unknown-page"));
+}
+
+/**
+ * What an application page found in selection is (#108), from its URL and HTML, by the
+ * same rules classify_landing uses; null when the page has no application form yet. A
+ * login wall counts as found: it is where the job is applied to, and applying flags it.
+ */
+export function applicationPageKind(deps: ApplyingDeps, url: string, html: string): "runbook" | "board-form" | "linkedin-easy-apply" | "form" | "login-wall" | null {
+  const site = siteOfUrl(url, deps.sites?.origins);
+  const login = LOGIN_URL.test(url) || PASSWORD_FIELD.test(html);
+  if (site === "linkedin") {
+    if (login) return "login-wall";
+    if (COMPANY_LINK.test(html)) {
+      throw new ApplyingError(
+        "This LinkedIn posting links to the company's own application page, which is preferred: follow that link (Apply on company website) and record the page it leads to. Easy Apply is used only when it is the only way to apply.",
+      );
+    }
+    return LINKEDIN_POSTING_PATH.test(new URL(url).pathname) && EASY_APPLY_BUTTON.test(html) ? "linkedin-easy-apply" : null;
+  }
+  if (runbookForUrl(deps.applying, url)) return "runbook";
+  if (login) return "login-wall";
+  const form = /<form\b/i.test(html) && (FILE_FIELD.test(html) || APPLY_PATH.test(new URL(url).pathname));
+  if (!form) return null;
+  return site !== null ? "board-form" : "form";
+}
+
+/** What the agent does on a page that has no application form yet (#108). */
+export function noFormYet(url: string, again: string, giveUp: string): string {
+  return (
+    `${url} has no application form yet. Look for the way on and follow it: an apply or "Bewerben" button or link, a ` +
+    `"continue to the company website" link, or this job in a careers portal's list (search it by title). Then call ` +
+    `${again} on the page it opens. If a CAPTCHA or security check hides the way on, never solve it: search the ` +
+    `employer's own careers site for the same job title instead. Only when the page offers no way to apply (an e-mail ` +
+    `address only, or the job is gone) ${giveUp} and say what the page offers.`
+  );
 }
 
 interface Ctx {

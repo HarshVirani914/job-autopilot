@@ -9,6 +9,7 @@ import { z } from "zod";
 import { loadCollection } from "../collect/set.ts";
 import {
   configuredBatchSize,
+  routesBoardJobs,
   configuredSources,
   defaultDiscoveryConfig,
   importRegistry,
@@ -29,7 +30,8 @@ import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../doc
 import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
 import { registerAnswerTools } from "../answers/tools.ts";
 import { defaultApplyingConfig, type ApplyingConfig } from "../applying/apply.ts";
-import { registerApplyingTools } from "../applying/tools.ts";
+import { registerApplyingTools, registerRouteTools } from "../applying/tools.ts";
+import { routeNeeded, routesPending } from "../applying/route.ts";
 import { registerBoardTools } from "../boards/tools.ts";
 import type { AccountsDeps } from "../accounts/accounts.ts";
 import { registerAccountTools } from "../accounts/tools.ts";
@@ -198,6 +200,7 @@ const selectionOutput = {
   limit: z.number().int(),
   selected: z.array(z.string()),
   skipped: z.array(z.string()),
+  routing: z.array(z.string()),
 };
 
 const nextJobOutput = {
@@ -459,6 +462,11 @@ export function createPipelineServer(
     ({ phase }) =>
       guarded(() => {
         const open = store.latestRun();
+        if (phase === "selection" && open?.phase === "selection" && open.status === "running" && routesPending(store) > 0) {
+          throw new StateError(
+            `${routesPending(store)} selected job(s) still need their application page found: ask next_route and follow each one until it says selection is complete.`,
+          );
+        }
         if (phase === "discovery" && open && background.reading(open.id)) {
           throw new StateError(
             `Discovery of run ${open.id} is still reading in the background (get_discovery); wait for it to finish, or stop_run.`,
@@ -540,11 +548,11 @@ export function createPipelineServer(
     {
       title: "Select jobs",
       description:
-        "In phase selection: keep the top limit discovered jobs (default: batch_size in search.yml) as selected and skip the rest with their rank. Ranked by score, then newest posting. Jobs already selected count toward the limit wherever they are now (selected early during discovery, drafting, applied to), so it fills only the slots left and calling it again changes nothing.",
+        "In phase selection: keep the top limit discovered jobs (default: batch_size in search.yml) and skip the rest with their rank. Ranked by score, then newest posting. Jobs already selected count toward the limit wherever they are now (selected early during discovery, drafting, applied to), so it fills only the slots left and calling it again changes nothing. A top job whose application page is not known yet (one found on a job board: Bundesagentur, XING, StepStone, Indeed, LinkedIn) is not selected at once: it is listed under routing, and next_route hands it to the browser agent to follow to its application form first. While any route is open the jobs below the top stay discovered, as spares for a job without a way to apply.",
       inputSchema: { limit: z.number().int().min(1).optional() },
       outputSchema: selectionOutput,
     },
-    ({ limit }) => guarded(() => result({ ...selectJobs(store, limit ?? configuredBatchSize(discovery)) })),
+    ({ limit }) => guarded(() => result({ ...selectJobs(store, limit ?? configuredBatchSize(discovery), routesBoardJobs(discovery) ? routeNeeded(applyingDeps) : undefined) })),
   );
 
   server.registerTool(
@@ -865,6 +873,7 @@ export function createPipelineServer(
     },
   };
   registerApplyingTools(server, store, applyingDeps);
+  registerRouteTools(server, store, applyingDeps, () => ({ limit: configuredBatchSize(discovery), routing: routesBoardJobs(discovery) }));
   registerRetentionTools(server, store, retention, discovery.now);
   const accountsDeps = {
     ...accounts,

@@ -1,6 +1,6 @@
 ---
 name: job-autopilot-run
-description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery in the background with parallel tailoring and one-at-a-time applying overlapping it, the overnight gate, and the closing report. Also applies right away to the jobs Harsh approved or handed back (apply now). Use when Harsh asks to start, resume, stop or check tonight's run, a dry run, apply now, or the autopilot.
+description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery, selection that finds each job's application form, parallel tailoring with one-at-a-time applying overlapping it, the overnight gate, and the closing report. Also applies right away to the jobs Harsh approved or handed back (apply now). Use when Harsh asks to start, resume, stop or check tonight's run, a dry run, apply now, or the autopilot.
 ---
 
 # Job Autopilot run
@@ -38,42 +38,68 @@ Call the pipeline tools by their names; arguments in `code` are the tools' own.
 
 ## 2. Phases
 
-The run is pipelined: discovery reads in the background while jobs selected early are
-drafted and released jobs are applied to. The run's phase is the earliest stage still
-open; call `complete_phase` with the `phase` you finished, then `get_status` to confirm.
+Discovery reads every source, then selection picks the best jobs and finds each board
+job's application form; tailoring and applying then overlap (tailored jobs are applied to
+while others are still drafted). The run's phase is the earliest stage still open; call
+`complete_phase` with the `phase` you finished, then `get_status` to confirm.
 
 - **warm-up**: `get_lisa`. When LISA is up (or the warm-up has answered), complete it.
   While it is down, wait (see Waiting) and check again.
 - **discovery, selection, tailoring and applying together**: section 3.
-- **Resumed in a later phase**: selection: `select_jobs`, then complete it and go on as
-  for tailoring. Tailoring: section 3 without `start_discovery`. Applying: section 4.
+- **Resumed in a later phase**: selection: delegate `browser-1` with the selection brief
+  from its step 2, then go on from section 3 step 3. Tailoring: section 3 from step 3.
+  Applying: section 4.
 - **reporting**: section 5, then complete it; the run is finished.
 
-## 3. The pipelined night
+## 3. The night
 
-1. `start_discovery`. It returns at once and reads every source in the background;
-   the best jobs are selected as they are scored, so drafting can start right away.
-2. Read `get_lisa` for the parallelism limit. In one go, delegate one browser task
-   (`browser-1`) and tailoring tasks (`tailor-1`, `tailor-2`, ...): as many as there are
-   selected jobs (`jobCounts.selected` of `get_status`), at least 2, at most 7 and the
-   limit; an idle tailor only costs calls. They work at the same time.
-3. When every task has returned, call `get_status`. If the run is still in phase
-   discovery or selection, finish those steps yourself (as in the browser brief). If
-   selected jobs are left (`get_status` with `states` `["selected"]`; this is what a
-   `browser-1` that stopped after waiting for stopped tailors means), delegate tailoring
-   tasks again. Then `gate_jobs`, and
-   `complete_phase` tailoring. If released jobs are left, delegate `browser-1` again with
-   only its applying loop. Then the next round (below).
+Discovery first finds every job, then the best batch is picked and each job found on a job
+board is followed to its application form, and only then are the jobs tailored (#108).
+
+1. `start_discovery`. It returns at once and reads every source in the background.
+2. Delegate the browser task (`browser-1`) alone, with the selection brief below. It reads
+   the job boards, picks the best jobs and follows each one found on a board to its
+   application form. Wait for it to return.
+3. `get_status`. If the run is still in phase discovery or selection, finish those steps
+   yourself as the selection brief says. Then read `get_lisa` for the parallelism limit
+   and, in one go, delegate the tailoring tasks (`tailor-1`, `tailor-2`, ...: as many as
+   there are selected jobs, at most 7 and the limit) and `browser-1` again with the
+   applying brief. They work at the same time: tailors draft, the browser applies to each
+   job the gate releases.
+4. When every task has returned, call `get_status`. If selected jobs are left (`states`
+   `["selected"]`), delegate tailoring tasks again. Then `gate_jobs` and `complete_phase`
+   tailoring. If released jobs are left, delegate `browser-1` again with the applying
+   brief. Then the next round (below).
 
 ### Rounds
 
-Discovery stops by itself once batch_size jobs are selected (`get_discovery` state
-`batch-full`; it completes discovery and selection), so applying never waits for a slow
-board. When the round's applying is done, call `start_round`. If `started` is true the
-run is back in phase discovery: go through this section again from step 1 (the new round
-reads the sources left unread first and selects only new postings). If `started` is
-false (no new jobs, caps used up or max_rounds reached), `complete_phase` applying and
-report.
+When the round's applying is done, call `start_round`. If `started` is true the run is
+back in phase discovery: go through this section again from step 1 (the new round reads
+the sources left unread first and selects only new postings). If `started` is false (no
+new jobs, caps used up or max_rounds reached), `complete_phase` applying and report.
+
+Selection brief:
+
+> You are the one agent using the Chrome window for the job-autopilot pipeline, as agent
+> `browser-1`. Load the `job-autopilot-run` skill, sections "Job boards" and "Following a
+> job to its application form".
+> 1. Read the job boards.
+> 2. `get_discovery` until its `state` is not reading (wait `retryAfterSeconds`, or 60
+>    seconds, between calls); then `complete_phase` discovery and `select_jobs` (no
+>    limit).
+> 3. Loop: `next_route`. A `job`: follow it to its application form, then go to 3.
+>    `done` true: `complete_phase` selection, stop and report how many jobs were selected
+>    and which were skipped for having no way to apply.
+
+Applying brief:
+
+> You are the one agent using the Chrome window for the job-autopilot pipeline, as agent
+> `browser-1`. Load the `job-autopilot-run` skill, section "Applying to one job". Loop:
+> 1. `gate_jobs`, then `next_application` with `agent` `browser-1`.
+> 2. A job: apply to it, then go to 1.
+> 3. `job` and `wait` both null: stop and report (say if `get_status` shows jobs still
+>    `selected`: their tailors have stopped).
+> 4. `wait` set: wait `wait.retryAfterSeconds` and go to 1.
 
 Tailoring brief:
 
@@ -85,20 +111,6 @@ Tailoring brief:
 > Never stop while `wait` is set, however many empty answers came: jobs may still be
 > selected, and a tailor that left early would leave them untouched. Report job ids and
 > outcomes.
-
-Browser brief:
-
-> You are the one agent using the Chrome window for the job-autopilot pipeline, as agent
-> `browser-1`. Load the `job-autopilot-run` skill, sections "Job boards" and "Applying
-> to one job". First read the job boards. Then loop:
-> 1. `gate_jobs`, then `next_application` with `agent` `browser-1`.
-> 2. A job: apply to it, then go to 1.
-> 3. `job` and `wait` both null: stop and report (say if `get_status` shows jobs still
->    `selected`: their tailors have stopped).
-> 4. `wait` set: if `get_status` says the run is in phase discovery, call
->    `start_discovery` (it starts nothing while reading and goes on after a restart);
->    when its `state` is not reading, `complete_phase` discovery, `select_jobs`, and
->    `complete_phase` selection. Then wait `wait.retryAfterSeconds` and go to 1.
 
 ### Tailoring one job
 
@@ -131,9 +143,31 @@ location, and hand them all to `check_board_listings` in one call; open only the
 pages it marks `open` (`use_site` first) and hand those postings to
 `record_board_postings`, several at a time. Scroll a results page to its end before
 moving on, so one view covers the whole page. Call `get_board_searches` again before
-each new search: when its `stop` is set, discovery is complete (the batch is full);
-stop reading the boards at once and go on with applying. This works only in phase
-discovery.
+each new search: when its `stop` is set, discovery is complete; stop reading the boards
+at once and go on with the next step of your brief. This works only in phase discovery.
+
+### Following a job to its application form
+
+`next_route` hands out one job found on a job board, best first. Its application form is
+not known yet: find it now, so only jobs that can be applied to are tailored.
+
+1. Open `job.postingUrl` in a **new tab** (`use_site` view first when it is on a board).
+2. Follow the way to apply, as far as it goes: the apply button, a "continue to the
+   company website" page, the employer's own job page and its "Bewerben" or "Apply"
+   button, a careers portal (find the same job there by its title). On LinkedIn follow
+   "Apply on company website" when there is one; never click Easy Apply. Read each page
+   before you act on it; open nothing that is not on the way to this job's application.
+3. When a page is the employer's own description of the job (not the board's copy),
+   `record_route` with `outcome` page: its text replaces the board's for tailoring.
+4. On the application form (or the page that starts it: an ATS's Apply page, a login or
+   account page, a LinkedIn posting whose only way to apply is Easy Apply), `record_route`
+   with `outcome` found. Refused when the page has no form yet: follow it further.
+5. A CAPTCHA or security check is never solved: search the employer's own careers site
+   for the same job title instead. When there is no way to apply the autopilot can use
+   (only an e-mail address, the job is gone, nothing on the employer's site after a
+   search), `record_route` with `outcome` none and a `detail` saying what the pages
+   offered. The job is skipped and `next_route` hands out the next best.
+6. Close the tab (`browser_tabs` with `action` close) and ask `next_route` again.
 
 ### Applying to one job
 
@@ -146,9 +180,13 @@ other bot check is never solved; flag it with kind `captcha` and leave the tab o
 A job found on a job board may come with `job.landing.status` pending and no runbook:
 where it is applied to depends on what its apply button opens, so check the screen, not
 what discovery recorded. Open the apply URL in a new tab (`use_site` view first when it is
-on a board), click the apply button and follow it to the page it opens (a redirect, a new
-tab: select the tab it opened), calling `record_step` for every page on the way (the
-posting included; after 8 pages the job is flagged). On LinkedIn, if the posting has an
+on a board). When selection already found the form, the apply URL is that form: call
+`classify_landing` on it at once. Otherwise click the apply button and follow it to the
+page it opens (a redirect, a new tab: select the tab it opened), calling `record_step`
+for every page on the way (the posting included; after 8 pages the job is flagged). When
+`classify_landing` is refused because the page has no form yet (the employer's own job
+page, a "continue to the company website" page, a careers portal), follow it further as
+the refusal says and call it again; flag the job only when the page offers no way on. On LinkedIn, if the posting has an
 "Apply on company website" link, follow it (the employer's own page is preferred); if its
 only way to apply is Easy Apply, stay on the posting's own `/jobs/view/{id}/` page and do
 not click it yet. Then `classify_landing` with only the job id; fill nothing before.
