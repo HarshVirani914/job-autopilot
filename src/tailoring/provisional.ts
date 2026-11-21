@@ -53,6 +53,17 @@ interface LibraryText {
   /** Text of every approved item, EN and DE, lower-cased. */
   approved: string;
   numbers: Set<string>;
+  /** The story cards a bullet can belong to: the names of library/bullets/*.yml. */
+  stories: Set<string>;
+}
+
+/**
+ * A story card's bare name, as Resumes' provisional.mjs needs it for bullets/{story}.yml:
+ * "medical-imaging". An agent may write the source's path instead
+ * ("stories/medical-imaging.yml#what_i_did"); that becomes the same name.
+ */
+export function storyName(story: string): string {
+  return story.trim().replace(/#.*$/, "").replace(/^.*\//, "").replace(/\.ya?ml$/i, "");
 }
 
 /**
@@ -90,8 +101,12 @@ export function loadLibrary(libraryDir: string): LibraryText {
     }
   };
   const bullets = join(libraryDir, "bullets");
+  const stories = new Set<string>();
   if (existsSync(bullets)) {
-    for (const f of readdirSync(bullets).filter((n) => n.endsWith(".yml")).sort()) take(load(join(bullets, f))["bullets"]);
+    for (const f of readdirSync(bullets).filter((n) => n.endsWith(".yml")).sort()) {
+      stories.add(f.slice(0, -".yml".length));
+      take(load(join(bullets, f))["bullets"]);
+    }
   }
   const summaries = load(join(libraryDir, "summaries.yml"));
   take(summaries["headlines"]);
@@ -99,13 +114,18 @@ export function loadLibrary(libraryDir: string): LibraryText {
   for (const list of Object.values(load(join(libraryDir, "cover-letter-blocks.yml")))) take(list);
   take(load(join(libraryDir, "provisional.yml"))["items"]);
   const approved = texts.join("\n").toLowerCase();
-  return { ids, approved, numbers: new Set(numbersIn(approved)) };
+  return { ids, approved, numbers: new Set(numbersIn(approved)), stories };
 }
 
 /** Checks the item's shape the way Resumes' loadProvisional and check-truth will. */
 export function validate(item: ProposedItem, library: LibraryText): void {
   if (library.ids.has(item.id)) throw new ProvisionalError(`Library id ${item.id} is taken; choose another id.`);
   if (item.kind === "bullet" && !item.story) throw new ProvisionalError("A bullet needs story: the story card it belongs to.");
+  if (item.kind === "bullet" && item.story && !library.stories.has(storyName(item.story))) {
+    throw new ProvisionalError(
+      `There is no story card ${storyName(item.story)} (library/bullets/${storyName(item.story)}.yml); story is one of: ${[...library.stories].join(", ")}.`,
+    );
+  }
   if (!item.en?.trim() && !item.de?.trim()) throw new ProvisionalError("An item needs en or de text.");
   if (item.kind === "letter-company") {
     if (!item.place) throw new ProvisionalError("A letter-company item needs place: opening or after_story.");
@@ -120,7 +140,7 @@ export function validate(item: ProposedItem, library: LibraryText): void {
 export function appendItem(file: string, item: ProposedItem, extra: { forApp: string; critical: boolean; proposed: string }): void {
   const doc = parseDocument(existsSync(file) ? readFileSync(file, "utf8") : "items: []\n");
   const entry: Record<string, unknown> = { id: item.id, kind: item.kind };
-  if (item.story) entry["story"] = item.story;
+  if (item.story) entry["story"] = item.kind === "bullet" ? storyName(item.story) : item.story;
   entry["for_app"] = extra.forApp;
   if (item.angles && item.angles.length > 0) entry["angles"] = item.angles;
   if (item.place) entry["place"] = item.place;

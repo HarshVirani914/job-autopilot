@@ -22,8 +22,10 @@ import type { SiteLimits } from "../pacing/limits.ts";
 import { StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
 import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { bannerScript } from "../review/banner.ts";
+import { findJobTab } from "../review/handoff.ts";
+import type { Tab } from "../review/tabs.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
-import { ApplyingError, coversHost, describeSuccess, findRunbook, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
+import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
 
 export interface ApplyingConfig {
   /** The runbooks folder, one {system}.yml per application system. */
@@ -78,6 +80,8 @@ export interface ApplyingDeps {
   browser?: {
     callTool(name: string, args: Record<string, unknown>, options?: { redact?: boolean }): Promise<{ isError: boolean; text: string; images: string[] }>;
     scrub(text: string): Promise<string>;
+    /** The browser's open tabs, `current` meaning the agent's current tab. */
+    listTabs?(): Promise<Tab[]>;
   } | null;
 }
 
@@ -138,6 +142,12 @@ export interface NextApplication {
   wait: { reason: "busy" | "held" | "upstream"; detail: string; retryAfterSeconds: number } | null;
   /** Set when Harsh handed the job back (Done) or asked for a refill (Resolve); see next_application. */
   handoff: Omit<Handoff, "flag"> | null;
+  /**
+   * A browser tab that already shows the job (its last page, the page it was handed back
+   * on, or a page of its application): the agent selects it instead of opening a new one.
+   * current: it is the agent's current tab already.
+   */
+  tab: { index: number; url: string; current: boolean } | null;
 }
 
 export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent: string): Promise<NextApplication> {
@@ -159,6 +169,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     deferred: deferred(),
     wait,
     handoff: null,
+    tab: null,
   });
 
   // Harsh is working in the browser: no agent acts in it until he presses Done.
@@ -192,7 +203,12 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     });
     if (!app) return none(applyingUpstreamWait(store));
 
-    const runbook = awaitsLanding(app) ? undefined : loadRunbook(deps.applying.runbooksDir, app.system);
+    let runbook = awaitsLanding(app) ? undefined : loadRunbook(deps.applying.runbooksDir, app.system);
+    if (!runbook && !awaitsLanding(app)) {
+      // A system no runbook covers yet: applied to with the generic runbook (#107).
+      runbook = loadRunbook(deps.applying.runbooksDir, GENERIC);
+      if (runbook) store.switchApplication(app.jobId, GENERIC, app.applyUrl);
+    }
     if (runbook) {
       const check = await checkOpen(app.applyUrl, runbook);
       store.setOpenCheck(app.jobId, check);
@@ -271,7 +287,19 @@ async function handOut(
     setAside,
     wait: null,
     handoff: app.handoff ? { mode: app.handoff.mode, url: app.handoff.url, note: app.handoff.note ?? null, at: app.handoff.at } : null,
+    tab: await openTab(deps, store.application(app.jobId) ?? app),
   };
+}
+
+/** The open tab that shows the job; null when none, or the browser is unreachable. */
+async function openTab(deps: ApplyingDeps, app: Application): Promise<NextApplication["tab"]> {
+  if (!deps.browser?.listTabs) return null;
+  try {
+    const tab = findJobTab(await deps.browser.listTabs(), app);
+    return tab ? { index: tab.index, url: tab.url, current: tab.current } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

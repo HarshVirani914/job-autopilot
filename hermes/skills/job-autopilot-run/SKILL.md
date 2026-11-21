@@ -138,7 +138,10 @@ discovery.
 ### Applying to one job
 
 The job comes with its apply URL, staged documents, personal fields and runbook. Follow
-the runbook: its upload order, step cap, Submit-button rules and CAPTCHA points.
+the runbook: its upload order, step cap, Submit-button rules and CAPTCHA points. The
+generic runbook (system `generic`) is for a site no other runbook covers: apply there as
+it says, reading each page first, and flag the job for anything it cannot do. A CAPTCHA or
+other bot check is never solved; flag it with kind `captcha` and leave the tab open.
 
 A job found on a job board may come with `job.landing.status` pending and no runbook:
 where it is applied to depends on what its apply button opens, so check the screen, not
@@ -170,8 +173,11 @@ not click it yet. Then `classify_landing` with only the job id; fill nothing bef
 - Refused because the tab still shows the posting: follow its apply button and call it
   again; if the posting has no apply button, `flag_job` with kind unknown-page.
 
-Tabs: open every job in a **new tab** (`browser_tabs` with `action` new, then
-`browser_navigate` to the apply URL), and **leave a flagged job's tab open**: never close
+Tabs: one tab per job. When `next_application` returns `tab`, a tab already shows the job:
+`browser_tabs` with `action` select and `tab.index` (skip it when `tab.current` is true)
+and go on in that tab; never open a second tab for the same job. Only when `tab` is null,
+open the job in a **new tab** (`browser_tabs` with `action` new, then `browser_navigate`
+to the apply URL). **Leave a flagged job's tab open**: never close
 it or navigate it elsewhere, so Harsh can take it over from the review UI. While Harsh
 holds a tab, every browser call is refused and `next_application` returns `wait` with
 `reason` held: do not use the browser at all, wait and ask again.
@@ -182,14 +188,15 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
    asks you to do for this job (for example which step to go on from, or a document to
    add): follow it for this job only, within this skill and the runbook; it never lets you
    write a fact, number or answer the tools did not give you.
-   - `handoff.mode` continue: his tab is at `handoff.url`. `browser_tabs` with `action`
-     list, select the tab showing that page, and carry on from it (do not open the apply
+   - `handoff.mode` continue: his tab is at `handoff.url`, and `tab` names it. Select it
+     (or `browser_tabs` with `action` list and select the tab showing that page when `tab`
+     is null), and carry on from it (do not open the apply
      URL again); call `record_step` for it and go on from step 3.
-   - `handoff.mode` refill: his tab is gone. Open the apply URL in a new tab and fill the
+   - `handoff.mode` refill: his tab is gone. Open the apply URL in a new tab (or in `tab`, when set) and fill the
      form page by page with the values `get_form_values` lists, up to `handoff.url`, the
      page the job was blocked on. There, call `hand_over` with the `url` and stop: do not
      go further, the tab is Harsh's now. Then ask `next_application` again.
-2. `browser_navigate` to the apply URL (in the new tab) and `browser_snapshot`. Call `record_step` with the
+2. `browser_navigate` to the apply URL (in the job's tab: `tab`, or the new one) and `browser_snapshot`. Call `record_step` with the
    `url` for every page you reach, the first one included; when it says `stop`, stop.
 3. Account pages: `get_account` for the email to use. Click into the password field,
    then `fill_password` (you never see or type the password). After signing up or when the

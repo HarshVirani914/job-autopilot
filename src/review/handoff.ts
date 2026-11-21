@@ -5,7 +5,7 @@
 
 import { StateError, type Application, type Job, type Run, type RunStore } from "../pipeline/store.ts";
 import { BANNER_CLEAR, BANNER_POLL, bannerScript } from "./banner.ts";
-import type { TabControl } from "./tabs.ts";
+import type { Tab, TabControl } from "./tabs.ts";
 
 export interface QueueItem {
   id: string;
@@ -116,7 +116,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
   if (tabs) {
     let found: { index: number } | undefined;
     try {
-      found = (await tabs.list()).find((t) => matches(t.url, target, app.applyUrl));
+      found = findJobTab(await tabs.list(), app);
       if (found) {
         await tabs.select(found.index);
         const shown = await tabs.evaluate(bannerScript());
@@ -163,7 +163,7 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
   let url = str(app.flag?.["url"]);
   if (tabs && app.heldSince) {
     try {
-      const href = await tabs.evaluate(BANNER_CLEAR);
+      const href = (await onJobTab(tabs, app)) ? await tabs.evaluate(BANNER_CLEAR) : null;
       if (typeof href === "string" && /^https?:/.test(href)) url = href;
     } catch {
       // The banner stays up; the agent's next page removes it.
@@ -209,6 +209,34 @@ function matches(tabUrl: string, flagUrl: string | null, applyUrl: string): bool
 }
 
 /**
+ * The tab that shows a job, if one is open: the page it was flagged or handed back on, the
+ * last page the agent recorded, or a page of its application.
+ */
+export function findJobTab(list: readonly Tab[], app: Application): Tab | undefined {
+  const bare = (u: string): string => u.replace(/#.*$/, "");
+  const pages = [str(app.flag?.["url"]), app.handoff?.url ?? null, app.steps.at(-1)?.url ?? null].filter((u): u is string => !!u).map(bare);
+  return (
+    list.find((t) => t.current && pages.includes(bare(t.url))) ??
+    list.find((t) => pages.includes(bare(t.url))) ??
+    list.find((t) => t.current && matches(t.url, null, app.applyUrl)) ??
+    list.find((t) => matches(t.url, null, app.applyUrl))
+  );
+}
+
+/**
+ * Makes the job's tab the review session's current tab, so a script runs there and not in a
+ * new tab: Playwright MCP opens one for a session that has no current tab. Selects only when
+ * it is not current already, so Chrome is not brought forward on every check. False when the
+ * job has no open tab.
+ */
+async function onJobTab(tabs: TabControl, app: Application): Promise<boolean> {
+  const tab = findJobTab(await tabs.list(), app);
+  if (!tab) return false;
+  if (!tab.current) await tabs.select(tab.index);
+  return true;
+}
+
+/**
  * While Harsh holds a tab, checks it every `ms` (#102): puts the banner back after a
  * navigation, and when its Continue button was pressed, hands the job back as Done does.
  * The click is read from the page, which a page script can write too, so it carries no
@@ -223,6 +251,8 @@ export function watchContinue(store: RunStore, tabs: TabControl, ms: number): ()
     if (!held) return;
     busy = true;
     try {
+      // No open tab for the job: nothing to look at (evaluating anyway would open a new tab).
+      if (!(await onJobTab(tabs, held))) return;
       if ((await tabs.evaluate(BANNER_POLL)) === "continue") await done(store, tabs, held.jobId, null);
     } catch {
       // The browser is busy or gone, or the job moved on: the next tick looks again.

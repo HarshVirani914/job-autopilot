@@ -741,7 +741,7 @@ export function createPipelineServer(
         item: z.object({
           id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "lower-case letters, digits and hyphens"),
           kind: z.enum(ITEM_KINDS),
-          story: z.string().min(1).optional().describe("Bullets: the story card the item belongs to."),
+          story: z.string().min(1).optional().describe("Bullets: the story card the item belongs to, by name (techstaunch, as in library/bullets/techstaunch.yml); a source path such as stories/techstaunch.yml#what_i_did is taken as that name."),
           angles: z.array(z.string().min(1)).optional(),
           en: z.string().min(1).optional(),
           de: z.string().min(1).optional(),

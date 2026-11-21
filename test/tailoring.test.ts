@@ -437,6 +437,18 @@ describe("propose_provisional", () => {
     assert.deepEqual(await classOf(id, { id: "p-held", en: "Built Python services." }, true), [true, ["held by the agent"]]);
   });
 
+  test("a bullet's story given as a source path is stored as the card's name; an unknown card is refused (#107)", async (t) => {
+    const resumes = await tailoring(t);
+    const job = await mustNextJob("agent-1");
+    const res = await propose(job.id, { id: "p-path", story: "stories/techstaunch.yml#what_i_did", en: "Shipped Python services." });
+    assert.equal(res.isError, false, res.text);
+    const items = (parse(readFileSync(join(resumes, "library", "provisional.yml"), "utf8")) as { items: { id: string; story: string }[] }).items;
+    assert.equal(items.find((i) => i.id === "p-path")?.story, "techstaunch", "Resumes promotes it into bullets/techstaunch.yml");
+    const unknown = await propose(job.id, { id: "p-nope", story: "no-such-story", en: "Did things." });
+    assert.equal(unknown.isError, true);
+    assert.match(unknown.text, /no story card no-such-story.*story is one of: .*techstaunch/);
+  });
+
   test("writes the item to provisional.yml for this application only, keeping the file's comments", async (t) => {
     const resumes = await tailoring(t);
     const job = await mustNextJob("agent-1");

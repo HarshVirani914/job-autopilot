@@ -405,6 +405,15 @@ applies on SuccessFactors gets that runbook); a job with neither is flagged for 
 except a job-board posting, which gets the runbook of the page its apply button leads to
 (`classify_landing`, see Job-board discovery).
 
+A page or system no runbook covers is applied to with the generic runbook
+(`runbooks/generic.yml`, #107) instead of going straight to Harsh: `classify_landing`
+chooses it when the page the apply button opens has an application form, and
+`next_application` when a job's system has none. It is careful: a bot check, a login, an
+unknown question or a page with no form flags the job, and success counts only on a whole
+confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...) or a query flag
+(`?submitted=true`); otherwise the agent flags "looks submitted" after its one Submit click
+and Harsh confirms it. A CAPTCHA is never solved, by any runbook.
+
 Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
 are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
 Workday job through the pipeline tools: the review page is refused, the page after its

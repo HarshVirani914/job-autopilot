@@ -29,7 +29,7 @@ import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Application, Job, RunStore } from "../pipeline/store.ts";
 import { capturePage, flagInStore, held, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
-import { ApplyingError, coversHost, findRunbook, loadRunbook, type Runbook } from "./runbook.ts";
+import { ApplyingError, coversHost, findRunbook, GENERIC, loadRunbook, type Runbook } from "./runbook.ts";
 
 /** The runbook for a job-board posting applied to on the board's own form. */
 export const BOARD_FORM = "board-form";
@@ -150,7 +150,12 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
     );
   }
   if (site !== null && form) return boardForm(ctx, site);
-  return flag(ctx, "unknown", "unknown-page", `the apply button led to ${url}, a page the autopilot has no runbook for; apply by hand`);
+  // An application form no runbook covers: applied to with the generic runbook (#107),
+  // which flags whatever it cannot do. A page without a form (an email address to write
+  // to, a list of jobs) still goes to Harsh.
+  const generic = form ? loadRunbook(deps.applying.runbooksDir, GENERIC) : undefined;
+  if (generic) return onRunbook(ctx, generic);
+  return flag(ctx, "unknown", "unknown-page", `the apply button led to ${url}, a page with no application form the autopilot can fill; apply by hand`);
 }
 
 interface Ctx {
@@ -333,7 +338,7 @@ export function runbookForUrl(config: ApplyingConfig, url: string): Runbook | un
   }
   for (const file of files) {
     const system = file.slice(0, -".yml".length);
-    if (system === BOARD_FORM || system === EASY_APPLY || (SITES as readonly string[]).includes(system)) continue;
+    if (system === BOARD_FORM || system === EASY_APPLY || system === GENERIC || (SITES as readonly string[]).includes(system)) continue;
     const runbook = loadRunbook(config.runbooksDir, system);
     if (!runbook) continue;
     if (coversHost(runbook, u.host) || underOrigin(config.origins[system], u)) return runbook;

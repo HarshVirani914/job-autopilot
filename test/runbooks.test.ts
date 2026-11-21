@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { findRunbook, isSuccess, loadRunbook, type Runbook } from "../src/applying/runbook.ts";
+import { findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "../src/applying/runbook.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
@@ -119,7 +119,21 @@ async function decoys(): Promise<{ name: string; url: string; page: string }[]> 
 describe("runbook files", () => {
   test("there is one runbook per application system the spec names, and no other", () => {
     const files = readdirSync(RUNBOOKS).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
-    assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM, EASY_APPLY].sort());
+    assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM, EASY_APPLY, GENERIC].sort());
+  });
+
+  test("generic (#107): covers no host, never solves a bot check, and counts only a whole confirmation segment or flag as success", () => {
+    const rb = runbook(GENERIC);
+    assert.deepEqual(rb.hosts, []);
+    assert.ok(rb.stepCap >= 4 && rb.stepCap <= 20);
+    assert.ok(rb.submitButton.some((r) => /ready_to_submit/.test(r) && /once/.test(r)));
+    assert.ok(rb.captcha.some((r) => /never solved/i.test(r) && /captcha/i.test(r)));
+    for (const url of ["https://x.example/jobs/1/thank-you", "https://x.example/karriere/bewerbung/danke.html", "https://x.example/apply?submitted=true"]) {
+      assert.equal(isSuccess(rb, url, "").success, true, url);
+    }
+    for (const url of ["https://x.example/jobs/applied-scientist/apply", "https://x.example/jobs/success-manager-1", "https://x.example/jobs/1/apply"]) {
+      assert.equal(isSuccess(rb, url, "").success, false, url);
+    }
   });
 
   test("board-form: covers no host, so no posting is matched to it by its URL, and keeps the spec's rules", () => {

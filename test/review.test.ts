@@ -289,6 +289,8 @@ describe("Resolve and Done", () => {
     };
     assert.equal(back.job?.id, n.job.id);
     assert.deepEqual(back.handoff && { mode: back.handoff.mode, url: back.handoff.url }, { mode: "continue", url: `${n.job.applyUrl}?step=2` });
+    // It is told which open tab shows the job, so it does not open another.
+    assert.deepEqual(back.tab && { index: back.tab.index, url: back.tab.url }, { index: tab, url: `${n.job.applyUrl}?step=2` });
     assert.equal(await stateOf(n.job.id), "applying");
     assert.equal((await browser("browser_tabs", { action: "list" })).isError, false, "the browser is the agent's again");
   });
@@ -505,6 +507,34 @@ describe("hand back from the tab (#102)", () => {
     assert.deepEqual([status.run.status, status.run.phase], ["running", "applying"]);
     assert.equal(status.counts["applying"], 1);
     assert.deepEqual(status.applying.map((a) => [a.id, a.handedBack]), [[n.job.id, true]]);
+  });
+
+  test("the Continue check works in the job's own tab: it selects it, and opens or touches no other tab", async (t) => {
+    const n = await night(t, { reviewEnv: { AUTOPILOT_BANNER_POLL_MS: "50" } });
+    const tab = fake.current;
+    await flag(n, n.job.applyUrl);
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "live-tab");
+    const jobTab = fake.tabs[tab];
+    assert.ok(jobTab);
+
+    // Another tab comes to the front and the job's page reloads without the banner.
+    fake.openTab("https://example.test/other");
+    const other = fake.current;
+    const count = fake.tabs.length;
+    jobTab.elements.clear();
+    await until(() => jobTab.elements.has(BANNER), "the banner to come back in the job's tab");
+    assert.equal(fake.current, tab, "the job's tab was selected");
+    assert.equal(fake.tabs.length, count, "no tab was opened");
+    assert.equal(fake.tabs[other]?.elements.has(BANNER), false);
+
+    // Harsh closes the job's tab: the check finds no tab for it and leaves the others alone.
+    fake.tabs.splice(tab, 1);
+    fake.current = fake.tabs.length - 1;
+    const left = fake.tabs[fake.current];
+    assert.ok(left);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(fake.tabs.length, count - 1, "no tab was opened");
+    assert.equal(left.elements.has(BANNER), false, "no banner on a page of another job");
   });
 
   test("Done takes a note from the review UI too", async (t) => {
