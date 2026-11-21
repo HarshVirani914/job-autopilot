@@ -60,6 +60,8 @@ export interface ReviewOptions {
   /** How Apply now starts Hermes (#102); without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
   now?: () => Date;
+  /** How long a running run must show no movement before Apply now may carry it on (default 10 minutes). */
+  idleMs?: number;
 }
 
 const TYPES: Record<string, string> = {
@@ -123,10 +125,11 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       return send(res, 200, await done(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""), note ?? null));
     }
     if (method === "POST" && path === "/api/stop") return send(res, 200, { run: stop(opts.store) });
-    if (method === "GET" && path === "/api/status") return send(res, 200, liveStatus(opts.store, opts.applyNow ?? null));
+    const clock = opts.now ?? (() => new Date());
+    if (method === "GET" && path === "/api/status") return send(res, 200, liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs));
     if (method === "POST" && path === "/api/apply-now") {
-      const started = applyNow(opts.store, opts.applyNow ?? null);
-      return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null) });
+      const started = applyNow(opts.store, opts.applyNow ?? null, clock, opts.idleMs);
+      return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs) });
     }
     const morning = await morningRoute(opts, method, path, url, body);
     if (morning !== undefined) return send(res, 200, morning);
@@ -273,7 +276,7 @@ export interface LiveStatus {
   applyNow: ApplyNowState;
 }
 
-export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null): LiveStatus {
+export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs?: number): LiveStatus {
   const run = store.latestRun() ?? null;
   const jobs = run ? store.jobs(run.id) : [];
   const counts: Record<string, number> = {};
@@ -297,6 +300,6 @@ export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null): LiveSta
     run: run && { id: run.id, phase: run.phase, status: run.status, dryRun: run.dryRun, applyOnly: run.applyOnly, stopReason: run.stopReason },
     counts,
     applying,
-    applyNow: applyNowState(store, cfg),
+    applyNow: applyNowState(store, cfg, now, idleMs),
   };
 }

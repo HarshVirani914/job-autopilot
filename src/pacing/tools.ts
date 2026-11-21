@@ -66,12 +66,19 @@ type Handler = (...args: unknown[]) => CallToolResult | Promise<CallToolResult>;
  * while the run window is closed. The first refused call after the window closes stops
  * the running run, so its unfinished jobs carry over: resume_run continues it the next
  * night. Call before registering the tools.
+ *
+ * An apply-only run (#104) is Harsh's own Apply now, for jobs he approved or handed back:
+ * start_run with apply_only, and every tool while the running run is apply-only, work at
+ * any hour.
  */
 export function gateByRunWindow(server: McpServer, store: RunStore, opts: PacingOptions): void {
   const register = server.registerTool.bind(server) as unknown as (name: string, config: unknown, cb: Handler) => unknown;
   const patched = (name: string, config: unknown, cb: Handler): unknown =>
     register(name, config, (...args) => {
       if (OUTSIDE_WINDOW_TOOLS.has(name)) return cb(...args);
+      if (name === "start_run" && (args[0] as { apply_only?: unknown } | undefined)?.apply_only === true) return cb(...args);
+      const latest = store.latestRun();
+      if (latest?.status === "running" && latest.applyOnly) return cb(...args);
       let window: WindowView;
       try {
         window = windowAt(loadPipelineConfig(opts.configPath), opts.now());

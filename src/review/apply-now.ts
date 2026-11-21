@@ -1,8 +1,14 @@
 // Apply now (#102): from the review UI, start Hermes on the jobs Harsh approved or handed
 // back, instead of waiting for the next night. With no run open it asks Hermes for an
 // apply-only run (start_run apply_only, which applies only those jobs); with the run
-// stopped it asks Hermes to resume it. A running run takes them at its next
+// stopped it asks Hermes to resume it; with the run running in phase applying but no
+// agent on it (Hermes ended or died, and nothing moved for a while) it asks Hermes to
+// carry on with it. A run whose agent is at work takes the jobs at its next
 // next_application already, so there is nothing to start.
+//
+// watchAutoApply (#104) does the same by itself: whenever Harsh hands a job back and no
+// agent will take it, the review UI starts Hermes for it, once per hand-back, so a
+// resolved job is always finished. Approved jobs go along with it.
 //
 // Hermes runs detached, as `scripts/autopilot.sh run` starts it: its pid in
 // {servicesDir}/{name}.pid and its output appended to {servicesDir}/{name}.log, so the
@@ -27,9 +33,15 @@ export interface ApplyNowConfig {
   cwd: string;
 }
 
+export type ApplyNowAction = "apply" | "resume" | "continue";
+
 export interface ApplyNowState {
-  /** apply: start an apply-only run. resume: resume the stopped run. null: nothing to start now (see reason). */
-  action: "apply" | "resume" | null;
+  /**
+   * apply: start an apply-only run. resume: resume the stopped run. continue: the run is
+   * running in phase applying with no agent on it; start Hermes to carry on with it.
+   * null: nothing to start now (see reason).
+   */
+  action: ApplyNowAction | null;
   /** Why nothing can be started now, or null. */
   reason: string | null;
   /** What the next live run would take over: approved queued jobs and jobs handed back after their run. */
@@ -41,8 +53,15 @@ export interface ApplyNowState {
 export const APPLY_MESSAGE =
   "Apply now: start an apply-only run (start_run with apply_only true) for the jobs I approved or handed back, apply to each, and report.";
 export const RESUME_MESSAGE = "Resume the stopped run now and carry on from its phase.";
+export const CONTINUE_MESSAGE =
+  "The running run lost its agent: carry on with it from its current phase (get_status), taking the jobs next_application hands out (handed-back ones come first), then finish the run.";
 
-export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null): ApplyNowState {
+const MESSAGES: Record<ApplyNowAction, string> = { apply: APPLY_MESSAGE, resume: RESUME_MESSAGE, continue: CONTINUE_MESSAGE };
+
+/** How long a running run must show no movement before it counts as having no agent. */
+export const IDLE_MS = 10 * 60_000;
+
+export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs = IDLE_MS): ApplyNowState {
   const pending = store.carryPending();
   const hermesRunning = cfg ? hermesPid(cfg) !== null : false;
   const nothing = (reason: string): ApplyNowState => ({ action: null, reason, pending, hermesRunning });
@@ -51,20 +70,29 @@ export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null): Appl
   const held = store.heldTab();
   if (held) return nothing(`You hold the tab of job ${held.jobId}; press Done or Continue there first.`);
   const run = store.latestRun();
-  if (run?.status === "running") return nothing("The run in progress takes approved and handed-back jobs at its next application.");
+  if (run?.status === "running") {
+    const idle = now().getTime() - lastActivity(store, run.id, run.updatedAt);
+    if (run.phase === "applying" && idle >= idleMs) return { action: "continue", reason: null, pending, hermesRunning };
+    return nothing("The run in progress takes approved and handed-back jobs at its next application.");
+  }
   if (run?.status === "stopped") return { action: "resume", reason: null, pending, hermesRunning };
   if (pending.approved + pending.handedBack === 0) return nothing("No job is approved or handed back yet.");
   return { action: "apply", reason: null, pending, hermesRunning };
 }
 
 /** Starts Hermes for the state's action; refuses when there is none. */
-export function applyNow(store: RunStore, cfg: ApplyNowConfig | null): { action: "apply" | "resume"; pid: number } {
-  const state = applyNowState(store, cfg);
+export function applyNow(
+  store: RunStore,
+  cfg: ApplyNowConfig | null,
+  now: () => Date = () => new Date(),
+  idleMs = IDLE_MS,
+): { action: ApplyNowAction; pid: number } {
+  const state = applyNowState(store, cfg, now, idleMs);
   if (!cfg || state.action === null) throw new StateError(state.reason ?? "Nothing to start.");
   mkdirSync(cfg.servicesDir, { recursive: true });
   const log = openSync(join(cfg.servicesDir, `${cfg.name}.log`), "a");
   try {
-    const message = state.action === "apply" ? APPLY_MESSAGE : RESUME_MESSAGE;
+    const message = MESSAGES[state.action];
     const child = spawn(cfg.command, ["-p", cfg.profile, "chat", "-Q", "-s", "job-autopilot-run", "-q", message], {
       cwd: cfg.cwd,
       detached: true,
@@ -78,6 +106,70 @@ export function applyNow(store: RunStore, cfg: ApplyNowConfig | null): { action:
   } finally {
     closeSync(log);
   }
+}
+
+/** The latest moment anything moved in the run: a job's state, an application step, or the run itself. */
+function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): number {
+  let latest = Date.parse(runUpdatedAt);
+  for (const job of store.jobs(runId)) {
+    latest = Math.max(latest, Date.parse(job.updatedAt));
+    if (job.state !== "applying") continue;
+    const app = store.application(job.id);
+    const step = app?.steps.at(-1)?.at ?? app?.claimedAt;
+    if (step) latest = Math.max(latest, Date.parse(step));
+  }
+  return latest;
+}
+
+/**
+ * The hand-backs no agent has taken yet, each as a key (job and when it was handed back):
+ * those carried to a later run, and those released into the latest run that is stopped or
+ * running.
+ */
+export function waitingHandbacks(store: RunStore): string[] {
+  const keys = store.pendingHandbacks().map((h) => `${h.jobId}@${h.at}`);
+  const run = store.latestRun();
+  if (run && run.status !== "finished") {
+    for (const job of store.jobs(run.id)) {
+      if (job.state !== "released") continue;
+      const at = store.application(job.id)?.handoff?.at;
+      if (at) keys.push(`${job.id}@${at}`);
+    }
+  }
+  return keys;
+}
+
+/**
+ * Every `ms`, starts Hermes by itself (#104) when a job Harsh handed back waits and no agent
+ * will take it: the state's action (apply, resume or continue). Each hand-back triggers one
+ * start at most, so a Hermes that fails is not started over and over; Apply now is still
+ * there. Returns a function that stops the watch.
+ */
+export function watchAutoApply(
+  store: RunStore,
+  cfg: ApplyNowConfig,
+  ms: number,
+  opts: { now?: () => Date; idleMs?: number; log?: (line: string) => void } = {},
+): () => void {
+  const now = opts.now ?? (() => new Date());
+  const log = opts.log ?? ((line: string) => process.stdout.write(`${line}\n`));
+  const tried = new Set<string>();
+  const tick = (): void => {
+    try {
+      const fresh = waitingHandbacks(store).filter((k) => !tried.has(k));
+      if (fresh.length === 0) return;
+      const state = applyNowState(store, cfg, now, opts.idleMs ?? IDLE_MS);
+      if (state.action === null) return;
+      for (const key of fresh) tried.add(key);
+      const started = applyNow(store, cfg, now, opts.idleMs ?? IDLE_MS);
+      log(`auto apply: started Hermes (${started.action}, pid ${started.pid}) for ${fresh.length} handed-back job(s)`);
+    } catch (error) {
+      log(`auto apply: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  const timer = setInterval(tick, ms);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /** The pid of a Hermes that is still running, from the pid file, or null. */

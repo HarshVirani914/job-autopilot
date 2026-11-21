@@ -138,8 +138,14 @@ export interface DoneResult {
   state: "released";
   /** The page the agent continues from. */
   url: string | null;
-  /** The run is finished: the job goes out with the next live run (Apply now). */
+  /** The run cannot hand the job out any more (finished, or past applying): it goes out with a later run. */
   waits: boolean;
+  /**
+   * Who finishes the job: this-run (the open run hands it out next), next-run (the next
+   * live run, or the apply-only run Apply now, or the review UI by itself, starts), or
+   * none (a dry run that is over: a dry run's job never goes out live).
+   */
+  next: "this-run" | "next-run" | "none";
 }
 
 /** The longest note Harsh can give the agent with Done. */
@@ -164,11 +170,19 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
     }
   }
   store.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by Harsh: continue from the current page");
-  return { state: "released", url, waits: store.latestRun()?.status === "finished" };
+  return { state: "released", url, ...afterHandBack(store) };
 }
 
 export function stop(store: RunStore): Run {
   return store.stopRun("stopped by Harsh from the review UI");
+}
+
+/** Where a job handed back just now goes: see DoneResult. */
+export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next"> {
+  const run = store.latestRun();
+  const over = !run || run.status === "finished" || run.phase === "reporting";
+  if (!over) return { waits: false, next: "this-run" };
+  return { waits: true, next: run?.dryRun ? "none" : "next-run" };
 }
 
 /** A needs-you job of the latest run, open or finished (#102: a finished run's jobs can be resolved and handed back too). */

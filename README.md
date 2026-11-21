@@ -484,7 +484,17 @@ handed back without waiting for the night: with no run open it starts Hermes det
 discovery rounds; `next_application` hands out only those jobs. With the run stopped the
 button resumes it instead; while a run is running it takes the jobs at its next
 application anyway, so the button is off, as it is while Harsh holds a tab or Hermes is
-already working. `GET /api/status` gives the live status the UI shows: the run, its
+already working.
+
+A resolved job is always finished (#104): whenever Harsh hands a job back (Done or
+Continue) and no agent will take it, the review UI starts Hermes by itself, as Apply now
+would (`AUTOPILOT_AUTO_APPLY=1`, set by the launcher; checked every 15 seconds). That is
+when the run is over (finished, or reporting: the job is carried over and an apply-only
+run starts once the run has ended), stopped (it is resumed), or running in phase applying
+with nothing moving for 10 minutes (`AUTOPILOT_IDLE_MINUTES`; Hermes is asked to carry
+on with it). Each hand-back starts Hermes once at most, so a Hermes that fails is not
+started over and over. A dry run's job is never carried into a live run. An apply-only
+run works at any hour, outside the run window too. `GET /api/status` gives the live status the UI shows: the run, its
 counts, each job being applied to with its last page and step, and the Apply now state.
 
 The review UI is a small JSON API (`src/review/server.ts`) and a React app built with

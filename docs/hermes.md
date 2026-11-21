@@ -180,3 +180,9 @@ the launcher; the acceptance stack uses its own profile and names). The message 
 an apply-only run (`start_run` with `apply_only` true, section 1 of the run skill), or to
 resume a stopped run. The button refuses while that Hermes is still running, so one
 review UI never starts two.
+
+With `AUTOPILOT_AUTO_APPLY=1` (the launcher's default, #104) the review UI also starts
+Hermes this way by itself when a job Harsh handed back waits and no agent will take it:
+an apply-only run after the run ended, a resume for a stopped run, or a message to carry
+on with a running run in phase applying that has not moved for 10 minutes. Once per
+hand-back at most.

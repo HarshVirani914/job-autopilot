@@ -1483,7 +1483,10 @@ export class RunStore {
         .run(JSON.stringify({ ...handoff, at: ts }), run.id, jobId);
       this.#db.prepare("UPDATE jobs SET state = 'released', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?").run(reason, ts, run.id, jobId);
       this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, jobId, ts);
-      if (run.status === "finished") {
+      // The run can no longer hand the job out once it is finished or past applying (in
+      // reporting, about to finish): carry it into the next live run, or the apply-only run
+      // Apply now starts. A dry run's job is never carried into a live run.
+      if (!run.dryRun && (run.status === "finished" || run.phase === "reporting")) {
         this.#db
           .prepare("INSERT INTO handbacks (job_id, run_id, at) VALUES (?, ?, ?) ON CONFLICT (run_id, job_id) DO UPDATE SET at = excluded.at, released_run_id = NULL, released_at = NULL")
           .run(jobId, run.id, ts);
@@ -1493,6 +1496,14 @@ export class RunStore {
   }
 
   /** What the next live run would take over now: approved queued jobs and jobs handed back after their run finished. */
+  /** The hand-backs waiting for a later run (#102), oldest first: job, its run and when Harsh handed it back. */
+  pendingHandbacks(): { jobId: string; runId: string; at: string }[] {
+    const rows = this.#db
+      .prepare("SELECT job_id, run_id, at FROM handbacks WHERE released_run_id IS NULL ORDER BY at, job_id")
+      .all() as unknown as { job_id: string; run_id: string; at: string }[];
+    return rows.map((r) => ({ jobId: r.job_id, runId: r.run_id, at: r.at }));
+  }
+
   carryPending(): { approved: number; handedBack: number } {
     const n = (sql: string): number => (this.#db.prepare(sql).get() as { n: number }).n;
     return {
