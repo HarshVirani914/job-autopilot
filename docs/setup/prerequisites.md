@@ -167,6 +167,18 @@ the review UI on that job. Without `terminal-notifier` the notification still sh
 (through osascript) but does not open anything; `scripts/autopilot.sh up` warns about it.
 Allow notifications for terminal-notifier in System Settings, Notifications.
 
+## 8. On-demand start (optional)
+
+```bash
+scripts/autopilot.sh on-demand install
+```
+
+After this, a chat in Hermes.app (profile job-autopilot) or opening the review UI starts
+everything; it stops itself after an idle hour. Keep both repositories outside
+`~/Desktop`, `~/Documents` and `~/Downloads` (here: `~/Code/job-autopilot` and
+`~/Code/Resumes`), since macOS does not let launchd jobs read those folders.
+`scripts/autopilot.sh on-demand uninstall` undoes it.
+
 ## Check
 
 ```bash

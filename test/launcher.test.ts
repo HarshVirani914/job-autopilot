@@ -398,3 +398,71 @@ test("acceptance runs its own processes on other ports on a scratch Resumes copy
     cleanup(s);
   }
 });
+
+test("on-demand install puts launchd on the usual ports with one kept token; up --on-demand starts the stack behind them, once", () => {
+  const s = setup();
+  copyFileSync(join(root, "scripts/on-demand-relay.sh"), join(s.repo, "scripts/on-demand-relay.sh"));
+  const agents = join(s.tmp, "LaunchAgents");
+  const launchctlLog = join(s.tmp, "launchctl.log");
+  writeFileSync(join(s.stubs, "launchctl"), `#!/bin/bash\necho "$*" >> '${launchctlLog}'\n`);
+  chmodSync(join(s.stubs, "launchctl"), 0o755);
+  const env = { AUTOPILOT_LAUNCH_AGENTS: agents, AUTOPILOT_CLOCK: "15:00:00" };
+  try {
+    const install = launch(s, ["on-demand", "install"], env);
+    assert.equal(install.status, 0, install.output);
+    const jobs: Record<string, [string, string]> = { pipeline: ["8930", "18930"], "browser-proxy": ["8932", "18932"], lisa: ["4100", "14100"], review: ["6090", "16090"] };
+    for (const [name, [front, back]] of Object.entries(jobs)) {
+      const plist = readFileSync(join(agents, `dev.job-autopilot.${name}.plist`), "utf8");
+      assert.match(plist, new RegExp(`<key>SockServiceName</key><string>${front}</string>`));
+      assert.match(plist, /<key>SockNodeName<\/key><string>127\.0\.0\.1<\/string>/, "loopback only");
+      assert.ok(plist.includes(`<string>${join(s.repo, "scripts/on-demand-relay.sh")}</string><string>${back}</string>`), name);
+      assert.match(plist, /<key>AbandonProcessGroup<\/key><true\/>/, "the stack outlives the relay");
+    }
+    assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootstrap")).length, 4);
+    const tokenFile = join(s.repo, "runs/services/pipeline.token");
+    const token = readFileSync(tokenFile, "utf8");
+    assert.match(token, /^[0-9a-f]{64}$/);
+    assert.equal(statSync(tokenFile).mode & 0o077, 0, "the token file is the owner's only");
+    const profile = started(install.node, "src/hermes/main.ts");
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp", "Hermes uses the launchd ports");
+    assert.equal(profile.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
+    assert.ok(!install.output.includes(token), "the token is not printed");
+
+    // The relay's start: the services listen behind launchd, with the kept token, and the profile is left alone.
+    const up = launch(s, ["up", "--on-demand"], env);
+    assert.equal(up.status, 0, up.output);
+    const pipeline = started(up.node, "src/pipeline/main.ts");
+    assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:18930");
+    assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:18932");
+    assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:14100");
+    assert.equal(pipeline.env["AUTOPILOT_FRONT_PORTS"], "18930:8930,18932:8932,14100:4100");
+    assert.equal(pipeline.env["AUTOPILOT_REVIEW_URL"], "http://127.0.0.1:6090/");
+    assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], token);
+    assert.equal(pipeline.env["AUTOPILOT_IDLE_DOWN_MINUTES"], "60");
+    assert.equal(pipeline.env["AUTOPILOT_ACTIVITY_FILE"], join(s.repo, "runs/services/activity"));
+    assert.match(pipeline.env["AUTOPILOT_IDLE_DOWN_COMMAND"] ?? "", /scripts\/autopilot\.sh' down/);
+    const review = started(up.node, "src/review/main.ts");
+    assert.equal(review.env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:16090");
+    assert.equal(review.env["AUTOPILOT_ACTIVITY_FILE"], join(s.repo, "runs/services/activity"));
+    assert.equal(started(up.node, "/node_modules/@playwright/mcp/cli.js").argv.includes("8931"), true);
+    assert.equal(up.node.some((c) => script(c).endsWith("src/hermes/main.ts")), false, "a running chat's profile is not rewritten");
+
+    // With the stack up, another connection's start does nothing.
+    const again = launch(s, ["up", "--on-demand"], env);
+    assert.equal(again.status, 0, again.output);
+    assert.deepEqual(again.node, []);
+
+    const removed = launch(s, ["on-demand", "uninstall"], env);
+    assert.equal(removed.status, 0, removed.output);
+    for (const name of Object.keys(jobs)) assert.ok(!existsSync(join(agents, `dev.job-autopilot.${name}.plist`)), name);
+    assert.ok(!existsSync(tokenFile));
+    assert.ok(!existsSync(join(s.repo, "runs/services/pipeline.pid")), "the stack is stopped");
+    assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootout")).length, 8);
+    const plain = launch(s, ["up", "--on-demand"], env);
+    assert.equal(plain.status, 1);
+    assert.match(plain.output, /on-demand install/);
+  } finally {
+    cleanup(s);
+  }
+});

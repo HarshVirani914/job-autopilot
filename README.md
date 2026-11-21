@@ -955,6 +955,7 @@ scripts/autopilot.sh run live  # start tonight's run through Hermes (or `run dry
 scripts/autopilot.sh status    # which processes run
 scripts/autopilot.sh stop      # stop the run now (as the review UI's Stop button)
 scripts/autopilot.sh down      # stop every process; state in runs/ is kept
+scripts/autopilot.sh on-demand install   # or: let the first Hermes chat start everything (below)
 ```
 
 | Process | Runs | Secrets |
@@ -971,6 +972,30 @@ and exports them to the pipeline process only; each `up` also generates a random
 pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
 get. `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
 `AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
+
+### On-demand start (#105)
+
+With `scripts/autopilot.sh on-demand install` there is nothing to start by hand: launchd
+holds the ports Hermes and the browser use (8930, 8932, 4100, 6090, on 127.0.0.1), and
+the first connection to one (a Hermes.app chat in the job-autopilot profile, the review UI,
+a notification's link) starts the stack (`up --on-demand`, no collection fetch) in a few
+seconds; launchd runs `scripts/on-demand-relay.sh` once per connection, which starts the
+stack when it is down, one start at a time, and relays the bytes with `nc` to the
+service, which then listens 10000 ports higher. The stack stops itself (`down`) once no
+request reached it for `AUTOPILOT_IDLE_DOWN_MINUTES` (default 60; every request touches
+`runs/services/activity`), no run is running and no Hermes the launcher started works.
+While it is down none of its processes run (it uses about 130 MB while up). The review
+UI polls only while its tab is in view, so a tab left open does not keep it up.
+
+- The pipeline token is kept in `runs/services/pipeline.token` (0600) instead of a fresh
+  one per `up`: a Hermes chat reads the profile before the stack it starts is up.
+- The pipeline's servers accept their launchd port as their own Host
+  (`AUTOPILOT_FRONT_PORTS`); every other Host is still refused.
+- Both repositories must be outside `~/Desktop`, `~/Documents` and `~/Downloads`: macOS
+  does not let a launchd job read those folders. They live in `~/Code`.
+- `scripts/autopilot.sh down` stops the stack until the next connection;
+  `scripts/autopilot.sh on-demand uninstall` removes the launchd jobs and the token, and
+  `up` works as before.
 
 Before starting the processes, `up` fetches the newest collected set (dispatching a
 collection first when the newest is 3 or more hours old) and reads the sources it skipped

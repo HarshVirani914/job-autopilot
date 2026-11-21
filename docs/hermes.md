@@ -186,3 +186,16 @@ Hermes this way by itself when a job Harsh handed back waits and no agent will t
 an apply-only run after the run ended, a resume for a stopped run, or a message to carry
 on with a running run in phase applying that has not moved for 10 minutes. Once per
 hand-back at most.
+
+## On-demand start (#105)
+
+Hermes 0.23.3 gives an HTTP MCP server that does not answer when a chat opens three quick
+retries (about 7 seconds), then parks it and probes every 5 minutes
+(`tools/mcp_tool.py`, `_MAX_INITIAL_CONNECT_RETRIES`, `_PARKED_RETRY_INTERVAL`), and its
+model calls go to the LISA proxy in the pipeline. So the stack cannot be started from
+inside a chat; launchd holds the ports instead (README, On-demand start), and a connection
+waits while the stack starts, well inside Hermes's 60-second connect timeout. Checked on
+the Mac (2026-11-21): with no process running, one `hermes -p job-autopilot chat -Q -q`
+message started the stack and got its `get_status` answer in 21 seconds. The profile's
+token is the kept one in `runs/services/pipeline.token`, and an on-demand start leaves
+the profile alone.
