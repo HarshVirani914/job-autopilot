@@ -519,8 +519,9 @@ cmd_up() {
   wait_up pipeline "http://127.0.0.1:$p_pipeline/mcp"
   start_review
   wait_up review "http://127.0.0.1:$p_review/"
-  # An on-demand start leaves the profile alone: a Hermes chat is already using it.
-  if [ "$on_demand" = 0 ]; then install_profile; fi
+  # An on-demand start leaves the profile alone (a Hermes chat is already using it), but
+  # still refreshes the skill copies, so edits to the run skill arrive with the next run.
+  if [ "$on_demand" = 0 ]; then install_profile; else copy_skills; fi
   forget_secrets
 
   keep_awake "$until"
