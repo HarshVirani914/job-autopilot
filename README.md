@@ -514,6 +514,11 @@ The review UI's other views are the morning review (issue #25):
   values that differ from their source, and the minutes and LISA tokens used (the LISA
   proxy counts the `usage` each answer reports). `get_run_summary` gives the agent the
   same text at any hour, to explain the night.
+- **Documents** (#106). Each drafted job of a run, its state and score, with buttons that
+  open its CV and cover-letter PDFs (every PDF in its application folder) in a new tab.
+  Read only: a serious problem is fixed in the Resumes repository afterwards. A file is
+  served only when it is a PDF directly in the folder the job's draft names, inside
+  `Resumes/applications` (real paths, so a link cannot lead out).
 - **Provisional text.** Each item of `Resumes/library/provisional.yml` with the reasons
   it was held. Approve (as it is or edited) and Reject run the Resumes promote command,
   `node cv/provisional.mjs approve <id> [--en …] [--de …]` or `reject <id>`, as a black box.
@@ -1004,6 +1009,14 @@ more than 12 hours old (`npm run collect -- fresh FILE`), it reads every public 
 the Mac with the same adapters (`npm run collect -- collect`) instead. The set the Mac had
 before is kept as `runs/collected/previous.json.gz` for first-seen times and reusable
 details.
+
+The agent's Chrome does not take the focus from what Harsh is doing (#106,
+`AUTOPILOT_KEEP_FOCUS=1`, set by the launcher): around each agent browser call the browser
+proxy notes the app in front (`lsappinfo`), and when Chrome came to the front during the
+call (its launch, a tab brought forward) the app Harsh was in is activated again (`open
+-b`). Chrome keeps working behind other windows, since Playwright starts it without
+background throttling. When Harsh was in his own Chrome nothing is done (both Chromes have
+one bundle id). Resolve in the review UI still brings the job's tab to the front.
 
 What keeps the agent contained without Docker: Hermes has no terminal, file, code, web or
 browser tool of its own (every such toolset is disabled and every approval denied), it

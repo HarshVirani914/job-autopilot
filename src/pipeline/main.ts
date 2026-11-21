@@ -80,6 +80,8 @@
 //   runs AUTOPILOT_IDLE_DOWN_COMMAND (scripts/autopilot.sh down) once the file is that old,
 //   no run is running and no pid file in AUTOPILOT_HERMES_PID_FILES (comma list) names a
 //   live process. AUTOPILOT_FRONT_PORTS: see src/pipeline/loopback.ts.
+// AUTOPILOT_KEEP_FOCUS=1 (the launcher sets it on the Mac) gives the focus back to the app
+//   Harsh was in whenever an agent browser call brought Chrome to the front (#106).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -98,6 +100,7 @@ import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
 import { watchIdleDown } from "./activity.ts";
+import { focusKeeperFromEnv } from "../accounts/focus.ts";
 import { browserGuard } from "../review/handoff.ts";
 import { announceRunEnd, defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
@@ -161,6 +164,7 @@ const browser = upstream
       () => vault.secrets(),
       noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) })),
       browserGuard(store),
+      focusKeeperFromEnv(env),
     )
   : null;
 if (browser) {

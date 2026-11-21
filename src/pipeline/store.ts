@@ -1769,6 +1769,12 @@ export class RunStore {
     return row && toRun(row);
   }
 
+  /** The drafts of one run, in the order they were handed out for tailoring. */
+  drafts(runId: string): Draft[] {
+    const rows = this.#db.prepare("SELECT job_id FROM drafts WHERE run_id = ? ORDER BY claimed_at, job_id").all(runId) as unknown as { job_id: string }[];
+    return rows.map((r) => this.#getDraft(runId, r.job_id)).filter((d): d is Draft => d !== undefined);
+  }
+
   /** The applications of one run, in the order they were handed out. */
   applications(runId: string): Application[] {
     const rows = this.#db.prepare("SELECT * FROM applications WHERE run_id = ? ORDER BY claimed_at, job_id").all(runId);
