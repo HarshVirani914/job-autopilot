@@ -114,10 +114,21 @@ export function App() {
     document.getElementById(`job-${focus}`)?.scrollIntoView({ block: "center", behavior: "smooth" })
   }, [focus, queue])
 
+  // Only while the page is in view: a tab left open in the background must not keep the
+  // on-demand stack up, or start it again after it went idle (#105).
   useEffect(() => {
     void refresh()
-    const timer = window.setInterval(() => void refresh(), POLL_MS)
-    return () => window.clearInterval(timer)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh()
+    }, POLL_MS)
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
   }, [refresh])
 
   const act = async (key: string, fn: () => Promise<Notice>) => {

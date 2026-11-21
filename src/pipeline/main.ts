@@ -75,6 +75,11 @@
 //   AUTOPILOT_REVIEW_URL are the links the message carries (default: no noVNC link, since
 //   Chrome runs on the Mac, and http://127.0.0.1:6090/). While Harsh holds a tab
 //   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
+// On-demand start (#105): AUTOPILOT_ACTIVITY_FILE is touched by every request the local
+//   servers answer; with AUTOPILOT_IDLE_DOWN_MINUTES (or _SECONDS, for tests) the pipeline
+//   runs AUTOPILOT_IDLE_DOWN_COMMAND (scripts/autopilot.sh down) once the file is that old,
+//   no run is running and no pid file in AUTOPILOT_HERMES_PID_FILES (comma list) names a
+//   live process. AUTOPILOT_FRONT_PORTS: see src/pipeline/loopback.ts.
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -92,6 +97,7 @@ import { easyApplyHold } from "../applying/landing.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { lisaFromEnv } from "../lisa/run.ts";
+import { watchIdleDown } from "./activity.ts";
 import { browserGuard } from "../review/handoff.ts";
 import { announceRunEnd, defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
@@ -123,6 +129,21 @@ const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.r
 const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const lisa = await lisaFromEnv(env, store);
+const idleDown = env["AUTOPILOT_IDLE_DOWN_SECONDS"]
+  ? Number(env["AUTOPILOT_IDLE_DOWN_SECONDS"]) * 1000
+  : env["AUTOPILOT_IDLE_DOWN_MINUTES"]
+    ? Number(env["AUTOPILOT_IDLE_DOWN_MINUTES"]) * 60_000
+    : 0;
+if (idleDown > 0 && env["AUTOPILOT_ACTIVITY_FILE"] && env["AUTOPILOT_IDLE_DOWN_COMMAND"]) {
+  watchIdleDown({
+    store,
+    activityFile: env["AUTOPILOT_ACTIVITY_FILE"],
+    idleMs: idleDown,
+    hermesPidFiles: (env["AUTOPILOT_HERMES_PID_FILES"] ?? "").split(",").filter(Boolean),
+    command: env["AUTOPILOT_IDLE_DOWN_COMMAND"],
+    checkMs: Math.min(60_000, Math.max(200, idleDown / 4)),
+  });
+}
 // Every run that ends (finished or stopped, for any reason) leaves its summary file (#25).
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => lisa?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);

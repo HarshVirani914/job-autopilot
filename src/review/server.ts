@@ -40,6 +40,7 @@ import {
   VAULT_VIEW,
   type MorningConfig,
 } from "./morning.ts";
+import { touchActivity } from "../pipeline/activity.ts";
 import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
 import { buildSummary } from "./summary.ts";
 import type { TabControl } from "./tabs.ts";
@@ -105,6 +106,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
   const path = url.pathname;
 
   if (path.startsWith("/api/")) {
+    touchActivity();
     let body: Record<string, unknown> = {};
     if (method === "POST") {
       const refusal = crossSite(req);
