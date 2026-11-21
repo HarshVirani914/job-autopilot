@@ -578,6 +578,23 @@ describe("when a run ends", () => {
     assert.equal(resolved.data["outcome"], "live-tab", JSON.stringify(resolved.data));
     assert.equal((await n.review.json<QueueView>("/api/queue")).held, n.job.id);
   });
+
+  test("a carried job resolved with its tab gone is the first job handed out once applying starts", async (t) => {
+    const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
+    await flag(n, n.job.applyUrl);
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    await kit.ok("start_run", { dry_run: false });
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    // The browser was restarted: no tab shows the job.
+    fake.tabs.splice(0, fake.tabs.length, { url: "about:blank", title: "", html: "", elements: new Map(), dataset: {} });
+    fake.current = 0;
+
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "refill");
+    assert.equal(await stateOf(n.job.id), "released", "it waits, released, while the run discovers");
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { handoff: { mode: string; url: string | null } | null };
+    assert.deepEqual([handed.job?.id, handed.handoff?.mode, handed.handoff?.url], [n.job.id, "refill", n.job.applyUrl]);
+  });
 });
 
 describe("apply now (#102)", () => {
