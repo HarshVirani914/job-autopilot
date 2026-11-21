@@ -268,7 +268,9 @@ describe("apply now (#102)", () => {
       await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
     }
     assert.deepEqual([...handedOut.keys(), ...setAside].sort(), [flagged, queued.id].sort(), "only the approved and handed-back jobs");
-    assert.deepEqual([...(await kit.jobs()).keys()].sort(), [flagged, queued.id].sort(), "the run has no other job");
+    // Its other jobs are the last run's that still need Harsh, carried over, never handed out.
+    const others = [...(await kit.jobs()).values()].filter((j) => j.id !== flagged && j.id !== queued.id);
+    assert.ok(others.every((j) => j.state === "needs-you" && !handedOut.has(j.id)), JSON.stringify(others));
     const back = handedOut.get(flagged)?.handoff;
     assert.deepEqual(back && { mode: back.mode, note: back.note }, { mode: "continue", note: "Licence question answered; upload the CV next." });
 

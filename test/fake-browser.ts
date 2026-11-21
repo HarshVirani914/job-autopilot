@@ -186,6 +186,13 @@ export class FakeBrowser {
           this.focused = null;
         }
         if (action === "new") this.openTab("about:blank");
+        if (action === "close") {
+          const at = index ?? this.current;
+          if (!this.tabs[at]) return { ...text(`Tab ${at} not found`), isError: true };
+          this.tabs.splice(at, 1);
+          if (this.current >= at) this.current = Math.max(0, this.current - 1);
+          this.focused = null;
+        }
         const lines = this.tabs.map((t, i) => `- ${i}:${i === this.current ? " (current)" : ""} [${t.title}] (${t.url})`);
         return text(`### Open tabs\n${lines.join("\n")}`);
       },

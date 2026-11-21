@@ -84,6 +84,8 @@
 //   Harsh was in whenever an agent browser call brought Chrome to the front (#106).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
+import { closeIdleTabs } from "../applying/tab-cleanup.ts";
+import { PlaywrightTabs } from "../review/tabs.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { BrowserProxy } from "../accounts/browser-proxy.ts";
@@ -232,10 +234,25 @@ store.onRunEnd((run) => {
   });
 });
 
+// A run that ends closes the tabs no job needs any more (the needs-you and applying ones
+// stay), to keep Chrome's memory down. AUTOPILOT_CLOSE_TABS=0 keeps every tab.
+if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
+  store.onRunEnd(() => {
+    const tabs = new PlaywrightTabs(upstream);
+    void closeIdleTabs(store, tabs)
+      .then((n) => n > 0 && console.error(`run end: closed ${n} tab(s) no job needs`))
+      .catch((error: unknown) => console.error(`run end: tabs not closed: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => void tabs.close());
+  });
+}
+
 let http: PipelineHttp | null = null;
 const stdio = listen ? null : makeServer();
 
+let shuttingDown = false;
 const shutdown = async (): Promise<void> => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   await stdio?.close();
   await http?.close();
   await lisa?.proxy.close();
@@ -253,6 +270,9 @@ if (listen) {
   console.error(`pipeline MCP listening on ${http.url}`);
 } else {
   await stdio?.connect(new StdioServerTransport());
+  // The client closed its end (Hermes or a test harness disconnecting): exit at once, as an
+  // MCP stdio server should, instead of waiting to be killed.
+  process.stdin.once("end", () => void shutdown());
 }
 
 /** The senders from AUTOPILOT_{SYSTEM}_MAIL_FROM: AUTOPILOT_WORKDAY_MAIL_FROM sets workday's. */

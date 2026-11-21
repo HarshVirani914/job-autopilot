@@ -548,6 +548,38 @@ describe("hand back from the tab (#102)", () => {
   });
 });
 
+describe("when a run ends", () => {
+  test("it closes the tabs no job needs: the needs-you job's tab stays", async (t) => {
+    const n = await night(t);
+    await flag(n, n.job.applyUrl);
+    const flagged = fake.tabs[fake.current];
+    fake.openTab(`${site.url}/greenhouse/mockco/jobs/done-job`, "Submitted");
+    fake.openTab("about:blank");
+    assert.ok(fake.tabs.length >= 3);
+
+    await kit.ok("stop_run", { reason: "Harsh asked to stop" });
+    await until(() => fake.tabs.length === 1, "the other tabs to close");
+    assert.equal(fake.tabs[0], flagged, "the flagged job's tab is left open");
+  });
+
+  test("a job that still needs Harsh goes into the next run of the same kind, and Resolve works on it there", async (t) => {
+    const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
+    await flag(n, n.job.applyUrl);
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    assert.equal(((await kit.ok("get_status"))["run"] as { status: string }).status, "finished");
+
+    await kit.ok("start_run", { dry_run: false });
+    const q = await n.review.json<QueueView>("/api/queue");
+    assert.equal(q.run?.phase, "warm-up");
+    assert.deepEqual(q.items.map((i) => [i.id, i.flag?.kind]), [[n.job.id, "captcha"]]);
+    assert.equal(await stateOf(n.job.id), "needs-you");
+    const resolved = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`);
+    assert.equal(resolved.data["outcome"], "live-tab", JSON.stringify(resolved.data));
+    assert.equal((await n.review.json<QueueView>("/api/queue")).held, n.job.id);
+  });
+});
+
 describe("apply now (#102)", () => {
   test("is refused while the run is running or Harsh holds a tab; with the run stopped it starts Hermes once to resume it", async (t) => {
     // A stand-in for the hermes CLI records its arguments, one per line, and keeps running a while.
