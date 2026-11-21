@@ -696,11 +696,54 @@ export class RunStore {
     const ts = this.#timestamp();
     const id = `run-${randomUUID()}`;
     const phase = applyOnly ? "applying" : "warm-up";
-    this.#db
-      .prepare("INSERT INTO runs (id, dry_run, apply_only, phase, status, started_at, updated_at) VALUES (?, ?, ?, ?, 'running', ?, ?)")
-      .run(id, dryRun ? 1 : 0, applyOnly ? 1 : 0, phase, ts, ts);
-    this.#notePhase(id, phase, ts);
+    this.transaction(() => {
+      this.#db
+        .prepare("INSERT INTO runs (id, dry_run, apply_only, phase, status, started_at, updated_at) VALUES (?, ?, ?, ?, 'running', ?, ?)")
+        .run(id, dryRun ? 1 : 0, applyOnly ? 1 : 0, phase, ts, ts);
+      this.#notePhase(id, phase, ts);
+      this.#carryNeedsYou(id, dryRun, ts);
+    });
     return this.#mustGetRun(id);
+  }
+
+  /**
+   * Jobs that still need Harsh when a run ends stay in his queue: the next run of the same
+   * kind (live after live, dry after dry; a dry run's job never reaches a live run) takes
+   * them over in state needs-you, with their draft, application and flag, so Resolve and
+   * Done work on them there. Discovery leaves a job the run already has alone.
+   */
+  #carryNeedsYou(runId: string, dryRun: boolean, ts: string): void {
+    const from = this.#db
+      .prepare("SELECT id FROM runs WHERE id <> ? AND dry_run = ? ORDER BY started_at DESC, rowid DESC LIMIT 1")
+      .get(runId, dryRun ? 1 : 0) as { id: string } | undefined;
+    if (!from) return;
+    const ids = this.#db.prepare("SELECT job_id FROM jobs WHERE run_id = ? AND state = 'needs-you' ORDER BY updated_at, job_id").all(from.id) as unknown as {
+      job_id: string;
+    }[];
+    for (const { job_id: jobId } of ids) {
+      this.#db
+        .prepare(
+          `INSERT INTO jobs (run_id, job_id, state, updated_at, reason, change, score, breakdown)
+           SELECT ?, job_id, state, ?, reason, change, score, breakdown FROM jobs WHERE run_id = ? AND job_id = ?`,
+        )
+        .run(runId, ts, from.id, jobId);
+      this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'needs-you', ?)").run(runId, jobId, ts);
+      for (const table of [
+        "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
+        "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
+        // held_since is not taken over: the tab is nobody's until Harsh presses Resolve again.
+        `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
+         SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
+      ]) {
+        this.#db.prepare(`INSERT OR REPLACE INTO ${table} WHERE run_id = ? AND job_id = ?`).run(runId, from.id, jobId);
+      }
+      this.#db
+        .prepare(
+          `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
+           SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
+        )
+        .run(runId, from.id, jobId);
+    }
   }
 
   stopRun(reason: string | null): Run {

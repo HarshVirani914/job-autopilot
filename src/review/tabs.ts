@@ -20,6 +20,8 @@ export interface TabControl {
   select(index: number): Promise<void>;
   /** Runs a browser_evaluate function in the current tab; returns its result, parsed from JSON when it is JSON. */
   evaluate(fn: string): Promise<unknown>;
+  /** Closes the tab at `index`; the other tabs' indexes after it move down by one. */
+  closeTab(index: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -40,6 +42,10 @@ export class PlaywrightTabs implements TabControl {
 
   async select(index: number): Promise<void> {
     await this.#call("browser_tabs", { action: "select", index });
+  }
+
+  async closeTab(index: number): Promise<void> {
+    await this.#call("browser_tabs", { action: "close", index });
   }
 
   async evaluate(fn: string): Promise<unknown> {
