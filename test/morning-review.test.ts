@@ -9,7 +9,7 @@
 // opened by the review server.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
@@ -352,6 +352,46 @@ describe("a resolved job always gets finished (#104)", () => {
     const status = await n.review.json<{ applyNow: { action: string | null; pending: { handedBack: number } } }>("/api/status");
     assert.equal(status.applyNow.pending.handedBack, 0);
     assert.equal(status.applyNow.action, null);
+  });
+});
+
+describe("documents (#106)", () => {
+  test("each drafted job of a run lists its PDFs, and only those PDFs are served", async (t) => {
+    const n = await night(t, { jobs: 2, queued: 0 });
+    type View = { runId: string; runs: { id: string }[]; items: { id: string; state: string; folder: string | null; files: { name: string; label: string; bytes: number }[] }[] };
+    const view = await n.review.json<View>("/api/documents");
+    assert.equal(view.items.length, 2, "both drafted jobs");
+    const item = view.items[0];
+    assert.ok(item?.folder);
+    assert.equal(item.state, "released");
+    const cv = item.files.find((f) => f.name === "cv.pdf");
+    assert.ok(cv, JSON.stringify(item.files));
+    assert.equal(cv.label, "CV");
+    assert.equal(item.files.some((f) => !f.name.endsWith(".pdf")), false, "only PDFs are listed");
+
+    const folder = join(n.resumes, "applications", item.folder);
+    const doc = (jobId: string, file: string, run = view.runId) =>
+      fetch(new URL(`/api/documents/${encodeURIComponent(jobId)}/${encodeURIComponent(file)}?run=${encodeURIComponent(run)}`, n.review.url));
+    const res = await doc(item.id, "cv.pdf");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "application/pdf");
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), readFileSync(join(folder, "cv.pdf")));
+
+    // Nothing else: another file type, a path out of the folder, a link out of it, an unknown run or job.
+    const outside = join(tempDir(t, "autopilot-outside-"), "secret.pdf");
+    writeFileSync(outside, "%PDF secret");
+    symlinkSync(outside, join(folder, "linked.pdf"));
+    for (const [jobId, file, run] of [
+      [item.id, "job_posting.md", view.runId],
+      [item.id, "../cv.pdf", view.runId],
+      [item.id, "linked.pdf", view.runId],
+      [item.id, "cv.pdf", "run-nope"],
+      ["job-nope", "cv.pdf", view.runId],
+    ] as const) {
+      const refused = await doc(jobId, file, run);
+      assert.equal(refused.status, 404, `${jobId} ${file} ${run}`);
+    }
+    assert.equal((await n.review.get("/api/documents?run=run-nope")).status, 404);
   });
 });
 

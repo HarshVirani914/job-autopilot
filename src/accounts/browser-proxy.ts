@@ -22,6 +22,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 
 import type { BrowserGuard, PageState } from "../boards/guard.ts";
+import { NO_FOCUS_KEEPER, type FocusKeeper } from "./focus.ts";
 import { pageRequestRefusal } from "../pipeline/loopback.ts";
 import { AccountsError } from "./vault.ts";
 
@@ -73,6 +74,7 @@ export class BrowserProxy {
   #session: Session | null = null;
   #calls = 0;
   readonly #guard: BrowserGuard | null;
+  readonly #focus: FocusKeeper;
   /** The agent's current page, as the answers passed on show it. */
   readonly #page: PageState = { url: null, refs: new Map(), dialogs: new Map() };
 
@@ -87,7 +89,9 @@ export class BrowserProxy {
     secrets: () => Promise<string[]>,
     guard: BrowserGuard | null = null,
     hold: () => string | null = () => null,
+    focus: FocusKeeper = NO_FOCUS_KEEPER,
   ) {
+    this.#focus = focus;
     this.#upstream = upstream.replace(/\/+$/, "");
     this.#secrets = secrets;
     this.#guard = guard;
@@ -201,6 +205,13 @@ export class BrowserProxy {
       return;
     }
 
+    // A tool call can bring Chrome to the front (its launch, a tab brought forward): the
+    // focus goes back to the app Harsh was in (focus.ts).
+    if (body && callsTool(body)) return this.#focus.around(() => this.#forward(res, method, path, headers, body));
+    return this.#forward(res, method, path, headers, body);
+  }
+
+  async #forward(res: ServerResponse, method: string, path: string, headers: Headers, body: Buffer | null): Promise<void> {
     const upstream = await fetch(`${this.#upstream}${path}`, {
       method,
       headers,

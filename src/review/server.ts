@@ -7,6 +7,8 @@
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
 //   GET  /api/jobs/:id/screenshot      the flag's screenshot (PNG)
+//   GET  /api/documents?run=           each drafted job of a run with its PDFs (#106), read only
+//   GET  /api/documents/:id/:file?run= one of those PDFs, shown inline
 //   POST /api/jobs/:id/resolve         take the job's tab over (see handoff.ts)
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
 //   POST /api/stop                     stop the run
@@ -42,6 +44,7 @@ import {
 } from "./morning.ts";
 import { touchActivity } from "../pipeline/activity.ts";
 import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
+import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
 import type { TabControl } from "./tabs.ts";
 
@@ -118,6 +121,25 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done)$/.exec(path);
     if (method === "GET" && path === "/api/queue") return send(res, 200, { ...queue(opts.store), novncUrl: opts.novncUrl });
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);
+    const doc = /^\/api\/documents\/([^/]+)\/([^/]+)$/.exec(path);
+    if (method === "GET" && doc) {
+      const data = documentFile(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run"), decodeURIComponent(doc[1] ?? ""), decodeURIComponent(doc[2] ?? ""));
+      res
+        .writeHead(200, {
+          // The app's CSP would keep the browser's PDF viewer from drawing the file.
+          "x-content-type-options": "nosniff",
+          "referrer-policy": "no-referrer",
+          "cache-control": "no-store",
+          "content-type": "application/pdf",
+          "content-disposition": "inline",
+          "content-length": String(data.length),
+        })
+        .end(data);
+      return;
+    }
+    if (method === "GET" && path === "/api/documents") {
+      return send(res, 200, documentsView(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run")));
+    }
     if (method === "POST" && job?.[2] === "resolve") {
       return send(res, 200, { ...(await resolve(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""))), novncUrl: opts.novncUrl });
     }

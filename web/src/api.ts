@@ -133,8 +133,37 @@ export interface VaultView {
   note: string
 }
 
+export interface DocumentFile {
+  name: string
+  label: string
+  bytes: number
+  modifiedAt: string
+}
+
+export interface DocumentItem {
+  id: string
+  company: string | null
+  title: string | null
+  state: string
+  reason: string | null
+  score: number | null
+  folder: string | null
+  files: DocumentFile[]
+}
+
+export interface DocumentsView {
+  runs: { id: string; startedAt: string; status: string; dryRun: boolean; applyOnly: boolean }[]
+  runId: string | null
+  items: DocumentItem[]
+}
+
+/** The address of one application PDF, opened in a new tab (read only, #106). */
+export const documentUrl = (runId: string, jobId: string, file: string) =>
+  `/api/documents/${encodeURIComponent(jobId)}/${encodeURIComponent(file)}?run=${encodeURIComponent(runId)}`
+
 export const morning = {
   summary: (run?: string) => call<SummaryView>(run ? `/api/summary?run=${encodeURIComponent(run)}` : "/api/summary"),
+  documents: (run?: string) => call<DocumentsView>(run ? `/api/documents?run=${encodeURIComponent(run)}` : "/api/documents"),
   provisional: () => call<{ items: ProvisionalItem[] }>("/api/provisional"),
   decideProvisional: (id: string, body: { action: "approve" | "reject"; en?: string; de?: string }) =>
     post<{ output: string }>(`/api/provisional/${encodeURIComponent(id)}`, body),

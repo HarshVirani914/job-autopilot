@@ -124,6 +124,8 @@ async function startReview(t: TestContext, env: Record<string, string>): Promise
       AUTOPILOT_NOVNC_URL: NOVNC,
       // The pipeline's clock, so a run's last movement is reckoned as the pipeline wrote it.
       AUTOPILOT_NOW: NOW,
+      // Never the real runs/services: a Hermes running there must not change what a test sees.
+      AUTOPILOT_SERVICES_DIR: tempDir(t, "autopilot-services-"),
       ...env,
     },
     stdio: ["ignore", "pipe", "inherit"],

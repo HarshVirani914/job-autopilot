@@ -346,6 +346,7 @@ start_pipeline() {
       AUTOPILOT_STAGING="$state/staging" \
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_NOTIFY=mac \
+      AUTOPILOT_KEEP_FOCUS=1 \
       MAILFLARE_MCP_URL="$MAILFLARE_URL"
     if [ -n "$front_ports" ]; then
       export AUTOPILOT_ACTIVITY_FILE="$services/activity" \
