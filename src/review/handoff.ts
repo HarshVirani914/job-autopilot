@@ -4,7 +4,7 @@
 // and next_application honour the hold they leave in the state database.
 
 import { StateError, type Application, type Job, type Run, type RunStore } from "../pipeline/store.ts";
-import { BANNER_CLEAR, bannerScript } from "./banner.ts";
+import { BANNER_CLEAR, BANNER_POLL, bannerScript } from "./banner.ts";
 import type { TabControl } from "./tabs.ts";
 
 export interface QueueItem {
@@ -127,11 +127,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
       store.holdTab(jobId);
       return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in the Chrome window." };
     }
-    store.transaction(() => {
-      needsYou(store, jobId);
-      store.setHandoff(jobId, { mode: "refill", url: target, flag: app.flag });
-      store.moveJob(jobId, "released", "Harsh asked for a refill: the job's tab was closed");
-    });
+    store.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "Harsh asked for a refill: the job's tab was closed");
     return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner." };
   }
   store.holdTab(jobId);
@@ -142,9 +138,21 @@ export interface DoneResult {
   state: "released";
   /** The page the agent continues from. */
   url: string | null;
+  /** The run is finished: the job goes out with the next live run (Apply now). */
+  waits: boolean;
 }
 
-export async function done(store: RunStore, tabs: TabControl | null, jobId: string): Promise<DoneResult> {
+/** The longest note Harsh can give the agent with Done. */
+export const NOTE_MAX = 500;
+
+/**
+ * Hands the job back (#24). `note` is what Harsh asks the agent to do for it (#102), passed
+ * on with the handoff. In a finished run the job waits for the next live run, which Apply
+ * now starts.
+ */
+export async function done(store: RunStore, tabs: TabControl | null, jobId: string, note: string | null = null): Promise<DoneResult> {
+  const text = note?.trim() ? note.trim() : null;
+  if (text && text.length > NOTE_MAX) throw new StateError(`The note is ${text.length} characters; keep it to ${NOTE_MAX}.`);
   const { app } = needsYou(store, jobId);
   let url = str(app.flag?.["url"]);
   if (tabs && app.heldSince) {
@@ -155,26 +163,19 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
       // The banner stays up; the agent's next page removes it.
     }
   }
-  store.transaction(() => {
-    needsYou(store, jobId);
-    store.releaseTab(jobId);
-    store.setHandoff(jobId, { mode: "continue", url, flag: app.flag });
-    store.moveJob(jobId, "released", "handed back by Harsh: continue from the current page");
-  });
-  return { state: "released", url };
+  store.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by Harsh: continue from the current page");
+  return { state: "released", url, waits: store.latestRun()?.status === "finished" };
 }
 
 export function stop(store: RunStore): Run {
   return store.stopRun("stopped by Harsh from the review UI");
 }
 
+/** A needs-you job of the latest run, open or finished (#102: a finished run's jobs can be resolved and handed back too). */
 function needsYou(store: RunStore, jobId: string): { run: Run; app: Application } {
   const run = store.latestRun();
   if (!run) throw new StateError("There is no run.");
-  if (run.status === "finished") {
-    throw new StateError(`Run ${run.id} is finished; its needs-you jobs carry over with the morning review (#25).`);
-  }
-  const state = store.jobState(jobId);
+  const state = store.jobs(run.id).find((j) => j.id === jobId)?.state;
   if (state !== "needs-you") throw new StateError(`Job ${jobId} is ${state ?? "not in this run"}, not waiting for you.`);
   const app = store.application(jobId);
   if (!app) throw new StateError(`Job ${jobId} was never handed out for applying.`);
@@ -191,4 +192,31 @@ function matches(tabUrl: string, flagUrl: string | null, applyUrl: string): bool
   if (flagUrl && bare(tabUrl) === bare(flagUrl)) return true;
   const base = applyUrl.replace(/[?#].*$/, "");
   return base !== "" && bare(tabUrl).startsWith(base);
+}
+
+/**
+ * While Harsh holds a tab, checks it every `ms` (#102): puts the banner back after a
+ * navigation, and when its Continue button was pressed, hands the job back as Done does.
+ * The click is read from the page, which a page script can write too, so it carries no
+ * note: a note reaches the agent only from the review UI. Returns a function that stops
+ * the watch.
+ */
+export function watchContinue(store: RunStore, tabs: TabControl, ms: number): () => void {
+  let busy = false;
+  const tick = async (): Promise<void> => {
+    if (busy) return;
+    const held = store.heldTab();
+    if (!held) return;
+    busy = true;
+    try {
+      if ((await tabs.evaluate(BANNER_POLL)) === "continue") await done(store, tabs, held.jobId, null);
+    } catch {
+      // The browser is busy or gone, or the job moved on: the next tick looks again.
+    } finally {
+      busy = false;
+    }
+  };
+  const timer = setInterval(() => void tick(), ms);
+  timer.unref();
+  return () => clearInterval(timer);
 }

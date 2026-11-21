@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   BookOpenTextIcon,
   CircleCheckIcon,
@@ -11,11 +11,12 @@ import {
   MessageSquareTextIcon,
   MonitorIcon,
   OctagonXIcon,
+  PlayIcon,
   ScrollTextIcon,
   type LucideIcon,
 } from "lucide-react"
 
-import { api, type Queue, type QueueItem } from "@/api"
+import { api, type LiveStatus, type Queue, type QueueItem } from "@/api"
 import { AnswersPage, HistoryPage, ProvisionalPage, QueuedPage, SummaryPage, VaultPage } from "@/morning"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -35,6 +36,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader,
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
 
 const POLL_MS = 5000
 
@@ -44,7 +46,7 @@ const VIEWS: { id: string; label: string; icon: LucideIcon; intro: string }[] = 
   { id: "needs-you", label: "Needs you", icon: InboxIcon, intro: "" },
   { id: "summary", label: "Run summary", icon: ScrollTextIcon, intro: "What each night did: submitted with proof, queued, flagged, errors, and the time and tokens it used." },
   { id: "provisional", label: "Provisional text", icon: BookOpenTextIcon, intro: "New library text written for one application. Approved text is promoted into your library." },
-  { id: "queued", label: "Queued jobs", icon: ListChecksIcon, intro: "Drafted jobs the overnight gate held for you. Approved ones are submitted on the next night's run." },
+  { id: "queued", label: "Queued jobs", icon: ListChecksIcon, intro: "Drafted jobs the overnight gate held for you. Approved ones go out with the next live run, or right away with Apply now." },
   { id: "answers", label: "Answers", icon: MessageSquareTextIcon, intro: "Questions flagged jobs asked that answers.yml does not answer yet. Answer once; it is used from then on." },
   { id: "vault", label: "Vault", icon: KeyRoundIcon, intro: "The accounts the agent created, with their generated passwords." },
   { id: "history", label: "Tracker history", icon: HistoryIcon, intro: "Your tracker and the employer replies the pipeline has read." },
@@ -53,6 +55,12 @@ const VIEWS: { id: string; label: string; icon: LucideIcon; intro: string }[] = 
 const viewFromHash = (): string => {
   const id = window.location.hash.replace(/^#\/?/, "")
   return VIEWS.some((v) => v.id === id) ? id : "needs-you"
+}
+
+// A notification's click opens #job=<id> (#102): that job's card, in the needs-you view.
+const jobFromHash = (): string | null => {
+  const m = /^#job=(.+)$/.exec(window.location.hash)
+  return m?.[1] ? decodeURIComponent(m[1]) : null
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -72,21 +80,39 @@ export function App() {
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [view, setView] = useState(viewFromHash)
+  const [focus, setFocus] = useState(jobFromHash)
+  const [status, setStatus] = useState<LiveStatus | null>(null)
+  const applyingBefore = useRef<Set<string>>(new Set())
 
   useEffect(() => {
-    const onHash = () => setView(viewFromHash())
+    const onHash = () => {
+      setView(viewFromHash())
+      setFocus(jobFromHash())
+    }
     window.addEventListener("hashchange", onHash)
     return () => window.removeEventListener("hashchange", onHash)
   }, [])
 
   const refresh = useCallback(async () => {
     try {
-      setQueue(await api.queue())
+      const [q, st] = await Promise.all([api.queue(), api.status()])
+      setQueue(q)
+      setStatus(st)
+      // A job Harsh handed back that the agent has just picked up again.
+      const back = st.applying.find((a) => a.handedBack && !applyingBefore.current.has(a.id))
+      if (back) setNotice({ tone: "info", title: "The agent took your job back", text: `It is finishing ${[back.company, back.title].filter(Boolean).join(", ") || back.id} now.` })
+      applyingBefore.current = new Set(st.applying.map((a) => a.id))
       setLoadError(null)
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error))
     }
   }, [])
+
+  // Scroll a notification's job into view once its card is there.
+  useEffect(() => {
+    if (!focus || !queue) return
+    document.getElementById(`job-${focus}`)?.scrollIntoView({ block: "center", behavior: "smooth" })
+  }, [focus, queue])
 
   useEffect(() => {
     void refresh()
@@ -113,10 +139,20 @@ export function App() {
       return { tone: "info", title: res.outcome === "refill" ? "Refilling the form" : "Your turn", text: res.detail }
     })
 
-  const done = (item: QueueItem) =>
+  const done = (item: QueueItem, note: string) =>
     act(`done:${item.id}`, async () => {
-      await api.done(item.id)
-      return { tone: "info", title: "Handed back", text: `The agent finishes ${jobName(item)} from the page you left it on.` }
+      const res = await api.done(item.id, note.trim() || undefined)
+      return res.waits
+        ? { tone: "info", title: "Handed back", text: `${jobName(item)} goes out with the next live run. Press Apply now to finish it right away.` }
+        : { tone: "info", title: "Handed back", text: `The agent finishes ${jobName(item)} from the page you left it on.` }
+    })
+
+  const applyNow = () =>
+    act("apply-now", async () => {
+      const res = await api.applyNow()
+      return res.action === "resume"
+        ? { tone: "info", title: "Resuming the run", text: "Hermes resumes the stopped run; it takes your approved and handed-back jobs as it goes." }
+        : { tone: "info", title: "Applying now", text: "Hermes started an apply-only run for the jobs you approved or handed back. Follow it here." }
     })
 
   const stop = () =>
@@ -169,9 +205,11 @@ export function App() {
                 Open browser
               </Button>
             ) : null}
+            <ApplyNowButton status={status} busy={busy} onApply={() => void applyNow()} />
             <StopButton disabled={queue?.run?.status !== "running" || busy !== null} busy={busy === "stop"} onStop={stop} />
           </div>
         </header>
+        <LiveLine status={status} />
 
         {notice ? (
           <Alert variant={notice.tone === "error" ? "destructive" : "default"}>
@@ -213,8 +251,9 @@ export function App() {
                   item={item}
                   queue={queue}
                   busy={busy}
+                  focused={focus === item.id}
                   onResolve={() => void resolve(item)}
-                  onDone={() => void done(item)}
+                  onDone={(note) => void done(item, note)}
                 />
               </li>
             ))}
@@ -225,8 +264,16 @@ export function App() {
   )
 }
 
-function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; onResolve: () => void; onDone: () => void }) {
+function JobCard(props: {
+  item: QueueItem
+  queue: Queue
+  busy: string | null
+  focused: boolean
+  onResolve: () => void
+  onDone: (note: string) => void
+}) {
   const { item, queue, busy } = props
+  const [note, setNote] = useState("")
   const held = item.heldSince !== null
   const otherHeld = queue.held !== null && queue.held !== item.id
   const finished = queue.run?.status === "finished"
@@ -234,7 +281,7 @@ function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; on
   const page = item.flag?.url ?? item.applyUrl
 
   return (
-    <Card>
+    <Card id={`job-${item.id}`} className={props.focused ? "ring-2 ring-ring" : undefined}>
       <CardHeader>
         <CardTitle>{jobName(item)}</CardTitle>
         <CardDescription>{[item.location, flaggedAt(item)].filter(Boolean).join(", ")}</CardDescription>
@@ -286,8 +333,20 @@ function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; on
           ) : null}
           {held ? (
             <p className="text-muted-foreground">
-              The tab is in front in the browser and the agent leaves it alone. Press Done when the page is ready for the agent again.
+              The tab is in front in Chrome and the agent leaves it alone. When the page is ready for the agent again, press Continue in the tab's banner, or Done here (with a note for the agent if it needs one).
             </p>
+          ) : null}
+          {item.status === "needs-you" ? (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground">Note for the agent (optional)</span>
+              <Textarea
+                value={note}
+                maxLength={500}
+                rows={2}
+                placeholder="For example: CAPTCHA solved, go on from the Review step"
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
           ) : null}
           {item.status === "refilling" ? (
             <p className="text-muted-foreground">
@@ -299,7 +358,7 @@ function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; on
       {item.status === "needs-you" ? (
         <>
           <CardFooter className="justify-end gap-2">
-            {finished ? <span className="mr-auto text-sm text-muted-foreground">The run is finished; this job carries over with the morning review.</span> : null}
+            {finished ? <span className="mr-auto text-sm text-muted-foreground">The run is finished: Done hands this job to the next live run, and Apply now starts one.</span> : null}
             {held ? (
               queue.novncUrl ? (
                 <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
@@ -310,12 +369,12 @@ function JobCard(props: { item: QueueItem; queue: Queue; busy: string | null; on
                 <span className="mr-auto text-sm text-muted-foreground">The tab is in front in the Chrome window.</span>
               )
             ) : (
-              <Button variant="outline" onClick={props.onResolve} disabled={busy !== null || otherHeld || finished}>
+              <Button variant="outline" onClick={props.onResolve} disabled={busy !== null || otherHeld}>
                 {busy === `resolve:${item.id}` ? <Spinner data-icon="inline-start" /> : <HandIcon data-icon="inline-start" />}
                 Resolve
               </Button>
             )}
-            <Button onClick={props.onDone} disabled={busy !== null || finished}>
+            <Button onClick={() => props.onDone(note)} disabled={busy !== null}>
               {busy === `done:${item.id}` ? <Spinner data-icon="inline-start" /> : <CircleCheckIcon data-icon="inline-start" />}
               Done
             </Button>
@@ -343,6 +402,49 @@ function MorningView({ id }: { id: string }) {
     default:
       return null
   }
+}
+
+function ApplyNowButton(props: { status: LiveStatus | null; busy: string | null; onApply: () => void }) {
+  const state = props.status?.applyNow
+  const { approved = 0, handedBack = 0 } = state?.pending ?? {}
+  const waiting = approved + handedBack
+  if (!state || (state.action === null && waiting === 0)) return null
+  const label = state.action === "resume" ? "Resume run" : waiting > 0 ? `Apply now (${waiting})` : "Apply now"
+  return (
+    <Button onClick={props.onApply} disabled={state.action === null || props.busy !== null} title={state.reason ?? undefined}>
+      {props.busy === "apply-now" ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+      {label}
+    </Button>
+  )
+}
+
+/** What the agent is doing right now (#102), refreshed with the queue. */
+function LiveLine({ status }: { status: LiveStatus | null }) {
+  const run = status?.run
+  if (!status || !run || run.status !== "running") {
+    const reason = status?.applyNow.action === null && (status.applyNow.pending.approved + status.applyNow.pending.handedBack > 0) ? status.applyNow.reason : null
+    return reason ? <p className="max-w-4xl text-sm text-muted-foreground">{reason}</p> : null
+  }
+  const job = status.applying[0]
+  const counts = ["submitted", "applying", "released", "needs-you", "queued"]
+    .filter((s) => (status.counts[s] ?? 0) > 0)
+    .map((s) => `${status.counts[s]} ${s}`)
+    .join(" · ")
+  return (
+    <div className="flex max-w-4xl flex-col gap-1 rounded-lg border p-3 text-sm" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-2">
+        <Spinner className="size-3.5" aria-hidden />
+        <span className="font-medium">
+          {job ? `Applying to ${[job.company, job.title].filter(Boolean).join(", ") || job.id}` : `${run.applyOnly ? "Apply-now run" : "Run"} in phase ${run.phase}`}
+        </span>
+        {job?.handedBack ? <Badge variant="secondary">handed back</Badge> : null}
+      </div>
+      {job?.step || job?.page ? (
+        <span className="truncate text-muted-foreground">{[job.step, job.page].filter(Boolean).join(" · ")}</span>
+      ) : null}
+      {counts ? <span className="text-muted-foreground">{counts}</span> : null}
+    </div>
+  )
 }
 
 function StopButton(props: { disabled: boolean; busy: boolean; onStop: () => void }) {

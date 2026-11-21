@@ -42,7 +42,7 @@ import { loadPipelineConfig } from "../pacing/config.ts";
 import { buildSummary, renderSummary } from "../review/summary.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
-import { chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
+import { announceQueued, chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { CV_COMMANDS } from "../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, VERDICTS } from "../tailoring/fit.ts";
@@ -66,6 +66,7 @@ import { holdWhileUpstream, tailoringUpstreamWait } from "./upstream.ts";
 const runShape = {
   id: z.string(),
   dryRun: z.boolean(),
+  applyOnly: z.boolean(),
   phase: z.enum(PHASES),
   status: z.enum(RUN_STATUSES),
   startedAt: z.string(),
@@ -381,13 +382,13 @@ export function createPipelineServer(
     {
       title: "Start run",
       description:
-        "Start a new overnight run in phase warm-up, and send LISA its warm-up request (see get_lisa). With dry_run true the run does everything except the final Submit click. Fails while another run is running or stopped; resume that one instead.",
-      inputSchema: { dry_run: z.boolean().default(false) },
+        "Start a new overnight run in phase warm-up, and send LISA its warm-up request (see get_lisa). With dry_run true the run does everything except the final Submit click. With apply_only true (Harsh asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs Harsh approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
+      inputSchema: { dry_run: z.boolean().default(false), apply_only: z.boolean().default(false) },
       outputSchema: runOutput,
     },
-    ({ dry_run }) =>
+    ({ dry_run, apply_only }) =>
       guarded(() => {
-        const run = store.startRun(dry_run);
+        const run = store.startRun(dry_run, apply_only);
         // Overnight housekeeping; a failed sweep must never keep a run from starting.
         try {
           runRetention(store, retention, discovery.now());
@@ -809,7 +810,20 @@ export function createPipelineServer(
         ),
       },
     },
-    () => guarded(() => result({ jobs: gateJobs(store, tailoring) })),
+    () =>
+      guarded(() => {
+        const jobs = gateJobs(store, tailoring);
+        // A live run's queued jobs wait for Harsh's approval: tell him now (#102), not only in the morning.
+        const run = store.latestRun();
+        if (run && !run.dryRun) {
+          const byId = new Map(store.jobs(run.id).map((j) => [j.id, j]));
+          const queued = jobs
+            .filter((o) => o.state === "queued")
+            .map((o) => ({ jobId: o.id, company: byId.get(o.id)?.company ?? null, title: byId.get(o.id)?.title ?? null, reason: o.reasons.join("; ") }));
+          announceQueued(chat.notifier, chat.links, pacing.configPath, discovery.now, queued);
+        }
+        return result({ jobs });
+      }),
   );
 
   server.registerTool(

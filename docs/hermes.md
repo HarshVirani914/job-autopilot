@@ -135,6 +135,10 @@ for a Hermes.app chat. The only way into a desktop session is a Hermes plugin ca
 as a *prompt* in the live session and starts a turn: a prompt channel into the agent,
 and no plugin is installed here.
 
+On the Mac the launcher sets `AUTOPILOT_NOTIFY=mac` instead (#102): the message is a
+macOS notification through `terminal-notifier`, and clicking it opens the review UI on the
+job. `AUTOPILOT_CHAT_COMMAND` and `AUTOPILOT_CHAT_TARGET` still win when set.
+
 So `AUTOPILOT_CHAT_TARGET` (passed through by the launcher to the pipeline process)
 names a `hermes send` target, and the server runs `hermes send --to <target> --quiet`
 with the message on stdin. It is empty by default: no platform is configured in the
@@ -165,3 +169,14 @@ list Hermes builds; the agent never sees or calls it.
   over Streamable HTTP with and without the token.
 - Not yet checked on the Mac's own Hermes 0.23.3: the tool resolution above and a full
   run with real LISA (the acceptance run, #30).
+
+## Apply now (#102)
+
+The review UI's Apply now button starts Hermes itself, the way `scripts/autopilot.sh run`
+does: `hermes -p <profile> chat -Q -s job-autopilot-run -q <message>`, detached, with its
+pid in `runs/services/hermes.pid` and its output appended to `runs/services/hermes.log`
+(`AUTOPILOT_HERMES_PROFILE`, `AUTOPILOT_HERMES_NAME` and `AUTOPILOT_SERVICES_DIR`, set by
+the launcher; the acceptance stack uses its own profile and names). The message asks for
+an apply-only run (`start_run` with `apply_only` true, section 1 of the run skill), or to
+resume a stopped run. The button refuses while that Hermes is still running, so one
+review UI never starts two.

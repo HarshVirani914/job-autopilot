@@ -114,6 +114,8 @@ check_tools() {
   [ -d "/Applications/Google Chrome.app" ] || [ -d "$HOME/Applications/Google Chrome.app" ] \
     || die "Google Chrome not found; Playwright MCP drives the installed Chrome"
   [ -f "$playwright_mcp" ] || die "Playwright MCP is not installed: npm ci"
+  command -v terminal-notifier >/dev/null \
+    || echo "Notifications open nothing when clicked without terminal-notifier: brew install terminal-notifier" >&2
 }
 
 # What tailoring reads and writes in the Resumes repository, and the apply skill.
@@ -226,6 +228,7 @@ start_pipeline() {
       AUTOPILOT_LOGS="$state/logs" \
       AUTOPILOT_STAGING="$state/staging" \
       AUTOPILOT_VAULT="$state/vault.age" \
+      AUTOPILOT_NOTIFY=mac \
       MAILFLARE_MCP_URL="$MAILFLARE_URL"
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}pipeline" "$root" node "$entry"
@@ -237,7 +240,10 @@ start_review() {
   [ -f "$root/web/dist/index.html" ] || { echo "Building the review UI…"; (cd "$root" && npm run build:web >/dev/null); }
   (
     export_paths
-    export AUTOPILOT_REVIEW_LISTEN="127.0.0.1:$p_review"
+    export AUTOPILOT_REVIEW_LISTEN="127.0.0.1:$p_review" \
+      AUTOPILOT_HERMES_PROFILE="$profile" \
+      AUTOPILOT_HERMES_NAME="${prefix}hermes" \
+      AUTOPILOT_SERVICES_DIR="$services"
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
   )
