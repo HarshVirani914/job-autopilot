@@ -17,7 +17,9 @@
 //   LinkedIn's nightly cap and pacing (counted at ready_to_submit), and the browser proxy
 //   lets the agent fill that posting's Easy Apply modal and nothing else on LinkedIn.
 //   An unusual-activity notice or security check stops LinkedIn for the night.
-// - a login wall: the job goes to Harsh; on a board, the board also stops for the night.
+// - a job board's login wall: the job goes to Harsh and the board stops for the night.
+// - a company portal's sign-in or account page: the generic runbook, which makes the
+//   candidate account with the dedicated address and verifies it by the portal's mail.
 // - anything else: the job goes to Harsh with the URL.
 
 import { readdirSync } from "node:fs";
@@ -143,7 +145,11 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   const runbook = runbookForUrl(deps.applying, url);
   if (runbook) return onRunbook(ctx, runbook);
 
-  if (login) return loginWall(ctx);
+  // A job board's login is Harsh's own account: never logged into. A company portal's
+  // sign-in is where the candidate account is made with the dedicated address (get_account,
+  // fill_password, get_verification), so it is applied to with the generic runbook.
+  if (login && site !== null) return loginWall(ctx);
+  if (login) return onRunbook(ctx, mustGeneric(ctx));
   if (onPosting) {
     throw new ApplyingError(
       `The browser still shows the posting (${url}): click its apply button, follow it to the page it opens (a company page, an ATS or the board's own form), then call classify_landing again. If it has no apply button, flag the job.`,
@@ -179,7 +185,8 @@ export function applicationPageKind(deps: ApplyingDeps, url: string, html: strin
     return LINKEDIN_POSTING_PATH.test(new URL(url).pathname) && EASY_APPLY_BUTTON.test(html) ? "linkedin-easy-apply" : null;
   }
   if (runbookForUrl(deps.applying, url)) return "runbook";
-  if (login) return "login-wall";
+  // A company portal's sign-in is applied to with the generic runbook, which makes the account.
+  if (login) return site !== null ? "login-wall" : "form";
   const form = /<form\b/i.test(html) && (FILE_FIELD.test(html) || APPLY_PATH.test(new URL(url).pathname));
   if (!form) return null;
   return site !== null ? "board-form" : "form";
@@ -232,7 +239,14 @@ function flag(ctx: Ctx, kind: LandingKind, flagKind: FlagKind, detail: string): 
   return result(ctx, kind, { next: "next-job", state: "needs-you", detail });
 }
 
-/** A login wall: never logged into. On a job board it also stops the board for the night (#26). */
+/** The generic runbook, which a company portal's sign-in page is applied to with. */
+function mustGeneric(ctx: Ctx): Runbook {
+  const generic = loadRunbook(ctx.deps.applying.runbooksDir, GENERIC);
+  if (!generic) throw new ApplyingError(`There is no ${GENERIC} runbook in ${ctx.deps.applying.runbooksDir}.`);
+  return generic;
+}
+
+/** A job board's login wall: never logged into, and the board stops for the night (#26). */
 function loginWall(ctx: Ctx): LandingResult {
   let detail = `the apply button led to a login page (${ctx.url}); logging in is never automated, apply by hand`;
   if (ctx.site !== null && ctx.deps.sites) {

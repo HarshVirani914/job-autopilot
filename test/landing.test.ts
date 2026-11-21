@@ -18,6 +18,10 @@ import { BOARD_FORM_QUESTION, BOARD_POSTINGS, canonicalUrl } from "../src/mock-s
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, NOW } from "./discovery-kit.ts";
+import { FakeMailflare } from "./fake-mailflare.ts";
+
+/** The dedicated Mailflare address company-portal accounts are made with. */
+const ACCOUNT = "jobs@autopilot.test";
 
 const kit = new DiscoveryKit();
 let site: MockSite;
@@ -344,6 +348,47 @@ describe("classify_landing", () => {
     assert.deepEqual([c["kind"], c["next"], c["state"], c["system"]], ["runbook", "apply", "applying", "generic"]);
     assert.ok(c.runbook?.captcha.some((r) => /never solved/i.test(r)), "a bot check still goes to Harsh");
     assert.equal((await application(handed.job.id))["system"], "generic");
+  });
+
+  test("a button that leads to a company portal's sign-in applies there with the generic runbook: the account is made with the dedicated address and verified by the portal's own mail", async (t) => {
+    const mailflare = new FakeMailflare(site.mailbox, [ACCOUNT]);
+    await mailflare.start();
+    t.after(() => mailflare.close());
+    const pipeline = `pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\naccounts:\n  address: ${ACCOUNT}\n  reserve: null\n`;
+    const { browser } = await applyingRun(t, kit, {
+      env: { ...env(t, pipeline), MAILFLARE_MCP_URL: mailflare.url, MAILFLARE_MCP_KEY: mailflare.key },
+      discover: () => record("xing", ["5006"]),
+      jobs: 1,
+    });
+    const handed = await next();
+    assert.ok(handed.job);
+    await follow(browser, handed.job.applyUrl);
+    // The careers page hands over to the company's own portal, which asks for an account first.
+    const portal = "https://jobs.nordlicht-portal.test/candidate/login";
+    await browser.show(portal, `<html><body><h1>Sign in</h1><form action="/candidate/login" method="post"><input type="email" name="email"><input type="password" name="password"><button type="submit">Sign in</button></form><a href="/candidate/register">Create account</a></body></html>`);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.state, c.system, c.applyUrl], ["runbook", "apply", "applying", "generic", portal]);
+    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to Harsh");
+
+    const call = (name: string, args: Record<string, unknown> = {}) => kit.ok(name, { agent: "browser", job_id: handed.job?.id, ...args });
+    const host = "jobs.nordlicht-portal.test";
+    assert.deepEqual(await call("get_account"), { site: host, email: ACCOUNT, exists: false, created: null, reserve: false, reserveAvailable: false });
+    browser.fake.focus("password", "Password");
+    assert.deepEqual(await call("fill_password"), { site: host, email: ACCOUNT, created: true });
+
+    // The portal mails the account address; only mail from its own domain is read.
+    site.mailbox.deliver({ from: "no-reply@nordlicht-portal.test", to: ACCOUNT, subject: "Verify", text: "Your verification code: 654321\nhttps://jobs.nordlicht-portal.test/candidate/verify?t=abc" });
+    const noise = [
+      site.mailbox.deliver({ from: "attacker@evil.test", to: ACCOUNT, subject: "Code", text: "verification code: 111111" }),
+      site.mailbox.deliver({ from: "no-reply@nordlicht-portal.test.evil.test", to: ACCOUNT, subject: "Code", text: "verification code: 222222" }),
+    ];
+    const verification = await call("get_verification", { since: new Date(Date.parse(NOW) - 5 * 60_000).toISOString() });
+    assert.deepEqual(verification["senders"], ["@nordlicht-portal.test"]);
+    const mails = verification["mails"] as { codes: string[]; links: string[] }[];
+    assert.equal(mails.length, 1, JSON.stringify(mails));
+    assert.deepEqual(mails[0]?.codes, ["654321"]);
+    assert.deepEqual(mails[0]?.links, ["https://jobs.nordlicht-portal.test/candidate/verify?t=abc"]);
+    assert.ok(noise.every((m) => !mailflare.opened.includes(m.id)), "mail from other domains is never opened");
   });
 
   test("a button that leads to XING's login flags the job and stops XING for the night", async (t) => {

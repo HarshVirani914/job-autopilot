@@ -66,7 +66,7 @@ export function registerAccountTools(server: McpServer, store: RunStore, deps: A
     "get_verification",
     {
       title: "Verification link or code",
-      description: `After creating an account or asking a site for a code: the links and codes in mail to the site's account address from the job's application system (the runbook's mail_from), received from since until now. since may lie at most ${VERIFICATION_WINDOW_MINUTES} minutes back; pass the time you submitted the form. Only links to the job's own site are returned, and nothing else of the mail. mails is empty when nothing came yet: wait a minute and ask again, and flag the job with kind login after about ten minutes.`,
+      description: `After creating an account or asking a site for a code: the links and codes in mail to the site's account address from the job's application system (the runbook's mail_from; under the generic runbook, the portal's own domain, e.g. @example.com for jobs.example.com), received from since until now. since may lie at most ${VERIFICATION_WINDOW_MINUTES} minutes back; pass the time you submitted the form. Only links to the job's own site are returned, and nothing else of the mail. mails is empty when nothing came yet: wait a minute and ask again, and flag the job with kind login after about ten minutes.`,
       inputSchema: {
         agent,
         job_id: jobId,
