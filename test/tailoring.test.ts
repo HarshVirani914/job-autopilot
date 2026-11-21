@@ -226,6 +226,8 @@ describe("record_job_posting", () => {
     const data = await recordPosting("agent-1", job.id, {
       front_matter: frontMatter({
         posting_language: "de",
+        role_type: "internship",
+        internship_kind: "mandatory",
         contact: { name: "Anna Müller", last_name: "Müller", gender: "f" },
       }),
     });
@@ -250,6 +252,7 @@ describe("record_job_posting", () => {
     assert.equal(fm["send_date"], "2026-11-15");
     assert.equal(fm["start_date"], "2026-11-29");
     assert.equal(fm["posting_language"], "de");
+    assert.deepEqual([fm["role_type"], fm["internship_kind"]], ["internship", "mandatory"]);
     assert.deepEqual(fm["must_haves"], ["Python experience", "Works well in a team", "Kubernetes in production"]);
     assert.equal(m[2]!.trim(), job.description.trim());
   });
