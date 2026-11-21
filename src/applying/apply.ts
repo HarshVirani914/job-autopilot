@@ -19,7 +19,7 @@ import { readStaging, stageDocuments, type Staging, type StagingConfig } from ".
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
-import { StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
+import { StateError, type Application, type Handoff, type Job, type Landing, type Route, type RunStore } from "../pipeline/store.ts";
 import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { bannerScript } from "../review/banner.ts";
 import { findJobTab } from "../review/handoff.ts";
@@ -195,7 +195,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       });
     }
     const app = store.claimApplication(agent, (job) => {
-      const t = target(deps, job);
+      const t = target(deps, job, store.route(job.id));
       const reason = boardUnavailable(deps, t, store.application(job.id)?.landing ?? null);
       if (reason === null) return t;
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
@@ -310,8 +310,16 @@ async function openTab(deps: ApplyingDeps, app: Application): Promise<NextApplic
  * job has any other (the employer's channel, or another board, comes first); with none,
  * the job's system is linkedin, and its posting's landing is classified on screen (#71).
  */
-function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: string } {
+export function target(deps: ApplyingDeps, job: Job, route?: Route): { system: string; applyUrl: string } {
   const config = deps.applying;
+  // The application page selection found (#108) comes first: it is where the job's apply
+  // buttons led. Its landing is still classified on screen when no runbook covers it.
+  if (route?.status === "found" && route.url) {
+    const runbook = findRunbook(config.runbooksDir, "", route.url);
+    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, route.url) };
+    const site = siteOfUrl(route.url, deps.sites?.origins);
+    return { system: site ?? "unknown", applyUrl: route.url };
+  }
   const sources = job.sources.filter((s) => !s.removed);
   const live = sources.length > 0 ? sources : job.sources;
   const onLinkedIn = (url: string): boolean => isLinkedInUrl(url, deps.sites?.origins);
@@ -346,6 +354,15 @@ function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: strin
  */
 function awaitsLanding(app: Application): boolean {
   return app.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(app.system);
+}
+
+/**
+ * Whether a job has to be followed to its application page before it is tailored (#108):
+ * its target is a job-board posting whose apply button decides where it is applied to.
+ */
+export function needsRoute(deps: ApplyingDeps, job: Job): boolean {
+  const t = target(deps, job);
+  return t.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(t.system);
 }
 
 /** The systems target() gives a job-board posting whose apply button has to be followed. */

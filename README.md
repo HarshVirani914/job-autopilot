@@ -24,7 +24,9 @@ through its tools:
 | `get_registry` | Counts per status and source, and the registry entries matching a filter |
 | `start_discovery` | In `discovery`: read the default sources in the background and return at once; boards are stored, scored and (with `early_select_score`) selected as they come in; stops at `discovery_budget_minutes` |
 | `get_discovery` | Progress of the background discovery read: state, sources read and left, jobs added and selected, errors, sources carried over |
-| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest |
+| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest. With `route_board_jobs`, a top job found on a job board is listed under `routing` instead, and the rest stay as spares until every route is done (#108) |
+| `next_route` | In `selection`, with `route_board_jobs` (#108): the best top job found on a job board whose application form is not known yet, for the browser agent to follow there; tops the batch up from the spares when a job had no way to apply; `done` when the batch is complete |
+| `record_route` | In `selection`: read the page in the agent's tab (through its own browser session) for the job `next_route` handed out: `page` keeps the employer's own job description for tailoring, `found` selects the job on its application page (refused on a page with no form yet), `none` skips it with the reason |
 | `next_job` | In `tailoring` (or from `discovery` on, in the pipelined run): hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
 | `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
 | `run_cv` | Run `fit`, `select`, `check-truth`, `build` or `ats-check` from `Resumes/cv/`; return the exit code, output and files |
@@ -37,7 +39,7 @@ through its tools:
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
-| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for Harsh (a login wall, an unusual-activity notice, an unknown page) |
+| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for Harsh (a login wall, an unusual-activity notice). A page with no form yet is refused, and the agent follows it further (#108) |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |

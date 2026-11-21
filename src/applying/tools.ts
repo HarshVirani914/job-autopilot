@@ -24,6 +24,7 @@ import {
   type ApplyingDeps,
 } from "./apply.ts";
 import { classifyLanding, LANDING_KINDS } from "./landing.ts";
+import { nextRoute, recordRoute } from "./route.ts";
 import { ApplyingError } from "./runbook.ts";
 import { holdWhileUpstream } from "../pipeline/upstream.ts";
 
@@ -357,4 +358,63 @@ async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<CallTool
   } catch (error) {
     return refusal(error);
   }
+}
+
+/**
+ * The route tools (#108): in phase selection the browser agent follows each top job found
+ * on a job board to its application form before it is tailored.
+ */
+export function registerRouteTools(server: McpServer, store: RunStore, deps: ApplyingDeps, selection: () => { limit: number; routing: boolean }): void {
+  server.registerTool(
+    "next_route",
+    {
+      title: "Next job to follow to its application page",
+      description:
+        "In phase selection, for the browser agent: the best selected job whose application page is not known yet (found on a job board), to follow to the employer's application form before it is tailored. It also tops the batch up: when a job had no way to apply, the next best discovered job takes its place (selected at once when its page is known, else handed out here). Open job.postingUrl in a new tab and follow it: the apply button, the employer's own job page, a 'continue to the company website' page, a careers portal (search the job title there), until an application form, or the start of one (an ATS's Apply page, a login or account page), is on screen. A CAPTCHA or security check is never solved: look for the same job on the employer's own careers site instead. Then record_route. job null and done true: selection is complete, call complete_phase selection.",
+      inputSchema: { agent, limit: z.number().int().min(1).optional().describe("The batch size select_jobs was given, when it was given one.") },
+      outputSchema: {
+        job: z
+          .object({
+            id: z.string(),
+            title: z.string().nullable(),
+            company: z.string().nullable(),
+            location: z.string().nullable(),
+            score: z.number().nullable(),
+            postingUrl: z.string(),
+            description: z.enum(["read"]).nullable(),
+          })
+          .nullable(),
+        done: z.boolean(),
+        selected: z.number().int(),
+        limit: z.number().int(),
+        pending: z.number().int(),
+        detail: z.string(),
+      },
+    },
+    ({ limit }) => guarded(() => result({ ...nextRoute(store, deps, limit ?? selection().limit, selection().routing) })),
+  );
+
+  server.registerTool(
+    "record_route",
+    {
+      title: "Record what the job's page shows",
+      description:
+        "For the job next_route handed out. The pipeline reads the page in your tab itself (its URL and HTML, through your browser session). outcome page: the tab shows the employer's own description of the job (not the board's copy); its text is kept and tailoring uses it in place of the board's. outcome found: the tab shows the application form (or an ATS's Apply page, a login or account page that starts it, or a LinkedIn posting whose only way to apply is Easy Apply); the job is selected and applied to on this page later. Refused when the page has no form yet: follow it further. outcome none, with detail: there is no way to apply the autopilot can use (only an e-mail address, the job is gone, nothing found on the employer's site); the job is skipped and next_route offers the next best.",
+      inputSchema: {
+        agent,
+        job_id: jobId,
+        outcome: z.enum(["page", "found", "none"]),
+        detail: z.string().min(1).optional().describe("outcome none: what the pages offered instead of a way to apply."),
+      },
+      outputSchema: {
+        jobId: z.string(),
+        status: z.enum(["pending", "found", "none"]),
+        url: z.string().nullable(),
+        kind: z.string().nullable(),
+        descriptionChars: z.number().int().nullable(),
+        detail: z.string(),
+      },
+    },
+    async ({ job_id, outcome, detail }) => guardedAsync(async () => result({ ...(await recordRoute(store, deps, { jobId: job_id, outcome, detail })) })),
+  );
 }

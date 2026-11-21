@@ -254,6 +254,24 @@ export interface Landing {
   at: string;
 }
 
+/**
+ * Where a job found on a job board is applied to, found in selection before it is
+ * tailored (#108): the browser agent follows the posting to the employer's application
+ * form. pending: being looked for. found: url is the application page (kind says what it
+ * is). none: there is no way to apply the autopilot can use (detail says why); the job is
+ * skipped and the next candidate takes its place.
+ */
+export interface Route {
+  jobId: string;
+  status: "pending" | "found" | "none";
+  url: string | null;
+  kind: string | null;
+  /** The employer's own job description, read from its page on the way; null when none was read. */
+  description: string | null;
+  detail: string | null;
+  at: string;
+}
+
 /** What Harsh's Resolve or Done left for the agent (issue #24). */
 export interface Handoff {
   /** continue: carry on from the page Harsh left the tab on. refill: fill the form up to the blocking page, then hand_over. */
@@ -621,6 +639,17 @@ CREATE TABLE IF NOT EXISTS handbacks (
   released_at TEXT,
   PRIMARY KEY (run_id, job_id)
 );
+CREATE TABLE IF NOT EXISTS routes (
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  job_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  url TEXT,
+  kind TEXT,
+  description TEXT,
+  detail TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (run_id, job_id)
+);
 CREATE TABLE IF NOT EXISTS queue_decisions (
   job_id TEXT NOT NULL,
   run_id TEXT NOT NULL REFERENCES runs(id),
@@ -731,6 +760,7 @@ export class RunStore {
       for (const table of [
         "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
         "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
+        "routes (run_id, job_id, status, url, kind, description, detail, at) SELECT ?, job_id, status, url, kind, description, detail, at FROM routes",
         // held_since is not taken over: the tab is nobody's until Harsh presses Resolve again.
         `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
          SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
@@ -1465,6 +1495,35 @@ export class RunStore {
   }
 
   /** Sets or clears a job-board posting's landing (issue #68). */
+  /** Sets (or updates) the open run's route of a job (#108); fields left out keep their value. */
+  setRoute(jobId: string, route: Partial<Omit<Route, "jobId" | "at">> & Pick<Route, "status">): Route {
+    const run = this.#openRun();
+    const before = this.route(jobId);
+    const next = { url: null, kind: null, description: null, detail: null, ...before, ...route };
+    this.#db
+      .prepare(
+        `INSERT INTO routes (run_id, job_id, status, url, kind, description, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (run_id, job_id) DO UPDATE SET status = excluded.status, url = excluded.url, kind = excluded.kind,
+           description = excluded.description, detail = excluded.detail, at = excluded.at`,
+      )
+      .run(run.id, jobId, next.status, next.url, next.kind, next.description, next.detail, this.#timestamp());
+    return this.route(jobId) as Route;
+  }
+
+  /** A job's route in the open run (#108), if it needed one. */
+  route(jobId: string): Route | undefined {
+    const run = this.#openRun();
+    return this.routes(run.id).find((r) => r.jobId === jobId);
+  }
+
+  /** A run's routes (#108), oldest first. */
+  routes(runId: string): Route[] {
+    const rows = this.#db
+      .prepare("SELECT job_id, status, url, kind, description, detail, at FROM routes WHERE run_id = ? ORDER BY at, job_id")
+      .all(runId) as unknown as { job_id: string; status: Route["status"]; url: string | null; kind: string | null; description: string | null; detail: string | null; at: string }[];
+    return rows.map((r) => ({ jobId: r.job_id, status: r.status, url: r.url, kind: r.kind, description: r.description, detail: r.detail, at: r.at }));
+  }
+
   setLanding(jobId: string, landing: Omit<Landing, "at"> | null): Application {
     const value = landing === null ? null : JSON.stringify({ ...landing, at: this.#timestamp() });
     const run = this.#openRun();

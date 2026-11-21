@@ -167,6 +167,8 @@ export async function applyingRun(
     failedDrafts?: number;
     /** The last this many drafts get fit verdict fix-first, so the gate queues them for Harsh. */
     fixFirst?: number;
+    /** Plays the browser agent in phase selection, after select_jobs (#108: following board jobs to their forms). */
+    route?: (browser: AgentBrowser) => Promise<void>;
   },
 ): Promise<Setup & { browser: AgentBrowser }> {
   const { env, setup } = applyingEnv(t);
@@ -191,6 +193,7 @@ export async function applyingRun(
   await kit.ok("complete_phase", { phase: "discovery" });
   const failedDrafts = opts.failedDrafts ?? 0;
   await kit.ok("select_jobs", { limit: opts.jobs + failedDrafts });
+  await opts.route?.(browser);
   await kit.ok("complete_phase", { phase: "selection" });
   for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter", i >= opts.jobs - (opts.fixFirst ?? 0) ? "fix-first" : "apply");
   // Drafts that fail: their application folder exists, the job ends failed (issue #29 retention).

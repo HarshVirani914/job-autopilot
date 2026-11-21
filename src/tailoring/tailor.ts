@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { loadLogistics } from "../discovery/logistics.ts";
 import { loadSkills } from "../discovery/scoring.ts";
 import { StateError, type Draft, type Job, type RunStore } from "../pipeline/store.ts";
+import type { Posting } from "../discovery/posting.ts";
 import { folderName, frontMatterFor, writeJobPosting, type ParsedPosting } from "./application.ts";
 import { runCv, type CvCommand, type CvResult } from "./cv.ts";
 import { recordFit, type FitRecord, type Judgement, type Verdict } from "./fit.ts";
@@ -60,8 +61,19 @@ export function nextJob(store: RunStore, config: TailoringConfig, agent: string)
   return { job: handed(store, config, claim.job, claim.draft), resumed: claim.resumed };
 }
 
+/**
+ * A job's posting as it is tailored: with the employer's own job description in place of
+ * the board's when selection read a longer one on the way to the application page (#108).
+ */
+function postingOf(store: RunStore, jobId: string): Posting | undefined {
+  const posting = store.posting(jobId);
+  const own = store.route(jobId)?.description;
+  if (!posting || !own || own.trim().length <= posting.description.trim().length) return posting;
+  return { ...posting, description: own };
+}
+
 function handed(store: RunStore, config: TailoringConfig, job: Job, draft: Draft): HandedJob {
-  const posting = store.posting(job.id);
+  const posting = postingOf(store, job.id);
   const intake = intakeFor({
     runStartedAt: runStartedAt(store),
     logistics: loadLogistics(config.profilePath),
@@ -90,7 +102,7 @@ export function recordJobPosting(
   input: { agent: string; jobId: string; posting: ParsedPosting; coverLetter: boolean },
 ): { path: string; frontMatter: Record<string, unknown>; intake: Intake } {
   const { job, draft } = store.heldDraft(input.jobId, input.agent);
-  const posting = store.posting(job.id);
+  const posting = postingOf(store, job.id);
   if (!posting) throw new StateError(`Job ${job.id} has no stored posting.`);
   const intake = intakeFor({
     runStartedAt: runStartedAt(store),

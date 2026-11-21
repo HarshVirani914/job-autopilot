@@ -317,19 +317,21 @@ describe("classify_landing", () => {
     assert.deepEqual(handed.setAside, []);
   });
 
-  test("a button that leads to an unknown company page flags the job for Harsh with the URL", async (t) => {
+  test("a button that leads to a company page without a form is followed further, not flagged", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);
     const landed = await follow(browser, handed.job.applyUrl);
     assert.equal(landed, `${site.url}/careers/nordlicht/jobs/88`);
-    const c = await classify(handed.job.id);
-    assert.deepEqual([c.kind, c.next, c.state, c.system], ["unknown", "next-job", "needs-you", null]);
+    refused(await kit.h.call("classify_landing", { agent: "browser", job_id: handed.job.id }), /no application form.*follow/is);
     const app = await application(handed.job.id);
-    const flag = app["flag"] as { kind: string; url: string };
-    assert.equal(flag.kind, "unknown-page");
-    assert.equal(flag.url, landed);
-    assert.equal(app["system"], "xing", "the job's site is unchanged");
+    assert.equal(app["flag"], null, "nothing goes to Harsh yet");
+    assert.equal((app["landing"] as { status: string }).status, "pending", "the landing is still open");
+
+    // The careers page's own apply link leads to a form: classified there.
+    await browser.show(`${landed}/apply`, `<html><body><form action="/careers/nordlicht/jobs/88/submit" method="post"><input type="file" name="cv"></form></body></html>`);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.system], ["runbook", "apply", "generic"]);
   });
 
   test("a button that leads to an unknown company page with an application form applies there with the generic runbook (#107)", async (t) => {
