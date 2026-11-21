@@ -16,12 +16,19 @@
 //   (default ../Resumes); AUTOPILOT_TRACKER its tracker file, read for the history
 //   (default ../Resumes/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
 //   answers to flagged questions are saved into (default answers.yml).
+// Apply now (#102): AUTOPILOT_HERMES_COMMAND (default hermes) is started detached with the
+//   Hermes profile AUTOPILOT_HERMES_PROFILE (default job-autopilot); its pid and log go to
+//   AUTOPILOT_SERVICES_DIR (default runs/services) as AUTOPILOT_HERMES_NAME.pid and .log
+//   (default hermes), where scripts/autopilot.sh status and down find them.
+// AUTOPILOT_BANNER_POLL_MS: how often a tab Harsh holds is checked for the banner's
+//   Continue button (default 2000).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import type { AddressInfo } from "node:net";
 
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { RunStore } from "../pipeline/store.ts";
+import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
@@ -39,9 +46,18 @@ const m = /^(.*):(\d+)$/.exec(listen);
 if (!m) throw new Error(`AUTOPILOT_REVIEW_LISTEN is not host:port: ${listen}`);
 const host = (m[1] as string).replace(/^\[(.*)\]$/, "$1");
 
+if (tabs) watchContinue(store, tabs, Number(env["AUTOPILOT_BANNER_POLL_MS"] ?? 2000));
+
 const server = createReviewServer({
   store,
   tabs,
+  applyNow: {
+    command: env["AUTOPILOT_HERMES_COMMAND"] || "hermes",
+    profile: env["AUTOPILOT_HERMES_PROFILE"] || "job-autopilot",
+    servicesDir: env["AUTOPILOT_SERVICES_DIR"] || "runs/services",
+    name: env["AUTOPILOT_HERMES_NAME"] || "hermes",
+    cwd: process.cwd(),
+  },
   novncUrl: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
   proofDir: env["AUTOPILOT_PROOF"] ?? "runs/proof",
   staticDir: env["AUTOPILOT_REVIEW_STATIC"] ?? new URL("../../web/dist", import.meta.url).pathname,

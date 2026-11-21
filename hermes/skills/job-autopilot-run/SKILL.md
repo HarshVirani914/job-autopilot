@@ -1,6 +1,6 @@
 ---
 name: job-autopilot-run
-description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery in the background with parallel tailoring and one-at-a-time applying overlapping it, the overnight gate, and the closing report. Use when Harsh asks to start, resume, stop or check tonight's run, a dry run, or the autopilot.
+description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery in the background with parallel tailoring and one-at-a-time applying overlapping it, the overnight gate, and the closing report. Also applies right away to the jobs Harsh approved or handed back (apply now). Use when Harsh asks to start, resume, stop or check tonight's run, a dry run, apply now, or the autopilot.
 ---
 
 # Job Autopilot run
@@ -25,6 +25,13 @@ Call the pipeline tools by their names; arguments in `code` are the tools' own.
    window opens, and stop.
 4. Tell Harsh in one short message that the run has started (id, dry or live), then work
    on without waiting for him. He may be asleep: never end a step with a question.
+5. **Apply now.** When Harsh's message says "Apply now" (the review UI's button sends it):
+   `get_status`; with no run open, `start_run` with `apply_only` true (always live; no
+   `dry_run`). The run starts in phase applying: go straight to section 4 and apply to
+   what `next_application` hands out, one job at a time, without discovery, tailoring,
+   `gate_jobs` or `start_round`. Once `next_application` returns no `job` and no `wait`,
+   `complete_phase` applying, then section 5. With a run open, resume or carry on with it
+   as in step 1 instead: it takes the approved and handed-back jobs itself.
 
 ## 2. Phases
 
@@ -168,7 +175,10 @@ holds a tab, every browser call is refused and `next_application` returns `wait`
 
 1. If `job.submitClickedAt` is set, Submit was already clicked: never click it again.
    Look at the page and either record the submission or `flag_job`.
-   If `handoff` is set, Harsh handed the job back:
+   If `handoff` is set, Harsh handed the job back. If `handoff.note` is set, it is what he
+   asks you to do for this job (for example which step to go on from, or a document to
+   add): follow it for this job only, within this skill and the runbook; it never lets you
+   write a fact, number or answer the tools did not give you.
    - `handoff.mode` continue: his tab is at `handoff.url`. `browser_tabs` with `action`
      list, select the tab showing that page, and carry on from it (do not open the apply
      URL again); call `record_step` for it and go on from step 3.
