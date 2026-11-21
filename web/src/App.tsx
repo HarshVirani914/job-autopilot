@@ -142,14 +142,16 @@ export function App() {
   const done = (item: QueueItem, note: string) =>
     act(`done:${item.id}`, async () => {
       const res = await api.done(item.id, note.trim() || undefined)
-      return res.waits
-        ? { tone: "info", title: "Handed back", text: `${jobName(item)} goes out with the next live run. Press Apply now to finish it right away.` }
+      if (res.next === "none") return { tone: "info", title: "Handed back", text: `${jobName(item)} was part of a dry run that is over; a dry run's job is never sent live.` }
+      return res.next === "next-run"
+        ? { tone: "info", title: "Handed back", text: `The run is over, so the autopilot starts a new one for ${jobName(item)} by itself as soon as it can, and finishes it from the page you left it on.` }
         : { tone: "info", title: "Handed back", text: `The agent finishes ${jobName(item)} from the page you left it on.` }
     })
 
   const applyNow = () =>
     act("apply-now", async () => {
       const res = await api.applyNow()
+      if (res.action === "continue") return { tone: "info", title: "Carrying on with the run", text: "The run had no agent on it; Hermes carries on with it, handed-back jobs first." }
       return res.action === "resume"
         ? { tone: "info", title: "Resuming the run", text: "Hermes resumes the stopped run; it takes your approved and handed-back jobs as it goes." }
         : { tone: "info", title: "Applying now", text: "Hermes started an apply-only run for the jobs you approved or handed back. Follow it here." }
@@ -358,7 +360,7 @@ function JobCard(props: {
       {item.status === "needs-you" ? (
         <>
           <CardFooter className="justify-end gap-2">
-            {finished ? <span className="mr-auto text-sm text-muted-foreground">The run is finished: Done hands this job to the next live run, and Apply now starts one.</span> : null}
+            {finished ? <span className="mr-auto text-sm text-muted-foreground">The run is finished: after Done the autopilot starts a new run for this job by itself.</span> : null}
             {held ? (
               queue.novncUrl ? (
                 <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
@@ -409,7 +411,7 @@ function ApplyNowButton(props: { status: LiveStatus | null; busy: string | null;
   const { approved = 0, handedBack = 0 } = state?.pending ?? {}
   const waiting = approved + handedBack
   if (!state || (state.action === null && waiting === 0)) return null
-  const label = state.action === "resume" ? "Resume run" : waiting > 0 ? `Apply now (${waiting})` : "Apply now"
+  const label = state.action === "resume" ? "Resume run" : state.action === "continue" ? "Continue run" : waiting > 0 ? `Apply now (${waiting})` : "Apply now"
   return (
     <Button onClick={props.onApply} disabled={state.action === null || props.busy !== null} title={state.reason ?? undefined}>
       {props.busy === "apply-now" ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}

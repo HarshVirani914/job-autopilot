@@ -49,7 +49,7 @@ interface Night extends Setup {
 }
 
 /** A Greenhouse run in phase applying with `jobs` drafted jobs, the first `queued` of them queued, and the review UI on it. */
-async function night(t: TestContext, opts: { jobs?: number; queued?: number; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
+async function night(t: TestContext, opts: { jobs?: number; queued?: number; dryRun?: boolean; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
   const summaries = join(tempDir(t, "autopilot-summaries-"), "summaries");
   const queued = opts.queued ?? 1;
   const setup = await applyingRun(t, kit, {
@@ -58,6 +58,7 @@ async function night(t: TestContext, opts: { jobs?: number; queued?: number; rev
     jobs: opts.jobs ?? 3,
     fixFirst: queued,
     queued,
+    dryRun: opts.dryRun ?? false,
   });
   const review = await startReviewUi(t, {
     AUTOPILOT_STATE_DB: kit.h.dbPath,
@@ -285,6 +286,72 @@ describe("apply now (#102)", () => {
     const res = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "x".repeat(501) });
     assert.equal(res.status, 409, JSON.stringify(res.data));
     assert.equal(await stateOf(flagged), "needs-you");
+  });
+});
+
+describe("a resolved job always gets finished (#104)", () => {
+  /** Flags every job next_application still hands out, so the run can move on. */
+  async function flagTheRest(): Promise<void> {
+    for (let handed = await next(); handed.job; handed = await next()) {
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+  }
+
+  test("Done while the run reports is carried over, and the review UI starts Hermes for it once the run has ended", async (t) => {
+    // A stand-in for the hermes CLI records each start's arguments, one per line, then a separator.
+    const bin = tempDir(t, "autopilot-hermes-bin-");
+    const argv = join(bin, "argv.txt");
+    const stub = join(bin, "hermes");
+    writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${argv}'; done\necho --- >> '${argv}'\n`, { mode: 0o755 });
+    const n = await night(t, {
+      jobs: 2,
+      queued: 0,
+      reviewEnv: {
+        AUTOPILOT_AUTO_APPLY: "1",
+        AUTOPILOT_AUTO_APPLY_MS: "50",
+        AUTOPILOT_HERMES_COMMAND: stub,
+        AUTOPILOT_SERVICES_DIR: join(bin, "services"),
+      },
+    });
+    const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
+    await flagTheRest();
+    await kit.ok("complete_phase", { phase: "applying" });
+
+    // The run is reporting: it hands out nothing more, so the job is carried over.
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "Answered it." });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.deepEqual([done.data["waits"], done.data["next"]], [true, "next-run"]);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(existsSync(argv), false, "nothing is started while the run is still running");
+
+    await kit.ok("complete_phase", { phase: "reporting" });
+    for (let i = 0; i < 100 && !existsSync(argv); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(existsSync(argv), "Hermes was started");
+    await new Promise((r) => setTimeout(r, 400));
+    const starts = readFileSync(argv, "utf8").split("---\n").filter(Boolean);
+    assert.equal(starts.length, 1, "started once for the hand-back, not again on every check");
+    assert.match(starts[0] ?? "", /^-p\njob-autopilot\nchat\n-Q\n-s\njob-autopilot-run\n-q\nApply now: start an apply-only run/);
+
+    // The apply-only run Hermes starts takes it, with the note.
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    const handed = (await next()) as Handed & { handoff: { note: string | null } | null };
+    assert.equal(handed.job?.id, flagged);
+    assert.equal(handed.handoff?.note, "Answered it.");
+  });
+
+  test("a dry run's job is never carried into a live run", async (t) => {
+    const n = await night(t, { jobs: 2, queued: 0, dryRun: true });
+    const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
+    await flagTheRest();
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`);
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.deepEqual([done.data["waits"], done.data["next"]], [true, "none"]);
+    const status = await n.review.json<{ applyNow: { action: string | null; pending: { handedBack: number } } }>("/api/status");
+    assert.equal(status.applyNow.pending.handedBack, 0);
+    assert.equal(status.applyNow.action, null);
   });
 });
 

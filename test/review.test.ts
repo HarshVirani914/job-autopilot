@@ -26,7 +26,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, PNG, refused, tempDir, type Handed } from "./applying-kit.ts";
-import { DiscoveryKit } from "./discovery-kit.ts";
+import { DiscoveryKit, NOW } from "./discovery-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
 
 const REVIEW_ENTRY = new URL("../src/review/main.ts", import.meta.url).pathname;
@@ -122,6 +122,8 @@ async function startReview(t: TestContext, env: Record<string, string>): Promise
       AUTOPILOT_REVIEW_STATIC: STATIC,
       AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
       AUTOPILOT_NOVNC_URL: NOVNC,
+      // The pipeline's clock, so a run's last movement is reckoned as the pipeline wrote it.
+      AUTOPILOT_NOW: NOW,
       ...env,
     },
     stdio: ["ignore", "pipe", "inherit"],
@@ -577,5 +579,46 @@ describe("Mac notifications (#102)", () => {
     assert.equal(last[last.indexOf("-subtitle") + 1], "Run stopped: Harsh asked to stop.");
     assert.match(last[last.indexOf("-message") + 1] ?? "", /0 submitted, 1 need you, 0 wait for approval\./);
     assert.equal(last[last.indexOf("-open") + 1], "http://127.0.0.1:6090/");
+  });
+});
+
+describe("a resolved job always gets finished (#104)", () => {
+  test("a hand-back in a running run that has no agent on it has the review UI start Hermes to carry on with the run", async (t) => {
+    const bin = tempDir(t, "autopilot-hermes-bin-");
+    const argv = join(bin, "argv.txt");
+    const stub = join(bin, "hermes");
+    writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${argv}'; done\n`, { mode: 0o755 });
+    const n = await night(t, {
+      reviewEnv: {
+        AUTOPILOT_AUTO_APPLY: "1",
+        AUTOPILOT_AUTO_APPLY_MS: "50",
+        // Every moment counts as idle: the run has no agent on it.
+        AUTOPILOT_IDLE_MINUTES: "0",
+        AUTOPILOT_HERMES_COMMAND: stub,
+        AUTOPILOT_SERVICES_DIR: join(bin, "services"),
+      },
+    });
+    await flag(n, n.job.applyUrl);
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`);
+    assert.deepEqual([done.data["waits"], done.data["next"]], [false, "this-run"]);
+    await until(() => existsSync(argv) && readFileSync(argv, "utf8").includes("lost its agent"), "Hermes to be started");
+    const args = readFileSync(argv, "utf8").trimEnd().split("\n");
+    assert.deepEqual(args.slice(0, 7), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q"]);
+    assert.match(args[7] ?? "", /^The running run lost its agent: carry on with it/);
+  });
+
+  test("with the run's agent at work nothing is started: the run takes the job itself", async (t) => {
+    const bin = tempDir(t, "autopilot-hermes-bin-");
+    const argv = join(bin, "argv.txt");
+    const stub = join(bin, "hermes");
+    writeFileSync(stub, `#!/bin/sh\necho started >> '${argv}'\n`, { mode: 0o755 });
+    const n = await night(t, {
+      reviewEnv: { AUTOPILOT_AUTO_APPLY: "1", AUTOPILOT_AUTO_APPLY_MS: "50", AUTOPILOT_HERMES_COMMAND: stub, AUTOPILOT_SERVICES_DIR: join(bin, "services") },
+    });
+    await flag(n, n.job.applyUrl);
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(existsSync(argv), false);
+    assert.equal((await n.review.json<{ applyNow: { action: string | null } }>("/api/status")).applyNow.action, null);
   });
 });

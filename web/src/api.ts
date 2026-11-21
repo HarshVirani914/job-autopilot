@@ -147,7 +147,7 @@ export const morning = {
 }
 
 export interface ApplyNowState {
-  action: "apply" | "resume" | null
+  action: "apply" | "resume" | "continue" | null
   reason: string | null
   pending: { approved: number; handedBack: number }
   hermesRunning: boolean
@@ -163,10 +163,10 @@ export interface LiveStatus {
 export const api = {
   queue: () => call<Queue>("/api/queue"),
   status: () => call<LiveStatus>("/api/status"),
-  applyNow: () => post<{ action: "apply" | "resume"; pid: number; status: LiveStatus }>("/api/apply-now"),
+  applyNow: () => post<{ action: "apply" | "resume" | "continue"; pid: number; status: LiveStatus }>("/api/apply-now"),
   resolve: (id: string) => post<ResolveResult>(`/api/jobs/${encodeURIComponent(id)}/resolve`),
   done: (id: string, note?: string) =>
-    post<{ state: string; url: string | null; waits: boolean }>(`/api/jobs/${encodeURIComponent(id)}/done`, note ? { note } : {}),
+    post<{ state: string; url: string | null; waits: boolean; next: "this-run" | "next-run" | "none" }>(`/api/jobs/${encodeURIComponent(id)}/done`, note ? { note } : {}),
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
 }

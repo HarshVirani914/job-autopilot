@@ -304,6 +304,17 @@ describe("run window", () => {
     await ok("start_run");
   });
 
+  test("an apply-only run (Apply now, #104) works outside the window; a normal run there is still refused", async () => {
+    await serverAt(MON_2100);
+    refused(await must().call("start_run"), /Outside the run window/);
+    const run = (await ok("start_run", { apply_only: true }))["run"] as { phase: string; applyOnly: boolean };
+    assert.deepEqual([run.phase, run.applyOnly], ["applying", true]);
+    await ok("next_application", { agent: "browser" });
+    await ok("complete_phase", { phase: "applying" });
+    await ok("complete_phase", { phase: "reporting" });
+    refused(await must().call("start_run"), /Outside the run window/);
+  });
+
   test("the window can be turned off", async () => {
     await serverAt(MON_2100, "run_window:\n  enabled: false\n");
     await ok("start_run");

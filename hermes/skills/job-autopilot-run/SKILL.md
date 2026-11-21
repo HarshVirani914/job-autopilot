@@ -31,7 +31,10 @@ Call the pipeline tools by their names; arguments in `code` are the tools' own.
    what `next_application` hands out, one job at a time, without discovery, tailoring,
    `gate_jobs` or `start_round`. Once `next_application` returns no `job` and no `wait`,
    `complete_phase` applying, then section 5. With a run open, resume or carry on with it
-   as in step 1 instead: it takes the approved and handed-back jobs itself.
+   as in step 1 instead: it takes the approved and handed-back jobs itself. An apply-only
+   run works at any hour, outside the run window too. The review UI may also send this by
+   itself when Harsh handed a job back and no agent would take it, or say the running run
+   lost its agent: then carry on with that run as in step 1.
 
 ## 2. Phases
 

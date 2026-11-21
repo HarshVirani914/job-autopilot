@@ -243,7 +243,8 @@ start_review() {
     export AUTOPILOT_REVIEW_LISTEN="127.0.0.1:$p_review" \
       AUTOPILOT_HERMES_PROFILE="$profile" \
       AUTOPILOT_HERMES_NAME="${prefix}hermes" \
-      AUTOPILOT_SERVICES_DIR="$services"
+      AUTOPILOT_SERVICES_DIR="$services" \
+      AUTOPILOT_AUTO_APPLY=1
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
   )
