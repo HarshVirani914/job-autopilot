@@ -780,8 +780,14 @@ Where a board posting is applied to:
   - an unusual-activity notice or security check on LinkedIn (kind `site-warning`):
     flagged `captcha`, and LinkedIn stops for the night. `flag_job` with kind `captcha` or
     `login` on any job board's page stops that board too, as `report_site_warning` would.
-  - a login page (by URL or a password field): flagged `login`, never logged into; on a
-    job board the board also stops for the night, as `report_site_warning` would.
+  - a job board's login page (by URL or a password field): flagged `login`, never logged
+    into, and the board stops for the night, as `report_site_warning` would. That login is
+    Harsh's own account.
+  - a company portal's sign-in or account page (Taleo, Avature, a company's own candidate
+    portal): applied to with the `generic` runbook. The agent registers or signs in with
+    the dedicated address (`get_account`, `fill_password`), and `get_verification` reads
+    the verification mail from the portal's own domain (`@example.com` for
+    `jobs.example.com`). The job is flagged `login` only when that fails.
   - anything else: flagged `unknown-page` with the URL.
 
   `classify_landing` takes only the job id, and `ready_to_submit`, `record_submission`

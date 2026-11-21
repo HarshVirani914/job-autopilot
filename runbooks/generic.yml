@@ -39,7 +39,7 @@ captcha:
 notes:
   - Read the whole page first (browser_snapshot). Before filling anything, call resolve_questions with every question on the form; an unknown question flags the job, so fill nothing more.
   - Fill only what the job's personal fields, the answer bank and the staged documents answer, and record every value with record_form_value.
-  - "A site that asks for an account: get_account gives the email to sign up with and fill_password the password; the verification mail comes through get_verification. Never sign in with anything else, and never with a social login (Google, LinkedIn, Apple)."
+  - "A company portal that asks for an account (Taleo, Avature, a company's own candidate portal): call get_account for the email to sign in or register with (the dedicated mailbox address, never Harsh's own). exists true: sign in. exists false: register a new account, never use \"forgot password\". Click into each password field and call fill_password (never type a password yourself); verify the account with the link or code get_verification returns (mail from the portal's own domain). If the site refuses the address, call use_reserve_address and register again. Flag the job with kind login when no verification mail comes within about ten minutes, or the portal wants anything else (a phone code, a social login such as Google, LinkedIn or Apple)."
   - The cover letter may be a text field; paste staging.letter.text there. A form with one attachments slot takes the merged Anlagen PDF.
   - Tick the privacy consent the application needs; leave talent-pool, newsletter and marketing consents unticked.
   - A page that only shows an email address or a phone number to apply through is not a form; flag the job with kind unknown-page and the address.

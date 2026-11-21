@@ -128,8 +128,10 @@ export async function getVerification(store: RunStore, deps: AccountsDeps, agent
   if (now.getTime() - from.getTime() > VERIFICATION_WINDOW_MINUTES * 60_000) {
     throw new AccountsError(`since may lie at most ${VERIFICATION_WINDOW_MINUTES} minutes back; give the time the account was created or the mail was requested.`);
   }
-  const senders = deps.mailFrom[runbook.system] ?? runbook.mailFrom;
-  if (senders.length === 0) throw new AccountsError(`The ${runbook.system} runbook names no mail sender (mail_from); flag the job with kind login.`);
+  const named = deps.mailFrom[runbook.system] ?? runbook.mailFrom;
+  // A runbook without mail_from (the generic one, for a company portal) reads mail from
+  // the portal's own domain only.
+  const senders = named.length > 0 ? named : [`@${registrableDomain(site)}`];
   const entry = await deps.vault.entry(site);
   if (!entry) throw new AccountsError(`There is no account for ${site} yet; create it with fill_password first.`);
   if (!deps.mail) throw new AccountsError("Mailflare is not configured (MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY).");
@@ -211,6 +213,25 @@ async function describe(deps: AccountsDeps, site: string): Promise<Account> {
 function mustBrowser(deps: AccountsDeps): BrowserProxy {
   if (!deps.browser) throw new AccountsError("The browser proxy is not configured (AUTOPILOT_BROWSER_UPSTREAM).");
   return deps.browser;
+}
+
+/** Second-level labels under which a country code registers names (example.co.uk, example.com.au). */
+const SECOND_LEVEL = new Set(["co", "com", "ac", "gov", "org", "net", "edu", "ne", "or", "gv"]);
+
+/**
+ * The domain a host is registered under, which a portal's mail comes from:
+ * jobs.example.com and careers.example.com give example.com, tas-acme.taleo.net gives
+ * taleo.net, jobs.example.co.uk gives example.co.uk. The port is dropped; an IP address is
+ * kept whole.
+ */
+export function registrableDomain(host: string): string {
+  const name = host.toLowerCase().replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+  if (/^[\d.]+$/.test(name) || name.includes(":")) return name;
+  const labels = name.split(".").filter((l) => l !== "");
+  const tld = labels.at(-1) ?? "";
+  const second = labels.at(-2) ?? "";
+  const keep = labels.length >= 3 && tld.length === 2 && SECOND_LEVEL.has(second) ? 3 : 2;
+  return labels.slice(-keep).join(".");
 }
 
 /** The http(s) links in `text` whose host passes `keep`, in order, without repeats. */
