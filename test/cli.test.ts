@@ -86,9 +86,21 @@ function fakeMac(home: string, o: FakeOptions = {}) {
   mkdirSync(join(home, "Library/Caches/ms-playwright/chromium-1200"), { recursive: true });
   const system: System = {
     which: (c) => (missing.has(c) || c === "job-autopilot" ? null : `/usr/local/bin/${c}`),
-    run: async () => ({ code: 0, stdout: "", stderr: "" }),
+    run: async (c, args) => {
+      ran.push([c, ...args].join(" "));
+      return { code: 0, stdout: "", stderr: "" };
+    },
     interactive: async (c, args) => {
       ran.push([c, ...args].join(" "));
+      // The launcher's schedule writes its launchd job; init reads it back on the next run.
+      const sched = /^scripts\/autopilot\.sh schedule (\d\d):(\d\d) (dry|live)$/.exec(args.join(" "));
+      if (sched) {
+        mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+        writeFileSync(
+          join(home, "Library/LaunchAgents/dev.job-autopilot.nightly.plist"),
+          `<key>Hour</key><integer>${Number(sched[1])}</integer><key>Minute</key><integer>${Number(sched[2])}</integer><string>nightly</string><string>${sched[3]}</string>`,
+        );
+      }
       if (args.join(" ") === "scripts/keychain-setup.sh vault") keychain.set("job-autopilot.vault", "AGE-SECRET-KEY-1FAKE");
       return 0;
     },
@@ -169,6 +181,11 @@ const FIRST_RUN: Answer[] = [
   [/Model for screenshots/, "eyes"],
   // Portal passwords
   [/Set the portal password now/, true],
+  // Notifications and nightly runs
+  [/Send a test notification/, true],
+  [/Start a night by itself every day/, "yes"],
+  [/Start time/, "22:30"],
+  [/Which kind of run/, "dry"],
   // Finish
   [/Add the job-autopilot command to your PATH/, false],
   [/Start the services automatically/, false],
@@ -216,7 +233,12 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   assert.equal(mac.keychain.get("job-autopilot.lisa"), "model-key");
   assert.equal(mac.keychain.get("job-autopilot.vault"), "AGE-SECRET-KEY-1FAKE");
   assert.deepEqual(mac.signIns.slice(0, 1), ["mira.b@gmail.com@imap.gmail.com for mira.b+jobs@gmail.com"]);
-  assert.deepEqual(mac.ran, ["bash scripts/keychain-setup.sh vault", "bash scripts/autopilot.sh vault set-default --email mira.b+jobs@gmail.com"]);
+  assert.deepEqual(mac.ran.filter((c) => !c.startsWith("terminal-notifier")), [
+    "bash scripts/keychain-setup.sh vault",
+    "bash scripts/autopilot.sh vault set-default --email mira.b+jobs@gmail.com",
+    "bash scripts/autopilot.sh schedule 22:30 dry",
+  ]);
+  assert.ok(mac.ran.some((c) => c.startsWith("terminal-notifier -title Job Autopilot")), "a test notification was sent");
   assert.ok(p.logs.includes("outro: Setup done."), p.logs.join("\n"));
 });
 
@@ -275,6 +297,8 @@ test("a second run keeps every answer when the user keeps them", async () => {
     [/Fallbacks/, ["small"]],
     [/Model for screenshots/, "eyes"],
     [/Set the portal password now/, false],
+    [/Send a test notification/, false],
+    [/A dry run starts every day at 22:30/, "keep"],
     [/Add the job-autopilot command/, false],
     [/Start the services automatically/, false],
   ]);

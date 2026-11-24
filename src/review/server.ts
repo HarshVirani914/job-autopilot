@@ -25,6 +25,7 @@
 //   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
+import { readSchedule, runsView, saveSettings, setSchedule, settingsView, startRun, tonightView, type ControlConfig } from "./control.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
@@ -69,6 +70,8 @@ export interface ReviewOptions {
   vault?: VaultAccess;
   /** How Apply now starts Hermes (#102); without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
+  /** The dashboard's run control, schedule and settings (v2); without it those routes answer 503. */
+  control?: ControlConfig;
   now?: () => Date;
   /** How long a running run must show no movement before Apply now may carry it on (default 10 minutes). */
   idleMs?: number;
@@ -171,6 +174,8 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       const started = applyNow(opts.store, opts.applyNow ?? null, clock, opts.idleMs);
       return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs) });
     }
+    const control = await controlRoute(opts, method, path, body);
+    if (control !== undefined) return send(res, 200, control);
     const morning = await morningRoute(opts, method, path, url, body);
     if (morning !== undefined) return send(res, 200, morning);
     return send(res, 404, { error: "Not found." });
@@ -178,6 +183,22 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
 
   if (method !== "GET" && method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
   return serveStatic(opts.staticDir, path, res);
+}
+
+/** The dashboard's control routes (v2): Tonight, History, run start, schedule and settings. */
+async function controlRoute(opts: ReviewOptions, method: string, path: string, body: Record<string, unknown>): Promise<unknown> {
+  if (!/^\/api\/(tonight|runs|run\/start|schedule|settings)$/.test(path)) return undefined;
+  const now = (opts.now ?? (() => new Date()))();
+  if (method === "GET" && path === "/api/runs") return runsView(opts.store, now);
+  if (method === "POST" && path === "/api/run/start") return startRun(opts.store, opts.applyNow ?? null, body["mode"], now);
+  const cfg = opts.control;
+  if (!cfg) throw new ReviewError(503, "Run control is not configured on this server.");
+  if (method === "GET" && path === "/api/tonight") return tonightView(opts.store, cfg, opts.applyNow ?? null, now);
+  if (method === "GET" && path === "/api/schedule") return { schedule: readSchedule(cfg.launchAgents) };
+  if (method === "POST" && path === "/api/schedule") return setSchedule(cfg, body);
+  if (method === "GET" && path === "/api/settings") return settingsView(cfg);
+  if (method === "POST" && path === "/api/settings") return saveSettings(cfg, body);
+  return undefined;
 }
 
 /** The morning review's routes (#25): the answer, or undefined when no route matches. */

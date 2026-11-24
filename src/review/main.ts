@@ -27,9 +27,17 @@
 //   a running run in phase applying must show no movement before it counts as having no agent.
 // AUTOPILOT_BANNER_POLL_MS: how often a tab the user holds is checked for the banner's
 //   Continue button (default 2000).
+// The dashboard's control centre (v2): AUTOPILOT_SEARCH (default search.yml) and the data
+//   directory's pipeline.yml are what Settings reads and saves; AUTOPILOT_ENV_FILE (default
+//   autopilot.env in the repository) is read for the mail and model shown there. The daily
+//   schedule is written by AUTOPILOT_LAUNCHER (default scripts/autopilot.sh) into
+//   AUTOPILOT_LAUNCH_AGENTS (default ~/Library/LaunchAgents).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
+import { spawn } from "node:child_process";
 import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { RunStore } from "../pipeline/store.ts";
@@ -83,6 +91,14 @@ const server = createReviewServer({
     trackerPath: data.trackerPath,
     answersPath: data.answersPath,
   },
+  control: {
+    searchPath: env["AUTOPILOT_SEARCH"] ?? "search.yml",
+    pipelinePath: data.pipelinePath,
+    envFile: env["AUTOPILOT_ENV_FILE"] ?? new URL("../../autopilot.env", import.meta.url).pathname,
+    env,
+    launchAgents: env["AUTOPILOT_LAUNCH_AGENTS"] ?? join(homedir(), "Library", "LaunchAgents"),
+    launcher: (args) => launch(env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/autopilot.sh", import.meta.url).pathname, args),
+  },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
   // The vault key is read from the Keychain each time the user opens the Vault page
   // (AUTOPILOT_VAULT_KEYCHAIN=1, the launcher), or given directly (tests); never kept.
@@ -97,6 +113,18 @@ await new Promise<void>((resolve, reject) => {
 });
 const address = server.address() as AddressInfo;
 process.stdout.write(`review UI listening on http://${host.includes(":") ? `[${host}]` : host}:${address.port}/\n`);
+
+/** Runs the launcher with bash and waits: the schedule's launchd job is written there, once. */
+function launch(script: string, args: string[]): Promise<{ status: number; output: string }> {
+  return new Promise((resolve) => {
+    const child = spawn("bash", [script, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    child.stdout.on("data", (c: Buffer) => (output += c.toString("utf8")));
+    child.stderr.on("data", (c: Buffer) => (output += c.toString("utf8")));
+    child.on("error", (error) => resolve({ status: 1, output: error.message }));
+    child.on("close", (code) => resolve({ status: code ?? 1, output }));
+  });
+}
 
 const shutdown = async (): Promise<void> => {
   server.closeAllConnections();

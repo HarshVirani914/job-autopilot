@@ -37,6 +37,7 @@ again at any time: each step shows what is set and offers to keep it, and
 | `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](docs/setup/mail.md)); signs in to check it |
 | `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
 | `passwords` | Makes the vault key and stores your portal password in the vault |
+| `nights` | Sends a test notification (so macOS asks to allow them) and offers a daily run at a time you choose |
 | `finish` | Offers `npm link` (so `job-autopilot` works anywhere) and the automatic start, then checks everything |
 
 Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
