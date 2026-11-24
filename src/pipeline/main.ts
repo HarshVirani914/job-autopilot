@@ -6,11 +6,13 @@
 //   launcher), and the server refuses to start without it. The token is removed from the
 //   environment once read. It logs `pipeline MCP listening on <url>` to stderr.
 // AUTOPILOT_STATE_DB sets the state database path (default: runs/state.db).
-// AUTOPILOT_PROFILE sets Harsh's profile, read for its logistics and skills
-//   (default: ../Resumes/profile/personal_profile.yml).
+// AUTOPILOT_DATA sets the user data directory (default: user; see src/config/data-dir.ts
+//   and ADR 0001): profile, stories, library, config, applications and tracker.
+// AUTOPILOT_PROFILE sets the user's profile, read for its logistics and skills
+//   (default: $AUTOPILOT_DATA/profile/personal_profile.yml).
 // AUTOPILOT_SEARCH sets the search config (default: search.yml).
 // AUTOPILOT_TRACKER sets Harsh's application tracker, read-only
-//   (default: ../Resumes/applications/tracker.yml).
+//   (default: $AUTOPILOT_DATA/applications/tracker.yml).
 // AUTOPILOT_REGISTRY_SEEDS sets the folder of vendored registry seed lists
 //   (default: registry/seeds); AUTOPILOT_COMPANIES the hand-edited company list
 //   (default: companies.yml).
@@ -22,8 +24,8 @@
 //   AUTOPILOT_RECRUITEE_API, AUTOPILOT_SOFTGARDEN_API, AUTOPILOT_DVINCI_API (each a
 //   template whose {board} is the account name) set the source API base URLs (tests
 //   point them at fixtures). AUTOPILOT_BUNDESAGENTUR_API sets the Jobsuche service base.
-// AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
-//   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
+// AUTOPILOT_RESUMES overrides AUTOPILOT_DATA (its older name); tailoring runs the cv/
+//   scripts in it and writes its applications/ and library/provisional.yml.
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
 // AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: documents.yml),
 //   AUTOPILOT_DOCUMENTS the curated documents folder (default: documents) and
@@ -97,6 +99,7 @@ import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { dataPaths } from "../config/data-dir.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { easyApplyHold } from "../applying/landing.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
@@ -133,7 +136,8 @@ if (fixedRandom !== undefined && !(Number(fixedRandom) >= 0 && Number(fixedRando
   throw new Error(`AUTOPILOT_PACING_RANDOM is not a number from 0 to 1: ${fixedRandom}`);
 }
 const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.random : () => Number(fixedRandom));
-const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
+const data = dataPaths(env);
+const profilePath = data.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const lisa = await lisaFromEnv(env, store);
 const idleDown = env["AUTOPILOT_IDLE_DOWN_SECONDS"]
@@ -211,7 +215,7 @@ const processState = newProcessState();
 const makeServer =() => createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
-  trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
+  trackerPath: data.trackerPath,
   seedsDir: env["AUTOPILOT_REGISTRY_SEEDS"] ?? defaultDiscoveryConfig.seedsDir,
   companiesPath: env["AUTOPILOT_COMPANIES"] ?? defaultDiscoveryConfig.companiesPath,
   collectedPath: env["AUTOPILOT_COLLECTED"] ?? defaultDiscoveryConfig.collectedPath,
@@ -219,7 +223,7 @@ const makeServer =() => createPipelineServer(store, {
   now,
 }, {
   ...defaultTailoringConfig,
-  resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
+  resumesDir: data.dataDir,
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
 }, {

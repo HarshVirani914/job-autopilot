@@ -2,6 +2,7 @@
 // duplicates, skip what the tracker already has, filter and score the rest as jobs of
 // the open run, then keep the top N by score.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { boardKeyOf, type CollectedBoard, type CollectedSet } from "../collect/set.ts";
 import type { JobState } from "../pipeline/states.ts";
 import { StateError, type Job, type RegistryEntry, type RegistryFilter, type RunStore } from "../pipeline/store.ts";
@@ -52,9 +53,9 @@ export interface DiscoveryConfig {
 }
 
 export const defaultDiscoveryConfig: DiscoveryConfig = {
-  profilePath: "../Resumes/profile/personal_profile.yml",
+  profilePath: dataPaths({}).profilePath,
   searchPath: "search.yml",
-  trackerPath: "../Resumes/applications/tracker.yml",
+  trackerPath: dataPaths({}).trackerPath,
   seedsDir: "registry/seeds",
   companiesPath: "companies.yml",
   collectedPath: "runs/collected/collected.json.gz",
