@@ -28,10 +28,10 @@
 //   scripts in it and writes its applications/ and library/provisional.yml.
 // AUTOPILOT_CV_TIMEOUT_MS sets how long one CV command may run (default: 300000), and
 //   AUTOPILOT_CV_SCRIPT the CV program (default: src/cv/main.ts; tests use a fake).
-// AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: documents.yml),
-//   AUTOPILOT_DOCUMENTS the curated documents folder (default: documents) and
+// AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: $AUTOPILOT_DATA/documents.yml),
+//   AUTOPILOT_DOCUMENTS the curated documents folder (default: $AUTOPILOT_DATA/documents) and
 //   AUTOPILOT_STAGING the folder each job's uploads are staged in (default: runs/staging).
-// AUTOPILOT_ANSWERS sets Harsh's approved screening answers (default: answers.yml); the
+// AUTOPILOT_ANSWERS sets the user's approved screening answers (default: $AUTOPILOT_DATA/answers.yml); the
 //   profile at AUTOPILOT_PROFILE is also read for its application_details.
 // AUTOPILOT_RUNBOOKS sets the runbooks folder, one {system}.yml per application system
 //   (default: runbooks), and AUTOPILOT_PROOF where submission proof and flag screenshots
@@ -40,7 +40,7 @@
 //   check and the URL the browser opens (tests and the acceptance run point them at the
 //   mock application site's /greenhouse, /workday/mockcorp and /personio/mockgmbh).
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
-//   (default: pipeline.yml; the spec's values when the file does not exist).
+//   (default: $AUTOPILOT_DATA/pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
 //   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
 // AUTOPILOT_LISA_API sets LISA's OpenAI-compatible base URL (for example
@@ -96,7 +96,6 @@ import { BrowserProxy } from "../accounts/browser-proxy.ts";
 import { MailflareSource } from "../accounts/mailflare.ts";
 import { Vault } from "../accounts/vault.ts";
 
-import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
@@ -182,7 +181,7 @@ function reviewPorts(e: Record<string, string | undefined>): number[] {
     .map((pair) => pair[0] as number);
   return [front, ...bound];
 }
-const pipelineConfig = env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml";
+const pipelineConfig = data.pipelinePath;
 const origins = applyOrigins(env);
 const stagingDir = env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir;
 const browser = upstream
@@ -233,11 +232,11 @@ const makeServer =() => createPipelineServer(store, {
   limits,
   now,
 }, lisa, {
-  answersPath: env["AUTOPILOT_ANSWERS"] ?? defaultAnswersConfig.answersPath,
+  answersPath: data.answersPath,
   profilePath,
 }, {
-  configPath: env["AUTOPILOT_DOCUMENTS_CONFIG"] ?? defaultStagingConfig.configPath,
-  documentsDir: env["AUTOPILOT_DOCUMENTS"] ?? defaultStagingConfig.documentsDir,
+  configPath: data.documentsConfigPath,
+  documentsDir: data.documentsDir,
   stagingDir,
 }, {
   runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,

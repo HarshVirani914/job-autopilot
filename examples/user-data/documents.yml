@@ -1,0 +1,40 @@
+# Upload rules: which documents go with each application (spec user stories 31 to 33).
+# stage_documents copies them into the job's staging folder, the only files the browser
+# receives, and merges them into one attachments PDF for portals with a single slot.
+#
+# Each document:
+#   id     a name for the rule, used by anlagen.order
+#   from   documents (default): a curated copy in documents/ of the user data directory
+#          application: a file the CV build wrote into the job's application folder
+#   file   the file, or one per language ({ en: …, de: … }); the job's CV language
+#          (which follows the posting) picks the variant, else the first one listed
+#   name   the upload file name the employer sees, one or one per language
+#   when   role_types: staged only for these role types
+#          cover_letter: true: staged only when the job takes a cover letter
+#
+# A curated document missing from documents/ is left out with a warning on the job; a
+# missing cv or cover letter (from: application) still fails the job.
+
+documents:
+  - id: cv
+    from: application
+    file: cv.pdf
+    name: { en: Alex_Muster_CV.pdf, de: Alex_Muster_Lebenslauf.pdf }
+  - id: cover-letter
+    from: application
+    file: cover-letter.pdf
+    name: { en: Alex_Muster_Cover_Letter.pdf, de: Alex_Muster_Anschreiben.pdf }
+    when: { cover_letter: true }
+  - id: transcript
+    file: transcript.pdf
+    name: { en: Alex_Muster_Transcript.pdf, de: Alex_Muster_Notenspiegel.pdf }
+  - id: enrollment
+    file: enrollment-certificate.pdf
+    name: { en: Alex_Muster_Enrollment_Certificate.pdf, de: Alex_Muster_Immatrikulationsbescheinigung.pdf }
+    when: { role_types: [werkstudent, internship] }
+
+# The merged PDF for a portal with one upload slot. order must list every document; a
+# document the job does not take is left out of the merge.
+anlagen:
+  name: { en: Alex_Muster_Attachments.pdf, de: Alex_Muster_Anlagen.pdf }
+  order: [cover-letter, cv, transcript, enrollment]

@@ -217,7 +217,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(started(run.node, "src/pipeline/main.ts").env["AUTOPILOT_KEEP_AWAKE"], "1");
     // 21:30 to 07:00 is 9.5 hours.
     assert.equal(run.caffeinate, "-i -m -s -t 34200");
-    assert.ok(existsSync(join(s.repo, "documents")), "an empty documents/ folder is created");
+    assert.ok(existsSync(join(s.data, "documents")), "an empty documents/ folder is created in the user data directory");
   } finally {
     cleanup(s);
   }

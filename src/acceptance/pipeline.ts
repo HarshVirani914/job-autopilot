@@ -5,13 +5,14 @@
 // AUTOPILOT_SEARCH, AUTOPILOT_PIPELINE and AUTOPILOT_COMPANIES at them, and starts the
 // pipeline server (src/pipeline/main.ts) as usual.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { writeAcceptanceConfigs } from "./config.ts";
 
 const env = process.env;
 const dir = env["AUTOPILOT_ACCEPTANCE_DIR"] ?? "runs/acceptance/config";
 const paths = writeAcceptanceConfigs(dir, {
   search: env["AUTOPILOT_SEARCH"] ?? "search.yml",
-  pipeline: env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml",
+  pipeline: dataPaths(env).pipelinePath,
 });
 env["AUTOPILOT_SEARCH"] = paths.search;
 env["AUTOPILOT_PIPELINE"] = paths.pipeline;

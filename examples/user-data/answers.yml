@@ -1,0 +1,56 @@
+# Your approved answers to screening questions (spec user stories 35 and 36). The
+# pipeline reads this file (AUTOPILOT_ANSWERS, default answers.yml in the user data
+# directory) on every lookup, so a saved answer takes effect without a restart. Answers you
+# give to flagged questions in the morning review are added here.
+#
+# A question matches an entry when it equals one of its question variants, either exactly
+# or once case, accents and umlauts, ß, punctuation, spacing and markers such as "*" or
+# "(optional)" are ignored. A question no variant matches does not flag the job: the agent
+# writes the answer itself from these answers, the profile and the staged letter, records
+# it with source "written" and what it rests on, and flags the job only when a required
+# question needs a fact it was not given. Two entries may not share a variant.
+#
+# An optional diversity or disability question with no entry is answered "Prefer not to
+# say" by rule; a required one with no entry is left for you. Personal fields (address,
+# nationality, salutation, salary, date of birth) come from application_details in the
+# profile, not from this file.
+#
+# This is a fictional example: replace the answers with your own.
+answers:
+  - id: heard-about-us
+    questions:
+      - "How did you hear about us?"
+      - "How did you hear about this job?"
+      - "Wie sind Sie auf uns aufmerksam geworden?"
+      - "Wie haben Sie von dieser Stelle erfahren?"
+    answer: "Job board (Jobbörse)"
+  - id: worked-here-before
+    questions:
+      - "Have you worked for us before?"
+      - "Waren Sie bereits bei uns beschäftigt?"
+    answer: "No"
+  - id: work-permit-en
+    questions:
+      - "Do you require visa sponsorship?"
+      - "Work authorization"
+    answer: "No, I am an EU citizen."
+  - id: work-permit-de
+    questions:
+      - "Benötigen Sie ein Visum?"
+      - "Arbeitserlaubnis"
+    answer: "Nein, ich bin EU-Bürger."
+  - id: start-date-en
+    questions:
+      - "When can you start?"
+      - "Earliest start date"
+    answer: "In two weeks"
+  - id: start-date-de
+    questions:
+      - "Ab wann können Sie anfangen?"
+      - "Frühestmöglicher Eintrittstermin"
+    answer: "In zwei Wochen"
+  - id: data-consent
+    questions:
+      - "I agree to the processing of my data"
+      - "Datenschutzerklärung"
+    answer: "Yes"

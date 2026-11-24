@@ -8,6 +8,7 @@
 // documents folder. A path that leaves either folder, through ".." or a link, is
 // refused, and nothing is staged until every document has been checked.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -29,8 +30,8 @@ export interface StagingConfig {
 }
 
 export const defaultStagingConfig: StagingConfig = {
-  configPath: "documents.yml",
-  documentsDir: "documents",
+  configPath: dataPaths({}).documentsConfigPath,
+  documentsDir: dataPaths({}).documentsDir,
   stagingDir: "runs/staging",
 };
 

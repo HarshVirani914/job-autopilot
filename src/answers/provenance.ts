@@ -6,6 +6,7 @@
 // document or an answer the agent wrote itself (a question the bank has no wording for)
 // the agent names the reference and its confidence.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { StateError, type FormValue, type RunStore } from "../pipeline/store.ts";
 import {
   AnswersError,
@@ -30,7 +31,7 @@ export interface AnswersConfig {
   profilePath: string;
 }
 
-export const defaultAnswersConfig: Omit<AnswersConfig, "profilePath"> = { answersPath: "answers.yml" };
+export const defaultAnswersConfig: Omit<AnswersConfig, "profilePath"> = { answersPath: dataPaths({}).answersPath };
 
 export interface WrittenValue {
   jobId: string;
