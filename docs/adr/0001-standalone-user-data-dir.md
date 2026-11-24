@@ -1,7 +1,7 @@
 # Generic tooling lives here, personal data lives in a user data directory
 
 job-autopilot used to drive the tailoring, rendering and tracker scripts of the owner's
-private `Resumes` repository as a black box and read his profile, library and tracker
+private `Resumes` repository as a black box and read their profile, library and tracker
 from it, so nobody else could run it. We port that generic tooling into this repository
 as TypeScript (`src/cv/`) and keep every personal file in one user data directory,
 `AUTOPILOT_DATA` (default `user/`, gitignored), created from `examples/user-data/`.
