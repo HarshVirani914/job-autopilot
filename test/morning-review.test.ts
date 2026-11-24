@@ -205,6 +205,15 @@ describe("queued jobs", () => {
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(skip.id)}/skip`)).status, 200);
     assert.equal(trackerStatus(skip.folder), "Skipped", "Skip sets the tracker row to Skipped");
     assert.equal(trackerStatus(approve.folder), "Queued", "approving leaves the row Queued");
+
+    // The Tracker page sets any row's status through the tracker script.
+    const set = await n.review.post("/api/history/status", { folder: skip.folder, status: "Applied" });
+    assert.equal(set.status, 200, JSON.stringify(set.data));
+    assert.equal(trackerStatus(skip.folder), "Applied");
+    assert.ok((set.data["statuses"] as string[]).includes("Rejected"), "the page is told which statuses it can set");
+    assert.equal((await n.review.post("/api/history/status", { folder: skip.folder, status: "Ghosted" })).status, 400);
+    assert.equal((await n.review.post("/api/history/status", { folder: "applications/Nobody_Role", status: "Applied" })).status, 404);
+    assert.equal(trackerStatus(skip.folder), "Applied", "a refused change leaves the row as it was");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/skip`)).status, 409, "a job is decided once");
     assert.equal((await n.review.post("/api/queued/nope/approve")).status, 404);
 

@@ -22,6 +22,7 @@
 //   GET  /api/answers                  answers.yml and the flagged questions it lacks
 //   POST /api/answers                  {question, answer, id?}: saves into answers.yml
 //   GET  /api/history                  tracker rows, employer replies, provisional decisions
+//   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -36,6 +37,7 @@ import {
   decideProvisional,
   decideQueued,
   history,
+  setTrackerStatus,
   provisionalItems,
   queuedJobs,
   ReviewError,
@@ -235,6 +237,7 @@ async function morningRoute(
     return saveAnswer(cfg, { question, answer, ...(typeof id === "string" && id.trim() ? { id } : {}) });
   }
   if (method === "GET" && path === "/api/history") return history(store, cfg);
+  if (method === "POST" && path === "/api/history/status") return setTrackerStatus(store, cfg, body);
   return undefined;
 }
 

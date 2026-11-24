@@ -123,6 +123,7 @@ export interface AnswersView {
 export interface HistoryView {
   tracker: Record<string, string>[]
   trackerError: string | null
+  statuses: string[]
   replies: { id: string; receivedAt: string; from: string; class: string; company: string | null; role: string | null; needsReview: boolean }[]
   provisional: { itemId: string; decision: string; edited: boolean; ok: boolean; at: string }[]
 }
@@ -184,6 +185,7 @@ export const morning = {
   answers: () => call<AnswersView>("/api/answers"),
   saveAnswer: (body: { question: string; answer: string; id?: string }) => post<{ id: string; created: boolean }>("/api/answers", body),
   history: () => call<HistoryView>("/api/history"),
+  setTrackerStatus: (folder: string, status: string) => post<HistoryView>("/api/history/status", { folder, status }),
   vault: () => call<VaultView>("/api/vault"),
   vaultAccounts: () => call<VaultAccounts>("/api/vault/accounts"),
   vaultLogin: (site: string) => post<VaultLogin>("/api/vault/login", { site }),

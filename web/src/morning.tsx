@@ -809,8 +809,46 @@ const REPLY_LABELS: Record<string, string> = {
   other: "Other",
 }
 
+/** A tracker row's status, changed through the tracker script when Harsh picks another. */
+function StatusPicker({ row, statuses, busy, onSet }: { row: Record<string, string>; statuses: string[]; busy: boolean; onSet: (status: string) => void }) {
+  const status = row["status"] ?? ""
+  const folder = row["folder"] ?? ""
+  if (statuses.length === 0 || folder === "") {
+    return <Badge variant={status === "Interviewing" || status === "Offer" ? "default" : "outline"}>{status}</Badge>
+  }
+  return (
+    <select
+      aria-label={`Status of ${row["company"] ?? folder}`}
+      className="h-8 rounded-md border bg-transparent px-2 text-sm disabled:opacity-50"
+      value={status}
+      disabled={busy}
+      onChange={(e) => onSet(e.target.value)}
+    >
+      {statuses.includes(status) ? null : <option value={status}>{status}</option>}
+      {statuses.map((s) => (
+        <option key={s} value={s}>
+          {s}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 export function HistoryPage() {
-  const { data, error } = useLoad<HistoryView>(morning.history)
+  const { data, error, reload } = useLoad<HistoryView>(morning.history)
+  const { busy, notice, run } = useAction(reload)
+  const [filter, setFilter] = useState("")
+  const [statusFilter, setStatusFilter] = useState("")
+  const rows = [...(data?.tracker ?? [])].reverse().filter((r) => {
+    if (statusFilter && r["status"] !== statusFilter) return false
+    const q = filter.trim().toLowerCase()
+    return q === "" || `${r["company"] ?? ""} ${r["role"] ?? ""}`.toLowerCase().includes(q)
+  })
+  const setRowStatus = (r: Record<string, string>, status: string) =>
+    run(`status:${r["folder"]}`, async () => {
+      await morning.setTrackerStatus(r["folder"] ?? "", status)
+      return { tone: "info", title: "Tracker updated", text: `${r["company"] ?? r["folder"]}: ${r["status"]} → ${status}` }
+    })
   const invites = data?.replies.filter((r) => r.class === "interview-invite") ?? []
   return (
     <div className="flex flex-col gap-6">
@@ -831,6 +869,25 @@ export function HistoryPage() {
             {data.tracker.length === 0 && !data.trackerError ? (
               <Nothing icon={HistoryIcon} title="No applications yet" text="Rows of your tracker appear here." />
             ) : null}
+            <NoticeAlert notice={notice} />
+            {data.tracker.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                <Input className="max-w-64" placeholder="Search company or role" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                <select
+                  aria-label="Show status"
+                  className="h-9 rounded-md border bg-transparent px-2 text-sm"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  {[...new Set(data.tracker.map((r) => r["status"] ?? ""))].filter(Boolean).sort().map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             {data.tracker.length > 0 ? (
               <div className="rounded-lg border">
                 <Table>
@@ -843,12 +900,12 @@ export function HistoryPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {[...data.tracker].reverse().map((r, i) => (
+                    {rows.map((r, i) => (
                       <TableRow key={`${r["folder"] ?? ""}-${i}`}>
                         <TableCell>{r["company"]}</TableCell>
-                        <TableCell className="max-w-64 truncate">{r["role"]}</TableCell>
+                        <TableCell className="max-w-64 truncate" title={r["notes"] || undefined}>{r["role"]}</TableCell>
                         <TableCell>
-                          <Badge variant={r["status"] === "Interviewing" || r["status"] === "Offer" ? "default" : "outline"}>{r["status"]}</Badge>
+                          <StatusPicker row={r} statuses={data.statuses} busy={busy !== null} onSet={(status) => void setRowStatus(r, status)} />
                         </TableCell>
                         <TableCell className="text-muted-foreground">{r["channel"]}</TableCell>
                       </TableRow>
