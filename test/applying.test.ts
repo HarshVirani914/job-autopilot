@@ -470,6 +470,24 @@ describe("flagging", () => {
     assert.match(row?.notes ?? "", /driving licence/);
   });
 
+  test("applying cannot be completed while a job is still applying or a released job waits", async (t) => {
+    await applying(t);
+    const { handed } = await applyingTo(OPEN);
+    assert.ok(handed.job);
+    refused(await kit.h.call("complete_phase", { phase: "applying" }), new RegExp(`${handed.job.id} are still applying: finish each .* or flag_job it`));
+    await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "stuck on the uploader" });
+    const waiting = [...(await kit.jobs()).values()].filter((j) => j.state === "released");
+    if (waiting.length > 0) {
+      refused(await kit.h.call("complete_phase", { phase: "applying" }), /released job\(s\) are still waiting to be applied to/);
+      for (;;) {
+        const h = await next();
+        if (!h.job) break;
+        await kit.ok("flag_job", { agent: "browser", job_id: h.job.id, kind: "error", detail: "not this test's job" });
+      }
+    }
+    await kit.ok("complete_phase", { phase: "applying" });
+  });
+
   test("a flag saves the page, the screenshot and the form progress", async (t) => {
     await applying(t);
     const { handed } = await applyingTo("1003");

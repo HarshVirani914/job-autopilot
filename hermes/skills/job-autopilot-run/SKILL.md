@@ -374,7 +374,9 @@ Moving around a page:
    apply-by-hand), a required question nothing you were given answers (step 4), a page you
    do not understand, an error) is `flag_job` with the `kind` and `detail`, then the next
    job, leaving its tab open. Never solve a CAPTCHA, never invent a fact, never click
-   around to find out.
+   around to find out. Never leave a job applying: one you cannot finish (an uploader
+   that refuses the file, a step you cannot pass) is flagged, so the next job can start;
+   `complete_phase` applying is refused while a job is applying or a released job waits.
 8. On LinkedIn, XING, StepStone and Indeed call `use_site` before every job-page view and
    open the page only when allowed (`ready_to_submit` counts applications on a board's own
    form or LinkedIn's Easy Apply, 5 a night there); at the first warning, unusual-activity
@@ -384,7 +386,10 @@ Moving around a page:
 
 ## 5. Report
 
-Call `get_status` and write Harsh a short summary in the chat: submitted (with dry-run
+First wait about five minutes after the last Submit, then call `classify_replies`: a
+confirmation mail for a job flagged after its Submit click (or one Harsh sent himself)
+records it as submitted, so it leaves his queue (listed under `confirmed`). Then call
+`get_status` and write Harsh a short summary in the chat: submitted (with dry-run
 noted), queued for him with the reasons, flagged jobs with their reasons, failures, and
 anything you could not do. Then `complete_phase` with `phase` reporting. The run's summary
 file is written when it ends; when Harsh asks about a night later, read it with

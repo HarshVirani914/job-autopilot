@@ -37,6 +37,8 @@ export interface Classification {
   replies: Reply[];
   /** Replies whose tracker write failed earlier and was tried again. */
   retried: Reply[];
+  /** Jobs recorded as submitted by this call: a confirmation arrived for one not proven before. */
+  confirmed: { runId: string; jobId: string; company: string; tracker: "set" | "failed"; error: string | null }[];
   /** Mailboxes that could not be read (the reserve or Harsh's own address, when Mailflare does not allow it). */
   unreadable: string[];
 }
@@ -45,9 +47,13 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const now = deps.now();
   const retried = retryTrackerWrites(store, deps);
   const earliest = new Date(now.getTime() - REPLY_WINDOW_DAYS * 86_400_000);
-  const sent = store.sentApplications().filter((a) => new Date(a.submittedAt) >= earliest);
+  const submitted = store.sentApplications().filter((a) => new Date(a.submittedAt) >= earliest);
+  // Applications that may have gone out without proof (flagged after Submit, sent by
+  // Harsh, or left applying): their confirmation mail records them as submitted.
+  const unproven = store.unprovenApplications().filter((a) => new Date(a.submittedAt) >= earliest);
+  const sent = [...submitted, ...unproven].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const first = sent[0];
-  if (!first) return { opened: 0, replies: [], retried, unreadable: [] };
+  if (!first) return { opened: 0, replies: [], retried, unreadable: [], confirmed: [] };
   if (!deps.mail) throw new AccountsError("Mailflare is not configured (MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY).");
 
   const senders = new Map(sent.map((a) => [key(a), atsSenders(deps, a.system)]));
@@ -69,8 +75,36 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   }
   mails.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
 
-  const replies = mails.map((mail) => record(store, deps, sent, senders, mail));
-  return { opened: mails.length, replies, retried, unreadable };
+  const confirmed: Classification["confirmed"] = [];
+  const pending = new Set(unproven.map(key));
+  const confirm = (app: SentApplication, mail: { id: string; from: string; receivedAt: string; subject: string }): void => {
+    pending.delete(key(app));
+    store.confirmSubmittedByMail(app.runId, app.jobId, mail);
+    const error = app.folder === null ? "no tracker folder is recorded for the application" : setStatus(deps.applying.tracker, app.folder, "Submitted");
+    confirmed.push({ runId: app.runId, jobId: app.jobId, company: app.company, tracker: error === null ? "set" : "failed", error });
+  };
+  // A confirmation read earlier that matched no application then: its sender alone (the
+  // company's tenant on the system, or a domain carrying its name) can tie it to exactly
+  // one unproven application now. Its text is not kept, so nothing else is read.
+  for (const reply of store.replies()) {
+    if (reply.class !== "confirmation" || reply.jobId !== null) continue;
+    const fits = unproven.filter(
+      (a) => pending.has(key(a)) && a.submittedAt <= reply.receivedAt && (senderIsTenant(reply.from, a.applyUrl) || domainNamesCompany(reply.from, a.company)),
+    );
+    const only = fits.length === 1 ? fits[0] : undefined;
+    if (!only) continue;
+    store.setReplyApplication(reply.id, only);
+    confirm(only, { id: reply.id, from: reply.from, receivedAt: reply.receivedAt, subject: "" });
+  }
+  const replies = mails.map((mail) => {
+    const reply = record(store, deps, sent, senders, mail, pending);
+    const app = sent.find((a) => a.runId === reply.runId && a.jobId === reply.jobId);
+    if (app && reply.class === "confirmation" && pending.has(key(app))) {
+      confirm(app, { id: mail.id, from: mail.from, receivedAt: mail.receivedAt, subject: mail.subject });
+    }
+    return reply;
+  });
+  return { opened: mails.length, replies, retried, unreadable, confirmed };
 }
 
 const key = (a: SentApplication): string => `${a.runId}/${a.jobId}`;
@@ -108,6 +142,8 @@ export interface PendingApplication {
   system: string;
   company: string;
   role: string;
+  /** The application's apply URL; its host's first label is the company's tenant on the system. */
+  applyUrl: string;
 }
 
 /**
@@ -133,7 +169,13 @@ export async function findConfirmation(store: RunStore, deps: RepliesDeps, app: 
       continue;
     }
     for (const mail of mails) {
-      const named = domainNamesCompany(mail.from, app.company) || (core.length >= 3 && nameCore(`${mail.subject} ${mail.text}`).includes(core));
+      const text = nameCore(`${mail.subject} ${mail.text}`);
+      const lead = leadingWord(app.company);
+      const named =
+        domainNamesCompany(mail.from, app.company) ||
+        (core.length >= 3 && text.includes(core)) ||
+        (lead !== null && text.includes(lead)) ||
+        senderIsTenant(mail.from, app.applyUrl);
       if (!named || classifyReply(mail.subject, mail.text).class !== "confirmation") continue;
       store.addReply({
         id: mail.id,
@@ -154,14 +196,22 @@ export async function findConfirmation(store: RunStore, deps: RepliesDeps, app: 
   return null;
 }
 
-function record(store: RunStore, deps: RepliesDeps, sent: SentApplication[], senders: Map<string, string[]>, mail: Mail): Reply {
+function record(
+  store: RunStore,
+  deps: RepliesDeps,
+  sent: SentApplication[],
+  senders: Map<string, string[]>,
+  mail: Mail,
+  unproven: Set<string> = new Set(),
+): Reply {
   const { class: kind, conflict } = classifyReply(mail.subject, mail.text);
   const match = matchApplication(sent, senders, mail);
   const app = match.app;
   const status: ReplyStatus | null = kind === "rejection" ? "Rejected" : kind === "interview-invite" ? "Interviewing" : null;
 
   let tracker: ReplyTracker = { status: "none", to: null, error: null };
-  if (app && status && isLatestStatusReply(store, app, mail.receivedAt)) tracker = writeStatus(deps, app, status);
+  // A reply to an application not proven submitted yet decides no tracker status: only its confirmation records it.
+  if (app && status && !unproven.has(key(app)) && isLatestStatusReply(store, app, mail.receivedAt)) tracker = writeStatus(deps, app, status);
 
   let screenshotDeleted = false;
   if (app && kind === "confirmation" && app.screenshot) screenshotDeleted = deleteScreenshot(store, deps, app);
@@ -237,12 +287,43 @@ export function nameCore(name: string): string {
     .replace(/[^a-z0-9]+/g, "");
 }
 
-/** Whether the sender's domain, without its top-level domain, holds the company's name (at least 4 characters). */
+/**
+ * Whether the sender's domain, without its top-level domain, holds the company's name (at
+ * least 4 characters) or its first distinctive word (citema.de for citema systems,
+ * hoppecke.com for HOPPECKE Batterien).
+ */
 function domainNamesCompany(address: string, company: string): boolean {
   const core = nameCore(company);
-  if (core.length < 4) return false;
-  const labels = address.slice(address.lastIndexOf("@") + 1).split(".");
-  return labels.slice(0, -1).join("").replace(/[^a-z0-9]/g, "").includes(core);
+  const labels = address.slice(address.lastIndexOf("@") + 1).toLowerCase().split(".");
+  const domain = labels.slice(0, -1).join("").replace(/[^a-z0-9]/g, "");
+  if (core.length >= 4 && domain.includes(core)) return true;
+  const lead = leadingWord(company);
+  return lead !== null && domain.includes(lead);
+}
+
+/** Words of a company name that say nothing about which company it is. */
+const GENERIC_WORDS = new Set(["gruppe", "group", "holding", "services", "service", "systems", "system", "versicherungsgruppe", "institut", "deutschland", "germany", "werner", "the", "der", "die", "das"]);
+
+/** The company name's first distinctive word (at least 5 letters), or null. */
+function leadingWord(company: string): string | null {
+  for (const word of company.split(/[\s&,.\-/()]+/)) {
+    const core = nameCore(word);
+    if (core.length >= 5 && !GENERIC_WORDS.has(core)) return core;
+  }
+  return null;
+}
+
+/** Whether the sender's local part or domain is the company's tenant: the first label of the apply URL's host. */
+function senderIsTenant(address: string, applyUrl: string): boolean {
+  let tenant = "";
+  try {
+    tenant = new URL(applyUrl).hostname.split(".")[0]?.toLowerCase() ?? "";
+  } catch {
+    return false;
+  }
+  if (tenant.length < 4 || ["www", "jobs", "careers", "career", "karriere", "apply", "boards", "job-boards"].includes(tenant)) return false;
+  const [local = "", domain = ""] = address.toLowerCase().split("@");
+  return local === tenant || domain.split(".").includes(tenant);
 }
 
 /**
@@ -260,8 +341,14 @@ function matchApplication(
   const fits = sent.filter((a) => {
     if (a.submittedAt > mail.receivedAt) return false;
     if (domainNamesCompany(mail.from, a.company)) return true;
+    if (!fromSender(senders.get(key(a)) ?? [], mail.from)) return false;
+    // A system's mail for this company: it names the company, or its first distinctive
+    // word (Turck for Werner Turck GmbH & Co. KG, Vossloh for Vossloh Rail Services GmbH),
+    // or comes from the company's own tenant of the system (turck@myworkday.com for
+    // turck.wd3.myworkdayjobs.com). Several fits are narrowed by the role below.
     const core = nameCore(a.company);
-    return fromSender(senders.get(key(a)) ?? [], mail.from) && core.length >= 3 && text.includes(core);
+    const lead = leadingWord(a.company);
+    return (core.length >= 3 && text.includes(core)) || (lead !== null && text.includes(lead)) || senderIsTenant(mail.from, a.applyUrl);
   });
   if (fits.length <= 1) return { app: fits[0] ?? null, ambiguous: false };
   const named = fits.filter((a) => {

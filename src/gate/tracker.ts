@@ -62,8 +62,8 @@ export function writeApplication(script: TrackerScript, app: QueuedApplication, 
 /** The tracker statuses a reply from the employer sets. */
 export type ReplyStatus = "Rejected" | "Interviewing";
 
-/** The statuses `set` writes: a reply from the employer, or Harsh skipping a queued job. */
-export type SetStatus = ReplyStatus | "Skipped";
+/** The statuses `set` writes: a reply from the employer, Harsh skipping a queued job, or a confirmation mail proving a submission. */
+export type SetStatus = ReplyStatus | "Skipped" | "Submitted";
 
 /**
  * Sets an application's status through the tracker script (`set <folder> <Status>`),

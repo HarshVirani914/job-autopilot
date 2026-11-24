@@ -29,7 +29,7 @@ import { DocumentsError, LANGUAGES } from "../documents/config.ts";
 import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../documents/staging.ts";
 import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
 import { registerAnswerTools } from "../answers/tools.ts";
-import { defaultApplyingConfig, held, type ApplyingConfig } from "../applying/apply.ts";
+import { defaultApplyingConfig, held, unfinishedApplying, type ApplyingConfig } from "../applying/apply.ts";
 import { registerApplyingTools, registerRouteTools } from "../applying/tools.ts";
 import { routeNeeded, routesPending } from "../applying/route.ts";
 import { registerBoardTools } from "../boards/tools.ts";
@@ -469,6 +469,19 @@ export function createPipelineServer(
             `${routesPending(store)} selected job(s) still need their application page found: ask next_route and follow each one until it says selection is complete.`,
           );
         }
+        if (phase === "applying" && open?.phase === "applying" && open.status === "running") {
+          const left = unfinishedApplying(store, applyingDeps);
+          if (left.applying.length > 0) {
+            throw new StateError(
+              `Job(s) ${left.applying.join(", ")} are still applying: finish each (ready_to_submit and record_submission) or flag_job it for Harsh with what blocks it, then ask next_application again. Applying is complete only when next_application gives no job and no wait.`,
+            );
+          }
+          if (left.released.length > 0) {
+            throw new StateError(
+              `${left.released.length} released job(s) are still waiting to be applied to (${left.released.join(", ")}): ask next_application and apply to each, until it gives no job and no wait.`,
+            );
+          }
+        }
         if (phase === "discovery" && open && background.reading(open.id)) {
           throw new StateError(
             `Discovery of run ${open.id} is still reading in the background (get_discovery); wait for it to finish, or stop_run.`,
@@ -884,7 +897,7 @@ export function createPipelineServer(
       const mail = await findConfirmation(
         store,
         accountsDeps,
-        { runId: run.id, jobId, system: app.system, company: job.company ?? "", role: job.title ?? "" },
+        { runId: run.id, jobId, system: app.system, company: job.company ?? "", role: job.title ?? "", applyUrl: app.applyUrl },
         since,
       );
       return mail && { id: mail.id, from: mail.from, receivedAt: mail.receivedAt, subject: mail.subject };
