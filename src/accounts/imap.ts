@@ -28,7 +28,7 @@ export interface Envelope {
 
 /** The few IMAP operations the reader needs: the seam the tests fake. */
 export interface ImapSession {
-  /** The folders read: the inbox and, when the server marks one, the junk folder. */
+  /** The folders read: the inbox and, when the server marks them, the junk and trash folders. */
   folders(): Promise<string[]>;
   /** Opens a folder read-only; its UIDVALIDITY keeps the mail ids stable. */
   open(folder: string): Promise<{ uidValidity: string; close(): void }>;
@@ -108,8 +108,10 @@ async function imapflowSession(s: ImapSettings): Promise<ImapSession> {
   await client.connect();
   return {
     async folders() {
-      const junk = (await client.list()).find((f) => f.specialUse === "\\Junk");
-      return junk ? ["INBOX", junk.path] : ["INBOX"];
+      // A mail filter may move portal mail out of the inbox: junk and trash are read too.
+      const list = await client.list();
+      const special = ["\\Junk", "\\Trash"].map((use) => list.find((f) => f.specialUse === use)?.path);
+      return ["INBOX", ...special.filter((p): p is string => Boolean(p))];
     },
     async open(folder) {
       const lock = await client.getMailboxLock(folder, { readOnly: true });
