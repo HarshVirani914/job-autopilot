@@ -47,6 +47,7 @@ describe("run control tools", () => {
     assert.deepEqual(await h.listTools(), [
       "account_outcome",
       "add_cover_letter",
+      "build_application",
       "check_board_listings",
       "classify_landing",
       "classify_replies",

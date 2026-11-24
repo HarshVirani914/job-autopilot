@@ -129,10 +129,12 @@ With the job `next_job` gave you (its posting text, folder and intake answers):
    takes no letter.
 2. `run_cv` with `command` fit. Fix a front-matter error with `record_job_posting`.
 3. `record_fit`: a judgement for every "needs judgement" row, the `verdict` and `reason`.
-4. `run_cv` select, then check-truth, build and ats-check, in that order. When the
-   library has no sentence for a must-have you can back with a story card or the profile,
-   `propose_provisional` with the `item` (mark `critical` true for any new number, skill,
-   company claim, letter opening or German text) and run select again.
+4. `build_application`: it runs select, check-truth, build and ats-check in that order
+   and stops at the first that fails, giving that command's output (`failed`, `steps`)
+   and check-truth's report. When the library has no sentence for a must-have you can
+   back with a story card or the profile, `propose_provisional` with the `item` (mark
+   `critical` true for any new number, skill, company claim, letter opening or German
+   text) and call `build_application` again. Use `run_cv` only to rerun one command.
 5. `finish_draft` with `outcome` drafted when every command passed, or failed with the
    `reason`. A failing command is a result to act on or report, never a reason to edit
    files yourself.
