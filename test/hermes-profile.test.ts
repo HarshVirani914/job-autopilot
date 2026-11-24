@@ -82,7 +82,7 @@ const BUNDLES = ["all", "*", "hermes-cli", "hermes-api-server", "hermes-acp", "c
 test("the job profile turns off every built-in browser, computer-use and host-acting toolset", () => {
   const disabled = job["agent"]["disabled_toolsets"] as string[];
   for (const name of HOST_ACTING) assert.ok(disabled.includes(name), `${name} is in agent.disabled_toolsets`);
-  assert.equal(job["agent"]["reasoning_effort"], "high");
+  assert.equal(job["agent"]["reasoning_effort"], "xhigh");
   assert.equal(job["delegation"]["max_iterations"], 1000);
   // While LISA is down a model call keeps being retried, with growing waits, instead of ending the agent's turn.
   assert.equal(job["agent"]["api_max_retries"], 3);
