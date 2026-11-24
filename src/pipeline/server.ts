@@ -89,15 +89,16 @@ const statusOutput = {
     z.object({
       id: z.string(),
       state: z.enum(JOB_STATES),
-      updatedAt: z.string(),
+      updatedAt: z.string().optional(),
       reason: z.string().nullable(),
       title: z.string().nullable(),
       company: z.string().nullable(),
-      location: z.string().nullable(),
-      postedAt: z.string().nullable(),
-      firstSeen: z.string().nullable(),
-      lastSeen: z.string().nullable(),
-      change: z.enum(["new", "changed", "unchanged"]).nullable(),
+      // The fields below come only with detail true.
+      location: z.string().nullable().optional(),
+      postedAt: z.string().nullable().optional(),
+      firstSeen: z.string().nullable().optional(),
+      lastSeen: z.string().nullable().optional(),
+      change: z.enum(["new", "changed", "unchanged"]).nullable().optional(),
       score: z.number().nullable(),
       scoreBreakdown: z
         .object({
@@ -113,7 +114,8 @@ const statusOutput = {
             evidence: z.string().nullable(),
           }),
         })
-        .nullable(),
+        .nullable()
+        .optional(),
       sources: z.array(
         z.object({
           id: z.string(),
@@ -123,7 +125,8 @@ const statusOutput = {
           applyUrl: z.string(),
           removed: z.boolean(),
         }),
-      ),
+      )
+        .optional(),
     }),
   ),
 };
@@ -412,12 +415,12 @@ export function createPipelineServer(
     {
       title: "Get status",
       description:
-        "Read the latest run (phase, status, dry-run flag) and the state of each of its jobs. run is null when no run was ever started. jobCounts always counts every state; with states, jobs lists only the jobs in those states (a short read for a loop that polls).",
-      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional() },
+        "Read the latest run (phase, status, dry-run flag) and its jobs. run is null when no run was ever started. jobCounts always counts every state. jobs lists each job's id, state, title, company, score and reason; without states it leaves out the discovered and filtered ones (thousands, counted in jobCounts), with states only the jobs in those states. detail true adds each job's location, dates, score breakdown and sources (long: use it only to inspect a few jobs, with states).",
+      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional(), detail: z.boolean().optional() },
       outputSchema: statusOutput,
       annotations: { readOnlyHint: true },
     },
-    ({ states }) => guarded(() => statusResult(store, states)),
+    ({ states, detail }) => guarded(() => statusResult(store, states, detail ?? false)),
   );
 
   server.registerTool(
@@ -1040,12 +1043,24 @@ function runResult(run: Run): CallToolResult {
   return result({ run });
 }
 
-function statusResult(store: RunStore, states?: readonly JobState[]): CallToolResult {
+/** The states a bare get_status leaves out of its job list: every posting read, counted only. */
+const UNLISTED_STATES: readonly JobState[] = ["discovered", "filtered"];
+
+/**
+ * The run and its jobs. The agent polls this many times a night and every answer stays in
+ * its context, so by default each job is a short line and the thousands of discovered and
+ * filtered postings are only counted; detail gives the whole record.
+ */
+function statusResult(store: RunStore, states?: readonly JobState[], detail = false): CallToolResult {
   const run = store.latestRun() ?? null;
   const jobs = run ? store.jobs(run.id) : [];
   const jobCounts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
   for (const job of jobs) jobCounts[job.state] += 1;
-  return result({ run, jobCounts, jobs: states ? jobs.filter((j) => states.includes(j.state)) : jobs });
+  const listed = jobs.filter((j) => (states ? states.includes(j.state) : !UNLISTED_STATES.includes(j.state)));
+  const shown = detail
+    ? listed
+    : listed.map((j) => ({ id: j.id, state: j.state, title: j.title, company: j.company, score: j.score, reason: j.reason }));
+  return result({ run, jobCounts, jobs: shown });
 }
 
 function result(structuredContent: Record<string, unknown>): CallToolResult {
