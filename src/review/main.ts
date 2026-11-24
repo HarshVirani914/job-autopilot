@@ -82,8 +82,6 @@ const server = createReviewServer({
     resumesDir,
     trackerPath: data.trackerPath,
     answersPath: env["AUTOPILOT_ANSWERS"] ?? "answers.yml",
-    node: process.execPath,
-    timeoutMs: 60_000,
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
   // The vault key is read from the Keychain each time Harsh opens the Vault page

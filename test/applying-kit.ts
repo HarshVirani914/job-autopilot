@@ -2,10 +2,10 @@
 // (every job released) up to phase applying, and short ways to play the browser agent.
 
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -280,4 +280,18 @@ export async function submitForm(handed: Handed): Promise<{ url: string; page: s
   const url = new URL(location, handed.job.applyUrl).toString();
   const page = await (await fetch(url)).text();
   return { url, page };
+}
+
+/**
+ * Makes the tracker in `dataDir` read-only, so the next tracker write fails, and
+ * returns what undoes it. The file is created (empty) when it does not exist yet.
+ */
+export function lockTracker(dataDir: string): () => void {
+  const file = join(dataDir, "applications", "tracker.yml");
+  mkdirSync(dirname(file), { recursive: true });
+  if (!existsSync(file)) writeFileSync(file, "[]\n");
+  chmodSync(file, 0o444);
+  return () => {
+    if (existsSync(file)) chmodSync(file, 0o644);
+  };
 }

@@ -8,7 +8,6 @@
 // not opened here: the review server never holds its key, and the UI shows how to open
 // it on the Mac (scripts/autopilot.sh vault).
 
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +15,7 @@ import { join } from "node:path";
 import { parse, parseDocument, isMap, isSeq } from "yaml";
 
 import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
+import { promote, reject } from "../cv/provisional.ts";
 import { setStatus, TRACKER_STATUSES, type TrackerStatus } from "../gate/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 
@@ -25,8 +25,6 @@ export interface MorningConfig {
   /** Harsh's tracker file (applications/tracker.yml), read only; null when not mounted. */
   trackerPath: string | null;
   answersPath: string;
-  node: string;
-  timeoutMs: number;
 }
 
 /** A request the morning review refuses; `status` is the HTTP status. */
@@ -91,31 +89,32 @@ export interface ProvisionalDecisionInput {
   de?: string;
 }
 
-/** Approves (with optional edits) or rejects an item through `node cv/provisional.mjs`. */
+/** Approves (with optional edits) or rejects an item (src/cv/provisional.ts). */
 export function decideProvisional(store: RunStore, cfg: MorningConfig, id: string, input: ProvisionalDecisionInput): { output: string } {
   const item = provisionalItems(store, cfg).find((i) => i.id === id);
   if (!item) throw new ReviewError(404, `No provisional item ${id}.`);
-  const args = [join("cv", "provisional.mjs"), input.action, id];
-  let edited = false;
+  const edits: { en?: string; de?: string } = {};
   if (input.action === "approve") {
     for (const lang of ["en", "de"] as const) {
       const text = input[lang];
       if (text === undefined) continue;
       const trimmed = text.trim();
       if (trimmed === "") throw new ReviewError(400, `The ${lang.toUpperCase()} text is empty.`);
-      // The promote command reads a value starting with "-" as its next flag.
-      if (trimmed.startsWith("-")) throw new ReviewError(400, `The ${lang.toUpperCase()} text may not start with "-".`);
-      if (trimmed !== (item[lang] ?? "").trim()) {
-        args.push(`--${lang}`, trimmed);
-        edited = true;
-      }
+      if (trimmed !== (item[lang] ?? "").trim()) edits[lang] = trimmed;
     }
   }
-  const r = spawnSync(cfg.node, args, { cwd: cfg.resumesDir ?? undefined, encoding: "utf8", timeout: cfg.timeoutMs });
-  const output = (r.error ? r.error.message : `${r.stdout ?? ""}${r.stderr ?? ""}`).trim();
-  const ok = !r.error && r.status === 0;
+  const edited = Object.keys(edits).length > 0;
+  const libraryDir = join(cfg.resumesDir as string, "library");
+  let output: string;
+  let ok = true;
+  try {
+    output = input.action === "approve" ? `✓ ${id} approved → ${promote(libraryDir, id, edits)}` : (reject(libraryDir, id), `✓ ${id} rejected`);
+  } catch (err) {
+    ok = false;
+    output = (err as Error).message;
+  }
   store.addProvisionalDecision({ itemId: id, decision: input.action, edited, ok, output });
-  if (!ok) throw new ReviewError(502, `cv/provisional.mjs ${input.action} failed: ${output || `exit ${String(r.status ?? r.signal)}`}`);
+  if (!ok) throw new ReviewError(502, `provisional ${input.action} failed: ${output}`);
   return { output };
 }
 
@@ -171,7 +170,7 @@ export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string,
   // retried. A dry run never wrote a row, and a job without a draft has no folder.
   if (decision === "skipped" && !view.dryRun && view.folder) {
     if (!cfg.resumesDir) throw new ReviewError(503, "The review server has no Resumes repository (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
-    const failure = setStatus({ resumesDir: cfg.resumesDir, node: cfg.node, timeoutMs: cfg.timeoutMs }, view.folder, "Skipped");
+    const failure = setStatus({ resumesDir: cfg.resumesDir }, view.folder, "Skipped");
     if (failure) throw new ReviewError(502, `The job was not skipped: the tracker could not be set to Skipped (${failure}).`);
   }
   try {
@@ -365,7 +364,7 @@ export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Reco
   const row = before.tracker.find((r) => r["folder"] === folder);
   if (!row) throw new ReviewError(404, `The tracker has no row for ${folder}.`);
   if (row["status"] !== status) {
-    const failure = setStatus({ resumesDir: cfg.resumesDir, node: cfg.node, timeoutMs: cfg.timeoutMs }, folder, status as TrackerStatus);
+    const failure = setStatus({ resumesDir: cfg.resumesDir }, folder, status as TrackerStatus);
     if (failure) throw new ReviewError(502, `The tracker could not be set to ${status}: ${failure}`);
   }
   return history(store, cfg);

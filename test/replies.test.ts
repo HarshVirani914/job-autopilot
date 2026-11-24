@@ -14,7 +14,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { parse } from "yaml";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, submitForm, tempDir, type Handed } from "./applying-kit.ts";
+import { applyingRun, lockTracker, submitForm, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { FakeMailflare } from "./fake-mailflare.ts";
 import { startReviewUi } from "./review-kit.ts";
@@ -372,19 +372,16 @@ describe("classify_replies", () => {
   test("a failed tracker write is recorded and tried again by the next call", async (t) => {
     const run = await submittedJob(t);
     mailAt(30, RECRUITER, "Interview invitation", "We would like to invite you to an interview.");
-    kit.h.env = { ...kit.h.env, FAKE_CV_FAIL: "tracker" };
-    await kit.h.restart();
+    const unlock = lockTracker(run.resumes);
     const failed = await classify();
     assert.deepEqual(
       failed.replies.map((r) => [r.class, r.tracker.status, r.tracker.to]),
       [["interview-invite", "failed", "Interviewing"]],
     );
-    assert.match(failed.replies[0]?.tracker.error ?? "", /fake tracker failure/);
+    assert.match(failed.replies[0]?.tracker.error ?? "", /EACCES/);
     assert.equal(trackerRow(run.resumes)?.status, "Submitted");
 
-    const { FAKE_CV_FAIL: _removed, ...env } = kit.h.env;
-    kit.h.env = env;
-    await kit.h.restart();
+    unlock();
     const retried = await classify();
     assert.equal(retried.opened, 0, "the mail is not read again to retry the write");
     assert.deepEqual(

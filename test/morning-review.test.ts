@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
@@ -21,7 +21,7 @@ import { generateX25519Identity } from "age-encryption";
 import { Vault } from "../src/accounts/vault.ts";
 import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, lockTracker, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
 
@@ -450,17 +450,18 @@ describe("an approval for a job that is already over", () => {
   });
 });
 
-describe("skipping a queued job when the tracker script fails", () => {
+describe("skipping a queued job when the tracker write fails", () => {
   test("the API answers with the tracker error and the job stays undecided", async (t) => {
-    const n = await night(t, { jobs: 1, queued: 1, reviewEnv: { FAKE_CV_FAIL: "tracker" } });
+    const n = await night(t, { jobs: 1, queued: 1 });
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
+    t.after(lockTracker(n.resumes));
     type Item = { id: string; folder: string | null; decision: string | null };
     const [job] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
     assert.ok(job);
     const res = await n.review.post(`/api/queued/${encodeURIComponent(job.id)}/skip`);
     assert.equal(res.status, 502, JSON.stringify(res.data));
-    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*fake tracker failure/s);
+    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*EACCES/s);
     const [after] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
     assert.equal(after?.decision, null, "an unrecorded Skip can be retried");
     const rows = parse(readFileSync(join(n.resumes, "applications", "tracker.yml"), "utf8")) as { folder: string; status: string }[];
@@ -531,7 +532,7 @@ describe("provisional text", () => {
     writeFileSync(join(resumes, "library", "provisional.yml"), `items:\n${items.map((i) => `  - ${JSON.stringify(i)}`).join("\n")}\n`);
   }
 
-  test("approve (edited) and reject run the Resumes promote command; failures are reported and change nothing", async (t) => {
+  test("approve (edited) moves the item into the library, reject drops it; failures are reported and change nothing", async (t) => {
     const n = await night(t);
     seed(n.resumes, ["tb-alpha", "tb-beta", "tb-gamma"]);
     type Item = { id: string; en: string | null; forApp: string | null };
@@ -546,24 +547,24 @@ describe("provisional text", () => {
     assert.equal(approved.status, 200, JSON.stringify(approved.data));
     assert.match(String(approved.data["output"]), /tb-alpha approved/);
     assert.equal((await n.review.post("/api/provisional/tb-beta", { action: "reject" })).status, 200);
-    const promoted = parse(readFileSync(join(n.resumes, "library", "promoted.yml"), "utf8")) as { id: string; en: string; approved: boolean }[];
-    assert.deepEqual(promoted.map((p) => [p.id, p.en, p.approved]), [["tb-alpha", "Built the alpha data pipeline.", true]]);
+    const bullets = (parse(readFileSync(join(n.resumes, "library", "bullets", "techstaunch.yml"), "utf8")) as { bullets: { id: string; en: string; approved: boolean }[] }).bullets;
+    assert.deepEqual(bullets.filter((b) => b.id.startsWith("tb-")).map((p) => [p.id, p.en, p.approved]), [["tb-alpha", "Built the alpha data pipeline.", true]]);
     assert.deepEqual((await n.review.json<{ items: Item[] }>("/api/provisional")).items.map((i) => i.id), ["tb-gamma"]);
 
     assert.equal((await n.review.post("/api/provisional/tb-alpha", { action: "approve" })).status, 404);
     assert.equal((await n.review.post("/api/provisional/tb-gamma", { action: "maybe" })).status, 400);
-    assert.equal((await n.review.post("/api/provisional/tb-gamma", { action: "approve", en: "--de x" })).status, 400);
+    assert.equal((await n.review.post("/api/provisional/tb-gamma", { action: "approve", en: "  " })).status, 400);
 
-    // The promote command failing: reported, the item stays.
-    const failing = await startReviewUi(t, {
-      AUTOPILOT_STATE_DB: kit.h.dbPath,
-      AUTOPILOT_RESUMES: n.resumes,
-      AUTOPILOT_ANSWERS: n.answers,
-      FAKE_CV_FAIL: "provisional",
-    });
-    const res = await failing.post("/api/provisional/tb-gamma", { action: "approve" });
+    // Promoting failing (provisional.yml cannot be written): reported, the item stays and
+    // the library is left as it was.
+    const provisional = join(n.resumes, "library", "provisional.yml");
+    const library = readFileSync(join(n.resumes, "library", "bullets", "techstaunch.yml"), "utf8");
+    chmodSync(provisional, 0o444);
+    const res = await n.review.post("/api/provisional/tb-gamma", { action: "approve" });
+    chmodSync(provisional, 0o644);
     assert.equal(res.status, 502);
-    assert.match(String(res.data["error"]), /fake provisional failure/);
+    assert.match(String(res.data["error"]), /provisional approve failed: EACCES/);
+    assert.equal(readFileSync(join(n.resumes, "library", "bullets", "techstaunch.yml"), "utf8"), library);
     assert.deepEqual((await n.review.json<{ items: Item[] }>("/api/provisional")).items.map((i) => i.id), ["tb-gamma"]);
 
     const history = await n.review.json<{ provisional: { itemId: string; decision: string; edited: boolean; ok: boolean }[] }>("/api/history");

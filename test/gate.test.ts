@@ -14,6 +14,7 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 
 import { parse } from "yaml";
 
+import { lockTracker } from "./applying-kit.ts";
 import { DiscoveryKit } from "./discovery-kit.ts";
 import type { ToolResult } from "./harness.ts";
 
@@ -227,7 +228,7 @@ describe("gate_jobs", () => {
     ]);
   });
 
-  test("writes a queued job to the tracker as Queued with channel autopilot through the tracker script", async (t) => {
+  test("writes a queued job to the tracker as Queued with channel autopilot", async (t) => {
     const resumes = await tailoring(t, { limit: 2 });
     const queued = await draft("agent-1", { verdict: "skip" });
     await draft("agent-2");
@@ -238,6 +239,7 @@ describe("gate_jobs", () => {
       [["queued", "written"], ["released", null]],
     );
     const fm = (await kit.ok("get_draft", { job_id: queued.id }))["draft"] as { frontMatter: Record<string, string> };
+    const today = new Date().toISOString().slice(0, 10);
     assert.deepEqual(tracker(resumes), [
       {
         company: fm.frontMatter["company"],
@@ -246,6 +248,9 @@ describe("gate_jobs", () => {
         source_url: fm.frontMatter["url"],
         status: "Queued",
         verdict: "skip",
+        date_added: today,
+        date_status_changed: today,
+        archived: false,
         channel: "autopilot",
         notes: "Queued by autopilot: fit verdict skip: Python and team work covered.",
       },
@@ -262,19 +267,19 @@ describe("gate_jobs", () => {
     assert.deepEqual(tracker(resumes), []);
   });
 
-  test("when the tracker script fails the job stays drafted, and the next call queues it", async (t) => {
-    const resumes = await tailoring(t, { env: { FAKE_CV_FAIL: "tracker" } });
+  test("when the tracker write fails the job stays drafted, and the next call queues it", async (t) => {
+    const resumes = await tailoring(t);
     const job = await draft("agent-1", { verdict: "skip" });
+    const unlock = lockTracker(resumes);
 
     const failed = await gateOne();
     assert.equal(failed.state, "drafted");
     assert.equal(failed.tracker, null);
-    assert.match(failed.error ?? "", /tracker add exited with 1: ✗ fake tracker failure/);
+    assert.match(failed.error ?? "", /tracker add: EACCES/);
     assert.equal((await jobState(job.id)).state, "drafted");
     assert.deepEqual(tracker(resumes), []);
 
-    kit.h.env["FAKE_CV_FAIL"] = "";
-    await kit.h.restart();
+    unlock();
     assert.deepEqual([(await gateOne()).state, tracker(resumes).length], ["queued", 1]);
   });
 
