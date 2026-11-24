@@ -15,10 +15,10 @@ hosts:
 closed:
   statuses: [404, 410]
 
-# Applying opens a short multi-screen form; its confirmation has no rule here yet beyond
-# the page state, so a live submission is flagged as unknown-page (see notes) until one
-# is checked.
+# Applying opens a short multi-screen form; its confirmation has no known URL or marker,
+# so its wording counts (page_text) on a page without the form.
 success:
+  page_text: true
   page_state:
     attribute: data-application-state
     value: submitted
@@ -41,7 +41,7 @@ demographics:
   - JOIN forms rarely ask demographic questions; look up any optional one with resolve_questions.
 
 captcha:
-  - JOIN may ask to confirm the email address with a link or code before sending. It goes to Harsh's own address, which the agent cannot read, so flag the job with kind login. A CAPTCHA is never solved; flag the job with kind captcha.
+  - JOIN may ask to confirm the email address with a link or code before sending. It goes to the user's own address, which the agent cannot read, so flag the job with kind login. A CAPTCHA is never solved; flag the job with kind captcha.
 
 notes:
   - JOIN may offer to create a candidate account; apply without one where the form allows, and flag the job with kind login when it insists on a password-based sign-in.

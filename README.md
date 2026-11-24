@@ -448,11 +448,20 @@ Workday, SuccessFactors and JOIN, plus `board-form` for a job board's own form (
 and `linkedin-easy-apply` for LinkedIn's Easy Apply modal (#71), which name no host.
 Each names the hosts it covers (`*.myworkdayjobs.com` covers every subdomain), the
 closed-posting rules, the success rule (a URL pattern, one or
-more page-state attributes, or both; never the page's wording), the step cap, the upload
+more page-state attributes, or `page_text`), the step cap, the upload
 order, the Submit-button rules (ignore hidden duplicates), the demographic questions and
 the CAPTCHA or bot-wall points. A page-state rule matches an attribute's whole value or
 one of its space-separated tokens, so a class such as Ashby's
-`ashby-application-form-success-container` works. A job gets the runbook named after its
+`ashby-application-form-success-container` works. `page_text: true` lets the page's
+wording count, for systems whose real confirmation keeps the apply URL and carries no
+marker (Personio, Recruitee, SmartRecruiters, SuccessFactors, JOIN and the generic
+runbook): an English or German confirmation ("Vielen Dank für Ihre Bewerbung", "Your
+application has been received") on a page with no file upload, no send button and no
+"almost complete" or "not yet submitted". Such a submission is recorded `by: page-text`
+and its tracker note says the employer's mail is not in yet; the mail, when it comes,
+is matched as the confirmation. Greenhouse, Lever, Workday, Ashby and the board runbooks
+never count wording, since their decoys (a hidden Submit's thank-you page, a review page
+that thanks before Submit) read the same. A job gets the runbook named after its
 source, else the one whose hosts cover its apply URL (a Bundesagentur posting that
 applies on SuccessFactors gets that runbook); a job with neither is flagged for the user,
 except a job-board posting, which gets the runbook of the page its apply button leads to
@@ -463,9 +472,10 @@ A page or system no runbook covers is applied to with the generic runbook
 chooses it when the page the apply button opens has an application form, and
 `next_application` when a job's system has none. It is careful: a bot check, a login, a
 required question nothing answers or a page with no form flags the job, and success counts only on a whole
-confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...) or a query flag
-(`?submitted=true`); otherwise the agent flags "looks submitted" after its one Submit click
-and the user confirms it. A CAPTCHA is never solved, by any runbook.
+confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...), a query flag
+(`?submitted=true`) or confirmation wording once the form is gone (`page_text`);
+otherwise the agent flags "looks submitted" after its one Submit click and the user
+confirms it. A CAPTCHA is never solved, by any runbook.
 
 Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
 are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
