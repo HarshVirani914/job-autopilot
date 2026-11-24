@@ -614,16 +614,23 @@ export function VaultPage() {
   const [editing, setEditing] = useState<{ site: string; email: string; password: string; again: string } | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const cli = useLoad<VaultView>(morning.vault)
-  const [shown, setShown] = useState<VaultLogin | null>(null)
+  // The passwords on screen, by site; Show all fills it for every account.
+  const [shown, setShown] = useState<Record<string, VaultLogin>>({})
+  const anyShown = Object.keys(shown).length > 0
   const [copied, setCopied] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
 
   // A shown password hides itself again after a while.
   useEffect(() => {
-    if (!shown) return
-    const timer = window.setTimeout(() => setShown(null), SHOW_MS)
+    if (!anyShown) return
+    const timer = window.setTimeout(() => setShown({}), SHOW_MS)
     return () => window.clearTimeout(timer)
-  }, [shown])
+  }, [shown, anyShown])
+  const showAll = async () => {
+    if (!data) return
+    const logins = await Promise.all(data.sites.map((s) => login(s.site)))
+    setShown(Object.fromEntries(logins.filter((l): l is VaultLogin => l !== null).map((l) => [l.site, l])))
+  }
 
   const login = async (site: string): Promise<VaultLogin | null> => {
     try {
@@ -641,7 +648,7 @@ export function VaultPage() {
       setFailure(null)
       const res = await morning.vaultUpdate({ site: editing.site, email: editing.email, ...(editing.password ? { password: editing.password } : {}) })
       setEditing(null)
-      setShown(null)
+      setShown({})
       setSaved(`${res.site}: ${res.passwordChanged ? "email and password saved" : "email saved"}. The agent signs in with it from now on.`)
       await reload()
     } catch (e) {
@@ -713,6 +720,14 @@ export function VaultPage() {
               password hides again after {SHOW_MS / 1000} seconds.
               {data.fixed ? ` New sites sign up with your fixed password (${data.fixed.email}).` : " New sites get a generated password."}
             </CardDescription>
+            {data.sites.length > 0 ? (
+              <CardAction>
+                <Button size="sm" variant="outline" onClick={() => (anyShown ? setShown({}) : void showAll())}>
+                  {anyShown ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
+                  {anyShown ? "Hide all" : "Show all"}
+                </Button>
+              </CardAction>
+            ) : null}
           </CardHeader>
           <CardContent>
             {data.sites.length === 0 ? (
@@ -729,7 +744,7 @@ export function VaultPage() {
                 </TableHeader>
                 <TableBody>
                   {data.sites.map((s) => {
-                    const open = shown?.site === s.site ? shown : null
+                    const open = shown[s.site] ?? null
                     return (
                       <TableRow key={s.site}>
                         <TableCell className="font-medium">
@@ -756,7 +771,11 @@ export function VaultPage() {
                               size="sm"
                               variant="ghost"
                               aria-label={open ? "Hide password" : "Show password"}
-                              onClick={() => (open ? setShown(null) : void login(s.site).then((l) => l && setShown(l)))}
+                              onClick={() =>
+                                open
+                                  ? setShown(({ [s.site]: _, ...rest }) => rest)
+                                  : void login(s.site).then((l) => l && setShown((all) => ({ ...all, [l.site]: l })))
+                              }
                             >
                               {open ? <EyeOffIcon /> : <EyeIcon />}
                             </Button>
