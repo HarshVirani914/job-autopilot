@@ -55,6 +55,6 @@ captcha:
   - Account creation can show a CAPTCHA. Never solve it; flag the job with kind captcha.
 
 notes:
-  - Applying needs an account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never Harsh's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
+  - Applying needs an account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
   - Progress is saved per account and job, so after a restart, sign in again and continue at the first open step; steps cannot be skipped.
   - Autofill with Resume fills My Experience from the CV; check every entry it made, or choose Apply Manually.

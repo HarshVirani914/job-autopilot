@@ -26,7 +26,7 @@ import { findJobTab } from "../review/handoff.ts";
 import type { Tab } from "../review/tabs.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { agentSignsIn, namesPosting, type SignInContext } from "./portal.ts";
-import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
+import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook, type SuccessBy } from "./runbook.ts";
 
 export interface ApplyingConfig {
   /** The runbooks folder, one {system}.yml per application system. */
@@ -650,7 +650,7 @@ export interface SubmissionInput {
 
 export interface SubmissionResult {
   state: "submitted";
-  by: "url" | "page-state" | "mail";
+  by: SuccessBy | "mail";
   proof: { folder: string; screenshot: string; page: string };
   tracker: { status: "written" | "dry-run" | "failed"; error: string | null };
 }
@@ -685,7 +685,7 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
       );
     }
     const success = isSuccess(runbook, page.url, page.html);
-    let by: "url" | "page-state" | "mail";
+    let by: SuccessBy | "mail";
     let mail: Awaited<ReturnType<NonNullable<ApplyingDeps["confirmationMail"]>>> = null;
     if (success.success && success.by !== null) {
       by = success.by;
@@ -695,7 +695,7 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
       mail = deps.confirmationMail ? await deps.confirmationMail(input.jobId, new Date(app.submitClickedAt)) : null;
       if (!mail) {
         throw new ApplyingError(
-          `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}), and no confirmation mail from the employer has arrived in the dedicated mailbox since the Submit click; a thank-you text alone is not proof. Confirmation mail can take a few minutes: wait about two minutes and call record_submission again, up to about ten minutes after Submit. If the submission did not go through, or no mail comes, flag the job with kind error and what the page shows.`,
+          `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}), and no confirmation mail from the employer has arrived in the dedicated mailbox since the Submit click; ${runbook.success.pageText ? "the page does not read as a confirmation (or still holds the form)" : `a thank-you text alone is not proof on ${runbook.system}`}. Confirmation mail can take a few minutes: wait about two minutes and call record_submission again, up to about ten minutes after Submit. If the submission did not go through, or no mail comes, flag the job with kind error and what the page shows.`,
         );
       }
       by = "mail";
@@ -717,7 +717,7 @@ function finishSubmission(
   runId: string,
   page: { url: string; html: string },
   png: Buffer,
-  by: "url" | "page-state" | "mail",
+  by: SuccessBy | "mail",
   mail: { id: string; from: string; receivedAt: string; subject: string } | null = null,
 ): SubmissionResult {
   const folder = proofFolder(deps, runId, input.jobId);
@@ -735,7 +735,9 @@ function finishSubmission(
   });
   if (!done) throw new StateError(`Job ${input.jobId} could not be recorded.`);
   // After the move: a submitted job stays submitted even when the tracker cannot be written.
-  const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (proof: ${folder})`);
+  // A page recognised by its wording alone is worth a look; the employer's mail confirms it later.
+  const how = by === "page-text" ? "confirmation page wording, the employer's mail not yet in; " : "";
+  const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (${how}proof: ${folder})`);
   deps.onSubmitted?.(runId, input.jobId);
   return { state: "submitted", by, proof: { folder, screenshot, page: html }, tracker };
 }
