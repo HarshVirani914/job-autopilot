@@ -22,10 +22,9 @@
 //                               launcher's way); unset: a stdio subprocess (development)
 //   AUTOPILOT_APP               where this repository is installed (default: this checkout);
 //                               the pipeline server and the orchestration skill are there
-//   AUTOPILOT_RUN_SKILLS        the orchestration skill's folder (default: hermes/skills here;
-//                               the launcher passes a read-only copy, runs/hermes-skills/run)
-//   AUTOPILOT_APPLY_SKILLS      a folder holding only the Resumes apply skill (the launcher
-//                               passes a read-only copy, runs/hermes-skills/resumes)
+//   AUTOPILOT_RUN_SKILLS        the skills folder: the orchestration and apply skills (default:
+//                               hermes/skills here; the launcher passes a read-only copy,
+//                               runs/hermes-skills/run)
 // The config names the pipeline server's secrets as ${NAME} references. Hermes 0.23.1
 // resolves those from the profile's own .env, not the process environment, so the installer
 // also writes {home}/profiles/{NAME}/.env (0600) with each referenced variable taken from
@@ -79,7 +78,7 @@ function install(home: string, profile: string, env: NodeJS.ProcessEnv): string[
       };
 
   // Read-only copies the launcher makes: Hermes edits skills in external_dirs in place where it can.
-  const skillDirs = [env["AUTOPILOT_RUN_SKILLS"] || join(app, "hermes/skills"), env["AUTOPILOT_APPLY_SKILLS"] || join(app, "runs/hermes-skills/resumes")];
+  const skillDirs = [env["AUTOPILOT_RUN_SKILLS"] || join(app, "hermes/skills")];
 
   const chains = chainsFromEnv(env);
   const config = jobProfile({

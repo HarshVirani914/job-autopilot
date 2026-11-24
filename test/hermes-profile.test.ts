@@ -32,7 +32,6 @@ function launcherEnv(): Record<string, string> {
     AUTOPILOT_LISA_MODELS: "lisa-pro,lisa-flash",
     AUTOPILOT_LISA_VISION_MODELS: "lisa-vision",
     AUTOPILOT_RUN_SKILLS: "/repo/runs/hermes-skills/run",
-    AUTOPILOT_APPLY_SKILLS: "/repo/runs/hermes-skills/resumes",
   };
 }
 
@@ -233,8 +232,8 @@ test("Hermes gets no LISA, Mailflare or vault secret; the token is written only 
   }
 });
 
-test("skills: the launcher's read-only copies of the orchestration skill and the apply skill, nothing in the profile", () => {
-  assert.deepEqual(job["skills"]["external_dirs"], ["/repo/runs/hermes-skills/run", "/repo/runs/hermes-skills/resumes"]);
+test("skills: the launcher's read-only copy of hermes/skills (orchestration and apply), nothing in the profile", () => {
+  assert.deepEqual(job["skills"]["external_dirs"], ["/repo/runs/hermes-skills/run"]);
   assert.ok(!existsSync(join(home, "profiles/job-autopilot/skills/apply")), "the apply skill is not copied into the profile");
   assert.ok(existsSync(join(root, "hermes/skills/job-autopilot-run/SKILL.md")));
   assert.ok(existsSync(join(home, "profiles/job-autopilot/SOUL.md")));

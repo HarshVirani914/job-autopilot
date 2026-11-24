@@ -43,7 +43,7 @@
 #   scripts/autopilot.sh acceptance [--live]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
-#       Resumes folders under runs/acceptance. Starts the run through Hermes on real LISA
+#       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
 #       (dry unless --live; live submits to the mock site only), waits for it, then runs
 #       acceptance-check. Review on 6091.
 #   scripts/autopilot.sh acceptance-check
@@ -51,18 +51,17 @@
 #       acceptance state; exits 1 when one fails.
 #   scripts/autopilot.sh acceptance-down   Stop the acceptance processes.
 #
-# Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
-# AUTOPILOT_APPLY_SKILL (the Resumes apply skill's folder, default .claude/skills/apply in it),
+# Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
+# AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
 # HERMES_HOME (default ~/.hermes).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 runs="$root/runs"
 services="$runs/services"
-resumes="${AUTOPILOT_RESUMES_DIR:-$root/../Resumes}"
-[ -d "$resumes" ] && resumes="$(cd "$resumes" && pwd -P)"
+data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
+[ -d "$data" ] && data="$(cd "$data" && pwd -P)"
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
-apply_skill="${AUTOPILOT_APPLY_SKILL:-$resumes/.claude/skills/apply}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
 LISA_API="${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}"
@@ -135,15 +134,14 @@ check_tools() {
     || echo "Notifications open nothing when clicked without terminal-notifier: brew install terminal-notifier" >&2
 }
 
-# What tailoring reads and writes in the Resumes repository, and the apply skill.
-check_resumes() {
-  [ -d "$resumes" ] || die "Resumes repository not found at $resumes (set AUTOPILOT_RESUMES_DIR)"
+# What tailoring reads and writes in the user data directory.
+check_data() {
+  [ -d "$data" ] || die "user data directory not found at $data (copy examples/user-data there, or set AUTOPILOT_DATA)"
   local dir
-  for dir in profile stories library config cv applications; do
-    [ -d "$resumes/$dir" ] || die "missing $resumes/$dir"
+  for dir in profile stories library config applications; do
+    [ -d "$data/$dir" ] || die "missing $data/$dir"
   done
-  [ -f "$resumes/library/provisional.yml" ] || die "missing $resumes/library/provisional.yml (it must be a file)"
-  [ -f "$apply_skill/SKILL.md" ] || die "no apply skill at $apply_skill (set AUTOPILOT_APPLY_SKILL to the folder holding its SKILL.md)"
+  [ -f "$data/library/provisional.yml" ] || die "missing $data/library/provisional.yml (it must be a file)"
   [ -d "$root/documents" ] || { mkdir -p "$root/documents"; echo "Created an empty documents/ folder; put the curated upload copies there."; }
 }
 
@@ -195,11 +193,11 @@ wait_up() {
 set_stack() {
   if [ "${1:-}" = acceptance ]; then
     prefix="acceptance-"; profile="job-autopilot-acceptance"
-    state="$runs/acceptance"; stack_resumes="$state/resumes"
+    state="$runs/acceptance"; stack_data="$state/data"
     p_pipeline=8940; p_browser=8941; p_proxy=8942; p_lisa=4110; p_review=6091
   else
     prefix=""; profile="job-autopilot"
-    state="$runs"; stack_resumes="$resumes"
+    state="$runs"; stack_data="$data"
     p_pipeline=8930; p_browser=8931; p_proxy=8932; p_lisa=4100; p_review=6090
   fi
   # The ports Hermes, the notifications and the browser use (f_*); with the on-demand
@@ -262,7 +260,7 @@ cmd_on_demand() {
   case "$action" in
     install)
       check_tools
-      check_resumes
+      check_data
       set_stack
       for name in pipeline browser review; do
         if svc_pid "$name" >/dev/null; then die "the stack is running: scripts/autopilot.sh down first"; fi
@@ -330,9 +328,10 @@ start_browser() {
 
 # Paths both the pipeline and the review UI read, for this stack.
 export_paths() {
-  export AUTOPILOT_RESUMES="$stack_resumes" \
-    AUTOPILOT_PROFILE="$stack_resumes/profile/personal_profile.yml" \
-    AUTOPILOT_TRACKER="$stack_resumes/applications/tracker.yml" \
+  unset AUTOPILOT_RESUMES
+  export AUTOPILOT_DATA="$stack_data" \
+    AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
+    AUTOPILOT_TRACKER="$stack_data/applications/tracker.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
     AUTOPILOT_SUMMARY_DIR="$state/summaries" \
     AUTOPILOT_PROOF="$state/proof" \
@@ -392,17 +391,16 @@ start_review() {
   )
 }
 
-# Read-only copies of the orchestration skill and the Resumes apply skill: Hermes edits
+# A read-only copy of hermes/skills (the orchestration and apply skills): Hermes edits
 # skills in its external_dirs in place where it can (skill_manage), and must not be able
-# to change either. Fresh at every start, so edits to the originals arrive with the next.
+# to change them. Fresh at every start, so edits to the originals arrive with the next.
 copy_skills() {
   local dir="$runs/hermes-skills"
   [ -d "$dir" ] && chmod -R u+w "$dir"
   rm -rf "$dir"
-  mkdir -p "$dir/resumes"
+  mkdir -p "$dir"
   cp -R "$root/hermes/skills" "$dir/run"
-  cp -R "$apply_skill" "$dir/resumes/apply"
-  chmod -R a-w "$dir/run" "$dir/resumes"
+  chmod -R a-w "$dir/run"
 }
 
 # The Hermes profile for this stack, with the token in its .env (0600).
@@ -417,8 +415,7 @@ install_profile() {
       AUTOPILOT_LISA_PROXY="127.0.0.1:$f_lisa" \
       AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
       AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
-      AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run" \
-      AUTOPILOT_APPLY_SKILLS="$runs/hermes-skills/resumes"
+      AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run"
     cd "$root" && node src/hermes/main.ts install --home "$hermes_home" --profile "$profile" >/dev/null
   ) || die "could not write the Hermes profile $profile"
 }
@@ -510,7 +507,7 @@ cmd_up() {
   done
   [[ "$until" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--until wants HH:MM, got $until"
   check_tools
-  check_resumes
+  check_data
   set_stack
   local name running=0
   for name in pipeline browser review; do
@@ -617,19 +614,16 @@ cmd_status() {
   cmd_on_demand status
 }
 
-# A scratch copy of the Resumes folders tailoring and the tracker read and write, so the
-# real ones are never touched (#73). The cv scripts find the repository from their own
-# path, so cv/ is copied, not linked; only its node_modules is linked.
+# A scratch copy of the user data folders tailoring and the tracker read and write, so
+# the real ones are never touched (#73).
 acceptance_scratch() {
   local scratch="$1" dir
   rm -rf "$scratch"
-  mkdir -p "$scratch/resumes/applications" "$scratch/config"
-  for dir in profile stories library config; do cp -R "$resumes/$dir" "$scratch/resumes/$dir"; done
-  rsync -a --exclude node_modules "$resumes/cv/" "$scratch/resumes/cv/"
-  [ -d "$resumes/cv/node_modules" ] && ln -s "$resumes/cv/node_modules" "$scratch/resumes/cv/node_modules"
-  if [ -f "$resumes/applications/tracker.yml" ]; then cp "$resumes/applications/tracker.yml" "$scratch/resumes/applications/tracker.yml"
-  else printf '[]\n' >"$scratch/resumes/applications/tracker.yml"; fi
-  if [ -f "$resumes/applications/TRACKER.md" ]; then cp "$resumes/applications/TRACKER.md" "$scratch/resumes/applications/TRACKER.md"; fi
+  mkdir -p "$scratch/data/applications" "$scratch/config"
+  for dir in profile stories library config; do cp -R "$data/$dir" "$scratch/data/$dir"; done
+  if [ -f "$data/applications/tracker.yml" ]; then cp "$data/applications/tracker.yml" "$scratch/data/applications/tracker.yml"
+  else printf '[]\n' >"$scratch/data/applications/tracker.yml"; fi
+  if [ -f "$data/applications/TRACKER.md" ]; then cp "$data/applications/TRACKER.md" "$scratch/data/applications/TRACKER.md"; fi
   # Harsh's answers plus answers for the mock site's questions. One of its questions
   # ("Warum möchtest du ausgerechnet bei Nordlicht arbeiten?") stays unanswered on
   # purpose: it exercises the unknown-question flag. Workday 2002's endless questions are
@@ -691,7 +685,7 @@ cmd_acceptance() {
     esac
   done
   check_tools
-  check_resumes
+  check_data
   set_stack acceptance
   read_secrets job-autopilot.mailflare
   # A fresh acceptance stack every time: its own processes, state and Chrome profile.
