@@ -437,6 +437,13 @@ start_review() {
       AUTOPILOT_AUTO_APPLY=1 \
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_VAULT_KEYCHAIN=1
+    # Where an agent other than Hermes (Claude Code, Gemini CLI, Codex) started from the
+    # dashboard reaches the stack. The token is not in the review UI's environment: it is in
+    # a 0600 file the review UI reads only when it starts such an agent; down deletes it.
+    (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$services/${prefix}agent.token")
+    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
+      PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+      AUTOPILOT_PIPELINE_TOKEN_FILE="$services/${prefix}agent.token"
     if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
@@ -475,6 +482,7 @@ install_profile() {
 stop_stack() {
   local name
   for name in hermes review pipeline browser mock-site mailflare; do stop_svc "$prefix$name"; done
+  rm -f "$services/${prefix}agent.token"
 }
 
 # --- Mac awake -------------------------------------------------------------------------

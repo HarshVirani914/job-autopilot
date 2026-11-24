@@ -5,7 +5,7 @@
 import { AnswersPage, ProvisionalPage, QueuedPage } from "@/morning"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-export function LibraryPage() {
+export function LibraryPage({ tab }: { tab?: string }) {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
@@ -14,7 +14,7 @@ export function LibraryPage() {
           The agent only writes from facts you approved. What it needed and did not have waits here: new text for your library, jobs held for your approval, and questions to answer once.
         </p>
       </header>
-      <Tabs defaultValue="queued">
+      <Tabs defaultValue={tab && ["queued", "provisional", "answers"].includes(tab) ? tab : "queued"}>
         <TabsList>
           <TabsTrigger value="queued">Jobs to approve</TabsTrigger>
           <TabsTrigger value="provisional">New library text</TabsTrigger>

@@ -54,6 +54,8 @@ const OLD_VIEWS: Record<string, string> = {
   queued: "library",
   answers: "library",
   vault: "settings",
+  replies: "history",
+  connections: "settings",
 }
 
 const viewFromHash = (): string => {
@@ -62,6 +64,8 @@ const viewFromHash = (): string => {
   if (OLD_VIEWS[id]) return OLD_VIEWS[id]
   return VIEWS.some((v) => v.id === id) ? id : "tonight"
 }
+
+const tabFromHash = (): string => window.location.hash.replace(/^#\/?/, "")
 
 /** Changes the page with a cross-fade where the browser has View Transitions and motion is welcome. */
 function changePage(update: () => void) {
@@ -93,6 +97,8 @@ export function App() {
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [view, setView] = useState(viewFromHash)
+  // An old link (#answers, #vault, #documents, ...) opens its page on that tab.
+  const [tab, setTab] = useState(tabFromHash)
   const [focus, setFocus] = useState(jobFromHash)
   const [status, setStatus] = useState<LiveStatus | null>(null)
   const applyingBefore = useRef<Set<string>>(new Set())
@@ -101,6 +107,7 @@ export function App() {
     const onHash = () =>
       changePage(() => {
         setView(viewFromHash())
+        setTab(tabFromHash())
         setFocus(jobFromHash())
       })
     window.addEventListener("hashchange", onHash)
@@ -230,9 +237,9 @@ export function App() {
       <main className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
         {view === "tonight" ? <TonightPage /> : null}
         {view === "pipeline" ? <PipelinePage /> : null}
-        {view === "library" ? <LibraryPage /> : null}
-        {view === "history" ? <HistoryNightsPage /> : null}
-        {view === "settings" ? <SettingsPage /> : null}
+        {view === "library" ? <LibraryPage key={tab} tab={tab} /> : null}
+        {view === "history" ? <HistoryNightsPage key={tab} tab={tab} /> : null}
+        {view === "settings" ? <SettingsPage key={tab} tab={tab} /> : null}
         {view === "needs-you" ? (
           <>
             <header className="flex flex-wrap items-start justify-between gap-4">

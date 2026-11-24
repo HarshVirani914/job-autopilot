@@ -379,6 +379,14 @@ export interface RunUsage {
   totalTokens: number;
 }
 
+/** An agent that called the pipeline's tools in a run: its MCP client name and when it was heard from. */
+export interface RunAgent {
+  name: string;
+  firstSeen: string;
+  lastSeen: string;
+  calls: number;
+}
+
 export type QueueDecision = "approved" | "skipped";
 
 /** SQL: the application was handed back by the user after classify_landing settled where it is applied to. */
@@ -669,6 +677,14 @@ CREATE TABLE IF NOT EXISTS queue_decisions (
   released_run_id TEXT,
   released_at TEXT,
   PRIMARY KEY (run_id, job_id)
+);
+CREATE TABLE IF NOT EXISTS run_agents (
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  name TEXT NOT NULL,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL,
+  calls INTEGER NOT NULL,
+  PRIMARY KEY (run_id, name)
 );
 CREATE TABLE IF NOT EXISTS provisional_decisions (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2056,6 +2072,34 @@ export class RunStore {
            completion_tokens = completion_tokens + excluded.completion_tokens, total_tokens = total_tokens + excluded.total_tokens`,
       )
       .run(run.id, u.promptTokens, u.completionTokens, u.totalTokens);
+  }
+
+  /**
+   * Notes one pipeline tool call by the agent `name` (the MCP client's own name: hermes,
+   * claude-code, gemini-cli and so on) on the latest run, so the dashboard can say which
+   * agent drives a night and whether it is still at work, whatever harness it is.
+   */
+  noteAgent(name: string): void {
+    const run = this.latestRun();
+    if (!run) return;
+    const at = this.#now().toISOString();
+    this.#db
+      .prepare(
+        `INSERT INTO run_agents (run_id, name, first_seen, last_seen, calls) VALUES (?, ?, ?, ?, 1)
+         ON CONFLICT (run_id, name) DO UPDATE SET last_seen = excluded.last_seen, calls = calls + 1`,
+      )
+      .run(run.id, name, at, at);
+  }
+
+  /** The agents that called the pipeline's tools in a run, the one heard from last first. */
+  agents(runId: string): RunAgent[] {
+    const rows = this.#db.prepare("SELECT * FROM run_agents WHERE run_id = ? ORDER BY last_seen DESC").all(runId) as {
+      name: string;
+      first_seen: string;
+      last_seen: string;
+      calls: number;
+    }[];
+    return rows.map((r) => ({ name: r.name, firstSeen: r.first_seen, lastSeen: r.last_seen, calls: r.calls }));
   }
 
   usage(runId: string): RunUsage {

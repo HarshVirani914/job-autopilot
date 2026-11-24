@@ -111,6 +111,11 @@ export class PipelineHarness {
     await this.#client.connect(this.#transport);
   }
 
+  /** What the server's MCP initialize answer told the client to do first. */
+  get instructions(): string | undefined {
+    return this.#client?.getInstructions();
+  }
+
   /** Clean shutdown, as when the harness disconnects. */
   async stop(): Promise<void> {
     if (this.#transport instanceof StreamableHTTPClientTransport) await this.#transport.terminateSession().catch(() => undefined);

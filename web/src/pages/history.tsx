@@ -22,7 +22,7 @@ const PHASE_LABEL: Record<string, string> = {
   reporting: "Report",
 }
 
-export function HistoryNightsPage() {
+export function HistoryNightsPage({ tab }: { tab?: string }) {
   const [picked, setPicked] = useState<string | undefined>(undefined)
   return (
     <div className="flex flex-col gap-5">
@@ -30,7 +30,7 @@ export function HistoryNightsPage() {
         <h1 className="text-2xl font-semibold">History</h1>
         <p className="max-w-prose text-sm text-muted-foreground">Every night: what it sent with proof, what it handed back, how long each phase took and what the model used.</p>
       </header>
-      <Tabs defaultValue="nights">
+      <Tabs defaultValue={tab && ["nights", "documents", "replies"].includes(tab) ? tab : "nights"}>
         <TabsList>
           <TabsTrigger value="nights">Nights</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
@@ -102,6 +102,7 @@ function NightRow({ run, longest, selected, onPick }: { run: RunLine; longest: n
             {run.applyOnly ? ", apply" : ""}
             {run.status !== "finished" ? `, ${run.status}` : ""}
           </span>
+          {run.agents.length ? <span className="block text-xs text-muted-foreground">{run.agents.map((a) => a.label).join(", ")}</span> : null}
         </span>
         <span className="col-span-2 flex h-5 items-center md:col-span-1" role="img" aria-label={stages.map((s) => `${PHASE_LABEL[s.phase] ?? s.phase} ${duration(s.seconds)}`).join(", ")}>
           {stages.map((s, i) => (
