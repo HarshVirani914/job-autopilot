@@ -30,6 +30,26 @@ export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegatio
 /** Playwright MCP tools left out (0.0.84 renamed browser_run_code to browser_run_code_unsafe): a page script could read a password back past the proxy's redaction. */
 export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"];
 
+/**
+ * Pipeline tools the run's agents never call (no skill or runbook names them): reading
+ * state for the review UI or a person, registry upkeep, retention and the old one-shot
+ * discovery. Hermes sends every tool's description with every model call to every agent
+ * and cannot give a delegated child fewer tools, so these are left out of the job
+ * profile; other MCP clients still see them.
+ */
+export const PIPELINE_EXCLUDED: readonly string[] = [
+  "get_application",
+  "get_draft",
+  "get_registry",
+  "get_replies",
+  "get_run_timings",
+  "import_registry",
+  "run_discovery",
+  "run_retention",
+  "stage_documents",
+  "validate_registry",
+];
+
 /** Characters of one MCP answer the agent gets whole (Hermes's own ceiling); the browser proxy cuts pages to fit below it. */
 const MCP_RESULT_CHARS = 100_000;
 
@@ -148,7 +168,7 @@ export function referencedVariables(config: Config): string[] {
 
 function pipelineServer(p: PipelineServer): Config {
   if (p.transport === "http") {
-    return { url: p.url, headers: { Authorization: `Bearer \${${p.tokenEnv}}` }, timeout: PIPELINE_TIMEOUT };
+    return { url: p.url, headers: { Authorization: `Bearer \${${p.tokenEnv}}` }, timeout: PIPELINE_TIMEOUT, tools: { exclude: [...PIPELINE_EXCLUDED] } };
   }
   // A stdio server gets only the variables listed here (and Hermes's safe defaults). Each is a
   // reference Hermes resolves from its own environment, so no value is written to the file.
@@ -157,6 +177,7 @@ function pipelineServer(p: PipelineServer): Config {
     args: p.args,
     env: Object.fromEntries(p.env.map((name) => [name, `\${${name}}`])),
     timeout: PIPELINE_TIMEOUT,
+    tools: { exclude: [...PIPELINE_EXCLUDED] },
   };
 }
 
