@@ -26,6 +26,8 @@ Every day
   start [--no-fetch]   start the services (pipeline, browser, dashboard)
   run dry|live         start tonight's run (dry stops before every Submit)
   run stop             stop the running run now
+  schedule HH:MM dry|live | off
+                       start a night by itself every day (launchd)
   status               which services run
   open                 open the dashboard
   stop                 stop every service; state is kept
@@ -92,6 +94,7 @@ async function main(argv: string[]): Promise<number> {
       return launcher(["status"]);
     case "open":
       return system.interactive("open", [REVIEW_URL]);
+    case "schedule":
     case "vault":
     case "on-demand":
     case "acceptance":

@@ -245,6 +245,47 @@ test("run starts tonight's run through Hermes in the job-autopilot profile, live
   }
 });
 
+test("schedule installs a daily launchd job that starts a night with nightly; nightly starts the stack first when it is down", () => {
+  const s = setup();
+  const agents = join(s.tmp, "LaunchAgents");
+  const launchctlLog = join(s.tmp, "launchctl.log");
+  writeFileSync(join(s.stubs, "launchctl"), `#!/bin/bash\necho "$*" >> '${launchctlLog}'\n`);
+  chmodSync(join(s.stubs, "launchctl"), 0o755);
+  const env = { AUTOPILOT_LAUNCH_AGENTS: agents, AUTOPILOT_CLOCK: "22:30:00" };
+  const plistPath = join(agents, "dev.job-autopilot.nightly.plist");
+  try {
+    assert.match(launch(s, ["schedule", "status"], env).output, /No daily run/);
+    assert.equal(launch(s, ["schedule", "25:00", "live"], env).status, 1);
+    assert.equal(launch(s, ["schedule", "22:30", "tonight"], env).status, 1);
+    assert.ok(!existsSync(plistPath), "nothing installed on a refused time or mode");
+
+    const set = launch(s, ["schedule", "07:05", "dry"], env);
+    assert.equal(set.status, 0, set.output);
+    const plist = readFileSync(plistPath, "utf8");
+    assert.match(plist, /<key>Hour<\/key><integer>7<\/integer><key>Minute<\/key><integer>5<\/integer>/);
+    assert.ok(plist.includes(`<string>${join(s.repo, "scripts/autopilot.sh")}</string><string>nightly</string><string>dry</string>`));
+    assert.match(launch(s, ["schedule", "status"], env).output, /A dry run every day at 07:05\./);
+    assert.match(readFileSync(launchctlLog, "utf8"), /^bootstrap gui\/\d+ .*dev\.job-autopilot\.nightly\.plist$/m);
+
+    // The schedule's job: the stack is down, so nightly starts it, then the run.
+    fakeCollection(s);
+    const night = launch(s, ["nightly", "live"], { ...env, AUTOPILOT_CLOCK: "07:05:00", COLLECT_LOG: join(s.tmp, "collect.log"), SET_FRESH: "1" });
+    assert.equal(night.status, 0, night.output);
+    started(night.node, "src/pipeline/main.ts");
+    const logged = (): boolean => existsSync(join(s.tmp, "hermes.log")) && readFileSync(join(s.tmp, "hermes.log"), "utf8").endsWith("\n");
+    for (let i = 0; i < 80 && !logged(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const hermes = readFileSync(join(s.tmp, "hermes.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]);
+    assert.equal(hermes.at(-1)?.at(-1), "Start a live run now.");
+
+    const off = launch(s, ["schedule", "off"], env);
+    assert.equal(off.status, 0, off.output);
+    assert.ok(!existsSync(plistPath));
+    assert.match(readFileSync(launchctlLog, "utf8"), /^bootout gui\/\d+\/dev\.job-autopilot\.nightly$/m);
+  } finally {
+    cleanup(s);
+  }
+});
+
 // Stand-ins for the repository's own fetch script and collect CLI, recording their calls.
 function fakeCollection(s: Setup): void {
   writeFileSync(join(s.repo, "scripts/fetch-collection.sh"), `#!/bin/bash\necho fetch >> "$COLLECT_LOG"\n`);

@@ -89,10 +89,14 @@ export function applyNow(
 ): { action: ApplyNowAction; pid: number } {
   const state = applyNowState(store, cfg, now, idleMs);
   if (!cfg || state.action === null) throw new StateError(state.reason ?? "Nothing to start.");
+  return { action: state.action, pid: startHermes(cfg, MESSAGES[state.action]) };
+}
+
+/** Starts Hermes detached on the run skill with `message`, as `scripts/autopilot.sh run` does; returns its pid. */
+export function startHermes(cfg: ApplyNowConfig, message: string): number {
   mkdirSync(cfg.servicesDir, { recursive: true });
   const log = openSync(join(cfg.servicesDir, `${cfg.name}.log`), "a");
   try {
-    const message = MESSAGES[state.action];
     const child = spawn(cfg.command, ["-p", cfg.profile, "chat", "-Q", "-s", "job-autopilot-run", "-q", message], {
       cwd: cfg.cwd,
       detached: true,
@@ -102,7 +106,7 @@ export function applyNow(
     child.on("error", (error) => process.stderr.write(`apply now: hermes failed: ${error.message}\n`));
     child.unref();
     writeFileSync(join(cfg.servicesDir, `${cfg.name}.pid`), `${child.pid}\n`);
-    return { action: state.action, pid: child.pid };
+    return child.pid;
   } finally {
     closeSync(log);
   }

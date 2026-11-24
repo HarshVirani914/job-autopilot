@@ -23,6 +23,12 @@
 #   scripts/autopilot.sh run live|dry
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
 #       to runs/services/hermes.log. Or start it from Hermes.app in the job-autopilot profile.
+#   scripts/autopilot.sh nightly live|dry
+#       `up` when the stack is not running, then `run`: what the daily schedule starts.
+#   scripts/autopilot.sh schedule HH:MM live|dry | off | status
+#       Start a night by itself every day at HH:MM (a launchd job, dev.job-autopilot.nightly,
+#       running `nightly`). The Mac must be awake then; a run missed while it slept starts
+#       when it wakes. off removes the job; status prints it.
 #   scripts/autopilot.sh stop      Stop the run now, as the review UI's Stop button does:
 #       every agent tool and browser call is refused until the run is resumed.
 #   scripts/autopilot.sh vault     Print the vault's accounts (site, email, password),
@@ -105,7 +111,7 @@ mail_provider() {
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,52p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,58p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
@@ -593,6 +599,71 @@ Running (logs in runs/services).
 EOF
 }
 
+# The daily night (the schedule's job): the stack first when it is down, then the run.
+cmd_nightly() {
+  local mode="${1:-}"
+  case "$mode" in live|dry) ;; *) usage ;; esac
+  set_stack
+  if ! svc_pid pipeline >/dev/null; then cmd_up; fi
+  cmd_run "$mode"
+}
+
+schedule_label="dev.job-autopilot.nightly"
+
+schedule_plist() {
+  local hour="$1" minute="$2" mode="$3"
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$schedule_label</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$root/scripts/autopilot.sh</string><string>nightly</string><string>$mode</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$(on_demand_path)</string><key>HOME</key><string>$HOME</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>$hour</integer><key>Minute</key><integer>$minute</integer></dict>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardOutPath</key><string>$services/nightly.log</string>
+  <key>StandardErrorPath</key><string>$services/nightly.log</string>
+</dict>
+</plist>
+PLIST
+}
+
+cmd_schedule() {
+  local plist="$launch_agents/$schedule_label.plist" time="${1:-}" mode="${2:-}"
+  case "$time" in
+    off)
+      "$launchctl_cmd" bootout "gui/$(id -u)/$schedule_label" >/dev/null 2>&1 || true
+      rm -f "$plist"
+      echo "No daily run."
+      ;;
+    status|"")
+      if [ -f "$plist" ]; then
+        local h m md
+        h="$(sed -n 's:.*<key>Hour</key><integer>\([0-9]*\)</integer>.*:\1:p' "$plist")"
+        m="$(sed -n 's:.*<key>Minute</key><integer>\([0-9]*\)</integer>.*:\1:p' "$plist")"
+        md="$(sed -n 's:.*<string>nightly</string><string>\([a-z]*\)</string>.*:\1:p' "$plist")"
+        printf 'A %s run every day at %02d:%02d.\n' "$md" "$h" "$m"
+      else
+        echo "No daily run."
+      fi
+      ;;
+    *)
+      [[ "$time" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || die "schedule wants HH:MM, got $time"
+      case "$mode" in live|dry) ;; *) die "schedule wants live or dry after the time" ;; esac
+      local hour=$((10#${BASH_REMATCH[1]})) minute=$((10#${BASH_REMATCH[2]}))
+      mkdir -p "$services" "$launch_agents"
+      "$launchctl_cmd" bootout "gui/$(id -u)/$schedule_label" >/dev/null 2>&1 || true
+      schedule_plist "$hour" "$minute" "$mode" >"$plist"
+      "$launchctl_cmd" bootstrap "gui/$(id -u)" "$plist" || die "launchctl could not load $schedule_label"
+      echo "A $mode run every day at $time. The Mac must be awake then; a run missed while it slept starts when it wakes."
+      ;;
+  esac
+}
+
 cmd_run() {
   local mode="${1:-}" message
   case "$mode" in
@@ -804,6 +875,8 @@ cmd_acceptance_down() {
 case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   run) shift; cmd_run "$@" ;;
+  nightly) shift; cmd_nightly "$@" ;;
+  schedule) shift; cmd_schedule "$@" ;;
   stop) cmd_stop ;;
   vault) shift; cmd_vault "$@" ;;
   down) cmd_down ;;

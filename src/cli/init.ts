@@ -6,6 +6,7 @@
 // Secrets (the model key, the mailbox password, the vault key, the portal password) go to
 // the macOS Keychain or the vault, never to a file and never to the screen.
 
+import { readSchedule } from "../review/control.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -17,7 +18,7 @@ import type { Choice, Prompter } from "./prompter.ts";
 import { SERVICES } from "./system.ts";
 import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
 
-export const STEPS = ["tools", "data", "you", "cv", "search", "mail", "model", "passwords", "finish"] as const;
+export const STEPS = ["tools", "data", "you", "cv", "search", "mail", "model", "passwords", "nights", "finish"] as const;
 export type StepId = (typeof STEPS)[number];
 
 const TITLES: Record<StepId, string> = {
@@ -29,6 +30,7 @@ const TITLES: Record<StepId, string> = {
   mail: "Mailbox for portal accounts",
   model: "Model endpoint",
   passwords: "Portal passwords",
+  nights: "Notifications and nightly runs",
   finish: "Finish",
 };
 
@@ -71,6 +73,7 @@ const STEP: Record<StepId, (w: Wizard) => Promise<void>> = {
   mail: stepMail,
   model: stepModel,
   passwords: stepPasswords,
+  nights: stepNights,
   finish: stepFinish,
 };
 
@@ -724,6 +727,79 @@ async function stepPasswords(w: Wizard): Promise<void> {
 }
 
 // --- 9. Finish ---------------------------------------------------------------------------
+
+// --- Notifications and nightly runs ---------------------------------------------------------
+
+const DASHBOARD = "http://127.0.0.1:6090/";
+
+async function stepNights(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  p.section("Notifications");
+  if (ctx.system.which("terminal-notifier")) {
+    if (await p.confirm({ message: "Send a test notification? A job that needs you is announced this way.", initial: true })) {
+      const out = await ctx.system.run("terminal-notifier", [
+        "-title", "Job Autopilot", "-message", "Notifications work. A click opens the dashboard.", "-open", DASHBOARD, "-group", "job-autopilot-test",
+      ]);
+      if (out.code === 0) {
+        p.note(
+          [
+            "The first time, macOS asks whether terminal-notifier may show notifications: choose Allow.",
+            "Nothing appeared? System Settings > Notifications > terminal-notifier: turn on Allow notifications,",
+            "and pick Alerts so a job that needs you stays on screen until you look.",
+          ].join("\n"),
+          "Check your screen",
+        );
+      } else {
+        p.log("warn", "terminal-notifier did not run; notifications fall back to a plain macOS one that opens nothing.");
+      }
+    }
+  } else {
+    p.log("warn", "terminal-notifier is not installed: notifications still appear, but a click does not open the job. Install it with `brew install terminal-notifier`.");
+  }
+
+  p.section("Nightly runs");
+  const agents = join(ctx.system.home, "Library", "LaunchAgents");
+  const current = readSchedule(agents);
+  if (current) {
+    const keep = await p.select({
+      message: `A ${current.mode} run starts every day at ${current.time}.`,
+      options: [
+        { value: "keep", label: "Keep it" },
+        { value: "change", label: "Change the time or mode" },
+        { value: "off", label: "Turn it off", hint: "you start each night yourself" },
+      ],
+    });
+    if (keep === "keep") return;
+    if (keep === "off") {
+      await install(w, "bash", ["scripts/autopilot.sh", "schedule", "off"]);
+      return;
+    }
+  } else {
+    const want = await p.select({
+      message: "Start a night by itself every day?",
+      options: [
+        { value: "no", label: "No, I start each night myself", hint: "job-autopilot run, or Start on the dashboard" },
+        { value: "yes", label: "Yes, at a time I choose" },
+      ],
+    });
+    if (want === "no") return;
+  }
+  const time = await p.text({
+    message: "Start time (HH:MM, this Mac's time)",
+    initial: current?.time ?? "22:30",
+    validate: (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()) ? undefined : "Use HH:MM, for example 22:30."),
+  });
+  const mode = await p.select<"dry" | "live">({
+    message: "Which kind of run?",
+    options: [
+      { value: "dry", label: "Dry", hint: "stops before every Submit; start here" },
+      { value: "live", label: "Live", hint: "submits applications" },
+    ],
+    initial: current?.mode ?? "dry",
+  });
+  await install(w, "bash", ["scripts/autopilot.sh", "schedule", time.trim(), mode]);
+  p.log("info", "Your Mac must be awake then (plugged in, with sleep off at night); a run missed while it slept starts when it wakes.");
+}
 
 async function stepFinish(w: Wizard): Promise<void> {
   const { ctx, p } = w;
