@@ -77,6 +77,7 @@ through its tools:
 | `next_job` | In `tailoring` (or from `discovery` on, in the pipelined run): hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
 | `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
 | `run_cv` | Run the CV command `fit`, `select`, `check-truth`, `build` or `ats-check` (`src/cv`) on the job's folder; return the exit code, output and files |
+| `build_application` | After `record_fit`: run `select`, `check-truth`, `build` and `ats-check` in one call, stopping at the first failure; output only for the failed command |
 | `record_fit` | Write the agent's fit rows and verdict into `fit.md` and record each must-have's final status |
 | `propose_provisional` | Add a sentence for this one application to `library/provisional.yml`, classed critical or not |
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |

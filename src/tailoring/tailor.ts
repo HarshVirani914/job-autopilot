@@ -134,6 +134,48 @@ export async function runCommand(
   return result;
 }
 
+/** The commands build_application runs, in order, after record_fit. */
+export const BUILD_CHAIN = ["select", "check-truth", "build", "ats-check"] as const satisfies readonly CvCommand[];
+
+/** One command of the chain: its output only when it failed, so a passing chain stays short. */
+export interface ChainStep {
+  command: CvCommand;
+  exitCode: number;
+  ok: boolean;
+  /** What the command printed; empty when it passed. */
+  output: string;
+}
+
+export interface ChainResult {
+  ok: boolean;
+  /** The command that failed, or null when all passed. */
+  failed: CvCommand | null;
+  steps: ChainStep[];
+  /** check-truth's report, when it ran. */
+  truth: CvResult["truth"];
+  /** The files this chain wrote in the application folder. */
+  written: string[];
+}
+
+/**
+ * Runs select, check-truth, build and ats-check on the job's folder, in order, stopping at
+ * the first that fails: one call instead of four, with the output of the failed command
+ * only. Each command is still its own process and recorded like run_cv.
+ */
+export async function buildApplication(store: RunStore, config: TailoringConfig, input: { agent: string; jobId: string }): Promise<ChainResult> {
+  const steps: ChainStep[] = [];
+  const written = new Set<string>();
+  let truth: CvResult["truth"] = null;
+  for (const command of BUILD_CHAIN) {
+    const r = await runCommand(store, config, { agent: input.agent, jobId: input.jobId, command });
+    for (const f of r.files) if (f.written) written.add(f.path);
+    if (command === "check-truth") truth = r.truth;
+    steps.push({ command, exitCode: r.exitCode, ok: r.ok, output: r.ok ? "" : [r.stdout, r.stderr].filter((s) => s.trim()).join("\n").trim() });
+    if (!r.ok) return { ok: false, failed: command, steps, truth, written: [...written].sort() };
+  }
+  return { ok: true, failed: null, steps, truth, written: [...written].sort() };
+}
+
 export function recordFitRows(
   store: RunStore,
   config: TailoringConfig,

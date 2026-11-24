@@ -60,6 +60,7 @@ import {
   recordFitRows,
   recordJobPosting,
   runCommand,
+  buildApplication,
   type TailoringConfig,
 } from "../tailoring/tailor.ts";
 import { nextJobWait, WAIT_REASONS, type Lisa } from "../lisa/run.ts";
@@ -649,7 +650,7 @@ export function createPipelineServer(
     {
       title: "Next job to draft",
       description:
-        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
+        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, build_application (select, check-truth, build and ats-check in one call), propose_provisional where the library lacks a sentence, and finish_draft.",
       inputSchema: { agent },
       outputSchema: nextJobOutput,
     },
@@ -724,6 +725,24 @@ export function createPipelineServer(
     },
     async ({ agent, job_id, command }) =>
       guardedAsync(async () => result({ ...(await runCommand(store, tailoring, { agent, jobId: job_id, command })) })),
+  );
+
+  server.registerTool(
+    "build_application",
+    {
+      title: "Build the application",
+      description:
+        "After record_fit: run select, check-truth, build and ats-check on the job's application folder in that order, each as its own process, stopping at the first that fails. One call instead of four run_cv calls. Returns ok, the failed command (null when all passed), each command's exit code with its output only when it failed, check-truth's report (errors, notes, provisional items) and the files the chain wrote. A failure is a result, not a tool error: fix the cause (propose_provisional for a missing sentence, record_fit, record_job_posting) and call it again. Needs record_job_posting first.",
+      inputSchema: { agent, job_id: jobId },
+      outputSchema: {
+        ok: z.boolean(),
+        failed: z.enum(CV_COMMANDS).nullable(),
+        steps: z.array(z.object({ command: z.enum(CV_COMMANDS), exitCode: z.number().int(), ok: z.boolean(), output: z.string() })),
+        truth: cvResultShape.truth,
+        written: z.array(z.string()),
+      },
+    },
+    async ({ agent, job_id }) => guardedAsync(async () => result({ ...(await buildApplication(store, tailoring, { agent, jobId: job_id })) })),
   );
 
   server.registerTool(
