@@ -1,4 +1,4 @@
-// The needs-you handoff (issue #24): the queue of jobs that need Harsh, Resolve (take
+// The needs-you handoff (issue #24): the queue of jobs that need the user, Resolve (take
 // the job's tab over in Chrome), Done (hand it back so the agent finishes from the
 // current page) and Stop. The review UI calls these; the pipeline server's browser proxy
 // and next_application honour the hold they leave in the state database.
@@ -12,7 +12,7 @@ export interface QueueItem {
   title: string | null;
   company: string | null;
   location: string | null;
-  /** needs-you: waiting for Harsh. refilling: Resolve asked the agent to refill the form first. */
+  /** needs-you: waiting for the user. refilling: Resolve asked the agent to refill the form first. */
   status: "needs-you" | "refilling";
   reason: string | null;
   flag: {
@@ -24,14 +24,14 @@ export interface QueueItem {
     hasScreenshot: boolean;
   } | null;
   applyUrl: string | null;
-  /** Since when Harsh holds the job's tab; null when he does not. */
+  /** Since when the user holds the job's tab; null when they do not. */
   heldSince: string | null;
   updatedAt: string;
 }
 
 export interface Queue {
   run: Run | null;
-  /** The job whose tab Harsh holds, if any. */
+  /** The job whose tab the user holds, if any. */
   held: string | null;
   items: QueueItem[];
 }
@@ -41,7 +41,7 @@ export function browserGuard(store: RunStore): () => string | null {
   return () => {
     const held = store.heldTab();
     if (held) {
-      return `Harsh holds the browser (job ${held.jobId}, since ${held.heldSince ?? "now"}): do not use the browser until he hands it back; ask next_application again later.`;
+      return `The user holds the browser (job ${held.jobId}, since ${held.heldSince ?? "now"}): do not use the browser until they hand it back; ask next_application again later.`;
     }
     const run = store.latestRun();
     if (run?.status === "stopped") return `Run ${run.id} is stopped${run.stopReason ? ` (${run.stopReason})` : ""}: do not use the browser.`;
@@ -100,9 +100,9 @@ export function screenshotPath(store: RunStore, jobId: string): string | null {
 
 export interface ResolveResult {
   /**
-   * live-tab: the job's tab was still open; it is in front with the banner and is Harsh's now.
+   * live-tab: the job's tab was still open; it is in front with the banner and is the user's now.
    * refill: the tab is gone; the agent refills the form up to the blocking page, then hands it over.
-   * held: the tab could not be checked (no browser reachable); the job is Harsh's, find it in the Chrome window.
+   * held: the tab could not be checked (no browser reachable); the job is the user's, find it in the Chrome window.
    */
   outcome: "live-tab" | "refill" | "held";
   detail: string;
@@ -130,7 +130,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
       store.holdTab(jobId);
       return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in the Chrome window." };
     }
-    store.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "Harsh asked for a refill: the job's tab was closed");
+    store.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "The user asked for a refill: the job's tab was closed");
     return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner (a company portal's sign-in it does itself)." };
   }
   store.holdTab(jobId);
@@ -151,11 +151,11 @@ export interface DoneResult {
   next: "this-run" | "next-run" | "none";
 }
 
-/** The longest note Harsh can give the agent with Done. */
+/** The longest note the user can give the agent with Done. */
 export const NOTE_MAX = 500;
 
 /**
- * Hands the job back (#24). `note` is what Harsh asks the agent to do for it (#102), passed
+ * Hands the job back (#24). `note` is what the user asks the agent to do for it (#102), passed
  * on with the handoff. In a finished run the job waits for the next live run, which Apply
  * now starts.
  */
@@ -172,16 +172,16 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
       // The banner stays up; the agent's next page removes it.
     }
   }
-  store.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by Harsh: continue from the current page");
+  store.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by the user: continue from the current page");
   return { state: "released", url, ...afterHandBack(store) };
 }
 
-/** How remove sets the tracker row to Skipped: the Resumes tracker script, or null when the server has no Resumes repository. */
+/** How remove sets the tracker row to Skipped: the tracker module (src/cv/tracker.ts), or null when the server has no user data directory. */
 export type SkipTracker = ((folder: string) => string | null) | null;
 
 /**
- * Harsh removes a job he does not want applied to (the agent cannot find the posting, it
- * is gone, he applied already): a needs-you job, or one he handed back that no agent has
+ * The user removes a job they do not want applied to (the agent cannot find the posting, it
+ * is gone, they applied already): a needs-you job, or one they handed back that no agent has
  * picked up yet. It ends skipped for good. In a live run whose tracker row was written,
  * the row is set to Skipped first, so a failed write leaves the job as it was.
  */
@@ -190,16 +190,16 @@ export function remove(store: RunStore, skipTracker: SkipTracker, jobId: string)
   const run = store.latestRun();
   const draft = store.draft(jobId);
   if (run && !run.dryRun && app?.tracker?.["status"] === "written" && draft) {
-    if (!skipTracker) throw new StateError("The review server has no Resumes repository (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
+    if (!skipTracker) throw new StateError("The review server has no user data directory (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
     const failure = skipTracker(`applications/${draft.app}`);
     if (failure) throw new StateError(`The job was not removed: the tracker could not be set to Skipped (${failure}).`);
   }
-  store.removeJob(jobId, "removed by Harsh in the review UI");
+  store.removeJob(jobId, "removed by the user in the review UI");
   return { state: "skipped" };
 }
 
 export function stop(store: RunStore): Run {
-  return store.stopRun("stopped by Harsh from the review UI");
+  return store.stopRun("stopped by the user from the review UI");
 }
 
 /** Where a job handed back just now goes: see DoneResult. */
@@ -208,7 +208,7 @@ export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next
   const over = !run || run.status === "finished" || run.phase === "reporting";
   if (!over) return { waits: false, next: "this-run" };
   // A job handed back from a dry run that is over goes out with the next live run too
-  // (Harsh, 2026-11-24): handing it back is his go to apply to it for real.
+  // (decided 2026-11-24): handing it back is their go to apply to it for real.
   return { waits: true, next: "next-run" };
 }
 
@@ -264,7 +264,7 @@ async function onJobTab(tabs: TabControl, app: Application): Promise<boolean> {
 }
 
 /**
- * While Harsh holds a tab, checks it every `ms` (#102): puts the banner back after a
+ * While the user holds a tab, checks it every `ms` (#102): puts the banner back after a
  * navigation, and when its Continue button was pressed, hands the job back as Done does.
  * The click is read from the page, which a page script can write too, so it carries no
  * note: a note reaches the agent only from the review UI. Returns a function that stops

@@ -61,10 +61,10 @@ case "${1:-}" in
     echo "Public recipient (safe to share): $(security find-generic-password -a "$ACCOUNT" -s "$SVC_VAULT" -w | age-keygen -y)"
     ;;
   guard)
-    # The key the leak check hashes Harsh's personal terms with (collection-guard.json).
+    # The key the leak check hashes the user's personal terms with (collection-guard.json).
     # Generated once and kept here; --replace makes a new one. Either way it is set as
     # the Actions secret and the guard is rebuilt from the profile with it.
-    profile="${PROFILE:-../Resumes/profile/personal_profile.yml}"
+    profile="${PROFILE:-${AUTOPILOT_DATA:-user}/profile/personal_profile.yml}"
     if ! exists "$SVC_GUARD" || [ "${2:-}" = "--replace" ]; then
       KEY="$(openssl rand -hex 32)"
       printf 'add-generic-password -U -a "%s" -s "%s" -l "job-autopilot collection guard key" -w "%s"\n' \

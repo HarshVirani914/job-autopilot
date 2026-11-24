@@ -1,5 +1,5 @@
 // The run summary (issue #25, spec user story 59): what a night did, submitted with its
-// proof, queued for Harsh with the reasons, flagged, errors, and the tokens and time it
+// proof, queued for the user with the reasons, flagged, errors, and the tokens and time it
 // used. Written as {run id}.md (to read, or to ask the agent about) and {run id}.json (for
 // the review UI) at the end of every run: when it finishes and whenever it stops, by
 // stop_run, the review UI, `autopilot stop` or the run window.
@@ -17,7 +17,7 @@ export interface SummaryJob {
   id: string;
   company: string | null;
   title: string | null;
-  /** The application folder under Resumes/applications, when the job was drafted. */
+  /** The application folder under applications/, when the job was drafted. */
   folder: string | null;
 }
 
@@ -32,7 +32,7 @@ export interface RunSummary {
   queued: (SummaryJob & { reason: string | null })[];
   flagged: (SummaryJob & { kind: string | null; detail: string | null; questions: string[]; url: string | null })[];
   errors: (SummaryJob & { error: string })[];
-  /** Form values that differ from what their source says: recorded, shown here for Harsh. */
+  /** Form values that differ from what their source says: recorded, shown here for the user. */
   mismatches: (SummaryJob & { field: string; value: string; resolved: string | null; source: string; ref: string })[];
   usage: RunUsage;
   lisa: { outageSeconds: number | null; lastError: string | null; calls: LisaSnapshot["calls"]; models: LisaSnapshot["models"] } | null;

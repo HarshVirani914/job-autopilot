@@ -6,9 +6,10 @@ import { oneEntry, updateTracker, upsertEntry, TRACKER_STATUSES, type TrackerSta
 
 export { TRACKER_STATUSES, type TrackerStatus };
 
-export interface TrackerScript {
+/** Where the tracker lives: its applications/tracker.yml in the user data directory. */
+export interface TrackerLocation {
   /** The user data directory, whose applications/tracker.yml is written. */
-  resumesDir: string;
+  dataDir: string;
 }
 
 export interface QueuedApplication {
@@ -29,14 +30,14 @@ export type AutopilotStatus = "Queued" | "NeedsYou" | "Submitted";
  * Adds (or updates) the application's row as Queued with channel autopilot and saves
  * the note. The row with the same company and role is updated.
  */
-export function writeQueued(script: TrackerScript, app: QueuedApplication): string | null {
-  return writeApplication(script, app, "Queued");
+export function writeQueued(tracker: TrackerLocation, app: QueuedApplication): string | null {
+  return writeApplication(tracker, app, "Queued");
 }
 
 /** As writeQueued, with the given status: NeedsYou for a flagged job, Submitted for a sent one. */
-export function writeApplication(script: TrackerScript, app: QueuedApplication, status: AutopilotStatus): string | null {
+export function writeApplication(tracker: TrackerLocation, app: QueuedApplication, status: AutopilotStatus): string | null {
   return attempt("add", () =>
-    updateTracker(script.resumesDir, (entries) =>
+    updateTracker(tracker.dataDir, (entries) =>
       upsertEntry(entries, {
         company: app.company,
         role: app.role,
@@ -58,9 +59,9 @@ export type ReplyStatus = "Rejected" | "Interviewing";
 export type SetStatus = ReplyStatus | "Skipped" | "Submitted";
 
 /** Sets the status of the application in `folder` (a folder name or path). */
-export function setStatus(script: TrackerScript, folder: string, status: SetStatus | TrackerStatus): string | null {
+export function setStatus(tracker: TrackerLocation, folder: string, status: SetStatus | TrackerStatus): string | null {
   return attempt("set", () =>
-    updateTracker(script.resumesDir, (entries) => {
+    updateTracker(tracker.dataDir, (entries) => {
       const e = oneEntry(entries, folder);
       return upsertEntry(entries, { company: e.company, role: e.role, status });
     }),

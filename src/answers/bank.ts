@@ -1,14 +1,14 @@
-// The answer bank (spec, "Answers and personal data"): Harsh's approved answers.yml,
+// The answer bank (spec, "Answers and personal data"): The user's approved answers.yml,
 // matched by an exact or a normalised match of one of an entry's question variants. A
 // question no variant matches is unknown to the bank: the agent writes its answer itself
-// from Harsh's facts (source written, see provenance.ts) and flags the job only when no
-// fact it was given backs one (Harsh, 2026-11-24).
-// Harsh's own answers win for every question the bank covers, demographic ones included,
-// whether the form requires them or not (his decision on PR #49, in place of user story
+// from the user's facts (source written, see provenance.ts) and flags the job only when no
+// fact it was given backs one (decided 2026-11-24).
+// The user's own answers win for every question the bank covers, demographic ones included,
+// whether the form requires them or not (their decision on PR #49, in place of user story
 // 38). Only an optional diversity or disability question the bank does not cover falls
 // back to "prefer not to say"; a required one it does not cover stays unknown.
 //
-// The file is read on every lookup, so an answer Harsh saves takes effect without a
+// The file is read on every lookup, so an answer the user saves takes effect without a
 // restart.
 
 import { readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ export type Lookup =
   | { status: "unknown"; answer: null; source: null; ref: null; match: null; confidence: null; reason: string };
 
 export const UNKNOWN_REASON =
-  "No entry in answers.yml has this wording. Write the answer yourself from Harsh's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.";
+  "No entry in answers.yml has this wording. Write the answer yourself from the user's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.";
 
 export function loadAnswers(path: string): AnswerEntry[] {
   let doc: unknown;

@@ -1,5 +1,5 @@
 // The acceptance run's configs (issue #73), derived from the real ones so the run uses
-// Harsh's scoring, caps and answers but reads only the mock site:
+// The user's scoring, caps and answers but reads only the mock site:
 //   search.yml    sources: the mock site's Greenhouse, Workday and Personio boards only; no
 //                 Bundesagentur searches; every mock title passes the title filters (the
 //                 mock postings include "Intern Computer Vision" and "Robotics Software");
@@ -86,7 +86,7 @@ export interface AcceptancePaths {
 export function writeAcceptanceConfigs(dir: string, real: { search: string; pipeline: string }): AcceptancePaths {
   mkdirSync(dir, { recursive: true });
   const paths = { search: join(dir, "search.yml"), pipeline: join(dir, "pipeline.yml"), companies: join(dir, "companies.yml") };
-  const header = "# Written by src/acceptance/config.ts for the acceptance run (docs/acceptance.md); not Harsh's config.\n";
+  const header = "# Written by src/acceptance/config.ts for the acceptance run (docs/acceptance.md); not the user's config.\n";
   writeFileSync(paths.search, header + stringify(acceptanceSearch(readFileSync(real.search, "utf8"))));
   // pipeline.yml may be missing: the spec's values, with the acceptance changes.
   let pipeline = "";

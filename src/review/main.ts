@@ -22,10 +22,10 @@
 //   AUTOPILOT_SERVICES_DIR (default runs/services) as AUTOPILOT_HERMES_NAME.pid and .log
 //   (default hermes), where scripts/autopilot.sh status and down find them.
 // AUTOPILOT_AUTO_APPLY=1 (#104, set by the launcher) starts Hermes by itself, as Apply now
-//   does, whenever a job Harsh handed back waits and no agent will take it; checked every
+//   does, whenever a job the user handed back waits and no agent will take it; checked every
 //   AUTOPILOT_AUTO_APPLY_MS (default 15000). AUTOPILOT_IDLE_MINUTES (default 10): how long
 //   a running run in phase applying must show no movement before it counts as having no agent.
-// AUTOPILOT_BANNER_POLL_MS: how often a tab Harsh holds is checked for the banner's
+// AUTOPILOT_BANNER_POLL_MS: how often a tab the user holds is checked for the banner's
 //   Continue button (default 2000).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
@@ -47,7 +47,7 @@ const now = clockFromEnv(env);
 const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now);
 const data = dataPaths(env);
-const resumesDir = data.dataDir;
+const dataDir = data.dataDir;
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 const tabs = upstream ? new PlaywrightTabs(upstream) : null;
 const listen = env["AUTOPILOT_REVIEW_LISTEN"] ?? "127.0.0.1:6090";
@@ -79,12 +79,12 @@ const server = createReviewServer({
   staticDir: env["AUTOPILOT_REVIEW_STATIC"] ?? new URL("../../web/dist", import.meta.url).pathname,
   now,
   morning: {
-    resumesDir,
+    dataDir,
     trackerPath: data.trackerPath,
     answersPath: data.answersPath,
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
-  // The vault key is read from the Keychain each time Harsh opens the Vault page
+  // The vault key is read from the Keychain each time the user opens the Vault page
   // (AUTOPILOT_VAULT_KEYCHAIN=1, the launcher), or given directly (tests); never kept.
   vault: {
     path: env["AUTOPILOT_VAULT"] ?? "runs/vault.age",

@@ -14,7 +14,7 @@ import { COLLECTED_VERSION, type CollectedBoard, type CollectedPosting, type Col
 export interface CollectConfig {
   /** search.yml: the boards, Bundesagentur searches, titles and rate limits. */
   searchPath: string;
-  /** companies.yml: the companies Harsh adds to the registry by hand. */
+  /** companies.yml: the companies the user adds to the registry by hand. */
   companiesPath: string;
   apis: SourceApis;
   now: () => Date;

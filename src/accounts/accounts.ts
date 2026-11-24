@@ -36,7 +36,7 @@ export interface Account {
   /** Whether the vault has an entry for the site (the account was created). */
   exists: boolean;
   created: string | null;
-  /** Whether the site has taken the password: a confirmed sign-up or sign-in, or Harsh set it. */
+  /** Whether the site has taken the password: a confirmed sign-up or sign-in, or the user set it. */
   confirmed: boolean;
   reserve: boolean;
   /** Whether a reserve address is configured and not yet used for this site. */
@@ -128,7 +128,7 @@ export async function accountOutcome(store: RunStore, deps: AccountsDeps, agent:
   if (entry.resetting) {
     return {
       ...(await describe(deps, site)),
-      next: `The site rejected the password after a reset too: flag the job with kind login. Harsh sets the password with scripts/autopilot.sh vault set ${site}.`,
+      next: `The site rejected the password after a reset too: flag the job with kind login. The user sets the password with scripts/autopilot.sh vault set ${site}.`,
     };
   }
   if (!entry.confirmed) {

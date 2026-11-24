@@ -3,7 +3,7 @@
 // profile, stories, library, selection config, applications and their tracker, the
 // approved screening answers, the documents to upload with their rules, and the
 // pipeline settings (pipeline.yml). Its layout
-// is a Resumes-style repository's, so an existing one can be used as it is.
+// is that of the author's earlier Resumes repository, so such a repository can be used as it is.
 // examples/user-data is a complete one to start from.
 //
 // The narrower variables still win when set: AUTOPILOT_RESUMES (the data dir, its older

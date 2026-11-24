@@ -190,7 +190,7 @@ async function walk(browser: AgentBrowser, handed: HandedJob, opts: { stored?: b
   ]));
   assert.doesNotMatch(await browser.call("browser_type", { element: "Email address", ref: contact.get("Email address"), text: "applicant@example.test" }), /Refused/);
   const form = new FormData();
-  for (const [k, v] of Object.entries({ first_name: "Harsh", last_name: "Virani", email: "applicant@example.test", phone: "+49 000 000000" })) form.set(k, v);
+  for (const [k, v] of Object.entries({ first_name: "Alex", last_name: "Muster", email: "applicant@example.test", phone: "+49 000 000000" })) form.set(k, v);
   await postStep(browser, form);
 
   // Résumé: the job's own staged CV, never the one LinkedIn keeps.
@@ -492,7 +492,7 @@ describe("LinkedIn Easy Apply", () => {
 
     // e20 is the dialog's "Mobile phone number *", e14 its "First name *"; e9 is the posting's Easy Apply button, outside the dialog.
     assert.doesNotMatch(await browser.call("browser_type", { element: "Mobile phone number", target: "e20", text: "+49 000 000000" }), /Refused/);
-    assert.doesNotMatch(await browser.call("browser_fill_form", { fields: [{ name: "First name", type: "textbox", target: "e14", value: "Harsh" }] }), /Refused/);
+    assert.doesNotMatch(await browser.call("browser_fill_form", { fields: [{ name: "First name", type: "textbox", target: "e14", value: "Alex" }] }), /Refused/);
     assert.match(await browser.call("browser_type", { element: "Easy Apply", target: "e9", text: "x" }), /outside the Easy Apply modal/);
     assert.match(await browser.call("browser_type", { element: "First name", target: "#first_name", text: "x" }), /outside the Easy Apply modal/);
   });

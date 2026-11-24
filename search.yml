@@ -160,7 +160,7 @@ locations:
 freshness_days: 30
 
 # --- German --------------------------------------------------------------------------
-# The highest German level a posting may require. Harsh has B2: "gute
+# The highest German level a posting may require. The user has B2: "gute
 # Deutschkenntnisse" and B2 pass, C1, "verhandlungssicher", "fließend", native and
 # fluent are filtered. Only a requirement read with confidence of at least 0.7 filters.
 german:
@@ -659,15 +659,15 @@ scoring:
 
   # Role type, read from the title: Werkstudent = internship > full-time starting after
   # enrolment ends (May 2027) > other full-time. Full-time with an early start is not
-  # penalised much: Harsh settles the start date with the company.
+  # penalised much: The user settles the start date with the company.
   role_type:
     student: 1.0
     full_time_after_study: 0.8
     other: 0.6
 
   # Must-have coverage: the technical terms named in the posting's requirements
-  # section (wishes such as "ideally" or "von Vorteil" left out) that Harsh has, out of
-  # all those it names. Harsh's terms are the `skills` of his profile plus
+  # section (wishes such as "ideally" or "von Vorteil" left out) that the user has, out of
+  # all those it names. The user's terms are the `skills` of their profile plus
   # `also_covered`; `known_terms` are further terms to recognise, which count as
   # missing. A posting that names no known term scores 0.5.
   must_haves:
@@ -873,7 +873,7 @@ batch_size: 15
 # Running selection (the pipelined run, issue #39): while discovery is still reading, a
 # job scoring at least early_select_score is selected as soon as it is scored, so it can
 # be drafted at once; never more than batch_size in all. select_jobs gives the slots left
-# to the best of the rest at the end. Left out (Harsh, 2026-11-21, #108): discovery reads
+# to the best of the rest at the end. Left out (decided 2026-11-21, #108): discovery reads
 # every source first, then the best batch_size jobs are picked.
 # early_select_score: 0.9
 

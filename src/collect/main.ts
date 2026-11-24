@@ -18,7 +18,7 @@
 //       would use it, and 1 when it is missing, unreadable or stale. The launcher
 //       (scripts/autopilot.sh) runs a collection on the Mac when it is not fresh.
 //   guard --profile FILE [--out FILE]
-//       Writes the guard: keyed hashes of the personal terms in Harsh's profile
+//       Writes the guard: keyed hashes of the personal terms in the user's profile
 //       (default out: collection-guard.json). Run it locally after changing them.
 //
 // check and guard hash with AUTOPILOT_GUARD_KEY (at least 32 characters; the Actions

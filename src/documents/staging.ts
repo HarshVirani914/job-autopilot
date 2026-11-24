@@ -4,7 +4,7 @@
 // portals with a single upload slot, and read the approved letter text for portals
 // with a text field. The staging folder is the only place the browser container gets
 // files from, so only two kinds of file are ever staged: the CV and letter the
-// Resumes build wrote into the job's application folder, and curated copies from the
+// CV build wrote into the job's application folder, and curated copies from the
 // documents folder. A path that leaves either folder, through ".." or a link, is
 // refused, and nothing is staged until every document has been checked.
 
@@ -42,7 +42,7 @@ export interface StagedDocument {
   /** The staged copy. */
   path: string;
   from: "documents" | "application";
-  /** The source: relative to the documents folder, or to the Resumes root for a built document. */
+  /** The source: relative to the documents folder, or to the user data directory for a built document. */
   source: string;
   /** The language variant staged; null when the document has one file for every language. */
   language: Language | null;
@@ -79,7 +79,7 @@ const MANIFEST = "staging.json";
 /** States in which a job's uploads may be staged: released for applying, or being applied to. */
 const STAGEABLE = ["released", "applying", "needs-you"];
 
-export async function stageDocuments(store: RunStore, config: StagingConfig & { resumesDir: string }, jobId: string): Promise<Staging> {
+export async function stageDocuments(store: RunStore, config: StagingConfig & { dataDir: string }, jobId: string): Promise<Staging> {
   const run = store.runningRunIn("tailoring", "applying");
   const state = store.jobState(jobId);
   if (!state) throw new StateError(`Job ${jobId} is not in run ${run.id}.`);
@@ -95,7 +95,7 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
 
   const rules = loadDocuments(config.configPath);
   const appFolder = join("applications", draft.app);
-  const appDir = join(config.resumesDir, appFolder);
+  const appDir = join(config.dataDir, appFolder);
 
   // Check every document before anything is written.
   const picked: (Omit<StagedDocument, "path"> & { file: string; pdf: PDFDocument })[] = [];

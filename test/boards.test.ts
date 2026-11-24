@@ -518,7 +518,7 @@ describe("browser proxy job-board rules", () => {
     ]) {
       const res = await browser("browser_navigate", { url });
       assert.equal(res.isError, true, url);
-      assert.match(res.text, /The review UI is Harsh's/, url);
+      assert.match(res.text, /The review UI is the user's/, url);
     }
     const tab = await browser("browser_tabs", { action: "new", url: "http://127.0.0.1:6090/" });
     assert.equal(tab.isError, true);
@@ -590,7 +590,7 @@ describe("browser proxy job-board rules", () => {
     }
     assert.match((await browser("browser_file_upload", { paths: ["/staging/x/cv.pdf"] })).text, /LinkedIn is read only/);
     assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/messaging/thread/1/" })).text, /messaging, the network and profile pages/);
-    assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/in/harsh/edit/intro/" })).text, /messaging, the network and profile pages/);
+    assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/in/alex/edit/intro/" })).text, /messaging, the network and profile pages/);
     assert.match((await browser("browser_press_key", { key: "Enter" })).text, /key Enter on LinkedIn/);
     assert.equal((await browser("browser_press_key", { key: "PageDown" })).isError, false);
     assert.match((await browser("browser_navigate", { url: "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true" })).text, /apply flow is opened only for the job you hold/);

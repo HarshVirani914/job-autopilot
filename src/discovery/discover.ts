@@ -35,15 +35,15 @@ import { loadSearch, type SearchConfig } from "./search.ts";
 import { loadTracker, trackedApplication, type TrackerRow } from "./tracker.ts";
 
 export interface DiscoveryConfig {
-  /** Harsh's profile (Resumes/profile/personal_profile.yml), read for its logistics and skills. */
+  /** the user's profile (profile/personal_profile.yml in the user data directory), read for its logistics and skills. */
   profilePath: string;
   /** search.yml: titles, locations, sources, weights and batch size. */
   searchPath: string;
-  /** Harsh's application tracker (Resumes/applications/tracker.yml), read-only. */
+  /** the user's application tracker (applications/tracker.yml in the user data directory), read-only. */
   trackerPath: string;
   /** The vendored registry seed lists (registry/seeds). */
   seedsDir: string;
-  /** companies.yml: the companies Harsh adds to the registry by hand. */
+  /** companies.yml: the companies the user adds to the registry by hand. */
   companiesPath: string;
   /** The collected set the scheduled collection made, downloaded before the run. */
   collectedPath: string;

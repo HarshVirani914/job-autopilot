@@ -1,9 +1,8 @@
 // The morning review (issue #25): what the review UI shows and does besides the needs-you
 // queue. Provisional library items are approved (as they are or edited) or rejected
-// through the Resumes promote command, `node cv/provisional.mjs approve|reject`, called as
-// a black box. Queued jobs are approved (released on a later night's run, a LinkedIn-only
-// one included since #71) or skipped; a skip sets the tracker row to Skipped through the Resumes
-// tracker script (`cv/tracker.mjs set`), the one tracker write the review makes. Answers Harsh gives to flagged questions are saved into
+// in-process through src/cv/provisional.ts. Queued jobs are approved (released on a later night's run, a LinkedIn-only
+// one included since #71) or skipped; a skip sets the tracker row to Skipped through
+// src/cv/tracker.ts, the one tracker write the review makes. Answers the user gives to flagged questions are saved into
 // answers.yml. Tracker history is read from the tracker file. The vault is
 // not opened here: the review server never holds its key, and the UI shows how to open
 // it on the Mac (scripts/autopilot.sh vault).
@@ -20,9 +19,9 @@ import { setStatus, TRACKER_STATUSES, type TrackerStatus } from "../gate/tracker
 import { StateError, type RunStore } from "../pipeline/store.ts";
 
 export interface MorningConfig {
-  /** The Resumes repository: cv/provisional.mjs and library/provisional.yml; null turns provisional decisions off. */
-  resumesDir: string | null;
-  /** Harsh's tracker file (applications/tracker.yml), read only; null when not mounted. */
+  /** The user data directory: cv/provisional.mjs and library/provisional.yml; null turns provisional decisions off. */
+  dataDir: string | null;
+  /** the user's tracker file (applications/tracker.yml), read only; null when not mounted. */
   trackerPath: string | null;
   answersPath: string;
 }
@@ -52,8 +51,8 @@ export interface ProvisionalItem {
 }
 
 function provisionalFile(cfg: MorningConfig): string {
-  if (!cfg.resumesDir) throw new ReviewError(503, "The review server has no Resumes repository (AUTOPILOT_RESUMES).");
-  return join(cfg.resumesDir, "library", "provisional.yml");
+  if (!cfg.dataDir) throw new ReviewError(503, "The review server has no user data directory (AUTOPILOT_RESUMES).");
+  return join(cfg.dataDir, "library", "provisional.yml");
 }
 
 export function provisionalItems(store: RunStore, cfg: MorningConfig): ProvisionalItem[] {
@@ -104,7 +103,7 @@ export function decideProvisional(store: RunStore, cfg: MorningConfig, id: strin
     }
   }
   const edited = Object.keys(edits).length > 0;
-  const libraryDir = join(cfg.resumesDir as string, "library");
+  const libraryDir = join(cfg.dataDir as string, "library");
   let output: string;
   let ok = true;
   try {
@@ -169,8 +168,8 @@ export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string,
   // The row is written first, so a failed write leaves the job undecided and Skip can be
   // retried. A dry run never wrote a row, and a job without a draft has no folder.
   if (decision === "skipped" && !view.dryRun && view.folder) {
-    if (!cfg.resumesDir) throw new ReviewError(503, "The review server has no Resumes repository (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
-    const failure = setStatus({ resumesDir: cfg.resumesDir }, view.folder, "Skipped");
+    if (!cfg.dataDir) throw new ReviewError(503, "The review server has no user data directory (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
+    const failure = setStatus({ dataDir: cfg.dataDir }, view.folder, "Skipped");
     if (failure) throw new ReviewError(502, `The job was not skipped: the tracker could not be set to Skipped (${failure}).`);
   }
   try {
@@ -234,7 +233,7 @@ export interface SaveAnswerInput {
 }
 
 /**
- * Saves Harsh's answer to a flagged question into answers.yml: as a new variant of an
+ * Saves the user's answer to a flagged question into answers.yml: as a new variant of an
  * existing entry (the entry's answer is kept) or as a new entry. Comments and the other
  * entries stay as they are; the result must load as a valid answer bank, or nothing is
  * written. The file is rewritten in place, so links and permissions on it stay as they are.
@@ -300,7 +299,7 @@ function uniqueId(question: string, taken: Set<string>): string {
 export interface HistoryView {
   tracker: Record<string, string>[];
   trackerError: string | null;
-  /** The statuses Harsh can set a row to; empty when the server cannot run the tracker script. */
+  /** The statuses the user can set a row to; empty when the server cannot run the tracker script. */
   statuses: string[];
   replies: {
     id: string;
@@ -333,7 +332,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
   return {
     tracker,
     trackerError,
-    statuses: cfg.resumesDir ? [...TRACKER_STATUSES] : [],
+    statuses: cfg.dataDir ? [...TRACKER_STATUSES] : [],
     replies: store.replies().map((r) => ({
       id: r.id,
       receivedAt: r.receivedAt,
@@ -348,8 +347,8 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
 }
 
 /**
- * Harsh sets a tracker row's status by hand (2026-11-24), for example Applied for a job he
- * sent himself or Rejected for a reply the mail check did not match. The row is named by
+ * The user sets a tracker row's status by hand (2026-11-24), for example Applied for a job they
+ * sent themselves or Rejected for a reply the mail check did not match. The row is named by
  * its folder and changed only through the tracker script, as every other write is.
  */
 export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Record<string, unknown>): HistoryView {
@@ -358,13 +357,13 @@ export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Reco
   if (typeof status !== "string" || !(TRACKER_STATUSES as readonly string[]).includes(status)) {
     throw new ReviewError(400, `status is one of ${TRACKER_STATUSES.join(", ")}.`);
   }
-  if (!cfg.resumesDir) throw new ReviewError(503, "The review server has no Resumes folder, so it cannot run the tracker script.");
+  if (!cfg.dataDir) throw new ReviewError(503, "The review server has no user data directory, so it cannot run the tracker script.");
   const before = history(store, cfg);
   if (before.trackerError) throw new ReviewError(503, before.trackerError);
   const row = before.tracker.find((r) => r["folder"] === folder);
   if (!row) throw new ReviewError(404, `The tracker has no row for ${folder}.`);
   if (row["status"] !== status) {
-    const failure = setStatus({ resumesDir: cfg.resumesDir }, folder, status as TrackerStatus);
+    const failure = setStatus({ dataDir: cfg.dataDir }, folder, status as TrackerStatus);
     if (failure) throw new ReviewError(502, `The tracker could not be set to ${status}: ${failure}`);
   }
   return history(store, cfg);
@@ -372,7 +371,7 @@ export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Reco
 
 // ---- vault ----
 
-/** How Harsh opens the vault: on the Mac, never through the review server. */
+/** How the user opens the vault: on the Mac, never through the review server. */
 export const VAULT_VIEW = {
   command: "scripts/autopilot.sh vault",
   location: "runs/vault.age in the job-autopilot folder",

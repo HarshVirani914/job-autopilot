@@ -2,7 +2,7 @@
 // built web app (web/dist) as static files. Local only: it listens on loopback or the
 // internal Docker network, answers only to the host names it is reached by, and takes
 // actions only from its own page (JSON bodies, same origin), so a website open in
-// Harsh's browser cannot press Stop or Done for him. It never reads the vault and holds
+// The user's browser cannot press Stop or Done for them. It never reads the vault and holds
 // no secret.
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
@@ -15,9 +15,9 @@
 //
 // The morning review (#25):
 //   GET  /api/summary[?run=id]         a run's summary (the latest by default) and the runs
-//   GET  /api/provisional              provisional library items waiting for Harsh
-//   POST /api/provisional/:id          {action: approve|reject, en?, de?}: the Resumes promote command
-//   GET  /api/queued                   jobs the gate queued, with Harsh's decisions
+//   GET  /api/provisional              provisional library items waiting for the user
+//   POST /api/provisional/:id          {action: approve|reject, en?, de?}: the promote module (src/cv/provisional.ts)
+//   GET  /api/queued                   jobs the gate queued, with the user's decisions
 //   POST /api/queued/:id/approve|skip  approved jobs go out on a later night's run
 //   GET  /api/answers                  answers.yml and the flagged questions it lacks
 //   POST /api/answers                  {question, answer, id?}: saves into answers.yml
@@ -65,7 +65,7 @@ export interface ReviewOptions {
   hosts?: string[];
   /** The morning review's files and commands; without it those views answer 503. */
   morning?: MorningConfig;
-  /** The portal accounts' vault, opened only when Harsh asks; without it the Vault page answers 503. */
+  /** The portal accounts' vault, opened only when the user asks; without it the Vault page answers 503. */
   vault?: VaultAccess;
   /** How Apply now starts Hermes (#102); without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
@@ -129,7 +129,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);
     const doc = /^\/api\/documents\/([^/]+)\/([^/]+)$/.exec(path);
     if (method === "GET" && doc) {
-      const data = documentFile(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run"), decodeURIComponent(doc[1] ?? ""), decodeURIComponent(doc[2] ?? ""));
+      const data = documentFile(opts.store, opts.morning?.dataDir ?? null, url.searchParams.get("run"), decodeURIComponent(doc[1] ?? ""), decodeURIComponent(doc[2] ?? ""));
       res
         .writeHead(200, {
           // The app's CSP would keep the browser's PDF viewer from drawing the file.
@@ -144,15 +144,15 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       return;
     }
     if (method === "GET" && path === "/api/documents") {
-      return send(res, 200, documentsView(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run")));
+      return send(res, 200, documentsView(opts.store, opts.morning?.dataDir ?? null, url.searchParams.get("run")));
     }
     if (method === "POST" && job?.[2] === "resolve") {
       return send(res, 200, { ...(await resolve(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""))), novncUrl: opts.novncUrl });
     }
     if (method === "POST" && job?.[2] === "remove") {
       const cfg = opts.morning;
-      const skip = cfg?.resumesDir
-        ? (folder: string) => setStatus({ resumesDir: cfg.resumesDir as string }, folder, "Skipped")
+      const skip = cfg?.dataDir
+        ? (folder: string) => setStatus({ dataDir: cfg.dataDir as string }, folder, "Skipped")
         : null;
       return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
     }

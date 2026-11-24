@@ -71,7 +71,7 @@ async function workdaySignIn(browser: Browser, apply: string): Promise<string[]>
   return pages;
 }
 
-const INFORMATION = { first_name: "Harsh", last_name: "Virani", email: EMAIL, phone: "+49 000 000000", country: "Germany", city: "Nuremberg" };
+const INFORMATION = { first_name: "Alex", last_name: "Muster", email: EMAIL, phone: "+49 000 000000", country: "Germany", city: "Nuremberg" };
 
 /** Walks job 2001 from My Information to the review page, uploads first; returns the step URLs. */
 async function workdayToReview(browser: Browser, apply: string): Promise<string[]> {
@@ -96,7 +96,7 @@ async function workdayToReview(browser: Browser, apply: string): Promise<string[
 /** The pages a submission must never be recognised on, from the mock site's flows. */
 async function decoys(): Promise<{ name: string; url: string; page: string }[]> {
   const legacy = `/greenhouse/mockco/jobs/1001/legacy-submit`;
-  const hidden = await new Browser(site.url).post(legacy, { first_name: "Harsh" });
+  const hidden = await new Browser(site.url).post(legacy, { first_name: "Alex" });
   assert.equal(pageKind(hidden.body), "hidden-submit");
   assert.match(hidden.body, /Thank you for applying/);
 
@@ -224,8 +224,8 @@ describe("runbooks against the mock site", () => {
     const token = /name="fake_captcha" value="([^"]+)"/.exec(form.body)?.[1] ?? "";
     const data = new FormData();
     for (const [k, v] of Object.entries({
-      first_name: "Harsh",
-      last_name: "Virani",
+      first_name: "Alex",
+      last_name: "Muster",
       email: EMAIL,
       message: "Sehr geehrte Damen und Herren, ...",
       available_from: "2027-01-01",

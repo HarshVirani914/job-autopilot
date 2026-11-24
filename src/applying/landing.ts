@@ -17,10 +17,10 @@
 //   LinkedIn's nightly cap and pacing (counted at ready_to_submit), and the browser proxy
 //   lets the agent fill that posting's Easy Apply modal and nothing else on LinkedIn.
 //   An unusual-activity notice or security check stops LinkedIn for the night.
-// - a job board's login wall: the job goes to Harsh and the board stops for the night.
+// - a job board's login wall: the job goes to the user and the board stops for the night.
 // - a company portal's sign-in or account page: the generic runbook, which makes the
 //   candidate account with the dedicated address and verifies it by the portal's mail.
-// - anything else: the job goes to Harsh with the URL.
+// - anything else: the job goes to the user with the URL.
 
 import { readdirSync } from "node:fs";
 
@@ -146,7 +146,7 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   const runbook = runbookForUrl(deps.applying, url);
   if (runbook) return onRunbook(ctx, runbook);
 
-  // A job board's login is Harsh's own account: never logged into. A company portal's
+  // A job board's login is the user's own account: never logged into. A company portal's
   // sign-in is where the candidate account is made with the dedicated address (get_account,
   // fill_password, get_verification), so it is applied to with the generic runbook.
   if (login && site !== null) return loginWall(ctx);
@@ -230,7 +230,7 @@ function classified(ctx: Ctx, kind: LandingKind, detail: string): void {
   });
 }
 
-/** The job goes to Harsh with the page's URL. */
+/** The job goes to the user with the page's URL. */
 function flag(ctx: Ctx, kind: LandingKind, flagKind: FlagKind, detail: string): LandingResult {
   ctx.store.transaction(() => {
     held(ctx.store, ctx.agent, ctx.app.jobId);
@@ -357,7 +357,7 @@ function onBoard(ctx: Ctx, site: Site, system: string, kind: LandingKind, applyU
   return result(ctx, kind, { next: "apply", state: "applying", system, applyUrl, runbook, detail });
 }
 
-/** The board showed that it is watching (an unusual-activity notice, a security check): it stops for the night, and the job goes to Harsh. */
+/** The board showed that it is watching (an unusual-activity notice, a security check): it stops for the night, and the job goes to the user. */
 function siteWarning(ctx: Ctx, site: Site): LandingResult {
   let detail = `${site} showed an unusual-activity notice or a security check at ${ctx.url}; never solved by the autopilot`;
   if (ctx.deps.sites) {

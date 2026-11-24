@@ -21,9 +21,9 @@
 // holding the password. Applications run one at a time (next_application), so the
 // session that called a tool last is the applying agent's.
 //
-// While Harsh holds a tab (Resolve in the review UI, issue #24) or after the run was
+// While the user holds a tab (Resolve in the review UI, issue #24) or after the run was
 // stopped, the hold check answers every tool call itself and nothing reaches the
-// browser: Playwright MCP acts on the current tab, which is then Harsh's. It comes before
+// browser: Playwright MCP acts on the current tab, which is then the user's. It comes before
 // the job-board guard (#26) and also covers the pipeline's own calls (fill_password).
 //
 // Not covered: an agent told by a page to read a password field and transform it (say,
@@ -49,7 +49,7 @@ export const SECRET_PLACEHOLDER = "<secret>";
  * Hermes profile's exclude list). Left out on purpose: browser_evaluate, browser_run_code(_unsafe)
  * and browser_install (a page script reads a password field back past the redaction, or acts past
  * the job-board guard); browser_drop (drops files or data onto the page, past the guard's upload
- * rule); browser_close (closes every tab, the ones left for Harsh too; browser_tabs closes
+ * rule); browser_close (closes every tab, the ones left for the user too; browser_tabs closes
  * one); browser_network_requests and browser_network_request (raw request bodies and headers, where
  * a form-encoded password no longer matches the redaction); and any tool a newer Playwright adds,
  * until someone has reviewed it. The pipeline's own callTool is not limited by this list.
@@ -134,7 +134,7 @@ export class BrowserProxy {
   /**
    * `upstream` is Playwright MCP's origin (http://browser:8931); `secrets` lists the
    * passwords to remove; `guard` refuses calls the job-board rules forbid (src/boards/guard.ts);
-   * `hold` returns why agents may not use the browser at all now (Harsh holds a tab, the
+   * `hold` returns why agents may not use the browser at all now (The user holds a tab, the
    * run was stopped; src/review/handoff.ts), or null.
    */
   constructor(
@@ -270,7 +270,7 @@ export class BrowserProxy {
       if (refusal) return refuse(res, messages, refusal);
       const run = this.#queue.then(() =>
         // A tool call can bring Chrome to the front (its launch, a tab brought forward): the
-        // focus goes back to the app Harsh was in (focus.ts).
+        // focus goes back to the app the user was in (focus.ts).
         this.#focus.around(() => this.#agentCall(res, session, call)),
       );
       this.#queue = run.catch(() => undefined);
@@ -285,7 +285,7 @@ export class BrowserProxy {
 
   /** One tool call of the agent: judged on the page as it is, passed on, and answered with the page it led to. */
   async #agentCall(res: ServerResponse, session: Session, request: RpcRequest): Promise<void> {
-    // Harsh may have taken the browser while this call waited its turn.
+    // The user may have taken the browser while this call waited its turn.
     const blocked = this.#hold();
     if (blocked) return refuse(res, [request], blocked);
     const name = request.params?.name as string;

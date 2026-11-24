@@ -42,7 +42,7 @@ export interface NormalisedPosting {
   /** ISO timestamp, or null when the source gives none. */
   postedAt: string | null;
   applyUrl: string;
-  /** Hash of the fields that matter to Harsh, so a changed posting can be detected. */
+  /** Hash of the fields that matter to the user, so a changed posting can be detected. */
   contentHash: string;
   /**
    * When the description was read from a per-posting detail request (SmartRecruiters,

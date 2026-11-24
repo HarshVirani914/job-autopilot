@@ -188,7 +188,7 @@ test("the profile's .env holds the variables the profile references, from the la
   assert.equal(readFileSync(path, "utf8"), `AUTOPILOT_PIPELINE_TOKEN=${env["AUTOPILOT_PIPELINE_TOKEN"]}\n`);
   assert.ok(!installOutput.includes(env["AUTOPILOT_PIPELINE_TOKEN"] as string));
   assert.equal(existsSync(join(home, ".env")), false, "the default profile gets no .env");
-  assert.equal(existsSync(join(home, "config.yaml")), false, "Harsh's own default profile is left alone");
+  assert.equal(existsSync(join(home, "config.yaml")), false, "The user's own default profile is left alone");
 
   // The token changes on every `up`: the next start rewrites the file, and the mode stays.
   const rotated = { ...env, AUTOPILOT_PIPELINE_TOKEN: "rotated token with spaces" };

@@ -1,4 +1,4 @@
-// Apply now (#102): from the review UI, start Hermes on the jobs Harsh approved or handed
+// Apply now (#102): from the review UI, start Hermes on the jobs the user approved or handed
 // back, instead of waiting for the next night. With no run open it asks Hermes for an
 // apply-only run (start_run apply_only, which applies only those jobs); with the run
 // stopped it asks Hermes to resume it; with the run running in phase applying but no
@@ -6,7 +6,7 @@
 // carry on with it. A run whose agent is at work takes the jobs at its next
 // next_application already, so there is nothing to start.
 //
-// watchAutoApply (#104) does the same by itself: whenever Harsh hands a job back and no
+// watchAutoApply (#104) does the same by itself: whenever the user hands a job back and no
 // agent will take it, the review UI starts Hermes for it, once per hand-back, so a
 // resolved job is always finished. Approved jobs go along with it.
 //
@@ -140,7 +140,7 @@ export function waitingHandbacks(store: RunStore): string[] {
 }
 
 /**
- * Every `ms`, starts Hermes by itself (#104) when a job Harsh handed back waits and no agent
+ * Every `ms`, starts Hermes by itself (#104) when a job the user handed back waits and no agent
  * will take it: the state's action (apply, resume or continue). Each hand-back triggers one
  * start at most, so a Hermes that fails is not started over and over; Apply now is still
  * there. Returns a function that stops the watch.

@@ -244,7 +244,7 @@ describe("leak check", () => {
     github: "testcandidate42",
   };
 
-  /** A guard built from a profile naming PERSONAL, the way Harsh builds his. */
+  /** A guard built from a profile naming PERSONAL, the way the user builds theirs. */
   async function guard(dir: string): Promise<string> {
     const profile = join(dir, "profile.yml");
     writeFileSync(
@@ -293,8 +293,8 @@ describe("leak check", () => {
   });
 
   for (const [what, plant, expected] of [
-    ["the email address", (p: CollectedPosting) => (p.description += ` Contact ${PERSONAL.email.toLowerCase()}.`), /names Harsh's email address/],
-    ["the phone number in national form", (p: CollectedPosting) => (p.description += " Call 0151 2345 6789."), /names Harsh's phone number/],
+    ["the email address", (p: CollectedPosting) => (p.description += ` Contact ${PERSONAL.email.toLowerCase()}.`), /names the user's email address/],
+    ["the phone number in national form", (p: CollectedPosting) => (p.description += " Call 0151 2345 6789."), /names the user's phone number/],
     ["the full name", (p: CollectedPosting) => (p.title = `Referral from ${PERSONAL.name.toUpperCase()}`), /names a personal term/],
     ["the street", (p: CollectedPosting) => (p.description += ` Office: ${PERSONAL.street}, Hof.`), /names a personal term/],
     ["a profile handle", (p: CollectedPosting) => (p.applyUrl = `https://github.com/${PERSONAL.github}`), /names a personal term/],

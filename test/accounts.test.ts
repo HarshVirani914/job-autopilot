@@ -7,7 +7,7 @@
 // mailbox. Checked: no tool result, browser answer the agent reads, or server log ever
 // holds a vault password; each site gets its own password; only mail from the expected
 // sender to the account address inside the window is read; the CV and letter keep
-// Harsh's own address.
+// The user's own address.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -33,7 +33,7 @@ import { Browser } from "./mock-browser.ts";
 const VAULT_CLI = new URL("../src/accounts/vault-cli.ts", import.meta.url).pathname;
 const ADDRESS = "jobs@autopilot.test";
 const RESERVE = "jobs2@autopilot.test";
-const HARSH = "harsh@harshvirani.dev";
+const OWN_ADDRESS = "alex@personal.example";
 const WORKDAY = "/workday/mockcorp/External";
 const MINUTE = 60_000;
 const at = (offsetMinutes: number): string => new Date(Date.parse(NOW) + offsetMinutes * MINUTE).toISOString();
@@ -194,7 +194,7 @@ describe("vault and ATS accounts", () => {
     const noise = [
       site.mailbox.deliver({ from: "attacker@evil.test", to: ADDRESS, subject: "Your code", text: "verification code: 111111\nhttps://evil.test/verify" }),
       site.mailbox.deliver({ from: "no-reply@mockcorp.myworkday.mock", to: ADDRESS, subject: "Old", text: "verification code: 222222", receivedAt: at(-20) }),
-      site.mailbox.deliver({ from: "no-reply@mockcorp.myworkday.mock", to: HARSH, subject: "Other box", text: "verification code: 333333" }),
+      site.mailbox.deliver({ from: "no-reply@mockcorp.myworkday.mock", to: OWN_ADDRESS, subject: "Other box", text: "verification code: 333333" }),
     ];
 
     const verification = await ok("get_verification", { since: at(-10) });
@@ -224,7 +224,7 @@ describe("vault and ATS accounts", () => {
     assert.equal(fake.calls.filter((c) => c === "browser_press_key").length, 32);
     for (const text of [...seen, kit.h.stderr]) assert.ok(!text.includes(entry.password), `no password in: ${text.slice(0, 200)}`);
 
-    // The CV and letter the build wrote keep Harsh's address: the account address is in
+    // The CV and letter the build wrote keep the user's address: the account address is in
     // none of the job's application files, nor in the letter handed to the browser.
     const applications = allText(join(run.resumes, "applications"));
     assert.ok(applications.length > 0, "the build wrote the job's application files");
@@ -270,7 +270,7 @@ describe("vault and ATS accounts", () => {
     assert.equal(fake.focused?.value, moved.password);
   });
 
-  test("Harsh's fixed password is used for every new site; a site keeps the password it signed up with, and his override for one site wins", async (t) => {
+  test("The user's fixed password is used for every new site; a site keeps the password it signed up with, and their override for one site wins", async (t) => {
     const run = await workdayJob(t);
     const browser = await agentBrowser(t, run.proxy);
     const ok = async (name: string): Promise<Record<string, unknown>> => kit.ok(name, { agent: "browser", job_id: run.job.id });
@@ -304,7 +304,7 @@ describe("vault and ATS accounts", () => {
     assert.equal((await ok("fill_password"))["created"], true);
     assert.equal(fake.focused?.value, "Second-Pass-2026?");
 
-    // Harsh's own password for one site (an account he made by hand) replaces what the vault had.
+    // The user's own password for one site (an account they made by hand) replaces what the vault had.
     cli(["set", "othercorp.wd3.myworkdayjobs.com", "--email", RESERVE], "Hand-Made-2026#");
     assert.deepEqual(
       { email: (await ok("get_account"))["email"], exists: (await ok("get_account"))["exists"] },
@@ -369,7 +369,7 @@ describe("vault and ATS accounts", () => {
 
   test("a sign-in the site rejects: a never-confirmed account is forgotten and made again, a confirmed one gets a new password through the site's reset mail", async (t) => {
     // Siemens and Mercedes, 2026-11-23: the vault kept a password for a registration
-    // that never finished, so every later sign-in failed and only Harsh could get in.
+    // that never finished, so every later sign-in failed and only the user could get in.
     const run = await workdayJob(t);
     const browser = await agentBrowser(t, run.proxy);
     const host = new URL(site.url).host;
@@ -414,14 +414,14 @@ describe("vault and ATS accounts", () => {
     await ok("fill_password");
     assert.equal(signIn.value, third);
 
-    // A reset that is rejected too goes to Harsh.
+    // A reset that is rejected too goes to the user.
     fake.focus("password", "New Password");
     await ok("fill_password", { new_password: true });
     const stuck = await ok("account_outcome", { outcome: "rejected" });
     assert.match(String(stuck["next"]), /flag the job with kind login/);
   });
 
-  test("an account Harsh set by hand counts as confirmed", async (t) => {
+  test("an account the user set by hand counts as confirmed", async (t) => {
     const run = await workdayJob(t);
     const browser = await agentBrowser(t, run.proxy);
     const r = spawnSync(process.execPath, [VAULT_CLI, "set", new URL(site.url).host], {

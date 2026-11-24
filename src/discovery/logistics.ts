@@ -1,6 +1,6 @@
-// Reads the `logistics` block of Harsh's profile (Resumes/profile/personal_profile.yml)
+// Reads the `logistics` block of the user's profile (profile/personal_profile.yml in the user data directory)
 // into the values the hard filters need. The profile is read-only and owned by the
-// Resumes repository; a missing or unanswered (null) value stops discovery with an
+// user data directory; a missing or unanswered (null) value stops discovery with an
 // error, the same way the fit gate stops.
 
 import { readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ export interface Logistics {
   noticeDays: number;
   /** Day of the month from which the earliest start moves to the 1st of the next month. */
   monthEndCutoffDay: number;
-  /** Last day Harsh can work as a student (end of the month in available_as_student_until). */
+  /** Last day the user can work as a student (end of the month in available_as_student_until). */
   studentUntil: Date;
 }
 
@@ -56,7 +56,7 @@ export function loadLogistics(profilePath: string): Logistics {
 }
 
 /**
- * The earliest start Harsh can give on `date`: `noticeDays` later, or the 1st of
+ * The earliest start the user can give on `date`: `noticeDays` later, or the 1st of
  * the next month when the date is on or after the month-end cutoff day.
  */
 export function earliestStart(l: Logistics, date: Date): Date {

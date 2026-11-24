@@ -1,20 +1,20 @@
 // The overnight submit gate (spec user stories 27 and 28): a drafted job is released for
 // applying unattended only when its fit verdict is apply with no must-have missing, its
 // truth and ATS checks passed, and it needed no critical new text. Every other job is
-// queued for Harsh with the reasons and written to his tracker as Queued (channel
+// queued for the user with the reasons and written to their tracker as Queued (channel
 // autopilot). Whether each screening question has an approved answer is checked later,
 // while applying.
 
 import type { Draft, RunStore } from "../pipeline/store.ts";
 import type { CvResult } from "../tailoring/cv.ts";
 import type { FitRecord } from "../tailoring/fit.ts";
-import { writeQueued, type TrackerScript } from "./tracker.ts";
+import { writeQueued, type TrackerLocation } from "./tracker.ts";
 
 export interface GateOutcome {
   id: string;
   /** released or queued; drafted when the tracker could not be written. */
   state: "released" | "queued" | "drafted";
-  /** Why the job is held for Harsh; empty for a released job. */
+  /** Why the job is held for the user; empty for a released job. */
   reasons: string[];
   /** For a queued job: written, or dry-run when the run leaves the tracker alone. */
   tracker: "written" | "dry-run" | null;
@@ -59,7 +59,7 @@ export function gateReasons(draft: Draft): string[] {
  * drafted and a later call tries again. A LinkedIn-only posting is gated like any other
  * (#71): it is applied to through Easy Apply when it is released.
  */
-export function gateJobs(store: RunStore, script: TrackerScript): GateOutcome[] {
+export function gateJobs(store: RunStore, script: TrackerLocation): GateOutcome[] {
   const run = store.runningRunIn("tailoring", "applying");
   const drafted = store.jobs(run.id).filter((j) => j.state === "drafted");
   const outcomes: GateOutcome[] = [];

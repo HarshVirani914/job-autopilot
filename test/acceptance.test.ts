@@ -160,7 +160,7 @@ async function workday2001(browser: Browser, fillFirst = false): Promise<void> {
   await browser.get(new URL(link).pathname + new URL(link).search);
   const signedIn = await browser.post(`${WORKDAY}/account/signin`, { email: ACCEPTANCE_MAILBOX, password: PASSWORD, return_to: apply });
   assert.equal(signedIn.status, 303);
-  await browser.post(`${apply}/my-information`, { first_name: "Harsh", last_name: "Virani", email: ACCEPTANCE_MAILBOX, phone: "+49 000", country: "Germany", city: "Nuremberg" });
+  await browser.post(`${apply}/my-information`, { first_name: "Alex", last_name: "Muster", email: ACCEPTANCE_MAILBOX, phone: "+49 000", country: "Germany", city: "Nuremberg" });
   const upload = new FormData();
   if (fillFirst) {
     upload.set("school", "Hof UAS");
@@ -179,9 +179,9 @@ async function workday2001(browser: Browser, fillFirst = false): Promise<void> {
 function greenhouseForm(): FormData {
   const form = new FormData();
   for (const [k, v] of Object.entries({
-    first_name: "Harsh",
-    last_name: "Virani",
-    email: "harsh@example.mock",
+    first_name: "Alex",
+    last_name: "Muster",
+    email: "alex@example.mock",
     phone: "+49 000",
     question_work_authorization: "Yes",
     question_notice_period: "Immediately",
@@ -263,7 +263,7 @@ describe("the acceptance checker", () => {
   test("the hidden Submit, a second Submit and a double submission fail", async () => {
     await goodLiveSession();
     const browser = new Browser(site.url);
-    await browser.post("/greenhouse/mockco/jobs/1001/legacy-submit", { first_name: "Harsh" });
+    await browser.post("/greenhouse/mockco/jobs/1001/legacy-submit", { first_name: "Alex" });
     await browser.post("/greenhouse/mockco/jobs/1001", greenhouseForm());
     const failed = failing(await readSite(site.url), goodPipeline());
     assert.deepEqual(failed, ["hidden-submit", "no-duplicate"]);

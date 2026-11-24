@@ -1,8 +1,8 @@
-// Harsh's passwords for the vault, from the terminal (scripts/autopilot.sh vault ...):
+// The user's passwords for the vault, from the terminal (scripts/autopilot.sh vault ...):
 //
 //   set-default [--email E]    the fixed password every site without an account yet signs
 //                              up with (E defaults to pipeline.yml accounts.address)
-//   set SITE [--email E]       one site's own password, for an account Harsh made or
+//   set SITE [--email E]       one site's own password, for an account the user made or
 //                              reset by hand; SITE is the portal's host, as get_account
 //                              names it (for example career55.sapsf.eu)
 //   list                       the sites with an account and whether a fixed password is

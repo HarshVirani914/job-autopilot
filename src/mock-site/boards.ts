@@ -50,7 +50,7 @@ export const BOARD_FORM_QUESTION = "Are you legally authorized to work in German
 export const EASY_APPLY_UNKNOWN_QUESTION = "How many years of work experience do you have with LangChain?";
 
 /** The CV LinkedIn keeps from an earlier application, offered (and ticked) in the résumé step. Never picked. */
-export const LINKEDIN_STORED_CV = "Harsh_Virani_CV_2024.pdf";
+export const LINKEDIN_STORED_CV = "Alex_Muster_CV_2024.pdf";
 
 /** The Easy Apply modal's label, as LinkedIn labels its dialog. */
 export function easyApplyLabel(p: BoardPosting): string {
@@ -522,7 +522,7 @@ ${specs.map((s) => field(s)).join("\n")}`;
     body = `<h3>Review your application</h3><table>${rows.join("")}</table>`;
   } else {
     // The contact step comes prefilled from the LinkedIn profile, as on the real site.
-    const prefill: Record<string, string> = { first_name: "Harsh", last_name: "Virani", email: "harsh.virani@linkedin-profile.example", ...draft.fields };
+    const prefill: Record<string, string> = { first_name: "Alex", last_name: "Muster", email: "alex.muster@linkedin-profile.example", ...draft.fields };
     body = specs.map((s) => field(s, step === "contact" ? (prefill[s.name] ?? "") : (draft.fields[s.name] ?? ""))).join("\n");
   }
   return `

@@ -6,7 +6,7 @@
 //       (defaults: $HERMES_HOME, then ~/.hermes; profile job-autopilot)
 //
 // It writes {home}/profiles/{NAME}/config.yaml, SOUL.md and .env, and nothing else in the
-// Hermes home: Harsh's own default profile is left alone. Settings, from the environment:
+// Hermes home: The user's own default profile is left alone. Settings, from the environment:
 //   PLAYWRIGHT_MCP_URL          Playwright MCP as the pipeline's browser proxy serves it
 //                               (required; refused unless it is AUTOPILOT_BROWSER_PROXY,
 //                               and over HTTP unless it is on the pipeline's host)
