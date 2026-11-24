@@ -3,6 +3,7 @@
 // for it, record its fit rows and provisional proposals, and close the draft as
 // drafted or failed.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,7 +29,7 @@ export interface TailoringConfig {
 }
 
 export const defaultTailoringConfig: Omit<TailoringConfig, "profilePath"> = {
-  resumesDir: "../Resumes",
+  resumesDir: dataPaths({}).dataDir,
   node: process.execPath,
   timeoutMs: 300_000,
 };

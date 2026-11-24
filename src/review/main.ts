@@ -11,10 +11,11 @@
 // AUTOPILOT_NOVNC_URL is a remote view of the browser, when there is one (default: none; Chrome runs on the Mac).
 // AUTOPILOT_PROOF is where flag screenshots are saved (default runs/proof).
 // The morning review (#25): AUTOPILOT_SUMMARY_DIR is where every run's summary is written
-//   when it ends (a Stop here included; default runs/summaries). AUTOPILOT_RESUMES is the
-//   Resumes repository whose cv/provisional.mjs approves and rejects provisional items
-//   (default ../Resumes); AUTOPILOT_TRACKER its tracker file, read for the history
-//   (default ../Resumes/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
+//   when it ends (a Stop here included; default runs/summaries). AUTOPILOT_DATA is the
+//   user data directory (src/config/data-dir.ts) whose cv/provisional.mjs approves and
+//   rejects provisional items (default user; AUTOPILOT_RESUMES overrides it);
+//   AUTOPILOT_TRACKER its tracker file, read for the history
+//   (default $AUTOPILOT_DATA/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
 //   answers to flagged questions are saved into (default answers.yml).
 // Apply now (#102): AUTOPILOT_HERMES_COMMAND (default hermes) is started detached with the
 //   Hermes profile AUTOPILOT_HERMES_PROFILE (default job-autopilot); its pid and log go to
@@ -32,6 +33,7 @@ import type { AddressInfo } from "node:net";
 
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { RunStore } from "../pipeline/store.ts";
+import { dataPaths } from "../config/data-dir.ts";
 import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
@@ -44,7 +46,8 @@ const env = process.env;
 const now = clockFromEnv(env);
 const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now);
-const resumesDir = env["AUTOPILOT_RESUMES"] ?? "../Resumes";
+const data = dataPaths(env);
+const resumesDir = data.dataDir;
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 const tabs = upstream ? new PlaywrightTabs(upstream) : null;
 const listen = env["AUTOPILOT_REVIEW_LISTEN"] ?? "127.0.0.1:6090";
@@ -77,7 +80,7 @@ const server = createReviewServer({
   now,
   morning: {
     resumesDir,
-    trackerPath: env["AUTOPILOT_TRACKER"] ?? `${resumesDir}/applications/tracker.yml`,
+    trackerPath: data.trackerPath,
     answersPath: env["AUTOPILOT_ANSWERS"] ?? "answers.yml",
     node: process.execPath,
     timeoutMs: 60_000,
