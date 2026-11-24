@@ -218,3 +218,85 @@ export const api = {
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
 }
+
+// ---- the control centre (v2): Tonight, History, run start, schedule and settings ----
+
+export type RunMode = "dry" | "live"
+
+export interface Schedule {
+  time: string
+  mode: RunMode
+}
+
+export interface Stage {
+  phase: string
+  startedAt: string
+  seconds: number
+}
+
+export interface RunLine {
+  id: string
+  number: number
+  startedAt: string
+  status: Run["status"]
+  phase: string
+  dryRun: boolean
+  applyOnly: boolean
+  stopReason: string | null
+  minutes: number
+  counts: Record<string, number>
+  stages: Stage[]
+  usage: { calls: number; promptTokens: number; completionTokens: number; totalTokens: number }
+}
+
+export interface Slot {
+  id: string
+  company: string | null
+  title: string | null
+  state: string
+  updatedAt: string
+}
+
+export interface TonightView {
+  run: RunLine | null
+  capacity: number
+  slots: Slot[]
+  schedule: Schedule | null
+  nextAt: string | null
+  canStart: { ok: boolean; reason: string | null }
+  applyNow: ApplyNowState
+}
+
+export interface SettingsView {
+  search: { path: string; titles: { en: string[]; de: string[] }; batchSize: number | null; error: string | null }
+  pipeline: {
+    path: string
+    runWindow: { enabled: boolean; start: string; end: string }
+    pacing: { minGapSeconds: number; maxGapSeconds: number }
+    caps: Record<string, { views: number | null; applications: number | null }>
+    maxRounds: number
+    error: string | null
+  }
+  mail: { provider: string; address: string | null }
+  model: { api: string | null; models: string[]; visionModels: string[] }
+  agent: string
+}
+
+export type SettingsChange = {
+  search?: { titles?: { en?: string[]; de?: string[] }; batchSize?: number }
+  pipeline?: {
+    runWindow?: { enabled?: boolean; start?: string; end?: string }
+    pacing?: { minGapSeconds?: number; maxGapSeconds?: number }
+    caps?: Record<string, { views?: number | null; applications?: number | null }>
+    maxRounds?: number
+  }
+}
+
+export const control = {
+  tonight: () => call<TonightView>("/api/tonight"),
+  runs: () => call<{ runs: RunLine[] }>("/api/runs"),
+  start: (mode: RunMode) => post<{ mode: RunMode; pid: number }>("/api/run/start", { mode }),
+  setSchedule: (s: Schedule | null) => post<{ schedule: Schedule | null; message: string }>("/api/schedule", s ?? { off: true }),
+  settings: () => call<SettingsView>("/api/settings"),
+  saveSettings: (change: SettingsChange) => post<SettingsView>("/api/settings", change),
+}

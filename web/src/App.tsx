@@ -1,37 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import {
   BookOpenTextIcon,
   CircleCheckIcon,
   ExternalLinkIcon,
-  FileTextIcon,
   HandIcon,
   HistoryIcon,
   InboxIcon,
-  KeyRoundIcon,
-  ListChecksIcon,
-  MessageSquareTextIcon,
+  KanbanSquareIcon,
+  MoonStarIcon,
+  SlidersHorizontalIcon,
   MonitorIcon,
   OctagonXIcon,
   PlayIcon,
-  ScrollTextIcon,
   Trash2Icon,
   type LucideIcon,
 } from "lucide-react"
 
 import { api, type LiveStatus, type Queue, type QueueItem } from "@/api"
-import { AnswersPage, DocumentsPage, HistoryPage, ProvisionalPage, QueuedPage, SummaryPage, VaultPage } from "@/morning"
+import { HistoryNightsPage } from "@/pages/history"
+import { LibraryPage } from "@/pages/library"
+import { PipelinePage } from "@/pages/pipeline"
+import { SettingsPage } from "@/pages/settings"
+import { PHASE_WORDS, StopNight, TonightPage } from "@/pages/tonight"
+import { NoticeAlert, Well } from "@/components/frame"
+import { OutcomeMark, outcomeOf } from "@/components/line-map"
+import { cn } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -42,22 +37,37 @@ import { Textarea } from "@/components/ui/textarea"
 
 const POLL_MS = 5000
 
-// The views of the review UI: the needs-you queue (#24) and the morning review (#25).
-// The address's hash names the view, so a link or reload keeps it.
-const VIEWS: { id: string; label: string; icon: LucideIcon; intro: string }[] = [
-  { id: "needs-you", label: "Needs you", icon: InboxIcon, intro: "" },
-  { id: "summary", label: "Run summary", icon: ScrollTextIcon, intro: "What each night did: submitted with proof, queued, flagged, errors, and the time and tokens it used." },
-  { id: "documents", label: "Documents", icon: FileTextIcon, intro: "The CV and cover letter tailoring wrote for each job, to look over. Read only: fix a problem in the user data directory afterwards." },
-  { id: "provisional", label: "Provisional text", icon: BookOpenTextIcon, intro: "New library text written for one application. Approved text is promoted into your library." },
-  { id: "queued", label: "Queued jobs", icon: ListChecksIcon, intro: "Drafted jobs the overnight gate held for you. Approved ones go out with the next live run, or right away with Apply now." },
-  { id: "answers", label: "Answers", icon: MessageSquareTextIcon, intro: "Questions flagged jobs asked that answers.yml does not answer yet. Answer once; it is used from then on." },
-  { id: "vault", label: "Vault", icon: KeyRoundIcon, intro: "The portal accounts the agent created: sign in with their email and password." },
-  { id: "history", label: "Tracker history", icon: HistoryIcon, intro: "Your tracker and the employer replies the pipeline has read." },
+// The dashboard's pages. The address's hash names the page, so a link or reload keeps it;
+// the review UI's older page names still lead to the page that now holds them.
+const VIEWS: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: "tonight", label: "Tonight", icon: MoonStarIcon },
+  { id: "needs-you", label: "Needs you", icon: InboxIcon },
+  { id: "pipeline", label: "Pipeline", icon: KanbanSquareIcon },
+  { id: "library", label: "Library and answers", icon: BookOpenTextIcon },
+  { id: "history", label: "History", icon: HistoryIcon },
+  { id: "settings", label: "Settings", icon: SlidersHorizontalIcon },
 ]
+const OLD_VIEWS: Record<string, string> = {
+  summary: "history",
+  documents: "history",
+  provisional: "library",
+  queued: "library",
+  answers: "library",
+  vault: "settings",
+}
 
 const viewFromHash = (): string => {
   const id = window.location.hash.replace(/^#\/?/, "")
-  return VIEWS.some((v) => v.id === id) ? id : "needs-you"
+  if (id.startsWith("job=")) return "needs-you"
+  if (OLD_VIEWS[id]) return OLD_VIEWS[id]
+  return VIEWS.some((v) => v.id === id) ? id : "tonight"
+}
+
+/** Changes the page with a cross-fade where the browser has View Transitions and motion is welcome. */
+function changePage(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (doc.startViewTransition && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) doc.startViewTransition(() => flushSync(update))
+  else update()
 }
 
 // A notification's click opens #job=<id> (#102): that job's card, in the needs-you view.
@@ -88,10 +98,11 @@ export function App() {
   const applyingBefore = useRef<Set<string>>(new Set())
 
   useEffect(() => {
-    const onHash = () => {
-      setView(viewFromHash())
-      setFocus(jobFromHash())
-    }
+    const onHash = () =>
+      changePage(() => {
+        setView(viewFromHash())
+        setFocus(jobFromHash())
+      })
     window.addEventListener("hashchange", onHash)
     return () => window.removeEventListener("hashchange", onHash)
   }, [])
@@ -181,107 +192,108 @@ export function App() {
   const stop = () =>
     act("stop", async () => {
       const { run } = await api.stop()
-      return { tone: "info", title: "Run stopped", text: `Stopped in ${run.phase}. Resume it from Hermes when you are ready.` }
+      return { tone: "info", title: "Run stopped", text: `Stopped while ${(PHASE_WORDS[run.phase] ?? run.phase).toLowerCase()}. Resume it here when you are ready.` }
     })
 
   const count = queue?.items.length ?? 0
-  const current = VIEWS.find((v) => v.id === view) ?? VIEWS[0]!
+
+  // On a phone the nav is one scrolling row: keep the open page's tab in view.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [view])
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground md:flex-row">
-      <aside className="flex shrink-0 flex-col gap-4 border-b p-4 md:w-60 md:border-r md:border-b-0">
-        <div className="flex items-center gap-2 px-2">
+      <aside className="flex shrink-0 flex-col gap-4 border-b bg-sidebar p-3 md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0 md:p-4">
+        <a href="#tonight" className="flex items-center gap-2.5 px-2 py-1">
+          <span aria-hidden className="size-3.5 rounded-full border-[3px] border-line" />
           <span className="text-sm font-semibold">Job Autopilot</span>
-          <span className="text-sm text-muted-foreground">review</span>
-        </div>
-        <nav aria-label="Review" className="flex gap-1 overflow-x-auto md:flex-col">
+        </a>
+        <nav ref={navRef} aria-label="Dashboard" className="flex gap-1 overflow-x-auto md:flex-col">
           {VIEWS.map((v) => (
             <Button
               key={v.id}
-              variant={v.id === view ? "secondary" : "ghost"}
-              className="justify-start"
+              variant="ghost"
+              className={cn("shrink-0 justify-start text-muted-foreground", v.id === view && "bg-sidebar-accent text-foreground")}
               aria-current={v.id === view ? "page" : undefined}
               render={<a href={`#${v.id}`} />}
             >
               <v.icon data-icon="inline-start" />
               {v.label}
-              {v.id === "needs-you" && count > 0 ? (
-                <Badge variant="outline" className="ml-auto">
-                  {count}
-                </Badge>
-              ) : null}
+              {v.id === "needs-you" && count > 0 ? <Badge className="ml-auto bg-warning text-warning-foreground">{count}</Badge> : null}
             </Button>
           ))}
         </nav>
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-xl font-semibold">{current.label}</h1>
-            <p className="max-w-2xl text-sm text-muted-foreground">{view === "needs-you" ? runLine(queue) : current.intro}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {queue?.novncUrl ? (
-              <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
-                <MonitorIcon data-icon="inline-start" />
-                Open browser
-              </Button>
+      <main className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
+        {view === "tonight" ? <TonightPage /> : null}
+        {view === "pipeline" ? <PipelinePage /> : null}
+        {view === "library" ? <LibraryPage /> : null}
+        {view === "history" ? <HistoryNightsPage /> : null}
+        {view === "settings" ? <SettingsPage /> : null}
+        {view === "needs-you" ? (
+          <>
+            <header className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <h1 className="text-2xl font-semibold">Needs you</h1>
+                <p className="max-w-2xl text-sm text-muted-foreground">{runLine(queue)}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {queue?.novncUrl ? (
+                  <Button variant="outline" render={<a href={queue.novncUrl} target="autopilot-novnc" rel="noopener" />}>
+                    <MonitorIcon data-icon="inline-start" />
+                    Open browser
+                  </Button>
+                ) : null}
+                <ApplyNowButton status={status} busy={busy} onApply={() => void applyNow()} />
+                {queue?.run?.status === "running" ? <StopNight busy={busy} onStop={() => void stop()} /> : null}
+              </div>
+            </header>
+            <LiveLine status={status} />
+
+            <NoticeAlert notice={notice} />
+            {loadError ? (
+              <Alert variant="destructive">
+                <OctagonXIcon />
+                <AlertTitle>The dashboard server cannot be reached</AlertTitle>
+                <AlertDescription>{loadError} The page tries again every few seconds.</AlertDescription>
+              </Alert>
             ) : null}
-            <ApplyNowButton status={status} busy={busy} onApply={() => void applyNow()} />
-            <StopButton disabled={queue?.run?.status !== "running" || busy !== null} busy={busy === "stop"} onStop={stop} />
-          </div>
-        </header>
-        <LiveLine status={status} />
 
-        {notice ? (
-          <Alert variant={notice.tone === "error" ? "destructive" : "default"}>
-            {notice.tone === "error" ? <OctagonXIcon /> : <CircleCheckIcon />}
-            <AlertTitle>{notice.title}</AlertTitle>
-            <AlertDescription>{notice.text}</AlertDescription>
-          </Alert>
-        ) : null}
-        {loadError ? (
-          <Alert variant="destructive">
-            <OctagonXIcon />
-            <AlertTitle>The review server cannot be reached</AlertTitle>
-            <AlertDescription>{loadError} The page tries again every few seconds.</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {view !== "needs-you" ? (
-          <div className="flex max-w-4xl flex-col gap-6">
-            <MorningView id={view} />
-          </div>
-        ) : null}
-        {view === "needs-you" && queue === null && !loadError ? <LoadingList /> : null}
-        {view === "needs-you" && queue && count === 0 ? (
-          <Empty className="max-w-4xl flex-none border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <InboxIcon />
-              </EmptyMedia>
-              <EmptyTitle>Nothing needs you</EmptyTitle>
-              <EmptyDescription>Jobs the agent cannot finish alone appear here, with the reason and the page it stopped on.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : null}
-        {view === "needs-you" && queue && count > 0 ? (
-          <ul className="flex max-w-4xl flex-col gap-4">
-            {queue.items.map((item) => (
-              <li key={item.id}>
-                <JobCard
-                  item={item}
-                  queue={queue}
-                  busy={busy}
-                  focused={focus === item.id}
-                  onResolve={() => void resolve(item)}
-                  onDone={(note) => void done(item, note)}
-                  onRemove={() => void removeJob(item)}
-                />
-              </li>
-            ))}
-          </ul>
+            {queue === null && !loadError ? <LoadingList /> : null}
+            {queue && count === 0 ? (
+              <Empty className="max-w-4xl flex-none border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <InboxIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>Nothing needs you</EmptyTitle>
+                  <EmptyDescription>
+                    When the agent cannot finish a job alone (a CAPTCHA, a login, a question your answers do not cover), it stops there and the job comes here with the reason and the page, and your Mac shows a notification.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : null}
+            {queue && count > 0 ? (
+              <ul className="flex max-w-4xl flex-col gap-4">
+                {queue.items.map((item) => (
+                  <li key={item.id}>
+                    <JobCard
+                      item={item}
+                      queue={queue}
+                      busy={busy}
+                      focused={focus === item.id}
+                      onResolve={() => void resolve(item)}
+                      onDone={(note) => void done(item, note)}
+                      onRemove={() => void removeJob(item)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : null}
       </main>
     </div>
@@ -308,7 +320,10 @@ function JobCard(props: {
   return (
     <Card id={`job-${item.id}`} className={props.focused ? "ring-2 ring-ring" : undefined}>
       <CardHeader>
-        <CardTitle>{jobName(item)}</CardTitle>
+        <CardTitle className="flex items-start gap-2.5">
+          <OutcomeMark outcome={outcomeOf(item.status)} className="mt-0.5" />
+          {jobName(item)}
+        </CardTitle>
         <CardDescription>{[item.location, flaggedAt(item)].filter(Boolean).join(", ")}</CardDescription>
         <CardAction>
           {item.status === "refilling" ? (
@@ -326,7 +341,8 @@ function JobCard(props: {
           ) : null}
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 sm:flex-row">
+      <CardContent>
+        <Well className="flex flex-col gap-4 sm:flex-row">
         {item.flag?.hasScreenshot ? (
           <a
             href={api.screenshot(item.id)}
@@ -379,6 +395,7 @@ function JobCard(props: {
             </p>
           ) : null}
         </div>
+        </Well>
       </CardContent>
       {item.status === "needs-you" ? (
         <>
@@ -421,26 +438,6 @@ function JobCard(props: {
   )
 }
 
-function MorningView({ id }: { id: string }) {
-  switch (id) {
-    case "summary":
-      return <SummaryPage />
-    case "documents":
-      return <DocumentsPage />
-    case "provisional":
-      return <ProvisionalPage />
-    case "queued":
-      return <QueuedPage />
-    case "answers":
-      return <AnswersPage />
-    case "vault":
-      return <VaultPage />
-    case "history":
-      return <HistoryPage />
-    default:
-      return null
-  }
-}
 
 function ApplyNowButton(props: { status: LiveStatus | null; busy: string | null; onApply: () => void }) {
   const state = props.status?.applyNow
@@ -464,16 +461,16 @@ function LiveLine({ status }: { status: LiveStatus | null }) {
     return reason ? <p className="max-w-4xl text-sm text-muted-foreground">{reason}</p> : null
   }
   const job = status.applying[0]
-  const counts = ["submitted", "applying", "released", "needs-you", "queued"]
-    .filter((s) => (status.counts[s] ?? 0) > 0)
-    .map((s) => `${status.counts[s]} ${s}`)
+  const counts = Object.entries(STATE_WORDS)
+    .filter(([s]) => (status.counts[s] ?? 0) > 0)
+    .map(([s, word]) => `${status.counts[s]} ${word}`)
     .join(" · ")
   return (
-    <div className="flex max-w-4xl flex-col gap-1 rounded-lg border p-3 text-sm" aria-live="polite">
+    <Well className="flex max-w-4xl flex-col gap-1 p-3 text-sm" aria-live="polite">
       <div className="flex flex-wrap items-center gap-2">
-        <Spinner className="size-3.5" aria-hidden />
+        <Spinner className="size-3.5 text-info" aria-hidden />
         <span className="font-medium">
-          {job ? `Applying to ${[job.company, job.title].filter(Boolean).join(", ") || job.id}` : `${run.applyOnly ? "Apply-now run" : "Run"} in phase ${run.phase}`}
+          {job ? `Applying to ${[job.company, job.title].filter(Boolean).join(", ") || job.id}` : `${run.applyOnly ? "Apply-now run" : "Run"}: ${(PHASE_WORDS[run.phase] ?? run.phase).toLowerCase()}`}
         </span>
         {job?.handedBack ? <Badge variant="secondary">handed back</Badge> : null}
       </div>
@@ -481,36 +478,7 @@ function LiveLine({ status }: { status: LiveStatus | null }) {
         <span className="truncate text-muted-foreground">{[job.step, job.page].filter(Boolean).join(" · ")}</span>
       ) : null}
       {counts ? <span className="text-muted-foreground">{counts}</span> : null}
-    </div>
-  )
-}
-
-function StopButton(props: { disabled: boolean; busy: boolean; onStop: () => void }) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger
-        render={
-          <Button variant="destructive" disabled={props.disabled}>
-            {props.busy ? <Spinner data-icon="inline-start" /> : <OctagonXIcon data-icon="inline-start" />}
-            Stop run
-          </Button>
-        }
-      />
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Stop the run?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Every agent stops at once and the browser closes to them. Nothing is lost: resume the run from Hermes to carry on.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Keep running</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={props.onStop}>
-            Stop run
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    </Well>
   )
 }
 
@@ -539,9 +507,19 @@ function runLine(queue: Queue | null): string {
   const run = queue.run
   if (!run) return "No run yet."
   const dry = run.dryRun ? "Dry run" : "Run"
-  if (run.status === "stopped") return `${dry} stopped in ${run.phase}${run.stopReason ? `: ${run.stopReason}` : ""}.`
+  const phase = (PHASE_WORDS[run.phase] ?? run.phase).toLowerCase()
+  if (run.status === "stopped") return `${dry} stopped while ${phase}${run.stopReason ? `: ${run.stopReason}` : ""}.`
   if (run.status === "finished") return `${dry} finished.`
-  return `${dry} in progress, phase ${run.phase}.`
+  return `${dry} in progress: ${phase}.`
+}
+
+/** A job's state in the words the counts use. */
+const STATE_WORDS: Record<string, string> = {
+  submitted: "submitted",
+  applying: "applying",
+  released: "waiting",
+  "needs-you": "need you",
+  queued: "held for approval",
 }
 
 export default App
