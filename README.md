@@ -1081,6 +1081,36 @@ time. From a chat it starts a dry run unless the user asks for a live one.
 Hermes. `test/hermes-profile.test.ts` checks the profile the installer writes from the
 launcher's environment.
 
+### Other agents
+
+Hermes is the default, not a requirement. The pipeline server owns the run, so any agent
+with its tools and the browser tools runs the same night, and the dashboard shows it the
+same way:
+
+- **The runbook comes from the pipeline.** Its MCP instructions tell every client to call
+  `get_runbook` first; `get_runbook` hands out the same skill files Hermes loads, with a
+  note on what "delegate" and "load the skill" mean in a harness without Hermes's words.
+- **The dashboard names the agent.** Every tool call is noted with the MCP client's own
+  name, per run: Tonight shows who is driving and when it last called, History shows it
+  per night, and a call from any agent counts as activity, so Apply now never starts a
+  second agent next to one that is at work.
+- **Start from the dashboard in another agent.** Settings > Agent, mail and model picks
+  Hermes, Claude Code, Gemini CLI or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
+  `AUTOPILOT_AGENT_COMMAND` for another command). Start, Resume and Apply now then run that
+  CLI headless with only the two MCP servers connected: Claude Code with `--strict-mcp-config`,
+  `--permission-mode dontAsk` and only the MCP tools allowed; Gemini CLI with its shell,
+  file and web tools excluded; Codex in a read-only sandbox. The pipeline token reaches
+  Claude and Gemini through a 0600 config file and Codex through its environment, never
+  argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
+  These use your own Claude, Gemini or OpenAI account, not LISA. The commands were checked
+  with stubs (`test/agents.test.ts`); a full night in each CLI has not been run yet.
+- **Or from the agent's own app.** Connect the pipeline (`http://127.0.0.1:8930/mcp`,
+  header `Authorization: Bearer <token>`) and the browser proxy
+  (`http://127.0.0.1:8932/mcp`) to Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor
+  or any MCP client, then ask it to start tonight's dry run. Settings shows the commands.
+  A token that lasts needs the on-demand stack (`runs/services/pipeline.token`); a plain
+  `up` makes a new one each time.
+
 ## Mock application site
 
 `npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows

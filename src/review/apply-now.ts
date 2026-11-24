@@ -19,6 +19,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { join } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
+import { AGENT_INFO, agentLaunch, type AgentConnection, type AgentKind } from "./agents.ts";
 
 export interface ApplyNowConfig {
   /** The hermes command (a name on PATH, or a path). */
@@ -31,6 +32,13 @@ export interface ApplyNowConfig {
   name: string;
   /** The working directory Hermes starts in: the repository. */
   cwd: string;
+  /**
+   * The agent harness to start, read at each start so a change on Settings applies at once:
+   * hermes (the default), claude, gemini or codex, and its command ("" for the usual one).
+   */
+  agent?: () => { kind: AgentKind; command: string };
+  /** Where an agent other than Hermes reaches the pipeline and the browser proxy; null when the stack did not say. */
+  connection?: () => AgentConnection | null;
 }
 
 export type ApplyNowAction = "apply" | "resume" | "continue";
@@ -66,7 +74,7 @@ export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null, now: 
   const hermesRunning = cfg ? hermesPid(cfg) !== null : false;
   const nothing = (reason: string): ApplyNowState => ({ action: null, reason, pending, hermesRunning });
   if (!cfg) return nothing("Apply now is not set up on this review server.");
-  if (hermesRunning) return nothing("Hermes is already working; it takes the jobs when it gets to them.");
+  if (hermesRunning) return nothing(`${agentName(cfg)} is already working; it takes the jobs when it gets to them.`);
   const held = store.heldTab();
   if (held) return nothing(`You hold the tab of job ${held.jobId}; press Done or Continue there first.`);
   const run = store.latestRun();
@@ -92,18 +100,41 @@ export function applyNow(
   return { action: state.action, pid: startHermes(cfg, MESSAGES[state.action]) };
 }
 
-/** Starts Hermes detached on the run skill with `message`, as `scripts/autopilot.sh run` does; returns its pid. */
+/** The chosen agent's name on screen. */
+export function agentName(cfg: ApplyNowConfig): string {
+  return AGENT_INFO[cfg.agent?.().kind ?? "hermes"].label;
+}
+
+/**
+ * Starts the chosen agent detached with `message` (Hermes on its run skill, as
+ * `scripts/autopilot.sh run` does, or Claude Code, Gemini CLI or Codex headless); returns its
+ * pid. Its pid and output go where Hermes's go, so the launcher's status and down and the
+ * on-demand stack's idle watch see any agent the same way.
+ */
 export function startHermes(cfg: ApplyNowConfig, message: string): number {
+  const chosen = cfg.agent?.() ?? { kind: "hermes" as const, command: "" };
+  const launch = agentLaunch(
+    {
+      kind: chosen.kind,
+      command: chosen.kind === "hermes" ? chosen.command || cfg.command : chosen.command,
+      hermesProfile: cfg.profile,
+      repo: cfg.cwd,
+      dir: join(cfg.servicesDir, "agents", chosen.kind),
+      connection: cfg.connection?.() ?? null,
+    },
+    message,
+  );
   mkdirSync(cfg.servicesDir, { recursive: true });
   const log = openSync(join(cfg.servicesDir, `${cfg.name}.log`), "a");
   try {
-    const child = spawn(cfg.command, ["-p", cfg.profile, "chat", "-Q", "-s", "job-autopilot-run", "-q", message], {
-      cwd: cfg.cwd,
+    const child = spawn(launch.command, launch.args, {
+      cwd: launch.cwd,
+      env: { ...process.env, ...launch.env },
       detached: true,
       stdio: ["ignore", log, log],
     });
-    if (child.pid === undefined) throw new StateError(`Hermes could not be started (${cfg.command}).`);
-    child.on("error", (error) => process.stderr.write(`apply now: hermes failed: ${error.message}\n`));
+    if (child.pid === undefined) throw new StateError(`${AGENT_INFO[chosen.kind].label} could not be started (${launch.command}).`);
+    child.on("error", (error) => process.stderr.write(`apply now: ${chosen.kind} failed: ${error.message}\n`));
     child.unref();
     writeFileSync(join(cfg.servicesDir, `${cfg.name}.pid`), `${child.pid}\n`);
     return child.pid;
@@ -115,6 +146,8 @@ export function startHermes(cfg: ApplyNowConfig, message: string): number {
 /** The latest moment anything moved in the run: a job's state, an application step, or the run itself. */
 function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): number {
   let latest = Date.parse(runUpdatedAt);
+  // Any agent's tool call counts: a night driven by Claude Code or Gemini from its own app is at work too.
+  for (const agent of store.agents(runId)) latest = Math.max(latest, Date.parse(agent.lastSeen));
   for (const job of store.jobs(runId)) {
     latest = Math.max(latest, Date.parse(job.updatedAt));
     if (job.state !== "applying") continue;

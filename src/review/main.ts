@@ -32,10 +32,16 @@
 //   autopilot.env in the repository) is read for the mail and model shown there. The daily
 //   schedule is written by AUTOPILOT_LAUNCHER (default scripts/autopilot.sh) into
 //   AUTOPILOT_LAUNCH_AGENTS (default ~/Library/LaunchAgents).
+// The agent a start from here runs in (v2): AUTOPILOT_AGENT in autopilot.env or the
+//   environment, hermes (default), claude, gemini or codex, with AUTOPILOT_AGENT_COMMAND for a
+//   command other than the usual one; Settings changes it. An agent other than Hermes reaches
+//   the stack at AUTOPILOT_PIPELINE_MCP_URL with the token in AUTOPILOT_PIPELINE_TOKEN_FILE and at
+//   PLAYWRIGHT_MCP_URL (the launcher sets all three).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { spawn } from "node:child_process";
 import type { AddressInfo } from "node:net";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -46,7 +52,8 @@ import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
 import { keychainVaultKey } from "./vault-view.ts";
-import { IDLE_MS, watchAutoApply } from "./apply-now.ts";
+import { IDLE_MS, watchAutoApply, type ApplyNowConfig } from "./apply-now.ts";
+import { chosenAgent } from "./control.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
 
@@ -65,12 +72,35 @@ const host = (m[1] as string).replace(/^\[(.*)\]$/, "$1");
 
 if (tabs) watchContinue(store, tabs, Number(env["AUTOPILOT_BANNER_POLL_MS"] ?? 2000));
 
-const applyNowConfig = {
+const envFilePath = env["AUTOPILOT_ENV_FILE"] ?? new URL("../../autopilot.env", import.meta.url).pathname;
+// The pipeline's token, for an agent other than Hermes: read from AUTOPILOT_PIPELINE_TOKEN_FILE
+// (the launcher's 0600 file) when such an agent starts, or given directly (tests); never
+// passed on to children in the environment.
+const directToken = env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
+delete env["AUTOPILOT_PIPELINE_TOKEN"];
+const pipelineToken = (): string => {
+  const file = env["AUTOPILOT_PIPELINE_TOKEN_FILE"];
+  if (!file) return directToken;
+  try {
+    return readFileSync(file, "utf8").trim();
+  } catch {
+    return "";
+  }
+};
+const applyNowConfig: ApplyNowConfig = {
   command: env["AUTOPILOT_HERMES_COMMAND"] || "hermes",
   profile: env["AUTOPILOT_HERMES_PROFILE"] || "job-autopilot",
   servicesDir: env["AUTOPILOT_SERVICES_DIR"] || "runs/services",
   name: env["AUTOPILOT_HERMES_NAME"] || "hermes",
   cwd: process.cwd(),
+  // Read at each start: Settings writes AUTOPILOT_AGENT into autopilot.env.
+  agent: () => chosenAgent(envFilePath, env),
+  connection: () => {
+    const pipelineUrl = env["AUTOPILOT_PIPELINE_MCP_URL"];
+    const browserUrl = env["PLAYWRIGHT_MCP_URL"];
+    const token = pipelineUrl && browserUrl ? pipelineToken() : "";
+    return pipelineUrl && browserUrl && token ? { pipelineUrl, browserUrl, token } : null;
+  },
 };
 const idleMs = env["AUTOPILOT_IDLE_MINUTES"] ? Number(env["AUTOPILOT_IDLE_MINUTES"]) * 60_000 : IDLE_MS;
 if (env["AUTOPILOT_AUTO_APPLY"] === "1") {
@@ -94,7 +124,7 @@ const server = createReviewServer({
   control: {
     searchPath: env["AUTOPILOT_SEARCH"] ?? "search.yml",
     pipelinePath: data.pipelinePath,
-    envFile: env["AUTOPILOT_ENV_FILE"] ?? new URL("../../autopilot.env", import.meta.url).pathname,
+    envFile: envFilePath,
     env,
     launchAgents: env["AUTOPILOT_LAUNCH_AGENTS"] ?? join(homedir(), "Library", "LaunchAgents"),
     launcher: (args) => launch(env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/autopilot.sh", import.meta.url).pathname, args),

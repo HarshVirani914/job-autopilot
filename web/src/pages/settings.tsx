@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { SaveIcon } from "lucide-react"
 
-import { control, type SettingsChange, type SettingsView } from "@/api"
+import { control, type AgentKind, type SettingsChange, type SettingsView } from "@/api"
 import { Frame, NoticeAlert, Well, errorText, type Notice } from "@/components/frame"
 import { VaultPage } from "@/morning"
 import { Button } from "@/components/ui/button"
@@ -16,22 +16,24 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { Separator } from "@/components/ui/separator"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { usePoll } from "@/lib/use-poll"
 
 const SITE_LABELS: Record<string, string> = { linkedin: "LinkedIn", xing: "XING", stepstone: "StepStone", indeed: "Indeed" }
 const MAIL_LABELS: Record<string, string> = { imap: "IMAP mailbox", mailflare: "Mailflare", none: "None: no mail is read" }
 
-export function SettingsPage() {
+export function SettingsPage({ tab }: { tab?: string }) {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="max-w-prose text-sm text-muted-foreground">Changes are saved to your search.yml and pipeline.yml, with their comments kept, and apply from the next night.</p>
       </header>
-      <Tabs defaultValue="search">
+      <Tabs defaultValue={tab && ["search", "connections", "vault"].includes(tab) ? tab : "search"}>
         <TabsList>
           <TabsTrigger value="search">Search and nights</TabsTrigger>
-          <TabsTrigger value="connections">Mail and model</TabsTrigger>
+          <TabsTrigger value="connections">Agent, mail and model</TabsTrigger>
           <TabsTrigger value="vault">Portal accounts</TabsTrigger>
         </TabsList>
         <TabsContent value="search" className="mt-4">
@@ -205,11 +207,83 @@ function Connections() {
           <Row label="Endpoint">{s.model.api ?? "not set"}</Row>
           <Row label="Models">{s.model.models.join(", ") || "not set"}</Row>
           <Row label="Screenshots">{s.model.visionModels.join(", ") || "none"}</Row>
-          <Row label="Agent">{s.agent}</Row>
+          <p className="text-muted-foreground">Hermes uses this model. Claude Code, Gemini CLI and Codex use your own account with them.</p>
           <ChangeWith command="job-autopilot init model" />
         </Well>
       </Frame>
+      <AgentFrame agent={s.agent} onSaved={settings.refresh} />
     </div>
+  )
+}
+
+/**
+ * Which agent harness a start from the dashboard runs in, and how to run a night from an
+ * agent's own app instead. Either way the pipeline owns the run, so every page here shows it.
+ */
+function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved: () => Promise<void> }) {
+  const [notice, setNotice] = useState<Notice>(null)
+  const [saving, setSaving] = useState(false)
+  const pick = async (kind: AgentKind) => {
+    if (kind === agent.kind) return
+    setSaving(true)
+    try {
+      await control.saveSettings({ agent: kind })
+      setNotice({ tone: "info", title: "Agent changed", text: `Start, Resume and Apply now run in ${agent.choices.find((c) => c.kind === kind)?.label ?? kind} from now on.` })
+    } catch (e) {
+      setNotice({ tone: "error", title: "The agent did not change", text: errorText(e) })
+    } finally {
+      setSaving(false)
+      await onSaved()
+    }
+  }
+  const current = agent.choices.find((c) => c.kind === agent.kind)
+  const token = agent.tokenFile ? `$(cat '${agent.tokenFile}')` : "<the pipeline token>"
+  const pipe = agent.pipelineUrl ?? "http://127.0.0.1:8930/mcp"
+  const browser = agent.browserUrl ?? "http://127.0.0.1:8932/mcp"
+  return (
+    <Frame title="Agent" className="md:col-span-2">
+      <Well className="flex flex-col gap-4 text-sm">
+        <NoticeAlert notice={notice} />
+        <FieldGroup className="gap-3">
+          <Field>
+            <FieldLabel>Starts from the dashboard run in</FieldLabel>
+            <ToggleGroup value={[agent.kind]} onValueChange={(v: string[]) => v[0] && void pick(v[0] as AgentKind)} variant="outline" aria-label="Agent" disabled={saving} className="flex-wrap">
+              {agent.choices.map((c) => (
+                <ToggleGroupItem key={c.kind} value={c.kind} disabled={!c.installed && c.kind !== agent.kind}>
+                  {c.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <FieldDescription>
+              {current?.note} {agent.choices.some((c) => !c.installed) ? `Not on this Mac: ${agent.choices.filter((c) => !c.installed).map((c) => c.label).join(", ")}.` : ""}
+              {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with scripts/autopilot.sh up." : ""}
+            </FieldDescription>
+          </Field>
+        </FieldGroup>
+        <Separator />
+        <div className="flex flex-col gap-2">
+          <h3 className="font-medium">Or run a night from an agent's own app</h3>
+          <p className="text-muted-foreground">
+            Connect two MCP servers to the agent (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor or any other), then ask it to start tonight's dry run. It reads how from the pipeline itself, and the night shows here like any other, with the agent's name on it.
+          </p>
+          <Row label="Pipeline">
+            <code className="font-mono text-xs">{pipe}</code>, header <code className="font-mono text-xs">Authorization: Bearer</code> and the token
+          </Row>
+          <Row label="Browser">
+            <code className="font-mono text-xs">{browser}</code>
+          </Row>
+          <p className="text-muted-foreground">For Claude Code, in a terminal:</p>
+          <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">
+            {`claude mcp add --transport http job_autopilot ${pipe} --header "Authorization: Bearer ${token}"\nclaude mcp add --transport http browser ${browser}`}
+          </pre>
+          <p className="text-muted-foreground">
+            {agent.tokenFile
+              ? "The token in that file lasts while the on-demand stack is installed."
+              : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (scripts/autopilot.sh on-demand install) for a token that lasts."}
+          </p>
+        </div>
+      </Well>
+    </Frame>
   )
 }
 

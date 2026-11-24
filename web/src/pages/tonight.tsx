@@ -88,6 +88,15 @@ export function TonightPage() {
             <p className="font-mono text-xs text-muted-foreground">
               Night {run.number} · {run.dryRun ? "dry" : "live"}
               {run.applyOnly ? ", apply only" : ""} · started {clock(run.startedAt)}
+              {run.agents[0] ? ` · ${run.agents[0].label}, last call ${clock(run.agents[0].lastSeen)}` : ""}
+            </p>
+          ) : null}
+          {t.canStart.ok ? (
+            <p className="text-xs text-muted-foreground">
+              Starts in {t.agent.label}.{" "}
+              <a href="#connections" className="underline hover:text-foreground">
+                Change the agent
+              </a>
             </p>
           ) : null}
         </div>

@@ -247,6 +247,17 @@ export interface RunLine {
   counts: Record<string, number>
   stages: Stage[]
   usage: { calls: number; promptTokens: number; completionTokens: number; totalTokens: number }
+  /** Every agent that called the pipeline in this run, last heard from first. */
+  agents: AgentSeen[]
+}
+
+export type AgentKind = "hermes" | "claude" | "gemini" | "codex"
+
+export interface AgentSeen {
+  name: string
+  label: string
+  lastSeen: string
+  calls: number
 }
 
 export interface Slot {
@@ -265,6 +276,7 @@ export interface TonightView {
   nextAt: string | null
   canStart: { ok: boolean; reason: string | null }
   applyNow: ApplyNowState
+  agent: { kind: AgentKind; label: string }
 }
 
 export interface SettingsView {
@@ -279,10 +291,19 @@ export interface SettingsView {
   }
   mail: { provider: string; address: string | null }
   model: { api: string | null; models: string[]; visionModels: string[] }
-  agent: string
+  agent: {
+    kind: AgentKind
+    label: string
+    choices: { kind: AgentKind; label: string; note: string; installed: boolean }[]
+    connected: boolean
+    pipelineUrl: string | null
+    browserUrl: string | null
+    tokenFile: string | null
+  }
 }
 
 export type SettingsChange = {
+  agent?: AgentKind
   search?: { titles?: { en?: string[]; de?: string[] }; batchSize?: number }
   pipeline?: {
     runWindow?: { enabled?: boolean; start?: string; end?: string }

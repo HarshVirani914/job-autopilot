@@ -27,6 +27,8 @@ import { windowAt, type WindowView } from "./window.ts";
  */
 export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_status",
+  // How to run a night, for any agent harness: reading only.
+  "get_runbook",
   "stop_run",
   "get_draft",
   "import_registry",

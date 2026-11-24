@@ -5,7 +5,7 @@
 // carry Keychain secrets, which `job-autopilot init mail` and `init model` handle.
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { parseDocument, type Document } from "yaml";
 
@@ -15,7 +15,8 @@ import { loadSearch } from "../discovery/search.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Phase } from "../pipeline/states.ts";
 import { StateError, type Run, type RunStore, type RunUsage } from "../pipeline/store.ts";
-import { applyNowState, startHermes, type ApplyNowConfig } from "./apply-now.ts";
+import { agentName, applyNowState, startHermes, type ApplyNowConfig } from "./apply-now.ts";
+import { AGENT_INFO, AGENT_KINDS, agentLabel, isAgentKind, type AgentKind } from "./agents.ts";
 import { ReviewError } from "./morning.ts";
 
 export interface ControlConfig {
@@ -62,6 +63,24 @@ export interface RunLine {
   counts: Record<string, number>;
   stages: Stage[];
   usage: RunUsage;
+  /** The agents that called the pipeline in this run, the one heard from last first. */
+  agents: AgentSeen[];
+}
+
+/** An agent the pipeline heard from in a run: any MCP client, started from here or from its own app. */
+export interface AgentSeen {
+  /** The MCP client's own name (hermes, claude-code, ...). */
+  name: string;
+  /** Its name on screen. */
+  label: string;
+  lastSeen: string;
+  calls: number;
+}
+
+/** The agent a start from the dashboard runs in. */
+export interface ChosenAgent {
+  kind: AgentKind;
+  label: string;
 }
 
 export interface TonightView {
@@ -77,6 +96,19 @@ export interface TonightView {
   canStart: { ok: boolean; reason: string | null };
   /** Stop, resume or continue: what Apply now would do. */
   applyNow: ReturnType<typeof applyNowState>;
+  /** The agent Start runs in (Settings changes it). */
+  agent: ChosenAgent;
+}
+
+/** AUTOPILOT_AGENT and AUTOPILOT_AGENT_COMMAND: the environment wins over autopilot.env; Hermes unless set. */
+export function chosenAgent(envFile: string, env: Record<string, string | undefined>): { kind: AgentKind; command: string } {
+  const file = new EnvFile(envFile).values();
+  const kind = env["AUTOPILOT_AGENT"] || file["AUTOPILOT_AGENT"] || "hermes";
+  return { kind: isAgentKind(kind) ? kind : "hermes", command: env["AUTOPILOT_AGENT_COMMAND"] || file["AUTOPILOT_AGENT_COMMAND"] || "" };
+}
+
+function agentsSeen(store: RunStore, runId: string): AgentSeen[] {
+  return store.agents(runId).map((a) => ({ name: a.name, label: agentLabel(a.name), lastSeen: a.lastSeen, calls: a.calls }));
 }
 
 const RUN_MESSAGES: Record<RunMode, string> = { live: "Start a live run now.", dry: "Start a dry run now." };
@@ -116,6 +148,7 @@ function runLine(store: RunStore, run: Run, number: number, now: Date): RunLine 
     counts,
     stages: stages(store, run, now),
     usage: store.usage(run.id),
+    agents: agentsSeen(store, run.id),
   };
 }
 
@@ -149,12 +182,30 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
     nextAt: schedule ? nextOccurrence(schedule.time, now).toISOString() : null,
     canStart: startable(store, apply, now),
     applyNow: applyNowState(store, apply, () => now),
+    agent: chosen(cfg),
   };
+}
+
+/** The on-demand stack's kept pipeline token (runs/services/pipeline.token), as an absolute path, or null. Its contents are never read here. */
+function tokenFile(env: Record<string, string | undefined>): string | null {
+  const file = resolve(env["AUTOPILOT_SERVICES_DIR"] || "runs/services", "pipeline.token");
+  return existsSync(file) ? file : null;
+}
+
+/** Whether `command` is an executable on `path` (or is itself a path that exists). */
+function onPath(command: string, path: string | undefined): boolean {
+  if (command.includes("/")) return existsSync(command);
+  return (path ?? "").split(":").some((dir) => dir !== "" && existsSync(join(dir, command)));
+}
+
+function chosen(cfg: ControlConfig): ChosenAgent {
+  const kind = chosenAgent(cfg.envFile, cfg.env).kind;
+  return { kind, label: AGENT_INFO[kind].label };
 }
 
 function startable(store: RunStore, apply: ApplyNowConfig | null, now: Date): { ok: boolean; reason: string | null } {
   if (!apply) return { ok: false, reason: "Starting a run is not set up on this server." };
-  if (applyNowState(store, apply, () => now).hermesRunning) return { ok: false, reason: "Hermes is already working on a run." };
+  if (applyNowState(store, apply, () => now).hermesRunning) return { ok: false, reason: `${agentName(apply)} is already working on a run.` };
   const run = store.latestRun();
   if (run?.status === "running") return { ok: false, reason: `Night ${store.runs().length} is running; stop it first.` };
   if (run?.status === "stopped") return { ok: false, reason: `Night ${store.runs().length} is stopped; resume or finish it first.` };
@@ -223,7 +274,19 @@ export interface SettingsView {
   };
   mail: { provider: string; address: string | null };
   model: { api: string | null; models: string[]; visionModels: string[] };
-  agent: string;
+  agent: {
+    /** The agent Start, Resume and Apply now run in. */
+    kind: AgentKind;
+    label: string;
+    /** Every agent a start can run in, with whether its command is on this Mac's PATH. */
+    choices: { kind: AgentKind; label: string; note: string; installed: boolean }[];
+    /** Whether the stack gave this server the pipeline's address and token, which every agent but Hermes needs. */
+    connected: boolean;
+    /** For connecting an agent's own app: the two MCP servers, and the file that keeps a token that lasts (on-demand stack), if any. */
+    pipelineUrl: string | null;
+    browserUrl: string | null;
+    tokenFile: string | null;
+  };
 }
 
 const hhmm = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -267,7 +330,14 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pipeline,
     mail: { provider: mailProvider(env), address },
     model: { api: env["AUTOPILOT_LISA_API"] || null, models: list(env["AUTOPILOT_LISA_MODELS"]), visionModels: list(env["AUTOPILOT_LISA_VISION_MODELS"]) },
-    agent: "Hermes",
+    agent: {
+      ...chosen(cfg),
+      choices: AGENT_KINDS.map((kind) => ({ kind, label: AGENT_INFO[kind].label, note: AGENT_INFO[kind].note, installed: onPath(AGENT_INFO[kind].command, env["PATH"]) })),
+      connected: Boolean(env["AUTOPILOT_PIPELINE_MCP_URL"] && env["PLAYWRIGHT_MCP_URL"]),
+      pipelineUrl: env["AUTOPILOT_PIPELINE_MCP_URL"] || null,
+      browserUrl: env["PLAYWRIGHT_MCP_URL"] || null,
+      tokenFile: tokenFile(env),
+    },
   };
 }
 
@@ -277,6 +347,12 @@ export function settingsView(cfg: ControlConfig): SettingsView {
  * replaced only once its new version loads as the pipeline would load it.
  */
 export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>): SettingsView {
+  if (body["agent"] !== undefined) {
+    if (!isAgentKind(body["agent"])) throw new ReviewError(400, `agent is one of ${AGENT_KINDS.join(", ")}.`);
+    const file = new EnvFile(cfg.envFile);
+    file.set("AUTOPILOT_AGENT", body["agent"]);
+    file.save();
+  }
   const search = body["search"] as Record<string, unknown> | undefined;
   if (search) {
     const doc = readDoc(cfg.searchPath);
