@@ -2144,9 +2144,18 @@ export class RunStore {
       const released: string[] = [];
       const ts = this.#timestamp();
       const reason = "approved by Harsh in the morning review";
+      // A job whose application is over (submitted or skipped in a later run, or proven by
+      // mail) is never released again: the approval is used up, so it stops waiting and the
+      // job is not applied to twice (HUK, 2026-11-24).
+      const over = this.finishedJobIds();
+      const useUp = this.#db.prepare("UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?");
       for (const d of pending) {
         const queued = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(d.run_id, d.job_id) as JobRow | undefined;
         if (!queued) continue;
+        if (over.has(d.job_id)) {
+          useUp.run(run.id, ts, d.run_id, d.job_id);
+          continue;
+        }
         if (d.run_id === run.id) {
           if (queued.state !== "queued") continue;
           this.#db
@@ -2199,7 +2208,7 @@ export class RunStore {
       for (const h of handbacks) {
         const from = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(h.run_id, h.job_id) as JobRow | undefined;
         const here = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, h.job_id) as { state: string } | undefined;
-        if (!from || from.state !== "released" || (here && !["discovered", "filtered", "skipped"].includes(here.state))) {
+        if (!from || from.state !== "released" || over.has(h.job_id) || (here && !["discovered", "filtered", "skipped"].includes(here.state))) {
           this.#db.prepare("UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?").run(run.id, ts, h.run_id, h.job_id);
           continue;
         }
