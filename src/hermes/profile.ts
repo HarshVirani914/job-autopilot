@@ -49,7 +49,7 @@ export interface JobProfileOptions {
   modelUrl: string;
   model: string;
   visionModel: string;
-  /** Read-only skill folders: the orchestration skill's, and the Resumes apply skill's. */
+  /** Read-only skill folders: this repository's hermes/skills (orchestration and apply). */
   skillDirs: string[];
 }
 

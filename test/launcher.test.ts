@@ -53,7 +53,7 @@ echo "$*" >> "$CAFFEINATE_LOG"
 
 type Call = { argv: string[]; cwd: string; env: Record<string, string> };
 
-type Setup = { repo: string; resumes: string; stubs: string; tmp: string };
+type Setup = { repo: string; data: string; stubs: string; tmp: string };
 
 function setup(): Setup {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "autopilot-launcher-")));
@@ -66,21 +66,18 @@ function setup(): Setup {
   mkdirSync(join(repo, "web/dist"), { recursive: true });
   writeFileSync(join(repo, "web/dist/index.html"), "");
   mkdirSync(join(tmp, "Applications/Google Chrome.app"), { recursive: true });
-  const resumes = join(tmp, "Resumes");
-  for (const dir of ["profile", "stories", "library", "config", "cv/node_modules", "applications"]) {
-    mkdirSync(join(resumes, dir), { recursive: true });
+  const data = join(tmp, "user-data");
+  for (const dir of ["profile", "stories", "library", "config", "applications"]) {
+    mkdirSync(join(data, dir), { recursive: true });
   }
-  writeFileSync(join(resumes, "library/provisional.yml"), "items: []\n");
-  writeFileSync(join(resumes, "cv/build.mjs"), "// cv\n");
-  mkdirSync(join(resumes, ".claude/skills/apply"), { recursive: true });
-  writeFileSync(join(resumes, ".claude/skills/apply/SKILL.md"), "---\nname: apply\n---\n");
+  writeFileSync(join(data, "library/provisional.yml"), "items: []\n");
   const stubs = join(tmp, "bin");
   mkdirSync(stubs);
   for (const [name, body] of Object.entries(STUBS)) {
     writeFileSync(join(stubs, name), body);
     chmodSync(join(stubs, name), 0o755);
   }
-  return { repo, resumes, stubs, tmp };
+  return { repo, data, stubs, tmp };
 }
 
 function launch(s: Setup, args: string[], env: Record<string, string> = {}) {
@@ -93,7 +90,7 @@ function launch(s: Setup, args: string[], env: Record<string, string> = {}) {
       HOME: s.tmp,
       USER: "harsh",
       REAL_NODE: process.execPath,
-      AUTOPILOT_RESUMES_DIR: s.resumes,
+      AUTOPILOT_DATA: s.data,
       NODE_LOG: join(s.tmp, "node.log"),
       HERMES_LOG: join(s.tmp, "hermes.log"),
       CAFFEINATE_LOG: join(s.tmp, "caffeinate.log"),
@@ -162,7 +159,8 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_UPSTREAM"], "http://127.0.0.1:8931");
     assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
     assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://chat-1.ki-awz.iisys.de/api");
-    assert.equal(pipeline.env["AUTOPILOT_RESUMES"], s.resumes);
+    assert.equal(pipeline.env["AUTOPILOT_DATA"], s.data);
+    assert.equal(pipeline.env["AUTOPILOT_RESUMES"], undefined);
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(pipeline.env["AUTOPILOT_VAULT"], join(s.repo, "runs/vault.age"));
 
@@ -174,12 +172,11 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp");
     assert.equal(profile.env["PLAYWRIGHT_MCP_URL"], "http://127.0.0.1:8932/mcp", "Hermes reaches Playwright only through the browser proxy");
-    // Read-only copies of both skills, so Hermes's skill_manage cannot change them.
+    // A read-only copy of hermes/skills, so Hermes's skill_manage cannot change them.
     assert.equal(profile.env["AUTOPILOT_RUN_SKILLS"], join(s.repo, "runs/hermes-skills/run"));
-    assert.equal(profile.env["AUTOPILOT_APPLY_SKILLS"], join(s.repo, "runs/hermes-skills/resumes"));
-    const applyCopy = join(s.repo, "runs/hermes-skills/resumes/apply/SKILL.md");
-    assert.equal(readFileSync(applyCopy, "utf8"), "---\nname: apply\n---\n");
-    assert.ok(!lstatSync(join(s.repo, "runs/hermes-skills/resumes/apply")).isSymbolicLink());
+    const applyCopy = join(s.repo, "runs/hermes-skills/run/apply/SKILL.md");
+    assert.match(readFileSync(applyCopy, "utf8"), /^---\nname: apply\n/);
+    assert.ok(!lstatSync(join(s.repo, "runs/hermes-skills/run")).isSymbolicLink());
     assert.equal(statSync(applyCopy).mode & 0o222, 0, "the apply skill copy is read-only");
     assert.equal(statSync(join(s.repo, "runs/hermes-skills/run/job-autopilot-run/SKILL.md")).mode & 0o222, 0);
 
@@ -323,24 +320,28 @@ test("up refuses to start when a Keychain entry is missing, and names it", () =>
   }
 });
 
-test("up refuses to start when a Resumes folder, the apply skill or Chrome is missing", () => {
+test("up refuses to start when a user data folder or Chrome is missing", () => {
   const s = setup();
   try {
-    rmSync(join(s.resumes, "library/provisional.yml"));
+    rmSync(join(s.data, "library/provisional.yml"));
     const run = launch(s, ["up", "--no-fetch"]);
     assert.equal(run.status, 1);
     assert.match(run.output, /provisional\.yml/);
     assert.equal(run.node.length, 0);
 
-    writeFileSync(join(s.resumes, "library/provisional.yml"), "items: []\n");
-    rmSync(join(s.resumes, ".claude/skills/apply"), { recursive: true });
-    const noSkill = launch(s, ["up", "--no-fetch"]);
-    assert.equal(noSkill.status, 1);
-    assert.match(noSkill.output, /no apply skill at .*\.claude\/skills\/apply/);
-    assert.equal(noSkill.node.length, 0);
+    writeFileSync(join(s.data, "library/provisional.yml"), "items: []\n");
+    rmSync(join(s.data, "stories"), { recursive: true });
+    const noStories = launch(s, ["up", "--no-fetch"]);
+    assert.equal(noStories.status, 1);
+    assert.match(noStories.output, /missing .*\/stories/);
+    assert.equal(noStories.node.length, 0);
 
-    mkdirSync(join(s.resumes, ".claude/skills/apply"), { recursive: true });
-    writeFileSync(join(s.resumes, ".claude/skills/apply/SKILL.md"), "---\nname: apply\n---\n");
+    mkdirSync(join(s.data, "stories"));
+    rmSync(s.data, { recursive: true });
+    const noData = launch(s, ["up", "--no-fetch"]);
+    assert.match(noData.output, /user data directory not found .*copy examples\/user-data/);
+    for (const dir of ["profile", "stories", "library", "config", "applications"]) mkdirSync(join(s.data, dir), { recursive: true });
+    writeFileSync(join(s.data, "library/provisional.yml"), "items: []\n");
     rmSync(join(s.tmp, "Applications"), { recursive: true });
     if (!existsSync("/Applications/Google Chrome.app")) {
       const noChrome = launch(s, ["up", "--no-fetch"]);
@@ -366,11 +367,11 @@ test("stop halts the run from the state database, without reading the Keychain o
   }
 });
 
-test("acceptance runs its own processes on other ports on a scratch Resumes copy, without the Mailflare key, then Hermes and the checker", () => {
+test("acceptance runs its own processes on other ports on a scratch copy of the user data, without the Mailflare key, then Hermes and the checker", () => {
   const s = setup();
   try {
-    writeFileSync(join(s.resumes, "applications/tracker.yml"), "- company: Real\n");
-    writeFileSync(join(s.resumes, "library/provisional.yml"), "items: [real]\n");
+    writeFileSync(join(s.data, "applications/tracker.yml"), "- company: Real\n");
+    writeFileSync(join(s.data, "library/provisional.yml"), "items: [real]\n");
     // The acceptance run never needs the real Mailflare key.
     const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "job-autopilot.mailflare" });
     assert.equal(run.status, 0, run.output);
@@ -383,7 +384,7 @@ test("acceptance runs its own processes on other ports on a scratch Resumes copy
     assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], "acceptance-mailflare-key");
     assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "http://127.0.0.1:4320/mcp");
     assert.equal(pipeline.env["AUTOPILOT_GREENHOUSE_BOARDS"], "http://127.0.0.1:4319/greenhouse");
-    assert.equal(pipeline.env["AUTOPILOT_RESUMES"], join(scratch, "resumes"));
+    assert.equal(pipeline.env["AUTOPILOT_DATA"], join(scratch, "data"));
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(scratch, "state.db"));
     assert.equal(pipeline.env["AUTOPILOT_ANSWERS"], join(scratch, "answers.yml"));
     assert.equal(started(run.node, "src/mock-site/main.ts").env["MOCK_SITE_LOCAL_LINKS"], "1");
@@ -401,13 +402,9 @@ test("acceptance runs its own processes on other ports on a scratch Resumes copy
     const check = started(run.node, "src/acceptance/check-main.ts");
     assert.deepEqual(check.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml")]);
 
-    // Scratch copies; the real files are left alone. cv/ is a copy (its scripts find the
-    // repository from their own path), only its node_modules is linked.
-    assert.equal(readFileSync(join(scratch, "resumes/applications/tracker.yml"), "utf8"), "- company: Real\n");
-    assert.equal(readFileSync(join(scratch, "resumes/library/provisional.yml"), "utf8"), "items: [real]\n");
-    assert.ok(!lstatSync(join(scratch, "resumes/cv")).isSymbolicLink());
-    assert.ok(existsSync(join(scratch, "resumes/cv/build.mjs")));
-    assert.ok(lstatSync(join(scratch, "resumes/cv/node_modules")).isSymbolicLink());
+    // Scratch copies; the real files are left alone.
+    assert.equal(readFileSync(join(scratch, "data/applications/tracker.yml"), "utf8"), "- company: Real\n");
+    assert.equal(readFileSync(join(scratch, "data/library/provisional.yml"), "utf8"), "items: [real]\n");
     assert.match(readFileSync(join(scratch, "answers.yml"), "utf8"), /acc-work-authorization/);
 
     const live = launch(s, ["acceptance", "--live"]);
