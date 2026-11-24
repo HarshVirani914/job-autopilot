@@ -44,8 +44,9 @@ export interface PipelineConfig {
   maxGapSeconds: number;
   /**
    * The Mailflare addresses ATS accounts are created with (spec "Accounts and email"):
-   * address for every site, reserve (null until Harsh creates it) for a site that blocks
-   * the first. CVs, letters and application forms keep the profile's own address.
+   * address for every site ("" until the user sets one: no accounts are made), reserve
+   * (null until the user creates it) for a site that blocks the first. CVs, letters and
+   * application forms keep the profile's own address.
    */
   accounts: { address: string; reserve: string | null };
   /** Discovery rounds a run may have (#87): after applying drains a round, start_round reads again. */
@@ -64,7 +65,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   },
   minGapSeconds: 20,
   maxGapSeconds: 60,
-  accounts: { address: "jobs@harshvirani.dev", reserve: null },
+  accounts: { address: "", reserve: null },
   maxRounds: 4,
 };
 

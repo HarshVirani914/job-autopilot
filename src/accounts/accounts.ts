@@ -79,6 +79,7 @@ async function typePassword(store: RunStore, deps: AccountsDeps, agent: string, 
     throw new AccountsError("The focused element is not a password field; click into the password field first.");
   }
   const { address } = deps.config().accounts;
+  if (!address) throw new AccountsError("No account address is set (accounts.address in pipeline.yml of the user data directory); flag the job with kind login.");
   const { entry, created } = newPassword ? await deps.vault.newPassword(site, address) : await deps.vault.ensure(site, address);
   const password = await deps.vault.password(site);
   if (page.length) {

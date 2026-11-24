@@ -25,6 +25,7 @@ import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
+import { dataPaths } from "../config/data-dir.ts";
 import { DocumentsError, LANGUAGES } from "../documents/config.ts";
 import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../documents/staging.ts";
 import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
@@ -356,7 +357,7 @@ export function createPipelineServer(
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
   // main.ts passes counters kept in the state database; this default keeps them in memory.
-  pacing: PacingOptions = { configPath: "pipeline.yml", limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
+  pacing: PacingOptions = { configPath: dataPaths({}).pipelinePath, limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
   lisa: Lisa | null = null,
   answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
   staging: StagingConfig = defaultStagingConfig,

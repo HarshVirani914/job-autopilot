@@ -19,7 +19,7 @@ import { DiscoveryKit, PROFILE } from "./discovery-kit.ts";
 import type { ToolResult } from "./harness.ts";
 
 const ANSWERS = new URL("./fixtures/answers.yml", import.meta.url).pathname;
-const SHIPPED_ANSWERS = new URL("../answers.yml", import.meta.url).pathname;
+const SHIPPED_ANSWERS = new URL("../examples/user-data/answers.yml", import.meta.url).pathname;
 const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
 const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
 
@@ -203,15 +203,13 @@ describe("lookup_answer", () => {
     assert.deepEqual([optional.answer, optional.source, optional.ref, optional.match], ["Male", "answers", "gender-on-file", "normalised"]);
   });
 
-  test("the shipped answers.yml loads and gives Harsh's base answers", async () => {
+  test("the example answers.yml loads and gives its answers; diversity questions it leaves out follow the rule", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: SHIPPED_ANSWERS });
     for (const [question, required, answer, ref] of [
-      ["Geschlecht", true, "Male", "gender"],
-      ["Sex (optional)", false, "Male", "gender"],
-      ["Liegt eine Schwerbehinderung vor?", false, "No", "disability"],
-      ["Are you severely disabled?", true, "No", "disability"],
-      ["Race/Ethnicity", false, "Asian", "ethnicity"],
-      ["What is your race / ethnicity", true, "Asian", "ethnicity"],
+      ["How did you hear about this job?", true, "Job board (Jobbörse)", "heard-about-us"],
+      ["Wie haben Sie von dieser Stelle erfahren? *", false, "Job board (Jobbörse)", "heard-about-us"],
+      ["Benötigen Sie ein Visum?", true, "Nein, ich bin EU-Bürger.", "work-permit-de"],
+      ["When can you start?", true, "In two weeks", "start-date-en"],
     ] as const) {
       const res = await lookup(question, required);
       assert.deepEqual([res.answer, res.source, res.ref], [answer, "answers", ref], question);

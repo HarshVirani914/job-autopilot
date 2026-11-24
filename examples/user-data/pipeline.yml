@@ -1,4 +1,5 @@
-# Pipeline config (AUTOPILOT_PIPELINE, default pipeline.yml), read on every call.
+# Pipeline config (AUTOPILOT_PIPELINE, default pipeline.yml in the user data directory),
+# read on every call.
 # These are the spec's values; a key left out takes the same value.
 
 # The time zone the run window and the nights are reckoned in.
@@ -7,8 +8,8 @@ timezone: Europe/Berlin
 # When enabled, run tools only between start and end. Outside it every tool but
 # get_status, stop_run, get_draft, the registry tools, get_site_limits and
 # report_site_warning is refused, and the running run is stopped so its unfinished jobs
-# carry over to the next night (resume_run). Off by default: Harsh starts a run when he
-# chooses, also away from home and before the evening. The caps below still apply, per
+# carry over to the next night (resume_run). Off here: you start a run when you
+# choose, also away from home and before the evening. The caps below still apply, per
 # night (the night is still named by the date a window starting at `start` opens, so a
 # run at 15:00 and one at 23:00 the same day share one night's caps).
 run_window:
@@ -42,11 +43,11 @@ pacing:
   max_gap_seconds: 60
 
 # The Mailflare addresses the agent creates ATS accounts with (Workday, SuccessFactors
-# and similar). reserve stays null until a portal blocks the first address and Harsh
-# creates a second mailbox (and allows it for the Mailflare key). CVs, letters and the
+# and similar). reserve stays null until a portal blocks the first address and you
+# create a second mailbox (and allow it for the Mailflare key). CVs, letters and the
 # email field of application forms keep the profile's own address.
 accounts:
-  address: jobs@harshvirani.dev
+  address: jobs@example.com   # a mailbox the pipeline can read (Mailflare); "" makes no accounts
   reserve: null
 
 # Discovery rounds in one run (#87). Discovery stops as soon as batch_size jobs are

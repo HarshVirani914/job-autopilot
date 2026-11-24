@@ -532,26 +532,23 @@ describe("stage_documents", () => {
       refused(await kit.h.call("stage_documents", { job_id: id }), /documents\.yml.*deans-list.*name/);
     });
 
-    test("the repository's documents.yml stages every document in its order", async (t) => {
+    test("the example documents.yml stages every document in its order, and nothing else", async (t) => {
       const s = await tailoring(t);
-      cpSync(new URL("../documents.yml", import.meta.url).pathname, s.config);
+      cpSync(new URL("../examples/user-data/documents.yml", import.meta.url).pathname, s.config);
       rmSync(s.documents, { recursive: true });
       mkdirSync(s.documents);
       for (const [file, from] of [
         ["transcript.pdf", "transcript_en.pdf"],
         ["enrollment-certificate.pdf", "enrollment.pdf"],
-        ["deans-list-certificate.pdf", "deans-list.pdf"],
-        ["techstaunch-experience-letter.pdf", "techstaunch-letter.pdf"],
         ["oracle-certificate.pdf", "oracle-certificate.pdf"],
-        ["anthropic-certificate.pdf", "anthropic-certificate.pdf"],
       ] as const) {
         cpSync(join(DOCUMENTS, from), join(s.documents, file));
       }
       const staged = await stage(await released());
 
-      assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "techstaunch-letter", "transcript", "enrollment", "deans-list"]);
-      assert.equal(staged.documents.length, 6);
-      assert.doesNotMatch(filesIn(staged.folder).join(" "), /oracle|anthropic/i);
+      assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "transcript", "enrollment"]);
+      assert.equal(staged.documents.length, 4);
+      assert.doesNotMatch(filesIn(staged.folder).join(" "), /oracle/i, "a file documents.yml does not list is never staged");
     });
   });
 });

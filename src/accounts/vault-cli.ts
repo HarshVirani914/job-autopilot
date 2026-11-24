@@ -15,6 +15,7 @@
 // AUTOPILOT_VAULT (default runs/vault.age), AUTOPILOT_VAULT_KEY (the age identity) and
 // AUTOPILOT_PIPELINE (default pipeline.yml) are read from the environment.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { readFileSync } from "node:fs";
 import { argv, env, exit, stderr, stdout } from "node:process";
 
@@ -36,7 +37,7 @@ function emailArg(args: string[]): string {
     if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) fail("--email needs an email address.");
     return email;
   }
-  return loadPipelineConfig(env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml").accounts.address;
+  return loadPipelineConfig(dataPaths(env).pipelinePath).accounts.address;
 }
 
 function passwordIn(): string {

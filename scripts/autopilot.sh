@@ -142,7 +142,7 @@ check_data() {
     [ -d "$data/$dir" ] || die "missing $data/$dir"
   done
   [ -f "$data/library/provisional.yml" ] || die "missing $data/library/provisional.yml (it must be a file)"
-  [ -d "$root/documents" ] || { mkdir -p "$root/documents"; echo "Created an empty documents/ folder; put the curated upload copies there."; }
+  [ -d "$data/documents" ] || { mkdir -p "$data/documents"; echo "Created an empty $data/documents/ folder; put the curated upload copies there."; }
 }
 
 # --- Processes -------------------------------------------------------------------------
@@ -329,7 +329,10 @@ start_browser() {
 # Paths both the pipeline and the review UI read, for this stack.
 export_paths() {
   unset AUTOPILOT_RESUMES
+  # The documents and their rules are only read, so both stacks use the real ones.
   export AUTOPILOT_DATA="$stack_data" \
+    AUTOPILOT_DOCUMENTS_CONFIG="$data/documents.yml" \
+    AUTOPILOT_DOCUMENTS="$data/documents" \
     AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
     AUTOPILOT_TRACKER="$stack_data/applications/tracker.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
@@ -624,11 +627,11 @@ acceptance_scratch() {
   if [ -f "$data/applications/tracker.yml" ]; then cp "$data/applications/tracker.yml" "$scratch/data/applications/tracker.yml"
   else printf '[]\n' >"$scratch/data/applications/tracker.yml"; fi
   if [ -f "$data/applications/TRACKER.md" ]; then cp "$data/applications/TRACKER.md" "$scratch/data/applications/TRACKER.md"; fi
-  # Harsh's answers plus answers for the mock site's questions. One of its questions
+  # The user's answers plus answers for the mock site's questions. One of its questions
   # ("Warum möchtest du ausgerechnet bei Nordlicht arbeiten?") stays unanswered on
   # purpose: it exercises the unknown-question flag. Workday 2002's endless questions are
   # answered for every page up to its step cap (15), so it hits the cap, not a question.
-  if [ -f "$root/answers.yml" ]; then cp "$root/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
+  if [ -f "$data/answers.yml" ]; then cp "$data/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
   cat >>"$scratch/answers.yml" <<'ANSWERS'
   # Acceptance only: answers for the mock application site, never Harsh's.
   - id: acc-work-authorization

@@ -16,7 +16,7 @@
 //   rejects provisional items (default user; AUTOPILOT_RESUMES overrides it);
 //   AUTOPILOT_TRACKER its tracker file, read for the history
 //   (default $AUTOPILOT_DATA/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
-//   answers to flagged questions are saved into (default answers.yml).
+//   answers to flagged questions are saved into (default $AUTOPILOT_DATA/answers.yml).
 // Apply now (#102): AUTOPILOT_HERMES_COMMAND (default hermes) is started detached with the
 //   Hermes profile AUTOPILOT_HERMES_PROFILE (default job-autopilot); its pid and log go to
 //   AUTOPILOT_SERVICES_DIR (default runs/services) as AUTOPILOT_HERMES_NAME.pid and .log
@@ -81,7 +81,7 @@ const server = createReviewServer({
   morning: {
     resumesDir,
     trackerPath: data.trackerPath,
-    answersPath: env["AUTOPILOT_ANSWERS"] ?? "answers.yml",
+    answersPath: data.answersPath,
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
   // The vault key is read from the Keychain each time Harsh opens the Vault page
