@@ -12,7 +12,7 @@ import type { PipelineConfig } from "../pacing/config.ts";
 import type { Application, RunStore } from "../pipeline/store.ts";
 import type { BrowserProxy } from "./browser-proxy.ts";
 import type { MailSource } from "./mailflare.ts";
-import { AccountsError, PASSWORD_LENGTH, type Vault } from "./vault.ts";
+import { AccountsError, type Vault } from "./vault.ts";
 
 /** How far back get_verification reads mail: a verification mail comes within minutes. */
 export const VERIFICATION_WINDOW_MINUTES = 30;
@@ -36,6 +36,8 @@ export interface Account {
   /** Whether the vault has an entry for the site (the account was created). */
   exists: boolean;
   created: string | null;
+  /** Whether the site has taken the password: a confirmed sign-up or sign-in, or Harsh set it. */
+  confirmed: boolean;
   reserve: boolean;
   /** Whether a reserve address is configured and not yet used for this site. */
   reserveAvailable: boolean;
@@ -54,31 +56,92 @@ export interface Filled {
   created: boolean;
 }
 
+// One fill_password at a time: two agent sessions typing into one page at once mixed
+// their keys into one field (Siemens, 2026-11-23).
+let typing: Promise<unknown> = Promise.resolve();
+
 /**
  * Types the site's password into the focused password field of the agent's page,
- * creating the vault entry (address and a new password) on first use. The password is
- * never returned.
+ * creating the vault entry (address and a new password) on first use. With
+ * `newPassword`, for a site's reset form, the site gets a new password first (once per
+ * reset). Whatever the field held is cleared first. The password is never returned.
  */
-export async function fillPassword(store: RunStore, deps: AccountsDeps, agent: string, jobId: string): Promise<Filled> {
+export function fillPassword(store: RunStore, deps: AccountsDeps, agent: string, jobId: string, newPassword = false): Promise<Filled> {
+  const run = typing.then(() => typePassword(store, deps, agent, jobId, newPassword));
+  typing = run.catch(() => undefined);
+  return run;
+}
+
+async function typePassword(store: RunStore, deps: AccountsDeps, agent: string, jobId: string, newPassword: boolean): Promise<Filled> {
   const browser = mustBrowser(deps);
   const { site, page } = await siteOfPage(store, deps, agent, jobId);
   if (page.tag !== "INPUT" || page.type !== "password") {
     throw new AccountsError("The focused element is not a password field; click into the password field first.");
   }
   const { address } = deps.config().accounts;
-  const { entry, created } = await deps.vault.ensure(site, address);
+  const { entry, created } = newPassword ? await deps.vault.newPassword(site, address) : await deps.vault.ensure(site, address);
   const password = await deps.vault.password(site);
+  if (page.length) {
+    for (const key of ["ControlOrMeta+A", "Backspace"]) {
+      const pressed = await browser.callTool("browser_press_key", { key });
+      if (pressed.isError) throw new AccountsError("The browser refused a key press while clearing the field; click into it and try again.");
+    }
+    const cleared = await probe(browser);
+    if (cleared.host !== site || cleared.type !== "password" || cleared.length !== 0) {
+      throw new AccountsError("The password field could not be cleared; click into it, empty it and try again.");
+    }
+  }
   for (const key of password) {
     const pressed = await browser.callTool("browser_press_key", { key });
     if (pressed.isError) throw new AccountsError("The browser refused a key press; the field may be half filled, so clear it and try again.");
   }
   const after = await probe(browser);
-  if (after.host !== site || after.tag !== "INPUT" || after.type !== "password" || after.length !== PASSWORD_LENGTH) {
+  if (after.host !== site || after.tag !== "INPUT" || after.type !== "password" || after.length !== password.length) {
     throw new AccountsError(
-      `The password did not land in one field (the focused field now holds ${after.length ?? "no"} characters, expected ${PASSWORD_LENGTH}); clear the field and try again.`,
+      `The password did not land in one field (the focused field now holds ${after.length ?? "no"} characters, expected ${password.length}); clear the field and try again.`,
     );
   }
   return { site, email: entry.email, created };
+}
+
+export type Outcome = "signed-up" | "signed-in" | "rejected";
+
+export interface AccountOutcome extends Account {
+  /** What to do now. */
+  next: string;
+}
+
+/**
+ * What the site said to the password: a sign-up or sign-in it took confirms the account;
+ * a rejected sign-in forgets an account that was never confirmed (its registration did
+ * not go through), or sends a confirmed one to the site's password reset.
+ */
+export async function accountOutcome(store: RunStore, deps: AccountsDeps, agent: string, jobId: string, outcome: Outcome): Promise<AccountOutcome> {
+  const { site } = await siteOfPage(store, deps, agent, jobId);
+  const entry = await deps.vault.entry(site);
+  if (!entry) throw new AccountsError(`There is no account for ${site} yet: register with get_account's email and fill_password.`);
+  if (outcome !== "rejected") {
+    await deps.vault.confirm(site);
+    return { ...(await describe(deps, site)), next: "Go on with the application." };
+  }
+  if (entry.resetting) {
+    return {
+      ...(await describe(deps, site)),
+      next: `The site rejected the password after a reset too: flag the job with kind login. Harsh sets the password with scripts/autopilot.sh vault set ${site}.`,
+    };
+  }
+  if (!entry.confirmed) {
+    await deps.vault.forget(site);
+    return {
+      ...(await describe(deps, site)),
+      next:
+        "The account was never confirmed, so its registration did not go through: register again with this email and fill_password. If the site says the address is already registered, use its forgot-password link instead: get_verification for the mail, open its link, then fill_password with new_password true in the new password field and its confirmation.",
+    };
+  }
+  return {
+    ...(await describe(deps, site)),
+    next: "Reset the password: the site's forgot-password link with this email, get_verification for the mail, open its link, then fill_password with new_password true in the new password field and its confirmation. Sign in and call account_outcome signed-in.",
+  };
 }
 
 /**
@@ -205,6 +268,7 @@ async function describe(deps: AccountsDeps, site: string): Promise<Account> {
     email: entry?.email ?? address,
     exists: entry !== undefined,
     created: entry?.created ?? null,
+    confirmed: entry?.confirmed !== undefined,
     reserve: onReserve,
     reserveAvailable: reserve !== null && !onReserve,
   };

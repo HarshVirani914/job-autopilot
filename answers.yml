@@ -2,11 +2,14 @@
 # pipeline server reads this file at AUTOPILOT_ANSWERS (default answers.yml in the working
 # directory) on every lookup, so a saved answer takes effect without a restart.
 #
-# A question is answered only when it equals one of an entry's question variants, either
-# exactly or once case, accents and umlauts, ß, punctuation, spacing and markers such as
-# "*" or "(optional)" are ignored. Anything else is unknown: the job is flagged for Harsh,
-# never guessed. Add each wording a form uses as its own variant; two entries may not
-# share a variant.
+# A question matches an entry when it equals one of its question variants, either exactly
+# or once case, accents and umlauts, ß, punctuation, spacing (also inside words, so
+# "Deutsch-Kenntnisse" is "Deutschkenntnisse") and markers such as "*" or "(optional)" are
+# ignored. A question no variant matches does not flag the job (Harsh, 2026-11-24): the
+# agent writes the answer itself from these answers, the profile and the staged letter,
+# records it with source written and what it rests on, and flags the job only when a
+# required question needs a fact it was not given. Adding a wording here as a variant
+# still makes its answer exact. Two entries may not share a variant.
 #
 # An entry here is used whether the form requires the question or not, diversity and
 # disability questions included. An optional diversity or disability question with no
@@ -37,6 +40,11 @@ answers:
       - "Are you severely disabled?"
       - "Liegt eine Schwerbehinderung vor?"
       - "Do you have a disability or chronic condition?"
+      - "Vorliegen einer Schwerbehinderung"
+      - "Liegt bei Ihnen eine Schwerbehinderung vor?"
+      - "Schwerbehinderung / Gleichstellung"
+      - "Schwerbehinderung oder Gleichstellung"
+      - "Liegt eine Schwerbehinderung oder Gleichstellung vor?"
     answer: "No"
   - id: ethnicity
     questions:
@@ -45,3 +53,172 @@ answers:
       - "What is your race/ethnicity?"
       - "Race/Ethnicity"
     answer: "Asian"
+  - id: heard-about-us
+    # Harsh, 2026-11-21: pick or write any job board.
+    questions:
+      - "How did you hear about us?"
+      - "How did you hear about this job?"
+      - "How did you hear about this position?"
+      - "Where did you hear about us?"
+      - "Where did you find this job?"
+      - "Wie sind Sie auf uns aufmerksam geworden?"
+      - "Wie haben Sie von dieser Stelle erfahren?"
+      - "Bewerbungskanal"
+      - "Quelle"
+      - "Ich habe von dem Unternehmen durch den folgenden Kanal erfahren"
+      - "Wie bist du auf uns aufmerksam geworden?"
+      - "Wie hast du von dieser Stelle erfahren?"
+      - "Über welchen Kanal hast du von uns erfahren?"
+      - "Über welchen Kanal haben Sie von uns erfahren?"
+    answer: "Job board (Jobbörse)"
+  - id: worked-here-before
+    # Harsh, 2026-11-21: never worked for any of the companies applied to.
+    questions:
+      - "Have you worked for us before?"
+      - "Have you previously worked for us?"
+      - "Have you ever worked for this company?"
+      - "Have you already worked for us?"
+      - "Waren Sie bereits bei uns beschäftigt?"
+      - "Waren Sie schon einmal bei uns tätig?"
+    answer: "No"
+  - id: work-permit-de
+    # Harsh, 2026-11-23: student visa.
+    questions:
+      - "Welche Arbeitserlaubnis haben Sie in diesem Land (Deutschland)?"
+      - "Welche Arbeitserlaubnis haben Sie?"
+      - "Arbeitserlaubnis"
+      - "Aufenthaltstitel"
+      - "Welchen Aufenthaltstitel haben Sie?"
+    answer: "Studentenvisum (Aufenthaltserlaubnis zum Studium)"
+  - id: work-permit-en
+    # Harsh, 2026-11-23: student visa.
+    questions:
+      - "What work permit do you have in this country (Germany)?"
+      - "What work permit do you have?"
+      - "Work permit"
+      - "Work authorization"
+      - "What is your current work authorization?"
+    answer: "Student visa"
+  - id: start-date-de
+    # Harsh, 2026-11-23: in two weeks (notice period about 2 weeks).
+    questions:
+      - "Ab wann können Sie anfangen?"
+      - "Ab wann können Sie starten?"
+      - "Ab wann sind Sie verfügbar?"
+      - "Frühestmöglicher Eintrittstermin"
+      - "Ab wann kannst du anfangen?"
+      - "Ab wann bist du verfügbar?"
+    answer: "In zwei Wochen"
+  - id: start-date-en
+    # Harsh, 2026-11-23: in two weeks (notice period about 2 weeks).
+    questions:
+      - "When can you start?"
+      - "When are you available to start?"
+      - "Earliest start date"
+    answer: "In two weeks"
+  - id: notice-period-de
+    # Profile logistics.earliest_start.notice_days: 14.
+    questions:
+      - "Kündigungsfrist"
+      - "Wie lautet deine Kündigungsfrist?"
+      - "Wie lautet Ihre Kündigungsfrist?"
+      - "Welche Kündigungsfrist haben Sie?"
+      - "Welche Kündigungsfrist hast du?"
+    answer: "2 Wochen"
+  - id: notice-period-en
+    # Profile logistics.earliest_start.notice_days: 14.
+    questions:
+      - "Notice period"
+      - "What is your notice period?"
+    answer: "2 weeks"
+  - id: german-level
+    # Harsh, 2026-11-23: B2 (also languages in the Resumes profile).
+    questions:
+      - "Wie gut sind Ihre Deutschkenntnisse?"
+      - "Deutschkenntnisse"
+      - "German language skills"
+      - "How good is your German?"
+      - "What is your level of German?"
+    answer: "B2"
+  - id: english-level
+    # Harsh, 2026-11-23: C1 (also languages in the Resumes profile).
+    questions:
+      - "Wie gut sind Ihre Englischkenntnisse?"
+      - "Englischkenntnisse"
+      - "English language skills"
+      - "How good is your English?"
+      - "What is your level of English?"
+    answer: "C1"
+  - id: nationality-de
+    # Profile application_details.nationality: Indian (as on passport).
+    questions:
+      - "Staatsangehörigkeit"
+      - "Nationalität"
+      - "Welche Staatsangehörigkeit haben Sie?"
+      - "Welche Staatsangehörigkeit hast du?"
+    answer: "Indisch"
+  - id: nationality-en
+    # Profile application_details.nationality: Indian (as on passport).
+    questions:
+      - "Nationality"
+      - "Citizenship"
+      - "What is your nationality?"
+    answer: "Indian"
+  - id: travel-de
+    # Harsh, 2026-11-23: willing to travel.
+    questions:
+      - "Reisebereitschaft"
+      - "Bist du reisebereit?"
+      - "Sind Sie reisebereit?"
+      - "Besteht Reisebereitschaft?"
+    answer: "Ja"
+  - id: travel-en
+    # Harsh, 2026-11-23: willing to travel.
+    questions:
+      - "Willingness to travel"
+      - "Are you willing to travel?"
+      - "Travel willingness"
+    answer: "Yes"
+  - id: preferred-location-de
+    # Harsh, 2026-11-23: flexible; on a list, pick the job's own location.
+    questions:
+      - "Gewünschter Einsatzort"
+      - "Gewünschter Arbeitsort"
+      - "Bevorzugter Standort"
+      - "Bevorzugter Einsatzort"
+      - "Wunschstandort"
+    answer: "Flexibel – deutschlandweit, Umzug möglich"
+  - id: preferred-location-en
+    # Harsh, 2026-11-23: flexible; on a list, pick the job's own location.
+    questions:
+      - "Preferred location"
+      - "Preferred work location"
+      - "Desired location"
+    answer: "Flexible – anywhere in Germany, open to relocating"
+  - id: referral
+    # Harsh, 2026-11-23: nobody referred him.
+    questions:
+      - "Welcher msg Mitarbeitende hat dich auf msg aufmerksam gemacht?"
+      - "Welcher Mitarbeitende hat dich auf uns aufmerksam gemacht?"
+      - "Welcher Mitarbeiter hat Sie auf uns aufmerksam gemacht?"
+      - "Wurden Sie von einem Mitarbeiter empfohlen?"
+      - "Wurdest du von einem Mitarbeitenden empfohlen?"
+      - "Empfehlung durch Mitarbeiter"
+      - "Who referred you?"
+      - "Referred by"
+      - "Were you referred by an employee?"
+      - "Employee referral"
+    answer: "Niemand (keine Empfehlung)"
+  - id: data-consent
+    # Harsh, 2026-11-23: tick consent for the position and for the talent pool.
+    questions:
+      - "Einwilligung in die Speicherung der Daten für die betreffende Stelle"
+      - "Einwilligung in die Speicherung der Daten"
+      - "Einwilligung in die Datenverarbeitung"
+      - "Einwilligung Talentpool"
+      - "Einwilligung in die Aufnahme in den Talentpool"
+      - "Datenschutzerklärung"
+      - "Data privacy consent"
+      - "Consent to data processing"
+      - "Talent pool consent"
+    answer: "Yes"

@@ -22,6 +22,7 @@ import { AccountsError } from "../accounts/vault.ts";
 import { fromSender, loadRunbook } from "../applying/runbook.ts";
 import { setStatus, type ReplyStatus } from "../gate/tracker.ts";
 import type { Reply, ReplyTracker, RunStore, SentApplication } from "../pipeline/store.ts";
+import { loadApplicationDetails } from "../answers/personal.ts";
 import { classifyReply } from "./classify.ts";
 
 /** How far back replies are read: older submissions are no longer waited on. */
@@ -36,7 +37,7 @@ export interface Classification {
   replies: Reply[];
   /** Replies whose tracker write failed earlier and was tried again. */
   retried: Reply[];
-  /** Mailboxes that could not be read (the reserve address, when Mailflare does not allow it). */
+  /** Mailboxes that could not be read (the reserve or Harsh's own address, when Mailflare does not allow it). */
   unreadable: string[];
 }
 
@@ -52,16 +53,16 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const senders = new Map(sent.map((a) => [key(a), atsSenders(deps, a.system)]));
   const canBeEmployer = (address: string): boolean =>
     sent.some((a) => fromSender(senders.get(key(a)) ?? [], address) || domainNamesCompany(address, a.company));
-  const { address, reserve } = deps.config().accounts;
+  const { primary: address, optional } = mailboxes(deps);
   const mails: Mail[] = [];
   const unreadable: string[] = [];
-  for (const to of reserve ? [address, reserve] : [address]) {
+  for (const to of [address, ...optional]) {
     try {
       mails.push(
         ...(await deps.mail.find({ to, since: new Date(first.submittedAt), until: now, from: canBeEmployer, skip: (id) => store.hasReply(id) })),
       );
     } catch (error) {
-      // The primary mailbox must be readable; the reserve may not be allowed yet.
+      // The primary mailbox must be readable; the reserve and Harsh's own may not be allowed yet.
       if (to === address) throw error;
       unreadable.push(to);
     }
@@ -73,6 +74,85 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
 }
 
 const key = (a: SentApplication): string => `${a.runId}/${a.jobId}`;
+
+/**
+ * The mailboxes employer mail is read from: the account address (it must be readable),
+ * the reserve, and Harsh's own address from the profile, which application forms give
+ * as the contact email (Harsh, 2026-11-24). The last two are read only when Mailflare
+ * allows them; until then they come back as unreadable.
+ */
+export function mailboxes(deps: RepliesDeps): { primary: string; optional: string[] } {
+  const { address, reserve } = deps.config().accounts;
+  let own: string | null = null;
+  try {
+    const email = (loadApplicationDetails(deps.applying.answers.profilePath)["contact"] as { email?: unknown } | undefined)?.email;
+    if (typeof email === "string" && email.includes("@")) own = email.trim();
+  } catch {
+    // No readable profile: only the account addresses.
+  }
+  const seen = new Set([address.toLowerCase()]);
+  const optional: string[] = [];
+  for (const box of [reserve, own]) {
+    if (box && !seen.has(box.toLowerCase())) {
+      seen.add(box.toLowerCase());
+      optional.push(box);
+    }
+  }
+  return { primary: address, optional };
+}
+
+/** The application record_submission asks about: not submitted yet, so not among sentApplications. */
+export interface PendingApplication {
+  runId: string;
+  jobId: string;
+  system: string;
+  company: string;
+  role: string;
+}
+
+/**
+ * The employer's confirmation mail for one application, when its portal does not land on
+ * a confirmation page the runbook recognises (a candidate profile instead, 2026-11-24):
+ * mail to the account address, the reserve or Harsh's own address since the Submit click, from the
+ * application system's sender or a domain carrying the company's name, that reads as a
+ * confirmation and, from a system sender, names the company. It is recorded as that
+ * application's reply, so classify_replies never opens it again. Null when none came.
+ */
+export async function findConfirmation(store: RunStore, deps: RepliesDeps, app: PendingApplication, since: Date): Promise<Mail | null> {
+  if (!deps.mail) return null;
+  const senders = atsSenders(deps, app.system);
+  const core = nameCore(app.company);
+  const fits = (address: string): boolean => fromSender(senders, address) || domainNamesCompany(address, app.company);
+  const { primary: address, optional } = mailboxes(deps);
+  for (const to of [address, ...optional]) {
+    let mails: Mail[];
+    try {
+      mails = await deps.mail.find({ to, since, until: deps.now(), from: fits, skip: (id) => store.hasReply(id) });
+    } catch (error) {
+      if (to === address) throw error;
+      continue;
+    }
+    for (const mail of mails) {
+      const named = domainNamesCompany(mail.from, app.company) || (core.length >= 3 && nameCore(`${mail.subject} ${mail.text}`).includes(core));
+      if (!named || classifyReply(mail.subject, mail.text).class !== "confirmation") continue;
+      store.addReply({
+        id: mail.id,
+        receivedAt: mail.receivedAt,
+        from: mail.from,
+        class: "confirmation",
+        runId: app.runId,
+        jobId: app.jobId,
+        company: app.company,
+        role: app.role,
+        needsReview: false,
+        tracker: { status: "none", to: null, error: null },
+        screenshotDeleted: false,
+      });
+      return mail;
+    }
+  }
+  return null;
+}
 
 function record(store: RunStore, deps: RepliesDeps, sent: SentApplication[], senders: Map<string, string[]>, mail: Mail): Reply {
   const { class: kind, conflict } = classifyReply(mail.subject, mail.text);

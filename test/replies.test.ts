@@ -126,6 +126,60 @@ const classify = async (): Promise<{ opened: number; replies: Reply[]; retried: 
 const mailAt = (offsetMinutes: number, from: string, subject: string, text: string, to = ADDRESS): string =>
   site.mailbox.deliver({ from, to, subject, text, receivedAt: at(offsetMinutes) }).id;
 
+describe("record_submission by confirmation mail", () => {
+  test("a portal that lands on its candidate profile after Submit is proven submitted by the employer's confirmation mail", async (t) => {
+    const root = tempDir(t, "autopilot-confirm-");
+    const pipeline = join(root, "pipeline.yml");
+    writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${ADDRESS}\n`);
+    const { browser, resumes } = await applyingRun(t, kit, {
+      env: {
+        AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
+        AUTOPILOT_PIPELINE: pipeline,
+        AUTOPILOT_GREENHOUSE_MAIL_FROM: "@greenhouse-mail.mock",
+        MAILFLARE_MCP_URL: mailflare.url,
+        MAILFLARE_MCP_KEY: mailflare.key,
+      },
+      discover: () => kit.discover("mockco"),
+      jobs: 4,
+    });
+    const jobId = idIn("greenhouse", "1001");
+    for (;;) {
+      const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+      assert.ok(handed.job, "job 1001 was handed out");
+      if (handed.job.id !== jobId) {
+        await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+        continue;
+      }
+      await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
+      await submitForm(handed);
+      // The portal lands on its candidate profile, which no success rule recognises.
+      const profile = new URL("/greenhouse/mockco/my-profile", handed.job.applyUrl).toString();
+      await browser.show(profile, "<html><body><h1>Meine Bewerbungen</h1><p>Wird geprüft</p></body></html>");
+      const refused = await kit.h.call("record_submission", { agent: "browser", job_id: jobId });
+      assert.equal(refused.isError, true);
+      assert.match(JSON.stringify(refused), /no confirmation mail from the employer has arrived/);
+
+      // Mail from elsewhere, or that is no confirmation, proves nothing.
+      mailAt(0, "news@other.mock", "Thank you for applying", "We received your application.\n");
+      mailAt(0, RECRUITER, "Your profile", "Please complete your candidate profile.\n");
+      assert.equal((await kit.h.call("record_submission", { agent: "browser", job_id: jobId })).isError, true);
+
+      const confirmation = mailAt(0, ATS, "Thank you for applying to MockCo", "Hi Harsh,\n\nWe received your application to MockCo.\n");
+      const done = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
+      assert.deepEqual([done["state"], done["by"]], ["submitted", "mail"]);
+      const app = (await kit.ok("get_application", { job_id: jobId }))["application"] as { submission: { by: string; url: string; mail: { id: string; from: string } } };
+      assert.equal(app.submission.url, profile);
+      assert.ok(app.submission.mail.id.endsWith(confirmation));
+      assert.equal(app.submission.mail.from, ATS);
+      assert.equal(trackerRow(resumes)?.status, "Submitted");
+      break;
+    }
+    // The confirmation is recorded as the application's reply, so classify_replies never opens it again.
+    const listed = await kit.ok("get_replies");
+    assert.deepEqual((listed["replies"] as Reply[]).map((r) => [r.class, r.jobId]), [["confirmation", jobId]]);
+  });
+});
+
 describe("classify_replies", () => {
   test("a confirmation is matched to its application and its screenshot deleted; an invite sets Interviewing, a later rejection Rejected", async (t) => {
     const run = await submittedJob(t);
@@ -227,6 +281,25 @@ describe("classify_replies", () => {
       [true],
     );
     assert.equal(mailflare.opened.length, 1);
+    assert.equal(trackerRow(run.resumes)?.status, "Interviewing");
+  });
+
+  test("a reply to Harsh's own address (the forms' contact email) is read once Mailflare allows that mailbox", async (t) => {
+    const OWN = "harsh@example.test"; // the test profile's personal.email
+    // While the key reads only the account address, his own is listed as unreadable.
+    const blocked = await submittedJob(t);
+    mailAt(30, RECRUITER, "Interview invitation", "We would like to invite you to an interview.", OWN);
+    const before = await classify();
+    assert.deepEqual([before.opened, before.unreadable], [0, [OWN]]);
+    assert.equal(trackerRow(blocked.resumes)?.status, "Submitted");
+    await kit.afterEach();
+
+    const both = new FakeMailflare(site.mailbox, [ADDRESS, OWN], { key: "both-key" });
+    await both.start();
+    t.after(() => both.close());
+    const run = await submittedJob(t, { MAILFLARE_MCP_URL: both.url, MAILFLARE_MCP_KEY: both.key });
+    const res = await classify();
+    assert.deepEqual([res.unreadable, res.replies.map((r) => [r.class, r.jobId])], [[], [["interview-invite", run.jobId]]]);
     assert.equal(trackerRow(run.resumes)?.status, "Interviewing");
   });
 

@@ -59,9 +59,40 @@ education:
     degree_de: "M.Sc. AI and Robotics"
     institution: "Hof University of Applied Sciences"
     institution_de: "Hochschule Hof, Bayern"
+    start_date: "2025-03"
     end_date: null
     expected_graduation: "2027-05"
+    grading:
+      current_gpa: "1.8"
   - id: "bsc"
     degree: "Bachelor of Engineering"
+    degree_de: "B.Eng."
     institution: "Example University"
+    start_date: "2019-08"
     end_date: "2023-06"
+    grading:
+      final_cgpa: "9.01"
+      german_equivalent: "1.2"
+  - id: "school"
+    degree: "Higher Secondary"
+    institution: "Example School"
+    end_date: "2019-05"
+
+# Work experience, shaped like the real profile's list: the first entry is the main job.
+experience:
+  - id: "examplejob"
+    title: "Software Engineer"
+    company: "Example GmbH"
+    start_date: "2024-07"
+    end_date: "2025-03"
+  - id: "freelance"
+    title: "Freelancer"
+    company: "Side Client"
+    start_date: "2025-11"
+    end_date: null
+
+languages:
+  - language: "English"
+    cefr: "C1"
+  - language: "German"
+    cefr: "B2"

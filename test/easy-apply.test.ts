@@ -167,8 +167,8 @@ function staged(handed: HandedJob, id: string): { name: string; path: string } |
  * Walks the Easy Apply modal of the job up to its review step, as the agent does: opens
  * it with the posting's Easy Apply button, fills the contact step, uploads the staged CV
  * (and letter, where the modal asks) or picks the CV LinkedIn keeps (`stored`), and
- * answers the screening questions after resolve_questions. Returns false when a question
- * flagged the job.
+ * answers the screening questions after resolve_questions. Returns false when it flagged
+ * the job for a question nothing answers.
  */
 async function walk(browser: AgentBrowser, handed: HandedJob, opts: { stored?: boolean } = {}): Promise<boolean> {
   assert.ok(handed.job);
@@ -226,7 +226,12 @@ async function walk(browser: AgentBrowser, handed: HandedJob, opts: { stored?: b
       questions: questions.map((question) => ({ question, required: true })),
       url: browser.fake.url,
     });
-    if (q["flagged"] === true) return false;
+    const write = q["write"] as string[];
+    if (write.length > 0) {
+      // Nothing the agent was given answers these, so it flags the job with them.
+      await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "unknown-question", detail: "no fact for the question", url: browser.fake.url, questions: write });
+      return false;
+    }
     const answers = new FormData();
     (q["answers"] as { answer: string }[]).forEach((a, i) => answers.set(`question_${i + 1}`, a.answer));
     await postStep(browser, answers);
@@ -331,13 +336,13 @@ describe("LinkedIn Easy Apply", () => {
     assert.match(await browser.call("browser_file_upload", { paths: [cv.path] }), /Refused by the autopilot/);
   });
 
-  test("an unknown screening question flags the job with its text, and nothing is submitted", async (t) => {
+  test("a screening question nothing answers is flagged with its text, and nothing is submitted", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record(["4004"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);
     await open(browser, handed.job.applyUrl);
     assert.equal((await classify(handed.job.id)).kind, "linkedin-easy-apply");
-    assert.equal(await walk(browser, handed), false, "resolve_questions flagged the job");
+    assert.equal(await walk(browser, handed), false, "the agent flagged the job");
 
     const app = await application(handed.job.id);
     const flag = app["flag"] as { kind: string; questions: string[]; url: string };
@@ -490,6 +495,46 @@ describe("LinkedIn Easy Apply", () => {
     assert.doesNotMatch(await browser.call("browser_fill_form", { fields: [{ name: "First name", type: "textbox", target: "e14", value: "Harsh" }] }), /Refused/);
     assert.match(await browser.call("browser_type", { element: "Easy Apply", target: "e9", text: "x" }), /outside the Easy Apply modal/);
     assert.match(await browser.call("browser_type", { element: "First name", target: "#first_name", text: "x" }), /outside the Easy Apply modal/);
+  });
+
+  test("Submit in the modal stays shut until ready_to_submit, however the agent points at it", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record(["4002"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    await kit.ok("use_site", { site: "linkedin", action: "view" });
+    await open(browser, handed.job.applyUrl);
+    await classify(handed.job.id);
+    await open(browser, `${site.url}/boards/linkedin/jobs/view/4002/apply/?openSDUIApplyFlow=true`);
+    browser.fake.tree = `- main [ref=e1]:
+  - dialog "Apply to Lindo Analytics GmbH" [ref=e10]:
+    - textbox "Mobile phone number" [ref=e12]
+    - 'button "Submit application: final step" [ref=e11]'
+    - button [ref=e13]:
+      - generic [ref=e14]: Submit application
+    - button [ref=e15]`;
+    for (const args of [
+      { target: "button[aria-label='Submit application']" },
+      { target: ".footer button", element: "Next" },
+      { target: "e11" },
+      { target: "e13", element: "Next" },
+      { target: "e14" },
+      { target: "e10" },
+      { target: "e15" },
+      { target: "e99", element: "Easy Apply" },
+    ]) {
+      assert.match(await browser.call("browser_click", args), /Refused/, JSON.stringify(args));
+    }
+    await browser.call("browser_find", { text: "Requirements" });
+    assert.match(await browser.call("browser_click", { target: "e11" }), /Refused/, "after browser_find");
+    for (const args of [{ submit: true, text: "+49 000" }, { slowly: true, text: "+49 000\n" }]) {
+      assert.match(await browser.call("browser_type", { target: "e12", ...args }), /Refused/, "Enter submits the form");
+    }
+    for (const args of [{ target: "e11", slowly: true, text: "a b" }, { target: "e12", slowly: true, text: "\t\t " }, { target: "e14", text: "x" }]) {
+      assert.match(await browser.call("browser_type", args), /Refused/, "keys typed on or tabbed to a button press it");
+    }
+    assert.match(await browser.call("browser_fill_form", { fields: [{ name: "x", type: "checkbox", target: "e11", value: "true" }] }), /Refused/, "a button is no field");
+    assert.match(await browser.call("browser_click", { target: "e12", doubleClick: true }), /Refused/, "a second click lands on the next step");
+    assert.deepEqual([browser.fake.clicked, browser.fake.typed], [[], []]);
   });
 });
 

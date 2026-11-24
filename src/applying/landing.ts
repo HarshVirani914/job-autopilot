@@ -31,6 +31,7 @@ import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Application, Job, RunStore } from "../pipeline/store.ts";
 import { capturePage, flagInStore, held, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
+import { namesPosting, samePostingIds } from "./portal.ts";
 import { ApplyingError, coversHost, findRunbook, GENERIC, loadRunbook, type Runbook } from "./runbook.ts";
 
 /** The runbook for a job-board posting applied to on the board's own form. */
@@ -149,7 +150,7 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   // sign-in is where the candidate account is made with the dedicated address (get_account,
   // fill_password, get_verification), so it is applied to with the generic runbook.
   if (login && site !== null) return loginWall(ctx);
-  if (login) return onRunbook(ctx, mustGeneric(ctx));
+  if (login) return onRunbook(ctx, mustGeneric(ctx), true);
   if (onPosting) {
     throw new ApplyingError(
       `The browser still shows the posting (${url}): click its apply button, follow it to the page it opens (a company page, an ATS or the board's own form), then call classify_landing again. If it has no apply button, flag the job.`,
@@ -257,7 +258,7 @@ function loginWall(ctx: Ctx): LandingResult {
 }
 
 /** An ATS or company page with a runbook: the job moves to that system, unless the page is closed or another job applies there. */
-function onRunbook(ctx: Ctx, runbook: Runbook): LandingResult {
+function onRunbook(ctx: Ctx, runbook: Runbook, signIn = false): LandingResult {
   const { store, app, url } = ctx;
   const query = new URL(url).searchParams;
   const marker = Object.entries(runbook.closed.redirectQuery).find(([k, v]) => query.get(k) === v);
@@ -265,7 +266,11 @@ function onRunbook(ctx: Ctx, runbook: Runbook): LandingResult {
     const detail = `posting closed: the apply button led to ${runbook.system}'s closed-posting page (${marker[0]}=${marker[1]})`;
     return skip(ctx, runbook, detail);
   }
-  const twin = sameApplication(store, ctx.deps, app.jobId, url);
+  // On a company portal the path alone is no posting: every Siemens job signs in at
+  // /ApplicationMethods with the job in the query, and every Taleo job at one flow.jsf.
+  const portal = runbook.system === GENERIC;
+  const sharedPage = portal && (signIn || new URL(url).pathname.endsWith(".jsf")) && !namesPosting(url);
+  const twin = sharedPage ? undefined : sameApplication(store, ctx.deps, app.jobId, url, portal);
   if (twin) {
     const detail = `the apply button led to ${url}, the application page of job ${twin.id} (${twin.state}); one application per posting`;
     return skip(ctx, runbook, detail);
@@ -408,21 +413,23 @@ function underOrigin(origin: string | undefined, u: URL): boolean {
 /**
  * Another job of the run that already stands for the application page `url`: one of
  * its postings links there (as #26 merges a posting's company link), or its own landing
- * was switched there. Only a job that is or will be applied to, or was, counts.
+ * was switched there. Only a job that is or will be applied to, or was, counts. On a
+ * company portal (`portal`) the posting numbers in the query have to match too.
  */
-function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url: string): Job | undefined {
+function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url: string, portal = false): Job | undefined {
+  const same = (page: string): boolean => samePage(page, url) && (!portal || samePostingIds(page, url));
   const config = deps.applying;
   const origins = deps.sites?.origins ?? {};
   const run = store.runningRunIn("applying");
   for (const job of store.jobs(run.id)) {
     if (job.id === jobId || !TAKEN.has(job.state)) continue;
     const other = store.application(job.id);
-    if (other && samePage(other.applyUrl, url)) return job;
+    if (other && same(other.applyUrl)) return job;
     for (const s of job.sources) {
       const rb = findRunbook(config.runbooksDir, s.source, s.applyUrl);
       const board = siteOfUrl(s.applyUrl, origins);
       const page = rb ? rewrite(config, rb, s.applyUrl) : board ? withOrigin(board, s.applyUrl, origins) : s.applyUrl;
-      if (samePage(page, url)) return job;
+      if (same(page)) return job;
     }
   }
   return undefined;

@@ -273,6 +273,12 @@ export interface Route {
 }
 
 /** What Harsh's Resolve or Done left for the agent (issue #24). */
+/**
+ * How long Harsh's hold on a tab blocks the browser (#24): after an hour without Done the
+ * hold lapses, so a tab he left at night cannot stop every other application.
+ */
+export const HOLD_LAPSE_MS = 60 * 60_000;
+
 export interface Handoff {
   /** continue: carry on from the page Harsh left the tab on. refill: fill the form up to the blocking page, then hand_over. */
   mode: "continue" | "refill";
@@ -374,6 +380,11 @@ export interface RunUsage {
 }
 
 export type QueueDecision = "approved" | "skipped";
+
+/** SQL: the application was handed back by Harsh after classify_landing settled where it is applied to. */
+const KEEP_LANDING = `(json_extract(applications.handoff, '$.mode') IN ('continue', 'refill')
+  AND json_extract(applications.landing, '$.status') = 'classified'
+  AND json_extract(applications.landing, '$.kind') IN ('runbook', 'board-form', 'linkedin-easy-apply'))`;
 
 /** A job the overnight gate queued for Harsh, with his morning-review decision (issue #25). */
 export interface QueuedJob {
@@ -1452,10 +1463,17 @@ export class RunStore {
       this.moveJob(next.job_id, "applying");
       this.#db
         .prepare(
+          // A job Harsh handed back after its apply button was followed to a portal keeps that
+          // portal: the agent continues there, under that runbook's step cap counted afresh,
+          // instead of following the posting again under the landing cap.
           `INSERT INTO applications (run_id, job_id, agent, system, apply_url, claimed_at) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (run_id, job_id) DO UPDATE SET agent = excluded.agent, system = excluded.system,
-             apply_url = excluded.apply_url, claimed_at = excluded.claimed_at, attempts = attempts + 1,
-             open_check = NULL, steps = '[]', flag = NULL, landing = NULL, document_warnings = NULL`,
+           ON CONFLICT (run_id, job_id) DO UPDATE SET agent = excluded.agent,
+             system = CASE WHEN ${KEEP_LANDING} THEN applications.system ELSE excluded.system END,
+             apply_url = CASE WHEN ${KEEP_LANDING} THEN applications.apply_url ELSE excluded.apply_url END,
+             claimed_at = excluded.claimed_at, attempts = attempts + 1,
+             open_check = NULL, steps = '[]', flag = NULL,
+             landing = CASE WHEN ${KEEP_LANDING} THEN json_set(applications.landing, '$.steps', 0) ELSE NULL END,
+             document_warnings = NULL`,
         )
         .run(run.id, next.job_id, agent, system, applyUrl, this.#timestamp());
       return this.#mustGetApplication(run.id, next.job_id);
@@ -1587,13 +1605,39 @@ export class RunStore {
       this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, jobId, ts);
       // The run can no longer hand the job out once it is finished or past applying (in
       // reporting, about to finish): carry it into the next live run, or the apply-only run
-      // Apply now starts. A dry run's job is never carried into a live run.
-      if (!run.dryRun && (run.status === "finished" || run.phase === "reporting")) {
+      // Apply now starts. A job handed back from a dry run is carried too (Harsh,
+      // 2026-11-24): handing it back is his go to apply to it for real. Every other job of a
+      // dry run still never reaches a live run.
+      if (run.status === "finished" || run.phase === "reporting") {
         this.#db
           .prepare("INSERT INTO handbacks (job_id, run_id, at) VALUES (?, ?, ?) ON CONFLICT (run_id, job_id) DO UPDATE SET at = excluded.at, released_run_id = NULL, released_at = NULL")
           .run(jobId, run.id, ts);
       }
       return this.#mustGetApplication(run.id, jobId);
+    });
+  }
+
+  /**
+   * Harsh removes a job from the review UI: one waiting for him (needs-you), or one he
+   * handed back that no agent has picked up yet (released with a handoff). It ends
+   * skipped, so no later run selects or hands it out again, and a pending carry into the
+   * next run is dropped. A job an agent is applying to is refused.
+   */
+  removeJob(jobId: string, reason: string): Job {
+    return this.transaction(() => {
+      const run = this.#latestRun();
+      const row = this.#db.prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?").get(run.id, jobId) as { state: string } | undefined;
+      const app = this.application(jobId);
+      const handedBack = row?.state === "released" && app?.handoff != null;
+      if (row?.state !== "needs-you" && !handedBack) {
+        throw new StateError(`Job ${jobId} is ${row?.state ?? "not in the latest run"}; only a job waiting for you or handed back can be removed.`);
+      }
+      const ts = this.#timestamp();
+      this.#db.prepare("UPDATE applications SET held_since = NULL WHERE run_id = ? AND job_id = ?").run(run.id, jobId);
+      this.#db.prepare("UPDATE jobs SET state = 'skipped', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?").run(reason, ts, run.id, jobId);
+      this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'skipped', ?)").run(run.id, jobId, ts);
+      this.#db.prepare("DELETE FROM handbacks WHERE run_id = ? AND job_id = ? AND released_run_id IS NULL").run(run.id, jobId);
+      return this.#mustGetJob(run.id, jobId);
     });
   }
 
@@ -1629,10 +1673,17 @@ export class RunStore {
     return this.#mustGetApplication(run.id, jobId);
   }
 
-  /** The application whose tab Harsh holds in the latest run, if any. */
+  /**
+   * The application whose tab Harsh holds in the latest run, if any. A hold older than
+   * HOLD_LAPSE_MS has lapsed: Harsh walked away from it (he pressed Resolve and went to
+   * bed), so it is cleared here and the agents have the browser again. The job stays
+   * needs-you with its tab open, and Resolve takes it over afresh.
+   */
   heldTab(): Application | undefined {
     const run = this.latestRun();
     if (!run) return undefined;
+    const lapsed = new Date(this.#now().getTime() - HOLD_LAPSE_MS).toISOString();
+    this.#db.prepare("UPDATE applications SET held_since = NULL WHERE run_id = ? AND held_since IS NOT NULL AND held_since < ?").run(run.id, lapsed);
     const row = this.#db
       .prepare("SELECT * FROM applications WHERE run_id = ? AND held_since IS NOT NULL ORDER BY held_since LIMIT 1")
       .get(run.id) as ApplicationRow | undefined;

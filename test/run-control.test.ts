@@ -45,6 +45,8 @@ async function runOf(name: string, args: Record<string, unknown> = {}): Promise<
 describe("run control tools", () => {
   test("exposes run control, discovery, registry, selection, tailoring, gate, answer, applying and account and reply tools", async () => {
     assert.deepEqual(await h.listTools(), [
+      "account_outcome",
+      "add_cover_letter",
       "check_board_listings",
       "classify_landing",
       "classify_replies",

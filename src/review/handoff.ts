@@ -52,6 +52,8 @@ export function browserGuard(store: RunStore): () => string | null {
 export function queue(store: RunStore): Queue {
   const run = store.latestRun() ?? null;
   if (!run) return { run: null, held: null, items: [] };
+  // First, so a hold that lapsed is cleared before the items show it.
+  const held = store.heldTab()?.jobId ?? null;
   const items: QueueItem[] = [];
   for (const job of store.jobs(run.id)) {
     const app = store.application(job.id);
@@ -60,7 +62,7 @@ export function queue(store: RunStore): Queue {
     items.push(item(job, app, refilling));
   }
   items.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
-  return { run, held: store.heldTab()?.jobId ?? null, items };
+  return { run, held, items };
 }
 
 function item(job: Job, app: Application | undefined, refilling: boolean): QueueItem {
@@ -107,8 +109,9 @@ export interface ResolveResult {
 }
 
 export async function resolve(store: RunStore, tabs: TabControl | null, jobId: string): Promise<ResolveResult> {
-  const { app } = needsYou(store, jobId);
+  // First, so a hold that lapsed is cleared before the job is read.
   const other = store.heldTab();
+  const { app } = needsYou(store, jobId);
   if (other && other.jobId !== jobId) throw new StateError(`You already hold the tab of job ${other.jobId}; press Done there first.`);
   if (app.heldSince) return { outcome: "live-tab", detail: "You already hold this job's tab." };
   const target = str(app.flag?.["url"]);
@@ -128,7 +131,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
       return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in the Chrome window." };
     }
     store.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "Harsh asked for a refill: the job's tab was closed");
-    return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner." };
+    return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner (a company portal's sign-in it does itself)." };
   }
   store.holdTab(jobId);
   return { outcome: "held", detail: "No browser is connected to check the tab; it is yours, look for it in the Chrome window." };
@@ -142,8 +145,8 @@ export interface DoneResult {
   waits: boolean;
   /**
    * Who finishes the job: this-run (the open run hands it out next), next-run (the next
-   * live run, or the apply-only run Apply now, or the review UI by itself, starts), or
-   * none (a dry run that is over: a dry run's job never goes out live).
+   * live run, or the apply-only run Apply now, or the review UI by itself, starts; also for
+   * a dry run that is over), or none (kept for older clients; no longer returned).
    */
   next: "this-run" | "next-run" | "none";
 }
@@ -173,6 +176,28 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
   return { state: "released", url, ...afterHandBack(store) };
 }
 
+/** How remove sets the tracker row to Skipped: the Resumes tracker script, or null when the server has no Resumes repository. */
+export type SkipTracker = ((folder: string) => string | null) | null;
+
+/**
+ * Harsh removes a job he does not want applied to (the agent cannot find the posting, it
+ * is gone, he applied already): a needs-you job, or one he handed back that no agent has
+ * picked up yet. It ends skipped for good. In a live run whose tracker row was written,
+ * the row is set to Skipped first, so a failed write leaves the job as it was.
+ */
+export function remove(store: RunStore, skipTracker: SkipTracker, jobId: string): { state: "skipped" } {
+  const app = store.application(jobId);
+  const run = store.latestRun();
+  const draft = store.draft(jobId);
+  if (run && !run.dryRun && app?.tracker?.["status"] === "written" && draft) {
+    if (!skipTracker) throw new StateError("The review server has no Resumes repository (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
+    const failure = skipTracker(`applications/${draft.app}`);
+    if (failure) throw new StateError(`The job was not removed: the tracker could not be set to Skipped (${failure}).`);
+  }
+  store.removeJob(jobId, "removed by Harsh in the review UI");
+  return { state: "skipped" };
+}
+
 export function stop(store: RunStore): Run {
   return store.stopRun("stopped by Harsh from the review UI");
 }
@@ -182,7 +207,9 @@ export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next
   const run = store.latestRun();
   const over = !run || run.status === "finished" || run.phase === "reporting";
   if (!over) return { waits: false, next: "this-run" };
-  return { waits: true, next: run?.dryRun ? "none" : "next-run" };
+  // A job handed back from a dry run that is over goes out with the next live run too
+  // (Harsh, 2026-11-24): handing it back is his go to apply to it for real.
+  return { waits: true, next: "next-run" };
 }
 
 /** A needs-you job of the latest run, open or finished (#102: a finished run's jobs can be resolved and handed back too). */

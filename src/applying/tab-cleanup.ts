@@ -1,9 +1,10 @@
 // Closing the tabs nobody needs once a run ends, so a night of applications does not leave
 // a Chrome full of finished forms behind. A tab stays open while it shows a job that still
-// needs Harsh (he may take it over from the review UI) or one being applied to (a stopped
-// run resumes there).
+// needs Harsh (he may take it over from the review UI), one being applied to (a stopped
+// run resumes there), or one Harsh handed back that no agent has finished yet (the next
+// run, or Apply now, carries on in that tab).
 
-import type { RunStore } from "../pipeline/store.ts";
+import type { Application, RunStore } from "../pipeline/store.ts";
 import { findJobTab } from "../review/handoff.ts";
 import type { TabControl } from "../review/tabs.ts";
 
@@ -15,12 +16,16 @@ export async function closeIdleTabs(store: RunStore, tabs: TabControl): Promise<
   if (!run) return 0;
   const list = await tabs.list();
   const kept = new Set<number>();
-  for (const job of store.jobs(run.id)) {
-    if (!KEEP.has(job.state)) continue;
-    const app = store.application(job.id);
+  const keep = (app: Application | undefined): void => {
     const tab = app && findJobTab(list, app);
     if (tab) kept.add(tab.index);
+  };
+  for (const job of store.jobs(run.id)) {
+    const app = store.application(job.id);
+    if (KEEP.has(job.state) || (job.state === "released" && app?.handoff)) keep(app);
   }
+  // Hand-backs waiting for a later run, from this run or an earlier one.
+  for (const h of store.pendingHandbacks()) keep(store.applications(h.runId).find((a) => a.jobId === h.jobId));
   // From the highest index down, so the indexes still to close stay valid.
   const drop = list.map((t) => t.index).filter((i) => !kept.has(i)).sort((a, b) => b - a);
   for (const index of drop) await tabs.closeTab(index);

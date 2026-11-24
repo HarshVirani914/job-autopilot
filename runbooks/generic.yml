@@ -14,11 +14,11 @@ closed:
 # then, after the one Submit click, flag the job with kind unknown-page and say what the
 # page shows; Submit is never clicked again (job.submitClickedAt).
 success:
-  url_pattern: "/(confirmation|thank-?you|thanks|success|submitted|application-sent|danke|bestaetigung|erfolgreich|gesendet|abgeschickt)(\\.html?)?(/|\\?|#|$)|[?&](applied|submitted|success|application_sent)=(1|true)(&|$)"
+  url_pattern: "/(confirmation|thank-?you|thanks|success|submitted|application-sent|danke|bestaetigung|erfolgreich|gesendet|abgeschickt)(\\.html?)?(/|\\?|#|$)|[?&](applied|submitted|success|application_sent|danke|thanks|thankyou|confirmation|bestaetigung)=(1|true)(&|$)"
 
-# Login or account page, personal data, documents, questions, review, confirmation, and
-# some room for a multi-page form.
-step_cap: 10
+# A company portal: sign-in, registration, email verification, then about five steps
+# (Siemens has five, Taleo more), review and confirmation. As much room as Workday's.
+step_cap: 15
 
 upload_order:
   - resume
@@ -37,9 +37,9 @@ captcha:
   - A CAPTCHA, a "verify you are human" check or any other bot check is never solved. Flag the job with kind captcha and leave its tab open, so Harsh can solve it and press Continue.
 
 notes:
-  - Read the whole page first (browser_snapshot). Before filling anything, call resolve_questions with every question on the form; an unknown question flags the job, so fill nothing more.
-  - Fill only what the job's personal fields, the answer bank and the staged documents answer, and record every value with record_form_value.
-  - "A company portal that asks for an account (Taleo, Avature, a company's own candidate portal): call get_account for the email to sign in or register with (the dedicated mailbox address, never Harsh's own). exists true: sign in. exists false: register a new account, never use \"forgot password\". Click into each password field and call fill_password (never type a password yourself); verify the account with the link or code get_verification returns (mail from the portal's own domain). If the site refuses the address, call use_reserve_address and register again. Flag the job with kind login when no verification mail comes within about ten minutes, or the portal wants anything else (a phone code, a social login such as Google, LinkedIn or Apple)."
+  - Read the whole page first (browser_snapshot). Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from Harsh's facts (source written); flag the job only for a required question nothing you were given answers.
+  - Fill only what the job's personal fields, the answer bank, the staged documents and the answers you wrote from them answer, and record every value with record_form_value.
+  - "A company portal that asks for an account (Taleo, Avature, a company's own candidate portal): call get_account for the email to sign in or register with (the dedicated mailbox address, never Harsh's own). exists true: sign in. exists false: register a new account, never use \"forgot password\". Click into each password field and call fill_password (never type a password yourself); verify the account with the link or code get_verification returns (mail from the portal's own domain). If the site refuses the address, call use_reserve_address and register again. Signing in and registering there is your job, never Harsh's. Flag the job with kind login only when the account was made and still cannot get in (no verification mail within about ten minutes, a phone code); flag kind apply-by-hand when the portal has no registration with email and password at all (only a social login such as Google, LinkedIn or Apple)."
   - The cover letter may be a text field; paste staging.letter.text there. A form with one attachments slot takes the merged Anlagen PDF.
-  - Tick the privacy consent the application needs; leave talent-pool, newsletter and marketing consents unticked.
+  - Tick the privacy consent the application needs and the talent-pool consent (Harsh, 2026-11-23); leave newsletter and marketing consents unticked.
   - A page that only shows an email address or a phone number to apply through is not a form; flag the job with kind unknown-page and the address.
