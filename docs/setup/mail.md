@@ -68,7 +68,7 @@ Choose one of three providers. The agent never learns which one you use.
    node scripts/check-prereqs.mjs --mailbox you+jobs@gmail.com
    ```
 
-The pipeline reads the inbox and, when the server marks one, the junk folder.
+The pipeline reads the inbox and, when the server marks them, the junk and trash folders, so a mail filter that moves portal mail away does not hide a verification code.
 
 ## Mailflare
 
