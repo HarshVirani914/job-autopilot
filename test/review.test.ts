@@ -192,6 +192,16 @@ async function flag(n: Night, url: string): Promise<void> {
   await kit.ok("flag_job", { agent: "browser", job_id: n.job.id, kind: "captcha", detail: "hCaptcha on the form", url, screenshot: PNG });
 }
 
+/** Takes every other released job out of the run (handed out, flagged, removed), so phase applying can complete. */
+async function clearTheRest(n: Night): Promise<void> {
+  for (;;) {
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    if (!handed.job) return;
+    await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(handed.job.id)}/remove`)).status, 200);
+  }
+}
+
 async function stateOf(jobId: string): Promise<string | undefined> {
   return (await kit.jobs()).get(jobId)?.state;
 }
@@ -714,6 +724,7 @@ describe("when a run ends", () => {
   test("a job that still needs Harsh goes into the next run of the same kind, and Resolve works on it there", async (t) => {
     const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
     await flag(n, n.job.applyUrl);
+    await clearTheRest(n);
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
     assert.equal(((await kit.ok("get_status"))["run"] as { status: string }).status, "finished");
@@ -731,6 +742,7 @@ describe("when a run ends", () => {
   test("a carried job resolved with its tab gone is the first job handed out once applying starts", async (t) => {
     const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
     await flag(n, n.job.applyUrl);
+    await clearTheRest(n);
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
     await kit.ok("start_run", { dry_run: false });

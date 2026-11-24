@@ -158,6 +158,23 @@ export interface NextApplication {
   tab: { index: number; url: string; current: boolean } | null;
 }
 
+/**
+ * What keeps phase applying open (2026-11-24: a run finished with eight jobs never tried,
+ * behind one the agent left applying): jobs an agent still holds (applying), and released
+ * jobs next_application would hand out now, that is all but those waiting for a job
+ * board's next night (stopped, or at its cap).
+ */
+export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { applying: string[]; released: string[] } {
+  const run = store.latestRun();
+  if (!run) return { applying: [], released: [] };
+  const jobs = store.jobs(run.id);
+  const released = jobs
+    .filter((job) => job.state === "released")
+    .filter((job) => boardUnavailable(deps, target(deps, job, store.route(job.id)), store.application(job.id)?.landing ?? null) === null)
+    .map((job) => job.id);
+  return { applying: jobs.filter((job) => job.state === "applying").map((job) => job.id), released };
+}
+
 export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent: string): Promise<NextApplication> {
   store.runningRunIn("applying");
   // Read before a job is claimed, so a profile without application_details refuses the call
