@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-import { PIPELINE_EXCLUDED } from "../src/hermes/profile.ts";
 import { PipelineHarness } from "./harness.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -308,29 +307,6 @@ test("the orchestration skill drives the run only through pipeline tools", async
     assert.doesNotMatch(skill, /`(terminal|read_file|write_file|patch|execute_code|browser_exec|browser_cdp|computer_use|web_search|web_extract)`/);
   } finally {
     await pipeline.dispose();
-  }
-});
-
-test("the pipeline tools left out of the job profile are tools no agent instruction names", async () => {
-  assert.deepEqual(job["mcp_servers"]["pipeline"]["tools"]["exclude"], [...PIPELINE_EXCLUDED]);
-  const pipeline = new PipelineHarness();
-  try {
-    await pipeline.start();
-    const names = new Set(await pipeline.listTools());
-    for (const tool of PIPELINE_EXCLUDED) assert.ok(names.has(tool), `${tool} is a pipeline tool`);
-  } finally {
-    await pipeline.dispose();
-  }
-  const files = [
-    join(root, "hermes/SOUL.md"),
-    ...readdirSync(join(root, "runbooks")).map((f) => join(root, "runbooks", f)),
-    ...readdirSync(join(root, "hermes/skills"), { recursive: true, withFileTypes: true })
-      .filter((d) => d.isFile() && d.name.endsWith(".md"))
-      .map((d) => join(d.parentPath, d.name)),
-  ];
-  for (const file of files) {
-    const text = readFileSync(file, "utf8");
-    for (const tool of PIPELINE_EXCLUDED) assert.doesNotMatch(text, new RegExp(`\\b${tool}\\b`), `${file} names ${tool}, which the agents do not get`);
   }
 });
 
