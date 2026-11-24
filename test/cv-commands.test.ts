@@ -199,6 +199,16 @@ test("an experience entry with no bullets in its story fails select with what to
   assert.match(r.err, /experience "northwind_dev": no approved bullets in library\/bullets\/nowhere.yml/);
 });
 
+test("an experience entry may name its story as the card's path", (t) => {
+  const dir = dataDir(t);
+  const before = cv(dataDir(t), "select", APP);
+  assert.equal(before.code, 0, before.err);
+  const profile = join(dir, "profile", "personal_profile.yml");
+  writeFileSync(profile, readFileSync(profile, "utf8").replace("story: northwind", 'story: "stories/northwind.yml"'));
+  const r = cv(dir, "select", APP);
+  assert.equal(r.code, 0, r.err);
+});
+
 const pdfTools = spawnSync("pdftotext", ["-v"]).error === undefined;
 
 test("build writes a one-page CV and letter that ats-check reads back in order", { skip: pdfTools ? false : "needs poppler (pdftotext)" }, (t) => {
