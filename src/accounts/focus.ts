@@ -1,11 +1,11 @@
 // Keeps the agent's Chrome from taking the Mac's focus (#106). Chrome comes to the front
-// when Playwright launches it and when a tab is brought forward, which pulls Harsh out of
-// whatever he is doing. Around each agent browser call the browser proxy notes the app in
+// when Playwright launches it and when a tab is brought forward, which pulls the user out of
+// whatever they are doing. Around each agent browser call the browser proxy notes the app in
 // front (lsappinfo, no permission needed); when Chrome took the front during the call, the
 // app that had it is activated again (open -b). The browser keeps working behind other
 // windows: Playwright starts Chrome without background throttling.
 //
-// Only when the app in front changed to a Chrome during the call: if Harsh was in his own
+// Only when the app in front changed to a Chrome during the call: if the user was in their own
 // Chrome already, nothing is done (both share one bundle id, so the right one could not be
 // named). Review's Resolve brings the tab forward through its own session, not the proxy,
 // so taking over a tab still shows it.

@@ -11,7 +11,7 @@
 // AUTOPILOT_PROFILE sets the user's profile, read for its logistics and skills
 //   (default: $AUTOPILOT_DATA/profile/personal_profile.yml).
 // AUTOPILOT_SEARCH sets the search config (default: search.yml).
-// AUTOPILOT_TRACKER sets Harsh's application tracker, read-only
+// AUTOPILOT_TRACKER sets the user's application tracker, read-only
 //   (default: $AUTOPILOT_DATA/applications/tracker.yml).
 // AUTOPILOT_REGISTRY_SEEDS sets the folder of vendored registry seed lists
 //   (default: registry/seeds); AUTOPILOT_COMPANIES the hand-edited company list
@@ -71,12 +71,12 @@
 //   command the server starts inherits them.
 // AUTOPILOT_LOGS sets the folder the agent harness writes its logs and step screenshots to
 //   (default: runs/logs); retention deletes files in it after 15 days.
-// AUTOPILOT_CHAT_TARGET sends a message when a job needs Harsh outside the run window
+// AUTOPILOT_CHAT_TARGET sends a message when a job needs the user outside the run window
 //   (#24) with `hermes send --to <target>` (a messaging platform Hermes is configured
 //   for); AUTOPILOT_CHAT_COMMAND, a shell command that gets the message on its stdin,
 //   takes precedence. Without either the message goes to stderr. AUTOPILOT_NOVNC_URL and
 //   AUTOPILOT_REVIEW_URL are the links the message carries (default: no noVNC link, since
-//   Chrome runs on the Mac, and http://127.0.0.1:6090/). While Harsh holds a tab
+//   Chrome runs on the Mac, and http://127.0.0.1:6090/). While the user holds a tab
 //   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
 // AUTOPILOT_KEEP_AWAKE=1 keeps the Mac awake while a run runs (src/pipeline/awake.ts).
 // On-demand start (#105): AUTOPILOT_ACTIVITY_FILE is touched by every request the local
@@ -85,7 +85,7 @@
 //   no run is running and no pid file in AUTOPILOT_HERMES_PID_FILES (comma list) names a
 //   live process. AUTOPILOT_FRONT_PORTS: see src/pipeline/loopback.ts.
 // AUTOPILOT_KEEP_FOCUS=1 (the launcher sets it on the Mac) gives the focus back to the app
-//   Harsh was in whenever an agent browser call brought Chrome to the front (#106).
+//   The user was in whenever an agent browser call brought Chrome to the front (#106).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { closeIdleTabs } from "../applying/tab-cleanup.ts";
@@ -200,7 +200,7 @@ if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932", "AUTOPILOT_BROWSER_PROXY");
   await browser.listen(port, host);
 }
-// Where Harsh is told about jobs that need him, queued jobs and run ends (#24, #102).
+// Where the user is told about jobs that need them, queued jobs and run ends (#24, #102).
 const chat = {
   notifier: notifierFromEnv(env),
   links: {
@@ -223,7 +223,7 @@ const makeServer =() => createPipelineServer(store, {
   now,
 }, {
   ...defaultTailoringConfig,
-  resumesDir: data.dataDir,
+  dataDir: data.dataDir,
   ...(env["AUTOPILOT_CV_SCRIPT"] ? { cvScript: env["AUTOPILOT_CV_SCRIPT"] } : {}),
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),

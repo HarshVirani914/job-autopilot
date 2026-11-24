@@ -1,7 +1,7 @@
 // Applying (issue #21, spec "Applying"): hand the browser agent the next released job
 // with its staged documents, resolved personal fields and its system's runbook, after
 // checking the posting is still open; count its pages against the step cap; clear it to
-// click Submit once; record the proof of a submission or flag the job for Harsh with its
+// click Submit once; record the proof of a submission or flag the job for the user with its
 // saved progress. Dry runs stop before Submit, and a job whose Submit was clicked is
 // never cleared to click it again, even after a crash.
 
@@ -16,7 +16,7 @@ import { onPosting } from "../boards/guard.ts";
 import { isLinkedInUrl, siteOfUrl, withOrigin, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { readStaging, stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
-import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
+import { writeApplication, type AutopilotStatus, type TrackerLocation } from "../gate/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type Route, type RunStore } from "../pipeline/store.ts";
@@ -55,9 +55,9 @@ export function applyOrigins(env: Record<string, string | undefined>): Partial<R
 
 export interface ApplyingDeps {
   applying: ApplyingConfig;
-  staging: StagingConfig & { resumesDir: string };
+  staging: StagingConfig & { dataDir: string };
   answers: AnswersConfig;
-  tracker: TrackerScript;
+  tracker: TrackerLocation;
   now: () => Date;
   /**
    * The job boards' nightly caps and stops (pipeline.yml), for applications on XING,
@@ -66,7 +66,7 @@ export interface ApplyingDeps {
    */
   sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
   /**
-   * Releases the queued jobs Harsh approved in an earlier morning review into the running
+   * Releases the queued jobs the user approved in an earlier morning review into the running
    * run (#25), before a job is handed out; returns their ids.
    */
   releaseApproved?: () => string[];
@@ -78,7 +78,7 @@ export interface ApplyingDeps {
   /** Called once a submission is recorded (retention deletes the application's step artefacts). */
   onSubmitted?: (runId: string, jobId: string) => void;
   /**
-   * Called once a job needs Harsh (flagged, or handed over after a refill); the pipeline
+   * Called once a job needs the user (flagged, or handed over after a refill); the pipeline
    * server posts a Hermes chat message from it when the run window is not open (#24).
    */
   needsYou?: (event: NeedsYouEvent) => void;
@@ -99,12 +99,12 @@ export interface NeedsYouEvent {
   company: string | null;
   reason: string;
   url: string | null;
-  /** flagged: the agent stopped on the job. your-turn: the form is refilled and the tab is Harsh's. */
+  /** flagged: the agent stopped on the job. your-turn: the form is refilled and the tab is the user's. */
   kind: "flagged" | "your-turn";
 }
 
 /**
- * apply-by-hand: a job the agent leaves for Harsh to apply to himself. No pipeline path
+ * apply-by-hand: a job the agent leaves for the user to apply to themselves. No pipeline path
  * sets it since LinkedIn's Easy Apply is automated (#71); the agent may still use it.
  */
 export const FLAG_KINDS = ["captcha", "login", "unknown-question", "unknown-page", "step-cap", "error", "apply-by-hand"] as const;
@@ -148,7 +148,7 @@ export interface NextApplication {
   /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for the next night. */
   deferred: { id: string; site: Site; reason: string }[];
   wait: { reason: "busy" | "held" | "upstream"; detail: string; retryAfterSeconds: number } | null;
-  /** Set when Harsh handed the job back (Done) or asked for a refill (Resolve); see next_application. */
+  /** Set when the user handed the job back (Done) or asked for a refill (Resolve); see next_application. */
   handoff: Omit<Handoff, "flag"> | null;
   /**
    * A browser tab that already shows the job (its last page, the page it was handed back
@@ -197,12 +197,12 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
     tab: null,
   });
 
-  // Harsh is working in the browser: no agent acts in it until he presses Done.
-  const harsh = store.heldTab();
-  if (harsh) {
+  // The user is working in the browser: no agent acts in it until they press Done.
+  const userTab = store.heldTab();
+  if (userTab) {
     return none({
       reason: "held",
-      detail: `Harsh holds the browser tab of job ${harsh.jobId} since ${harsh.heldSince ?? "now"}; leave the browser alone until he hands it back.`,
+      detail: `The user holds the browser tab of job ${userTab.jobId} since ${userTab.heldSince ?? "now"}; leave the browser alone until they hand it back.`,
       retryAfterSeconds: 120,
     });
   }
@@ -271,8 +271,8 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
 }
 
 /**
- * A job Harsh gave back (Resolve or Done) whose blocker was a company portal's sign-in is
- * the agent's: a refill would only put the sign-in page in front of him again, so it is
+ * A job the user gave back (Resolve or Done) whose blocker was a company portal's sign-in is
+ * the agent's: a refill would only put the sign-in page in front of them again, so it is
  * applied to afresh. When the page names the job the agent starts there with its runbook
  * and account tools; otherwise it follows the job's own apply URL and classifies again.
  */
@@ -534,15 +534,15 @@ export interface ResolvedQuestions {
   answers: QuestionAnswer[];
   /** The questions the bank has no wording for: the agent writes these itself. */
   write: string[];
-  /** Harsh's approved answers, when any question is left to write: reuse one that asks the same. */
+  /** the user's approved answers, when any question is left to write: reuse one that asks the same. */
   bank: { id: string; questions: string[]; answer: string }[];
 }
 
 /**
  * Looks up every screening question the form shows in the answer bank (an optional
  * diversity question it does not cover is answered by rule). A question the bank has no
- * wording for no longer flags the job (Harsh, 2026-11-24): it comes back in write, with
- * the bank, and the agent writes its answer from Harsh's facts (source written), flagging
+ * wording for no longer flags the job (decided 2026-11-24): it comes back in write, with
+ * the bank, and the agent writes its answer from the user's facts (source written), flagging
  * the job itself only when a required question has nothing behind it.
  */
 export function resolveQuestions(
@@ -596,7 +596,7 @@ export async function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: 
     const run = store.runningRunIn("applying");
     if (app.submitClickedAt) {
       throw new ApplyingError(
-        `Submit was already clicked for job ${jobId} at ${app.submitClickedAt}; never click it again. Check whether the page is the confirmation (record_submission) or flag the job for Harsh.`,
+        `Submit was already clicked for job ${jobId} at ${app.submitClickedAt}; never click it again. Check whether the page is the confirmation (record_submission) or flag the job for the user.`,
       );
     }
     if (run.dryRun) {
@@ -789,7 +789,7 @@ function onBundesagentur(url: string): boolean {
 }
 
 /**
- * Flags the job the agent holds for Harsh: needs-you with the reason and the saved
+ * Flags the job the agent holds for the user: needs-you with the reason and the saved
  * progress. A CAPTCHA or login wall on a job board also stops that board for the night,
  * as report_site_warning would (on LinkedIn at its first one, #71). A company portal's
  * sign-in is refused until the agent made the account there: that is the agent's job.
@@ -800,7 +800,7 @@ export async function flagJob(store: RunStore, deps: ApplyingDeps, agent: string
     const pending = app.landing?.status === "pending";
     if (await agentSignsIn(signInContext(deps), flag.url ?? app.applyUrl, pending ? null : app.system)) {
       throw new ApplyingError(
-        `A company portal's sign-in is yours to do, not Harsh's: ${pending ? "call classify_landing on the sign-in page, then " : ""}` +
+        `A company portal's sign-in is yours to do, not the user's: ${pending ? "call classify_landing on the sign-in page, then " : ""}` +
           "get_account for the email, register with it, fill_password in each password field and get_verification for the mail. " +
           "Flag kind login only when that account exists and still cannot get in (no mail, a phone code). " +
           "When the portal has no registration with email and password at all, flag kind apply-by-hand and say what it offers.",
@@ -866,24 +866,24 @@ export function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, 
     screenshot,
     at: deps.now().toISOString(),
   });
-  trackerWrite(store, deps, jobId, "NeedsYou", `Needs Harsh (autopilot): ${reason}`);
+  trackerWrite(store, deps, jobId, "NeedsYou", `Needs the user (autopilot): ${reason}`);
   const job = store.jobs(run.id).find((j) => j.id === jobId);
   deps.needsYou?.({ jobId, title: job?.title ?? null, company: job?.company ?? null, reason, url: flag.url, kind: "flagged" });
   return store.application(jobId) as Application;
 }
 
 /**
- * After a refill Harsh asked for (Resolve with the tab gone): the form is filled up to
+ * After a refill the user asked for (Resolve with the tab gone): the form is filled up to
  * the blocking page, so the job goes back to needs-you with its old flag and the tab
- * shows the your-turn banner. When Harsh asked within the hour the tab is marked as his
+ * shows the your-turn banner. When the user asked within the hour the tab is marked as their
  * and the agent stops touching the browser; an older request leaves the tab unheld.
  */
 export async function handOver(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, url: string): Promise<Application> {
   const app = held(store, agent, jobId);
   if (app.handoff?.mode !== "refill") {
-    throw new ApplyingError(`Job ${jobId} has no refill to hand over; hand_over is only for a job Harsh asked to have refilled.`);
+    throw new ApplyingError(`Job ${jobId} has no refill to hand over; hand_over is only for a job the user asked to have refilled.`);
   }
-  // The banner goes up while the agent still holds the browser, before the tab is Harsh's.
+  // The banner goes up while the agent still holds the browser, before the tab is the user's.
   let banner = "not shown: no browser proxy";
   if (deps.browser) {
     try {
@@ -894,15 +894,15 @@ export async function handOver(store: RunStore, deps: ApplyingDeps, agent: strin
     }
   }
   const flag = app.handoff.flag ?? {};
-  const reason = `${String(flag["kind"] ?? "refilled")}: ${String(flag["detail"] ?? "refilled for Harsh")}`;
+  const reason = `${String(flag["kind"] ?? "refilled")}: ${String(flag["detail"] ?? "refilled for the user")}`;
   const done = store.transaction(() => {
     held(store, agent, jobId);
     store.moveJob(jobId, "needs-you", reason);
     store.setFlag(jobId, { ...flag, url, refilled: { at: deps.now().toISOString(), banner } });
     store.setHandoff(jobId, null);
-    // A refill asked for over an hour ago finds nobody waiting (Harsh pressed Resolve and
+    // A refill asked for over an hour ago finds nobody waiting (The user pressed Resolve and
     // left): the tab waits with the banner, unheld, so the night goes on; Resolve takes
-    // it over when he is back.
+    // it over when they are back.
     const asked = Date.parse(app.handoff?.at ?? "");
     const waiting = Number.isFinite(asked) && deps.now().getTime() - asked < HOLD_LAPSE_MS;
     if (waiting) return store.holdTab(jobId);

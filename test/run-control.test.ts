@@ -161,10 +161,10 @@ describe("stop and resume", () => {
   test("stop halts the run, keeps its phase and blocks progress", async () => {
     await runOf("start_run");
     await runOf("complete_phase", { phase: "warm-up" });
-    const stopped = await runOf("stop_run", { reason: "Harsh pressed stop" });
+    const stopped = await runOf("stop_run", { reason: "The user pressed stop" });
     assert.equal(stopped.status, "stopped");
     assert.equal(stopped.phase, "discovery");
-    assert.equal(stopped.stopReason, "Harsh pressed stop");
+    assert.equal(stopped.stopReason, "The user pressed stop");
 
     const s = await status();
     assert.equal(s.run?.status, "stopped");

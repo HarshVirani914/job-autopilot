@@ -282,8 +282,8 @@ describe("stage_documents", () => {
     assert.deepEqual(
       staged.documents.map((d) => [d.id, d.name, d.from, d.source, d.language, d.pages]),
       [
-        ["cv", "Harsh_Virani_CV.pdf", "application", "applications/AcmeRobotics_WerkstudentMachineLearning/cv.pdf", null, 1],
-        ["cover-letter", "Harsh_Virani_Cover_Letter.pdf", "application", "applications/AcmeRobotics_WerkstudentMachineLearning/cover-letter.pdf", null, 1],
+        ["cv", "Alex_Muster_CV.pdf", "application", "applications/AcmeRobotics_WerkstudentMachineLearning/cv.pdf", null, 1],
+        ["cover-letter", "Alex_Muster_Cover_Letter.pdf", "application", "applications/AcmeRobotics_WerkstudentMachineLearning/cover-letter.pdf", null, 1],
         ["transcript", "Transcript.pdf", "documents", "transcript_en.pdf", "en", 2],
         ["enrollment", "Enrollment_Certificate.pdf", "documents", "enrollment.pdf", null, 1],
         ["deans-list", "Deans_List_Certificate.pdf", "documents", "deans-list.pdf", null, 1],
@@ -301,11 +301,11 @@ describe("stage_documents", () => {
       assert.equal(d.bytes, readFileSync(source).length);
     }
     assert.deepEqual(filesIn(staged.folder), [
+      "Alex_Muster_Attachments.pdf",
+      "Alex_Muster_CV.pdf",
+      "Alex_Muster_Cover_Letter.pdf",
       "Deans_List_Certificate.pdf",
       "Enrollment_Certificate.pdf",
-      "Harsh_Virani_Attachments.pdf",
-      "Harsh_Virani_CV.pdf",
-      "Harsh_Virani_Cover_Letter.pdf",
       "TechStaunch_Experience_Letter.pdf",
       "Transcript.pdf",
       "staging.json",
@@ -319,8 +319,8 @@ describe("stage_documents", () => {
     const staged = await stage(await released());
 
     assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "techstaunch-letter", "deans-list", "transcript", "enrollment"]);
-    assert.equal(staged.anlagen.name, "Harsh_Virani_Attachments.pdf");
-    assert.equal(staged.anlagen.path, join(staged.folder, "Harsh_Virani_Attachments.pdf"));
+    assert.equal(staged.anlagen.name, "Alex_Muster_Attachments.pdf");
+    assert.equal(staged.anlagen.path, join(staged.folder, "Alex_Muster_Attachments.pdf"));
     assert.equal(staged.anlagen.pages, 7);
     assert.deepEqual(await pageMarkers(staged.anlagen.path), [
       "cover-letter",
@@ -342,10 +342,10 @@ describe("stage_documents", () => {
       salutation: "Dear Sir or Madam,",
       paragraphs: ["Your posting for <ML> engineers & your agent platform caught my eye.", "I can start on 29 November 2026."],
       closing: "Kind regards,",
-      signature: "Harsh Virani",
+      signature: "Alex Muster",
       text:
         "Dear Sir or Madam,\n\nYour posting for <ML> engineers & your agent platform caught my eye.\n\n" +
-        "I can start on 29 November 2026.\n\nKind regards,\nHarsh Virani",
+        "I can start on 29 November 2026.\n\nKind regards,\nAlex Muster",
     });
     const manifest = JSON.parse(readFileSync(join(staged.folder, "staging.json"), "utf8")) as Staging;
     assert.deepEqual(manifest, staged, "the staging folder records what was staged");
@@ -359,8 +359,8 @@ describe("stage_documents", () => {
     assert.deepEqual(
       staged.documents.map((d) => [d.id, d.name, d.source.split("/").pop(), d.language]),
       [
-        ["cv", "Harsh_Virani_Lebenslauf.pdf", "cv.pdf", null],
-        ["cover-letter", "Harsh_Virani_Anschreiben.pdf", "cover-letter.pdf", null],
+        ["cv", "Alex_Muster_Lebenslauf.pdf", "cv.pdf", null],
+        ["cover-letter", "Alex_Muster_Anschreiben.pdf", "cover-letter.pdf", null],
         ["transcript", "Notenspiegel.pdf", "transcript_de.pdf", "de"],
         ["deans-list", "Deans_List_Certificate.pdf", "deans-list.pdf", null],
         // Only an English copy exists, so it is staged for a German posting too.
@@ -368,7 +368,7 @@ describe("stage_documents", () => {
       ],
     );
     assert.deepEqual(staged.skipped, [{ id: "enrollment", reason: "only for role types werkstudent, internship (this job: full-time)" }]);
-    assert.equal(staged.anlagen.name, "Harsh_Virani_Anlagen.pdf");
+    assert.equal(staged.anlagen.name, "Alex_Muster_Anlagen.pdf");
     assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "techstaunch-letter", "deans-list", "transcript"]);
     assert.deepEqual(await pageMarkers(staged.anlagen.path), [
       "cover-letter",

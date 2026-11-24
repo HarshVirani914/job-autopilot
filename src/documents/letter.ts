@@ -1,5 +1,5 @@
 // The approved letter as plain text, for portals with a text field instead of an
-// upload (spec user story 34). It is read from the cover-letter.html the Resumes build
+// upload (spec user story 34). It is read from the cover-letter.html the CV build
 // rendered for the job (cv/templates/cover-letter.njk), the same text as the PDF, so
 // no sentence is assembled here: salutation, body paragraphs (and section headings),
 // closing and signature, in that order.

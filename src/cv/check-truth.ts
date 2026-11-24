@@ -10,7 +10,7 @@
 //   - a slot value ({start_date}, {city}, {tool}) that is not what job_posting.md gives
 //
 // Ported from the owner's Resumes repository (cv/check-truth.mjs, MIT; see README). The
-// rules about the owner's own facts moved to his config.
+// rules about the owner's own facts moved to their config.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";

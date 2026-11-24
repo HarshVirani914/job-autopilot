@@ -36,7 +36,7 @@ export interface CvResult {
 
 export interface CvRunner {
   /** The user data directory. */
-  resumesDir: string;
+  dataDir: string;
   /** The Node binary that runs the commands. */
   node: string;
   /** The CV program (default src/cv/main.ts; tests use a fake with its command line). */
@@ -49,7 +49,7 @@ export const CV_SCRIPT = fileURLToPath(new URL("../cv/main.ts", import.meta.url)
 
 export async function runCv(runner: CvRunner, command: CvCommand, app: string): Promise<CvResult> {
   const rel = join("applications", app);
-  const appDir = join(runner.resumesDir, rel);
+  const appDir = join(runner.dataDir, rel);
   const before = snapshot(appDir);
   const args = [runner.cvScript, command, rel, ...(command === "check-truth" ? ["--json"] : [])];
   const { exitCode, stdout, stderr } = await exec(runner, args);
@@ -70,8 +70,8 @@ export async function runCv(runner: CvRunner, command: CvCommand, app: string): 
 
 function exec(runner: CvRunner, args: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    const env = { ...process.env, AUTOPILOT_DATA: runner.resumesDir, AUTOPILOT_RESUMES: runner.resumesDir };
-    const child = spawn(runner.node, args, { cwd: runner.resumesDir, env, stdio: ["ignore", "pipe", "pipe"] });
+    const env = { ...process.env, AUTOPILOT_DATA: runner.dataDir, AUTOPILOT_RESUMES: runner.dataDir };
+    const child = spawn(runner.node, args, { cwd: runner.dataDir, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));

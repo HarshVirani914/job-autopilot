@@ -1,4 +1,4 @@
-// The per-job application folder in Resumes/applications/{Company}_{Role}/ and its
+// The per-job application folder in applications/{Company}_{Role} and its
 // job_posting.md, in the format the apply skill's references/job-posting.md defines
 // (YAML front matter read by the cv scripts, then the posting text verbatim).
 
@@ -139,7 +139,7 @@ export function frontMatterFor(posting: Posting, parsed: ParsedPosting, intake: 
 export function writeJobPosting(appDir: string, frontMatter: Record<string, unknown>, posting: Posting): string {
   mkdirSync(appDir, { recursive: true });
   const file = join(appDir, "job_posting.md");
-  // Resumes reads it with js-yaml (YAML 1.1), which turns a bare 2026-11-29 into a Date:
+  // The CV commands read it with js-yaml (YAML 1.1), which turns a bare 2026-11-29 into a Date:
   // strings are quoted, as in the apply skill's example.
   const yaml = stringify(frontMatter, { lineWidth: 0, defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN" }).trimEnd();
   writeFileSync(file, `---\n${yaml}\n---\n\n${posting.description.trim()}\n`, "utf8");

@@ -363,7 +363,7 @@ describe("LISA controller", () => {
     const text = (await kit.ok("get_run_summary"))["text"] as string;
     assert.match(text, /Model use: 3 calls, 69 tokens \(60 prompt, 9 completion\)/);
 
-    await kit.ok("stop_run", { reason: "Harsh is done for tonight" });
+    await kit.ok("stop_run", { reason: "The user is done for tonight" });
     const json = JSON.parse(readFileSync(join(summaries, `${run.id}.json`), "utf8")) as { usage: { totalTokens: number; calls: number } };
     assert.deepEqual({ calls: json.usage.calls, tokens: json.usage.totalTokens }, { calls: 3, tokens: 69 });
     assert.match(readFileSync(join(summaries, `${run.id}.md`), "utf8"), /69 tokens/);

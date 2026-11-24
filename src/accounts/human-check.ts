@@ -1,11 +1,11 @@
-// Human checks (CAPTCHAs, "verify you are human") are Harsh's: the agent never solves one,
+// Human checks (CAPTCHAs, "verify you are human") are the user's: the agent never solves one,
 // so the browser proxy lets it neither touch one nor photograph one now that it can see
 // screenshots. The rest of the page stays usable, and the agent is told to hand the job over.
 
 import type { Page } from "./page.ts";
 
 export const HAND_OVER =
-  "A CAPTCHA or other human check is Harsh's to solve. While applying, call flag_job with kind captcha, leave the tab open and go on with the next job; while following a job to its form, look for the same job on the employer's own careers site instead.";
+  "A CAPTCHA or other human check is the user's to solve. While applying, call flag_job with kind captcha, leave the tab open and go on with the next job; while following a job to its form, look for the same job on the employer's own careers site instead.";
 
 /** Keys that only move around a page. */
 const MOVING_KEYS = new Set(["PageDown", "PageUp", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Tab"]);

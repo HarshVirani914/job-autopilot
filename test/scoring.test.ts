@@ -156,7 +156,7 @@ describe("weighted scoring", () => {
     assert.equal((await kit.job("9204")).scoreBreakdown, null, "filtered jobs are not scored");
   });
 
-  test("must-have coverage counts the known terms Harsh lacks as missing", async () => {
+  test("must-have coverage counts the known terms the user lacks as missing", async () => {
     await kit.startServer();
     await kit.startInDiscovery();
     await kit.discover("scored");

@@ -1,7 +1,7 @@
 // Issue #21: the applying tracer bullet. The browser agent gets the next released job
 // with its staged documents, resolved personal fields and the Greenhouse runbook, after
 // an open check; it records each page, resolves screening questions, is cleared to click
-// Submit once, and records the proof or flags the job for Harsh. The test plays the
+// Submit once, and records the proof or flags the job for the user. The test plays the
 // browser agent: it calls the pipeline tools and posts the mock application site's
 // Greenhouse form itself.
 
@@ -454,7 +454,7 @@ describe("flagging", () => {
     const answers = res["answers"] as { question: string; status: string }[];
     assert.deepEqual(answers.filter((a) => a.status === "unknown").map((a) => a.question), [unknown]);
     const bank = res["bank"] as { id: string; answer: string }[];
-    assert.ok(bank.length > 0 && bank.every((e) => e.id && e.answer), "Harsh's approved answers come along to reuse");
+    assert.ok(bank.length > 0 && bank.every((e) => e.id && e.answer), "The user's approved answers come along to reuse");
     assert.equal((await stateOf(jobId)).state, "applying", "an unknown question no longer flags the job by itself");
 
     // Nothing the agent was given answers it, so the agent flags the job with the question.

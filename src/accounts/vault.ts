@@ -1,11 +1,11 @@
 // The vault (spec "Secrets and the vault"): an age-encrypted YAML file (runs/vault.age)
 // with one entry per site, the login email, its password and the date it was created,
-// and optionally Harsh's fixed password (`default`). A site's first sign-up takes the
+// and optionally the user's fixed password (`default`). A site's first sign-up takes the
 // fixed password when there is one, else a generated one, and keeps it in its own entry,
-// so changing the fixed password later never locks an existing account out. Harsh sets
+// so changing the fixed password later never locks an existing account out. The user sets
 // the fixed password, or one site's own, with `scripts/autopilot.sh vault set-default`
 // and `vault set <site>` (src/accounts/vault-cli.ts). It is encrypted to the recipient of the age identity in
-// AUTOPILOT_VAULT_KEY, so Harsh can open it with `age -d -i <key> vault.age`.
+// AUTOPILOT_VAULT_KEY, so the user can open it with `age -d -i <key> vault.age`.
 //
 // Nothing here returns or logs a password: the only ways out are `secrets()`, which the
 // browser proxy uses to remove passwords from what the agent reads, and `password()`,
@@ -28,7 +28,7 @@ export interface VaultEntry {
   /** ISO timestamp. */
   created: string;
   /**
-   * When the site last took the password (a sign-up it confirmed, a sign-in, or Harsh
+   * When the site last took the password (a sign-up it confirmed, a sign-in, or the user
    * setting it by hand), or undefined: then the account may never have been made.
    */
   confirmed?: string;
@@ -53,12 +53,12 @@ function bare(e: StoredEntry): VaultEntry {
 /** Generated passwords: 16 characters fit portals that cap the length (SuccessFactors allows 18). */
 export const PASSWORD_LENGTH = 16;
 
-/** The shortest password Harsh may set: most portals refuse fewer than 8 characters. */
+/** The shortest password the user may set: most portals refuse fewer than 8 characters. */
 export const MIN_PASSWORD_LENGTH = 8;
 
 interface Contents {
   sites: Record<string, StoredEntry>;
-  /** Harsh's fixed password and the email it goes with, for sites without an entry yet. */
+  /** the user's fixed password and the email it goes with, for sites without an entry yet. */
   fixed: StoredEntry | null;
 }
 
@@ -114,7 +114,7 @@ export class Vault {
     const contents = await this.#read();
     const existing = contents.sites[site];
     if (existing && !replace) return { entry: bare(existing), created: false };
-    // Harsh's fixed password, with the address the account is created with; else a new
+    // The user's fixed password, with the address the account is created with; else a new
     // one, unique (a reserve move must not reuse the blocked account's).
     const password = contents.fixed && !replace ? contents.fixed.password : this.#fresh(contents);
     const entry = { email, password, created: this.#now().toISOString() };
@@ -142,7 +142,7 @@ export class Vault {
 
   /**
    * The password for a reset: on the first call it replaces the site's password with
-   * Harsh's fixed one (when it is not the one that failed) or a new one, and marks the
+   * The user's fixed one (when it is not the one that failed) or a new one, and marks the
    * reset; later calls in the same reset keep it, for the confirmation field.
    */
   async newPassword(site: string, email: string): Promise<{ entry: VaultEntry; created: boolean }> {
@@ -164,16 +164,16 @@ export class Vault {
     return password;
   }
 
-  /** Harsh's own password for one site (an account he made or reset by hand), replacing what the vault had. */
+  /** the user's own password for one site (an account they made or reset by hand), replacing what the vault had. */
   async set(site: string, email: string, password: string): Promise<void> {
     checkPassword(password);
     const contents = await this.#read();
     const now = this.#now().toISOString();
-    // Harsh made or reset the account himself: the site takes this password.
+    // The user made or reset the account themselves: the site takes this password.
     await this.#write({ ...contents, sites: { ...contents.sites, [site]: { email, password, created: now, confirmed: now } } });
   }
 
-  /** Harsh's fixed password: every site without an entry signs up with it from now on. */
+  /** the user's fixed password: every site without an entry signs up with it from now on. */
   async setDefault(email: string, password: string): Promise<void> {
     checkPassword(password);
     const contents = await this.#read();

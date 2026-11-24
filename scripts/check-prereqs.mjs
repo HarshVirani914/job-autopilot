@@ -1,24 +1,24 @@
 #!/usr/bin/env node
 // Check the issue #3 prerequisites without printing any secret.
 //
-//   node scripts/check-prereqs.mjs [--mailbox jobs@harshvirani.dev]
+//   MAILFLARE_MCP_URL=… node scripts/check-prereqs.mjs --mailbox jobs@example.com [--own you@example.com]
 //
 // 1. Keychain holds job-autopilot.lisa, .mailflare and .vault.
-// 2. application_details in the Resumes profile has no empty field.
-// 3. The Mailflare MCP key works, sees the account mailbox (and Harsh's own, once allowed), and is refused
+// 2. application_details in the profile (AUTOPILOT_PROFILE, else the user data directory's) has no empty field.
+// 3. The Mailflare MCP key works, sees the account mailbox (and the user's own, once allowed), and is refused
 //    for drafting, organising, send review and calendar tools (read and search only).
 // Plain Node 18+, no dependencies.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
-const MCP_URL = process.env.MAILFLARE_MCP_URL ?? "https://mailflare.harshvirani-91.workers.dev/mcp";
-const PROFILE = process.env.RESUMES_PROFILE ?? join(homedir(), "Desktop/Data/Harsh/Resumes/profile/personal_profile.yml");
+const MCP_URL = process.env.MAILFLARE_MCP_URL ?? "";
+const DATA = process.env.AUTOPILOT_DATA || "user";
+const PROFILE = process.env.AUTOPILOT_PROFILE || join(DATA, "profile", "personal_profile.yml");
 const argMailbox = process.argv.indexOf("--mailbox");
-const MAILBOX = argMailbox > 0 ? process.argv[argMailbox + 1] : "jobs@harshvirani.dev";
+const MAILBOX = argMailbox > 0 ? process.argv[argMailbox + 1] : "";
 const argOwn = process.argv.indexOf("--own");
-const OWN = argOwn > 0 ? process.argv[argOwn + 1] : "harsh@harshvirani.dev";
+const OWN = argOwn > 0 ? process.argv[argOwn + 1] : "";
 
 let failures = 0;
 const ok = (msg) => console.log(`  ok    ${msg}`);
@@ -53,7 +53,8 @@ try {
 } catch (e) { bad(`cannot read ${PROFILE}: ${e.message}`); }
 
 console.log(`Mailflare MCP key (${MCP_URL})`);
-if (secrets.mailflare) {
+if (!MCP_URL || !MAILBOX) bad("skipped: set MAILFLARE_MCP_URL and pass --mailbox <the account address>");
+else if (secrets.mailflare) {
   let id = 0;
   const rpc = async (method, params) => {
     const res = await fetch(MCP_URL, {
@@ -79,14 +80,14 @@ if (secrets.mailflare) {
     const list = boxes.isError ? [] : JSON.parse(boxes.body);
     if (boxes.isError) bad(`list_mailboxes refused: ${boxes.body} (key needs "Read mail")`);
     else {
-      // The account mailbox, plus Harsh's own address (the forms' contact email) once he
+      // The account mailbox, plus the user's own address (the forms' contact email) once they
       // allows it, so employer confirmations and replies sent there are read too.
       const seen = list.map((b) => b.address.toLowerCase());
       const extra = seen.filter((a) => a !== MAILBOX.toLowerCase() && a !== OWN.toLowerCase());
       if (!seen.includes(MAILBOX.toLowerCase())) bad(`key sees ${seen.join(", ")}, expected ${MAILBOX}`);
       else if (extra.length > 0) bad(`key also sees ${extra.join(", ")}; it may see only ${MAILBOX} and ${OWN}`);
       else ok(`sees ${seen.join(" and ")}`);
-      if (!seen.includes(OWN.toLowerCase())) console.log(`  note  ${OWN} is not allowed yet: confirmations and replies sent there are not read`);
+      if (OWN && !seen.includes(OWN.toLowerCase())) console.log(`  note  ${OWN} is not allowed yet: confirmations and replies sent there are not read`);
     }
     const mailboxId = list[0]?.id;
     if (mailboxId) {

@@ -16,11 +16,11 @@
       - heading "Apply to Lindo Analytics GmbH" [level=2] [ref=e11]
       - generic [ref=e12]:
         - generic [ref=e13]: First name *
-        - textbox "First name *" [ref=e14]: Harsh
+        - textbox "First name *" [ref=e14]: Alex
         - generic [ref=e15]: Last name *
-        - textbox "Last name *" [ref=e16]: Virani
+        - textbox "Last name *" [ref=e16]: Muster
         - generic [ref=e17]: Email address *
-        - textbox "Email address *" [ref=e18]: harsh.virani@linkedin-profile.example
+        - textbox "Email address *" [ref=e18]: alex.muster@linkedin-profile.example
         - generic [ref=e19]: Mobile phone number *
         - textbox "Mobile phone number *" [ref=e20]
         - button "Next" [ref=e21] [cursor=pointer]

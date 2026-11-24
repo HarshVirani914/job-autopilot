@@ -27,7 +27,7 @@ export interface PipelineJob {
   applyUrl: string | null;
   /** The apply URLs of every posting merged into the job (real hosts, as discovered). */
   sourceUrls: string[];
-  /** The flag kind when the job was handed to Harsh (captcha, step-cap, ...). */
+  /** The flag kind when the job was handed to the user (captcha, step-cap, ...). */
   flagKind: string | null;
   /** The open check's status (open, closed, ...), when it ran. */
   openCheck: string | null;

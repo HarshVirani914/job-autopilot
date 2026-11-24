@@ -47,7 +47,7 @@ const POLL_MS = 5000
 const VIEWS: { id: string; label: string; icon: LucideIcon; intro: string }[] = [
   { id: "needs-you", label: "Needs you", icon: InboxIcon, intro: "" },
   { id: "summary", label: "Run summary", icon: ScrollTextIcon, intro: "What each night did: submitted with proof, queued, flagged, errors, and the time and tokens it used." },
-  { id: "documents", label: "Documents", icon: FileTextIcon, intro: "The CV and cover letter tailoring wrote for each job, to look over. Read only: fix a problem in the Resumes repository afterwards." },
+  { id: "documents", label: "Documents", icon: FileTextIcon, intro: "The CV and cover letter tailoring wrote for each job, to look over. Read only: fix a problem in the user data directory afterwards." },
   { id: "provisional", label: "Provisional text", icon: BookOpenTextIcon, intro: "New library text written for one application. Approved text is promoted into your library." },
   { id: "queued", label: "Queued jobs", icon: ListChecksIcon, intro: "Drafted jobs the overnight gate held for you. Approved ones go out with the next live run, or right away with Apply now." },
   { id: "answers", label: "Answers", icon: MessageSquareTextIcon, intro: "Questions flagged jobs asked that answers.yml does not answer yet. Answer once; it is used from then on." },
@@ -101,7 +101,7 @@ export function App() {
       const [q, st] = await Promise.all([api.queue(), api.status()])
       setQueue(q)
       setStatus(st)
-      // A job Harsh handed back that the agent has just picked up again.
+      // A job the user handed back that the agent has just picked up again.
       const back = st.applying.find((a) => a.handedBack && !applyingBefore.current.has(a.id))
       if (back) setNotice({ tone: "info", title: "The agent took your job back", text: `It is finishing ${[back.company, back.title].filter(Boolean).join(", ") || back.id} now.` })
       applyingBefore.current = new Set(st.applying.map((a) => a.id))

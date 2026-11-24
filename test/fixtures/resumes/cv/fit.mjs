@@ -33,7 +33,7 @@ ${rows.map((r) => `| ${r.m} | ${r.s} | — | — | ${r.s === 'have' ? 'stories/t
 
 ${rows.filter((r) => r.s === 'needs judgement' || r.s === 'partially').map((r) => `- ${r.m}: `).join('\n') || '- none'}
 
-## Final verdict (agent, then Harsh)
+## Final verdict (agent, then the user)
 
 - Verdict:
 - Reason (one line):

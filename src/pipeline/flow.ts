@@ -334,7 +334,7 @@ export function startRound(store: RunStore, deps: { discovery: DiscoveryConfig; 
   const config = loadPipelineConfig(deps.pacing.configPath);
   const { round } = store.round(run.id);
   const stop = (detail: string): RoundStart => ({ started: false, round, maxRounds: config.maxRounds, detail });
-  if (run.applyOnly) return stop("This is an apply-only run: it applies the jobs Harsh approved or handed back, and has no discovery rounds.");
+  if (run.applyOnly) return stop("This is an apply-only run: it applies the jobs the user approved or handed back, and has no discovery rounds.");
   if (round >= config.maxRounds) return stop(`Round ${round} was the last one (max_rounds ${config.maxRounds} in pipeline.yml).`);
   if (store.selectedCount() === 0) return stop(`Round ${round} selected no new job, so another round would find nothing new.`);
   const sites = loadBoards(deps.discovery.searchPath).sites;

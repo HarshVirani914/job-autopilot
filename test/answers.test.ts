@@ -1,6 +1,6 @@
 // Issue #15: the answer bank, personal fields and answer provenance. Screening questions
 // are answered from answers.yml (exact or normalised match) or written by the agent from
-// Harsh's facts (source written), personal form fields
+// The user's facts (source written), personal form fields
 // only from the profile's application_details, optional diversity and disability
 // questions with "prefer not to say"; every value written into a form is recorded with
 // its source and confidence.
@@ -161,7 +161,7 @@ describe("lookup_answer", () => {
           match: null,
           confidence: null,
           reason:
-            "No entry in answers.yml has this wording. Write the answer yourself from Harsh's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.",
+            "No entry in answers.yml has this wording. Write the answer yourself from the user's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.",
         },
         question,
       );
@@ -195,7 +195,7 @@ describe("lookup_answer", () => {
     }
   });
 
-  test("Harsh's bank answer to a diversity question is used whether it is required or not", async () => {
+  test("The user's bank answer to a diversity question is used whether it is required or not", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     const required = await lookup("Gender", true);
     assert.deepEqual([required.answer, required.source, required.ref, required.match], ["Male", "answers", "gender-on-file", "exact"]);
@@ -269,9 +269,9 @@ describe("get_personal_field", () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     const got = await Promise.all(["first_name", "last_name", "email", "phone"].map((field) => personal({ field, required: true })));
     assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
-      ["answered", "Harsh", "personal.first_name"],
-      ["answered", "Virani", "personal.last_name"],
-      ["answered", "harsh@example.test", "personal.email"],
+      ["answered", "Alex", "personal.first_name"],
+      ["answered", "Muster", "personal.last_name"],
+      ["answered", "alex@example.test", "personal.email"],
       ["answered", "+49 000 0000", "personal.phone"],
     ]);
   });
@@ -351,7 +351,7 @@ describe("get_personal_field", () => {
     ]);
   });
 
-  test("weekly hours and how long he can work as a student come from logistics", async () => {
+  test("weekly hours and how long they can work as a student come from logistics", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     const got = await Promise.all(
       ["weekly_hours_semester", "weekly_hours_breaks", "available_until"].map((field) => personal({ field, required: true })),
@@ -395,7 +395,7 @@ describe("get_personal_field", () => {
     assert.deepEqual([ws.value, ws.ref], ["15 €/h", "application_details.salary_expectation.werkstudent"]);
     assert.equal((await personal({ field: "salary_expectation", required: true, role_type: "internship" })).value, "2800 €/month");
 
-    // Filled in as "", so the job is left for Harsh.
+    // Filled in as "", so the job is left for the user.
     const ft = await personal({ field: "salary_expectation", required: true, role_type: "full-time" });
     assert.deepEqual(
       { status: ft.status, value: ft.value, ref: ft.ref, confidence: ft.confidence, reason: ft.reason },
@@ -404,12 +404,12 @@ describe("get_personal_field", () => {
         value: null,
         ref: "application_details.salary_expectation.full_time",
         confidence: null,
-        reason: "application_details.salary_expectation.full_time is not filled in the profile; leave the field for Harsh.",
+        reason: "application_details.salary_expectation.full_time is not filled in the profile; leave the field for the user.",
       },
     );
     const thesis = await personal({ field: "salary_expectation", required: true, role_type: "thesis" });
     assert.equal(thesis.status, "unknown");
-    assert.equal(thesis.reason, "The profile has no salary expectation for role type thesis; leave the field for Harsh.");
+    assert.equal(thesis.reason, "The profile has no salary expectation for role type thesis; leave the field for the user.");
     refused(await kit.h.call("get_personal_field", { field: "salary_expectation", required: true }), /salary_expectation needs role_type/);
   });
 
@@ -574,7 +574,7 @@ describe("record_form_value and get_form_values", () => {
       confidence: 0.7,
     });
     await record({ job_id: jobId, field: "Resume", value: "cv.pdf", required: true, source: "document", ref: "applications/Acme/cv.pdf", confidence: 1 });
-    // A question the bank has no wording for, answered by the agent from Harsh's facts.
+    // A question the bank has no wording for, answered by the agent from the user's facts.
     await record({
       job_id: jobId,
       field: "Wie wurden Sie auf uns aufmerksam?",
@@ -638,10 +638,10 @@ describe("record_form_value and get_form_values", () => {
       await kit.h.call("record_form_value", { job_id: jobId, field: "Do you have a disability?", value: "Prefer not to say", required: true, source: "rule" }),
       /not an optional diversity or disability question/,
     );
-    // Harsh's own answer covers this optional gender question, so prefer not to say does not apply.
+    // The user's own answer covers this optional gender question, so prefer not to say does not apply.
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "Gender (optional)", value: "Prefer not to say", required: false, source: "rule" }),
-      /has Harsh's answer in answers\.yml \(gender-on-file\); record it with source answers/,
+      /has the user's answer in answers\.yml \(gender-on-file\); record it with source answers/,
     );
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "City", value: "Hof", required: true, source: "profile" }),
@@ -666,7 +666,7 @@ describe("record_form_value and get_form_values", () => {
         ref: "profile:notice_period_days",
         confidence: 0.8,
       }),
-      /has Harsh's answer in answers\.yml \(notice-period\); record it with source answers/,
+      /has the user's answer in answers\.yml \(notice-period\); record it with source answers/,
     );
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "Veteran status", value: "No", required: false, source: "written", ref: "judgement", confidence: 0.5 }),

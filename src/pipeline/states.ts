@@ -34,7 +34,7 @@ export type JobState = (typeof JOB_STATES)[number];
 /**
  * Allowed job state changes. `filtered`, `submitted` and `skipped` are final.
  * The overnight gate moves a drafted job to `released` (it may be applied to
- * unattended) or `queued` (held for Harsh, with the reasons). A queued job Harsh
+ * unattended) or `queued` (held for the user, with the reasons). A queued job the user
  * approves is released. A job in `applying` goes back to `released` only when an
  * attempt is abandoned before anything was submitted (for example after a crash), and
  * to `skipped` when the open check finds the posting closed or a dry run reaches Submit.

@@ -828,7 +828,7 @@ const REPLY_LABELS: Record<string, string> = {
   other: "Other",
 }
 
-/** A tracker row's status, changed through the tracker script when Harsh picks another. */
+/** A tracker row's status, changed through the tracker script when the user picks another. */
 function StatusPicker({ row, statuses, busy, onSet }: { row: Record<string, string>; statuses: string[]; busy: boolean; onSet: (status: string) => void }) {
   const status = row["status"] ?? ""
   const folder = row["folder"] ?? ""

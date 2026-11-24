@@ -165,7 +165,7 @@ export async function applyingRun(
     dryRun?: boolean;
     queued?: number;
     failedDrafts?: number;
-    /** The last this many drafts get fit verdict fix-first, so the gate queues them for Harsh. */
+    /** The last this many drafts get fit verdict fix-first, so the gate queues them for the user. */
     fixFirst?: number;
     /** false: every draft records that the form takes no cover letter (cover_letter false). */
     coverLetter?: boolean;
@@ -264,8 +264,8 @@ export async function submitForm(handed: Handed): Promise<{ url: string; page: s
   assert.ok(cv, "the CV is staged");
   const form = new FormData();
   for (const [name, value] of Object.entries({
-    first_name: "Harsh",
-    last_name: "Virani",
+    first_name: "Alex",
+    last_name: "Muster",
     email: "applicant@example.test",
     phone: "+49 000 000000",
     question_work_authorization: "Yes",

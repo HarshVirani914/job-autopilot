@@ -1,7 +1,7 @@
-// The Vault page of the review UI (Harsh, 2026-11-24): the portal accounts the agent made,
-// with their login email, and each password on request, so Harsh can sign in to a portal
-// himself. The review server holds no vault key: it reads it from the Keychain at the
-// moment Harsh asks (AUTOPILOT_VAULT_KEYCHAIN=1, set by the launcher) and drops it again.
+// The Vault page of the review UI (decided 2026-11-24): the portal accounts the agent made,
+// with their login email, and each password on request, so the user can sign in to a portal
+// themselves. The review server holds no vault key: it reads it from the Keychain at the
+// moment the user asks (AUTOPILOT_VAULT_KEYCHAIN=1, set by the launcher) and drops it again.
 // The list never carries a password; one password is sent only for a POST naming its site,
 // which the server's cross-site check guards like every other action. The agent's browser
 // cannot open the review UI (src/boards/guard.ts), and the browser proxy removes every
@@ -21,7 +21,7 @@ export interface VaultAccess {
 
 export interface VaultAccountsView {
   location: string;
-  /** The fixed password every new site signs up with, when Harsh set one (never the password). */
+  /** The fixed password every new site signs up with, when the user set one (never the password). */
   fixed: { email: string; created: string } | null;
   sites: { site: string; email: string; created: string; confirmed: string | null }[];
 }
@@ -71,8 +71,8 @@ export async function vaultAccounts(access: VaultAccess | null): Promise<VaultAc
 }
 
 /**
- * Harsh changes a site's login (the email the account really uses, its password, or both):
- * what he set by hand on the portal, so the agent signs in with it from its next
+ * The user changes a site's login (the email the account really uses, its password, or both):
+ * what they set by hand on the portal, so the agent signs in with it from its next
  * fill_password. A blank password keeps the stored one.
  */
 export async function vaultUpdate(
@@ -98,7 +98,7 @@ export async function vaultUpdate(
   });
 }
 
-/** One site's login: its email and password, for Harsh to sign in with. */
+/** One site's login: its email and password, for the user to sign in with. */
 export async function vaultLogin(access: VaultAccess | null, site: unknown): Promise<{ site: string; email: string; password: string }> {
   if (typeof site !== "string" || site.trim() === "") throw new ReviewError(400, "site is the portal's host, for example turck.wd3.myworkdayjobs.com.");
   const vault = open(access);

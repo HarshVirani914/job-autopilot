@@ -2,7 +2,7 @@
 # Downloads the newest collected set the Collect workflow made into
 # runs/collected/collected.json.gz, for the nightly run's run_discovery.
 #
-# Runs on the host before the run starts, with Harsh's own gh login, so no GitHub
+# Runs on the host before the run starts, with the user's own gh login, so no GitHub
 # token reaches the processes the agents use. GitHub starts scheduled runs late or
 # drops them, so the launcher cannot count on one having landed just before 22:00:
 #
@@ -17,11 +17,11 @@
 # and the launcher reads the boards on the Mac (it does the same when the set is older
 # than 12 hours).
 #
-# Usage: scripts/fetch-collection.sh [repository]   (default HarshVirani914/job-autopilot)
+# Usage: scripts/fetch-collection.sh [owner/repository]   (default: this checkout's GitHub repository)
 
 set -euo pipefail
 
-repo="${1:-HarshVirani914/job-autopilot}"
+repo="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
 wait_minutes="${FETCH_WAIT_MINUTES:-30}"
 max_age_hours="${FETCH_MAX_AGE_HOURS:-3}"
 dispatch="${FETCH_DISPATCH:-1}"

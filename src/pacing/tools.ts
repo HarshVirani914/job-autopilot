@@ -46,9 +46,9 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   // Replies come days after a run: read in the morning, never competing with the night.
   "classify_replies",
   "get_replies",
-  // File housekeeping: touches no site and no browser, and Harsh may call it in the morning.
+  // File housekeeping: touches no site and no browser, and the user may call it in the morning.
   "run_retention",
-  // The morning review (#25): Harsh asks the agent about last night by day; it only reads.
+  // The morning review (#25): The user asks the agent about last night by day; it only reads.
   "get_run_summary",
 ]);
 
@@ -67,7 +67,7 @@ type Handler = (...args: unknown[]) => CallToolResult | Promise<CallToolResult>;
  * the running run, so its unfinished jobs carry over: resume_run continues it the next
  * night. Call before registering the tools.
  *
- * An apply-only run (#104) is Harsh's own Apply now, for jobs he approved or handed back:
+ * An apply-only run (#104) is the user's own Apply now, for jobs they approved or handed back:
  * start_run with apply_only, and every tool while the running run is apply-only, work at
  * any hour.
  */
@@ -151,7 +151,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Report a site warning",
       description:
-        "Report the first sign that a job board is watching: a warning, a security checkpoint, a verification prompt (CAPTCHA, code, unusual-activity notice) or a login wall (kind login: the session is logged out; never log in yourself). The site is stopped for the rest of the night: use_site refuses it until the next night. Do not try to get past the prompt; leave the page and flag the job for Harsh. Works at any hour; the first report of a night is kept (first false when the site was already stopped).",
+        "Report the first sign that a job board is watching: a warning, a security checkpoint, a verification prompt (CAPTCHA, code, unusual-activity notice) or a login wall (kind login: the session is logged out; never log in yourself). The site is stopped for the rest of the night: use_site refuses it until the next night. Do not try to get past the prompt; leave the page and flag the job for the user. Works at any hour; the first report of a night is kept (first false when the site was already stopped).",
       inputSchema: {
         site: z.enum(SITES),
         kind: z.enum(WARNING_KINDS),

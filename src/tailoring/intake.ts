@@ -1,4 +1,4 @@
-// What the apply skill's Step 1 asks Harsh, answered without him (spec user story 20):
+// What the apply skill's Step 1 asks the user, answered without them (spec user story 20):
 // the CV language follows the posting, a cover letter goes with every application
 // whose form accepts one, the start date comes from the profile's rule, the send date
 // is the run's night, and the contact person comes from the posting or the letter
@@ -17,7 +17,7 @@ export interface Intake {
   coverLetter: boolean;
   /** ISO date printed on the letter. */
   sendDate: string;
-  /** ISO date Harsh can start, by the profile's earliest-start rule from the send date. */
+  /** ISO date the user can start, by the profile's earliest-start rule from the send date. */
   startDate: string;
   /** The contact person named in the posting; null means the letter greets generically. */
   contact: Contact | null;

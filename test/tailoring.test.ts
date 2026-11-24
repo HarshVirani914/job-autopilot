@@ -79,7 +79,7 @@ function frontMatter(overrides: Record<string, unknown> = {}): Record<string, un
     must_haves: ["Python experience", "Works well in a team", "Kubernetes in production"],
     nice_to_haves: ["PyTorch"],
     responsibilities: ["Build ML pipelines"],
-    screener: { who: "Tech lead", worries: ["Can he ship Python on day one?"] },
+    screener: { who: "Tech lead", worries: ["Can they ship Python on day one?"] },
     contact: null,
     ...overrides,
   };
@@ -523,7 +523,7 @@ describe("finish_draft", () => {
   });
 
   test("a posting that does not state its work mode drafts like any other (#81)", async (t) => {
-    // Harsh is suitable for any work mode: work_mode unknown neither fails nor flags a job.
+    // The user is suitable for any work mode: work_mode unknown neither fails nor flags a job.
     await tailoring(t);
     const job = await mustNextJob("agent-1");
     await draftFully("agent-1", job.id, { work_mode: "unknown" });

@@ -1,5 +1,5 @@
 // The review server's JSON API (src/review/server.ts). Same origin only; every action
-// sends a JSON body, which the server requires so other sites cannot act for Harsh.
+// sends a JSON body, which the server requires so other sites cannot act for the user.
 
 export interface Flag {
   kind: string | null

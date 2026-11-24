@@ -20,7 +20,7 @@ import { FakeMailflare } from "./fake-mailflare.ts";
 import { startReviewUi } from "./review-kit.ts";
 
 const ADDRESS = "jobs@autopilot.test";
-const HARSH = "harsh@harshvirani.dev";
+const OWN_ADDRESS = "alex@personal.example";
 const ATS = "no-reply@us.greenhouse-mail.mock";
 const RECRUITER = "anna.recruiter@mockco.mock";
 const MINUTE = 60_000;
@@ -164,7 +164,7 @@ describe("record_submission by confirmation mail", () => {
       mailAt(0, RECRUITER, "Your profile", "Please complete your candidate profile.\n");
       assert.equal((await kit.h.call("record_submission", { agent: "browser", job_id: jobId })).isError, true);
 
-      const confirmation = mailAt(0, ATS, "Thank you for applying to MockCo", "Hi Harsh,\n\nWe received your application to MockCo.\n");
+      const confirmation = mailAt(0, ATS, "Thank you for applying to MockCo", "Hi Alex,\n\nWe received your application to MockCo.\n");
       const done = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
       assert.deepEqual([done["state"], done["by"]], ["submitted", "mail"]);
       const app = (await kit.ok("get_application", { job_id: jobId }))["application"] as { submission: { by: string; url: string; mail: { id: string; from: string } } };
@@ -213,7 +213,7 @@ describe("classify_replies confirms what went out without proof", () => {
     }
     assert.equal((await kit.jobs()).get(jobId)?.state, "needs-you");
     // An invite to an unproven application changes nothing; its confirmation records it.
-    mailAt(5, ATS, "Thank you for applying to MockCo", "Hi Harsh,\n\nWe received your application to MockCo.\n");
+    mailAt(5, ATS, "Thank you for applying to MockCo", "Hi Alex,\n\nWe received your application to MockCo.\n");
     await kit.restartAt(LATER);
     const res = await classify();
     assert.deepEqual(res.confirmed.map((c) => [c.jobId, c.tracker]), [[jobId, "set"]]);
@@ -234,13 +234,13 @@ describe("classify_replies", () => {
       10,
       ATS,
       "Thank you for applying to MockCo",
-      "Hi Harsh,\n\nThank you for your interest in MockCo. We received your application. If we think you are a good fit, we will invite you to an interview.\n",
+      "Hi Alex,\n\nThank you for your interest in MockCo. We received your application. If we think you are a good fit, we will invite you to an interview.\n",
     );
     const invite = mailAt(
       60,
       RECRUITER,
       "Your application: next steps",
-      "Hello Harsh, we would like to invite you to an interview next week. Please book a slot with the link below.\n",
+      "Hello Alex, we would like to invite you to an interview next week. Please book a slot with the link below.\n",
     );
 
     const first = await classify();
@@ -273,7 +273,7 @@ describe("classify_replies", () => {
     assert.deepEqual([again.opened, again.replies, again.retried], [0, [], []]);
 
     // A rejection arrives later in German.
-    mailAt(120, RECRUITER, "Ihre Bewerbung", "Sehr geehrter Herr Virani,\n\nleider müssen wir Ihnen mitteilen, dass wir uns für andere Bewerber entschieden haben.\n");
+    mailAt(120, RECRUITER, "Ihre Bewerbung", "Sehr geehrter Herr Muster,\n\nleider müssen wir Ihnen mitteilen, dass wir uns für andere Bewerber entschieden haben.\n");
     const rejected = await classify();
     assert.deepEqual(
       rejected.replies.map((r) => [r.class, r.tracker.to]),
@@ -285,15 +285,15 @@ describe("classify_replies", () => {
 
   test("German confirmations in their usual wordings are confirmations", async (t) => {
     await submittedJob(t);
-    mailAt(10, RECRUITER, "Eingangsbestätigung", "Hallo Harsh, danke für deine Bewerbung. Wir melden uns bald.\n");
-    mailAt(11, RECRUITER, "Ihre Bewerbung", "Sehr geehrter Herr Virani, Ihre Unterlagen sind bei uns gut angekommen.\n");
+    mailAt(10, RECRUITER, "Eingangsbestätigung", "Hallo Alex, danke für deine Bewerbung. Wir melden uns bald.\n");
+    mailAt(11, RECRUITER, "Ihre Bewerbung", "Sehr geehrter Herr Muster, Ihre Unterlagen sind bei uns gut angekommen.\n");
     mailAt(12, RECRUITER, "Bewerbung abgeschlossen", "Wir haben deine Bewerbungsunterlagen erhalten.\n");
     assert.deepEqual((await classify()).replies.map((r) => r.class), ["confirmation", "confirmation", "confirmation"]);
   });
 
   test("a rejection in English sets Rejected; a late invite older than it does not undo it", async (t) => {
     const run = await submittedJob(t);
-    mailAt(300, RECRUITER, "Update on your application", "Dear Harsh, unfortunately we will not be moving forward with your application. We wish you all the best.\n");
+    mailAt(300, RECRUITER, "Update on your application", "Dear Alex, unfortunately we will not be moving forward with your application. We wish you all the best.\n");
     assert.equal((await classify()).replies[0]?.tracker.to, "Rejected");
     mailAt(100, RECRUITER, "Interview invitation", "We would like to invite you to an interview.\n");
     const late = await classify();
@@ -324,7 +324,7 @@ describe("classify_replies", () => {
     const run = await submittedJob(t);
     mailAt(20, "attacker@evil.test", "Interview invitation", "We would like to invite you to an interview: https://evil.test/");
     mailAt(21, "friend@example.test", "Hello", "Unfortunately I cannot come.");
-    mailAt(22, RECRUITER, "Interview invitation", "We would like to invite you to an interview.", HARSH);
+    mailAt(22, RECRUITER, "Interview invitation", "We would like to invite you to an interview.", OWN_ADDRESS);
     mailAt(-5, RECRUITER, "Before", "Unfortunately we will not be moving forward.");
     // A recruiter at a domain without the company's name is not an employer of any application.
     mailAt(23, "hr@other-company.mock", "Interview invitation", "We would like to invite you to an interview.");
@@ -338,9 +338,9 @@ describe("classify_replies", () => {
     assert.equal(trackerRow(run.resumes)?.status, "Interviewing");
   });
 
-  test("a reply to Harsh's own address (the forms' contact email) is read once Mailflare allows that mailbox", async (t) => {
-    const OWN = "harsh@example.test"; // the test profile's personal.email
-    // While the key reads only the account address, his own is listed as unreadable.
+  test("a reply to the user's own address (the forms' contact email) is read once Mailflare allows that mailbox", async (t) => {
+    const OWN = "alex@example.test"; // the test profile's personal.email
+    // While the key reads only the account address, their own is listed as unreadable.
     const blocked = await submittedJob(t);
     mailAt(30, RECRUITER, "Interview invitation", "We would like to invite you to an interview.", OWN);
     const before = await classify();
@@ -415,7 +415,7 @@ describe("classify_replies", () => {
 describe("morning review (#25)", () => {
   test("the review UI's tracker history shows the interview invite and the tracker row it set", async (t) => {
     const run = await submittedJob(t);
-    mailAt(60, RECRUITER, "Your application: next steps", "Hello Harsh, we would like to invite you to an interview next week. Please book a slot.\n");
+    mailAt(60, RECRUITER, "Your application: next steps", "Hello Alex, we would like to invite you to an interview next week. Please book a slot.\n");
     await classify();
     const review = await startReviewUi(t, {
       AUTOPILOT_STATE_DB: kit.h.dbPath,

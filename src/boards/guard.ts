@@ -12,7 +12,7 @@
 //   apply button but a link to the company's own page.
 // - A board stopped for the night (report_site_warning) is not opened or used again.
 // - No board's login, checkpoint or verification page is typed into: logging in and
-//   CAPTCHAs are always left to Harsh.
+//   CAPTCHAs are always left to the user.
 //
 // The proxy reads the page afresh just before each acting call (src/accounts/page.ts), so
 // a click is judged by what the element says on the page now. It fails closed: on LinkedIn
@@ -329,9 +329,9 @@ export function notTheReviewUi(ports: number[], next: BrowserGuard): BrowserGuar
   return (tool, args, page) => {
     const refusal = next(tool, args, page);
     if (refusal !== null) return refusal;
-    if (isReviewUi(args["url"])) return `Refused by the autopilot: ${tool} to ${String(args["url"])}. The review UI is Harsh's, never opened in the agent's browser.`;
+    if (isReviewUi(args["url"])) return `Refused by the autopilot: ${tool} to ${String(args["url"])}. The review UI is the user's, never opened in the agent's browser.`;
     if (ACTING.has(tool) && isReviewUi(page.url)) {
-      return "Refused by the autopilot: this tab shows the review UI, which is Harsh's; nothing is done on it. Close the tab (browser_tabs close) and go on in the job's own tab.";
+      return "Refused by the autopilot: this tab shows the review UI, which is the user's; nothing is done on it. Close the tab (browser_tabs close) and go on in the job's own tab.";
     }
     return null;
   };
