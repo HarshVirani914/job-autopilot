@@ -637,7 +637,7 @@ cmd_vault_edit() {
     read -rs -p "Again: " pw2; echo >&2
     [ "$pw" = "$pw2" ] || die "the passwords differ; nothing changed."
   fi
-  (cd "$root" && printf '%s\n' "${pw:-}" | AUTOPILOT_VAULT="$runs/vault.age" AUTOPILOT_VAULT_KEY="$key" AUTOPILOT_PIPELINE="$root/pipeline.yml" \
+  (cd "$root" && printf '%s\n' "${pw:-}" | AUTOPILOT_VAULT="$runs/vault.age" AUTOPILOT_VAULT_KEY="$key" \
     node src/accounts/vault-cli.ts "$@")
 }
 

@@ -9,49 +9,55 @@ as the agent harness. The full design is in
 
 ## Getting started
 
-Everything personal (profile, story cards, approved CV text, applications, answers,
-documents and pipeline settings) lives in a user data directory outside git, named by
-`AUTOPILOT_DATA` (default `./user`). [`examples/user-data`](examples/user-data) is a
-complete one for a fictional person; its README explains each file.
+You need a Mac with [Node 26](https://nodejs.org) (`brew install node`) and git. Then:
 
-1. Install the tools: Node 26, then
+```bash
+git clone https://github.com/HarshVirani914/job-autopilot.git
+```
 
-   ```bash
-   npm ci
-   ```
+```bash
+cd job-autopilot
+```
 
-   ```bash
-   npx playwright install chromium
-   ```
+```bash
+./job-autopilot init
+```
 
-   ```bash
-   brew install poppler age terminal-notifier
-   ```
+`init` asks its questions in the terminal and sets up everything a night needs. Run it
+again at any time: each step shows what is set and offers to keep it, and
+`./job-autopilot init <step>` runs one step.
 
-   (Chromium prints the CV and letter PDFs; poppler's `pdftotext` and `pdfinfo` run the
-   ATS check.)
-2. Make your user data directory and fill it with your own facts:
+| Step | What it does |
+| --- | --- |
+| `tools` | Finds what is missing (Google Chrome, Chromium for the PDFs, poppler, age, Hermes Agent, terminal-notifier) and installs it with Homebrew or its installer, when you say yes |
+| `data` | Makes your user data directory from [`examples/user-data`](examples/user-data), or uses one you have, and points `AUTOPILOT_DATA` at it |
+| `you` | Your name, contact details, address, nationality, salary expectations and date of birth, written into your profile |
+| `cv` | Starts an AI agent you have (Claude Code, Codex, Gemini CLI, Hermes, OpenCode) that reads your CV and interviews you to write your experience, story cards and approved CV text ([`docs/agents/profile-interview.md`](docs/agents/profile-interview.md)); or you edit the files yourself |
+| `search` | The job titles discovery looks for |
+| `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](docs/setup/mail.md)); signs in to check it |
+| `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
+| `passwords` | Makes the vault key and stores your portal password in the vault |
+| `finish` | Offers `npm link` (so `job-autopilot` works anywhere) and the automatic start, then checks everything |
 
-   ```bash
-   cp -R examples/user-data user
-   ```
+Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
+never to a file; the settings go to `autopilot.env`, which git ignores. Then:
 
-3. Check it works without any agent:
+```bash
+job-autopilot start        # start the services; sign in to LinkedIn in the Chrome window once
+job-autopilot run dry      # a whole night that stops before every Submit
+job-autopilot open         # the dashboard: what needs you, drafts, results
+job-autopilot run live     # when the dry run looks right
+job-autopilot doctor       # check the setup again, each problem with its fix
+```
 
-   ```bash
-   npm run typecheck
-   ```
+`job-autopilot help` lists every command; `start`, `stop`, `run` and `status` hand over
+to [`scripts/autopilot.sh`](#running-on-the-mac). The manual setup, step by step, is in
+[`docs/setup/prerequisites.md`](docs/setup/prerequisites.md), and the CV commands work on
+their own without any agent:
 
-   ```bash
-   AUTOPILOT_DATA=user node src/cv/main.ts fit applications/ExampleCorp_WerkstudentAI
-   ```
-
-4. For real runs, work through [`docs/setup/prerequisites.md`](docs/setup/prerequisites.md)
-   (account mailbox, Keychain secrets, the model endpoint, the browser profile), install
-   [Hermes Agent](https://github.com/NousResearch/hermes-agent), then start the stack
-   with `scripts/autopilot.sh up` and a night with `scripts/autopilot.sh run` (a dry run
-   unless you say `live`). `scripts/autopilot.sh acceptance` runs a whole night against
-   the built-in mock sites first. The [Launcher](#launcher) section has the details.
+```bash
+AUTOPILOT_DATA=user node src/cv/main.ts fit applications/<a job folder>
+```
 
 ## Pipeline MCP server
 
@@ -1203,6 +1209,12 @@ site's records and the pipeline state; `acceptance-down` stops its processes. Se
   `@vitejs/plugin-react` (MIT License) and TypeScript (Apache License 2.0). All are
   dependencies of `web/` only; the font is bundled, so the page loads nothing from
   elsewhere.
+
+- `job-autopilot init` asks its questions with [Clack](https://github.com/bombshell-dev/clack)
+  (`@clack/prompts`, MIT License, Copyright (c) 2025-Present Bombshell contributors); used as a dependency, no code
+  copied. Its flow (one prompter seam, keep-or-change on a second run, a doctor with a fix
+  per problem) follows the onboarding wizard of [OpenClaw](https://github.com/openclaw/openclaw)
+  (MIT License); no code copied.
 
 - The IMAP mailbox is read with [imapflow](https://github.com/postalsys/imapflow) (MIT
   License, Copyright (c) Postal Systems OÜ); used as a dependency, no code copied.

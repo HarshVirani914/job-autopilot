@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The job-autopilot command (src/cli/main.ts). Right after cloning, `./job-autopilot init`
+# works without any other step: this checks Node and installs the npm packages first.
+set -euo pipefail
+
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd "$(dirname "$src")" && pwd -P)"
+  src="$(readlink "$src")"
+  [[ "$src" == /* ]] || src="$dir/$src"
+done
+root="$(cd "$(dirname "$src")" && pwd -P)"
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "job-autopilot needs Node 26 or newer. Install it with: brew install node" >&2
+  exit 1
+fi
+major="$(node -p 'process.versions.node.split(".")[0]')"
+if [ "$major" -lt 26 ]; then
+  echo "job-autopilot needs Node 26 or newer; this is $(node -v). Update it with: brew upgrade node" >&2
+  exit 1
+fi
+if [ ! -d "$root/node_modules/@clack/prompts" ]; then
+  echo "Installing the npm packages (once)..." >&2
+  (cd "$root" && npm ci --no-audit --no-fund >&2)
+fi
+exec node "$root/src/cli/main.ts" "$@"
