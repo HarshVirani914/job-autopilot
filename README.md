@@ -31,9 +31,9 @@ again at any time: each step shows what is set and offers to keep it, and
 | --- | --- |
 | `tools` | Finds what is missing (Google Chrome, Chromium for the PDFs, poppler, age, Hermes Agent, terminal-notifier) and installs it with Homebrew or its installer, when you say yes |
 | `data` | Makes your user data directory from [`examples/user-data`](examples/user-data), or uses one you have, and points `AUTOPILOT_DATA` at it |
-| `you` | Your name, contact details, address, nationality, salary expectations and date of birth, written into your profile |
+| `you` | Your name, country and city, how employers reach you, and (if you choose) the address, nationality and date of birth some forms ask for |
 | `cv` | Starts an AI agent you have (Claude Code, Codex, Gemini CLI, Hermes, OpenCode) that reads your CV and interviews you to write your experience, story cards and approved CV text ([`docs/agents/profile-interview.md`](docs/agents/profile-interview.md)); or you edit the files yourself |
-| `search` | The job titles discovery looks for |
+| `search` | What you are looking for: kinds of jobs, titles, and the salary for each kind (optional; an empty one is left for you on the form) |
 | `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](docs/setup/mail.md)); signs in to check it |
 | `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
 | `passwords` | Makes the vault key and stores your portal password in the vault |

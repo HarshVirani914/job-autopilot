@@ -23,6 +23,8 @@ export interface Prompter {
   note(message: string, title?: string): void;
   /** One line in the log: info, success, warning or error. */
   log(kind: "info" | "success" | "warn" | "error", message: string): void;
+  /** A small heading for a group of questions inside a step. */
+  section(title: string): void;
   /** A heading for the next step, numbered by the wizard. */
   step(title: string): void;
   text(o: { message: string; initial?: string; placeholder?: string; optional?: boolean; validate?: (v: string) => string | undefined }): Promise<string>;
@@ -48,6 +50,7 @@ export function clackPrompter(): Prompter {
     note: (message, title) => clack.note(message, title),
     log: (kind, message) => clack.log[kind === "warn" ? "warn" : kind](message),
     step: (title) => clack.log.step(`${++n}. ${title}`),
+    section: (title) => clack.log.message(`\x1b[1m${title}\x1b[0m`),
     async text(o) {
       const value = answer(
         await clack.text({

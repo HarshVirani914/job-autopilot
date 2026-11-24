@@ -25,7 +25,7 @@ const TITLES: Record<StepId, string> = {
   data: "Your data folder",
   you: "About you",
   cv: "Your CV, experience and stories",
-  search: "What to search for",
+  search: "What you are looking for",
   mail: "Mailbox for portal accounts",
   model: "Model endpoint",
   passwords: "Portal passwords",
@@ -182,6 +182,45 @@ function shown(w: Wizard, path: string): string {
 
 // --- 3. About you ------------------------------------------------------------------------
 
+interface Region {
+  currency: string;
+  dial: string;
+  /** Germany, Austria or Switzerland: working-student jobs and German titles apply. */
+  dach: boolean;
+}
+
+const REGIONS: Record<string, Region> = {
+  germany: { currency: "€", dial: "+49", dach: true },
+  austria: { currency: "€", dial: "+43", dach: true },
+  switzerland: { currency: "CHF", dial: "+41", dach: true },
+  france: { currency: "€", dial: "+33", dach: false },
+  netherlands: { currency: "€", dial: "+31", dach: false },
+  belgium: { currency: "€", dial: "+32", dach: false },
+  spain: { currency: "€", dial: "+34", dach: false },
+  italy: { currency: "€", dial: "+39", dach: false },
+  portugal: { currency: "€", dial: "+351", dach: false },
+  ireland: { currency: "€", dial: "+353", dach: false },
+  "united kingdom": { currency: "£", dial: "+44", dach: false },
+  uk: { currency: "£", dial: "+44", dach: false },
+  "united states": { currency: "$", dial: "+1", dach: false },
+  usa: { currency: "$", dial: "+1", dach: false },
+  canada: { currency: "CA$", dial: "+1", dach: false },
+  india: { currency: "₹", dial: "+91", dach: false },
+  australia: { currency: "A$", dial: "+61", dach: false },
+};
+
+/** Where job discovery searches today (src/discovery/filters.ts). */
+const DISCOVERY_COUNTRIES = ["germany"];
+
+export function region(country: string): Region {
+  return REGIONS[country.trim().toLowerCase()] ?? { currency: "", dial: "+", dach: false };
+}
+
+function money(r: Region, amount: string): string {
+  if (!r.currency) return amount;
+  return r.currency === "€" || r.currency === "CHF" ? `${amount} ${r.currency}` : `${r.currency}${amount}`;
+}
+
 async function stepYou(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!existsSync(ctx.paths.profilePath)) {
@@ -191,9 +230,8 @@ async function stepYou(w: Wizard): Promise<void> {
   const profile = new YamlFile(ctx.paths.profilePath);
   const isExample = profile.str(["personal", "full_name"]) === EXAMPLE_NAME;
   if (!isExample) {
-    const empty = profile.emptyFields(["application_details"]);
     const keep = await p.select({
-      message: `Your details are set (${profile.str(["personal", "full_name"])}, ${profile.str(["personal", "email"])}${empty.length ? `; left empty: ${empty.join(", ")}` : ""}).`,
+      message: `Your details are set (${profile.str(["personal", "full_name"])}, ${profile.str(["personal", "location", "display"])}, ${profile.str(["personal", "email"])}).`,
       options: [
         { value: "keep", label: "Keep them" },
         { value: "edit", label: "Go through them again" },
@@ -201,47 +239,69 @@ async function stepYou(w: Wizard): Promise<void> {
     });
     if (keep === "keep") return;
   }
-  p.note(
-    "These go on your CV and into application forms exactly as you type them.\nLeave a field empty to have the agent leave it for you on each form.",
-    "About you",
-  );
   const was = (path: string[]) => (isExample ? "" : profile.str(path));
-  const ask = async (path: string[], message: string, o: { optional?: boolean; placeholder?: string; validate?: (v: string) => string | undefined; initial?: string } = {}) => {
-    const value = await p.text({ message, initial: was(path) || o.initial, placeholder: o.placeholder, optional: o.optional, validate: o.validate });
+  const ask = async (path: string[], message: string, o: { optional?: boolean; placeholder?: string; validate?: (v: string) => string | undefined } = {}) => {
+    const value = await p.text({ message, initial: was(path) || undefined, placeholder: o.placeholder, optional: o.optional, validate: o.validate });
     profile.set(path, value);
     return value;
   };
-  const name = await ask(["personal", "full_name"], "Full name");
-  profile.set(["personal", "preferred_name"], was(["personal", "preferred_name"]) || name.split(/\s+/)[0]);
-  await ask(["personal", "email"], "Email for applications", { validate: email });
-  await ask(["personal", "phone", "display"], "Phone, as employers should see it", { placeholder: "+49 151 0000000" });
-  const city = await ask(["personal", "location", "city"], "City you live in");
-  const country = await ask(["application_details", "address", "country"], "Country", { initial: "Germany" });
-  profile.set(["personal", "location", "display"], `${city}, ${country}`);
-  if (isExample) profile.set(["personal", "location", "display_de"], city);
-  await ask(["application_details", "address", "street"], "Street and number (forms only)", { optional: true });
-  await ask(["application_details", "address", "postal_code"], "Postal code", { optional: true });
-  profile.set(["application_details", "address", "city"], city);
-  await ask(["application_details", "nationality"], "Nationality, as on your passport", { optional: true });
-  for (const kind of ["werkstudent", "internship", "full_time"]) {
-    await ask(["application_details", "salary_expectation", kind], `Salary expectation, ${kind.replace("_", "-")}`, {
-      optional: true,
-      placeholder: kind === "full_time" ? "65000 € a year" : kind === "werkstudent" ? "18 €/h" : "1800 € a month",
-    });
-  }
-  await ask(["application_details", "date_of_birth"], "Date of birth (YYYY-MM-DD; entered only where a form requires it)", {
-    optional: true,
-    validate: (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? undefined : "Use YYYY-MM-DD."),
-  });
   if (isExample) {
+    // Nothing of the example person may stay behind in a field the user skips.
+    profile.set(["application_details", "address", "street"], "");
+    profile.set(["application_details", "address", "postal_code"], "");
+    profile.set(["application_details", "nationality"], "");
+    profile.set(["application_details", "date_of_birth"], "");
+    profile.set(["application_details", "salutation"], { en: "", de: "" });
+    for (const k of ["werkstudent", "internship", "full_time"]) profile.set(["application_details", "salary_expectation", k], "");
     profile.set(["personal", "links", "linkedin"], { handle: "", url: "" });
     profile.set(["personal", "links", "github"], { handle: "", url: "" });
-    const linkedin = await p.text({ message: "LinkedIn profile URL", optional: true, placeholder: "https://www.linkedin.com/in/you" });
-    if (linkedin) profile.set(["personal", "links", "linkedin"], { handle: linkedin.replace(/\/+$/, "").split("/").pop() ?? "", url: linkedin });
-    const github = await p.text({ message: "GitHub profile URL", optional: true, placeholder: "https://github.com/you" });
-    if (github) profile.set(["personal", "links", "github"], { handle: github.replace(/\/+$/, "").split("/").pop() ?? "", url: github });
+    profile.set(["personal", "links", "portfolio"], "");
   }
+
+  p.section("You");
+  const name = await ask(["personal", "full_name"], "Full name");
+  profile.set(["personal", "preferred_name"], was(["personal", "preferred_name"]) || name.split(/\s+/)[0]);
+  const country = await ask(["application_details", "address", "country"], "Country you live in", { placeholder: "Germany, India, United Kingdom, ..." });
+  const city = await ask(["personal", "location", "city"], "City");
+  profile.set(["personal", "location", "display"], `${city}, ${country}`);
+  profile.set(["personal", "location", "display_de"], city);
+  profile.set(["application_details", "address", "city"], city);
   profile.set(["logistics", "current_location"], city);
+  if (!DISCOVERY_COUNTRIES.includes(country.trim().toLowerCase())) {
+    p.note(
+      `Job discovery searches Germany today, plus remote roles open to Europe.\nJobs in ${country} are not found yet; tailoring and applying work the same anywhere.`,
+      "Heads up",
+    );
+  }
+  const r = region(country);
+
+  p.section("How employers reach you");
+  await ask(["personal", "email"], "Email", { validate: email });
+  await ask(["personal", "phone", "display"], "Phone", { placeholder: `${r.dial} ...` });
+  const link = async (key: string, message: string, placeholder: string) => {
+    const url = await p.text({ message, initial: was(["personal", "links", key, "url"]) || undefined, placeholder, optional: true });
+    profile.set(["personal", "links", key], { handle: url ? (url.replace(/\/+$/, "").split("/").pop() ?? "") : "", url });
+  };
+  await link("linkedin", "LinkedIn (optional)", "https://www.linkedin.com/in/you");
+  await link("github", "GitHub or portfolio (optional)", "https://github.com/you");
+
+  p.section("Application forms");
+  const forms = await p.select({
+    message: "Some forms also ask for your postal address, nationality and date of birth.",
+    options: [
+      { value: "now", label: "Fill them in now", hint: "used only on forms, never on your CV" },
+      { value: "skip", label: "Skip", hint: "the agent leaves those fields for you" },
+    ],
+  });
+  if (forms === "now") {
+    await ask(["application_details", "address", "street"], "Street and number", { optional: true });
+    await ask(["application_details", "address", "postal_code"], "Postal code", { optional: true });
+    await ask(["application_details", "nationality"], "Nationality", { optional: true });
+    await ask(["application_details", "date_of_birth"], "Date of birth (YYYY-MM-DD)", {
+      optional: true,
+      validate: (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? undefined : "Use YYYY-MM-DD."),
+    });
+  }
   profile.save();
   p.log("success", `Saved to ${shown(w, ctx.paths.profilePath)}.`);
 }
@@ -329,32 +389,69 @@ function unquote(v: string): string {
   return v.trim().replace(/^['"]|['"]$/g, "").replace(/\\ /g, " ");
 }
 
-// --- 5. Search ---------------------------------------------------------------------------
+// --- 5. What you are looking for ----------------------------------------------------------
+
+const KINDS: { key: string; label: string; dach?: boolean; per: string; amount: string }[] = [
+  { key: "full_time", label: "Full-time", per: "a year", amount: "60000" },
+  { key: "internship", label: "Internship", per: "a month", amount: "1800" },
+  { key: "werkstudent", label: "Working student (Werkstudent)", dach: true, per: "an hour", amount: "18" },
+];
 
 async function stepSearch(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   const current = absolute(w, ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml"));
   const search = new YamlFile(current);
   const titles = (lang: string) => ((search.doc.getIn(["titles", lang]) as { toJSON(): unknown } | undefined)?.toJSON() as string[] | undefined) ?? [];
-  const en = titles("en");
-  const preview = en.slice(0, 8).join(", ") + (en.length > 8 ? `, and ${en.length - 8} more` : "");
-  const keep = await p.select({
-    message: `Jobs are found by title. The titles now: ${preview || "none"}.`,
-    options: [
-      { value: "keep", label: "Keep these" },
-      { value: "own", label: "Set my own" },
-    ],
-  });
-  if (keep === "keep") return;
-  const list = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
-  const own = list(await p.text({ message: "Job titles or topics, comma-separated", placeholder: "Data Engineer, Backend, Python, Platform" }));
-  const de = list(await p.text({ message: "German titles too (for German postings), comma-separated", optional: true, placeholder: "Datenengineer, Softwareentwicklung" }));
+  const profile = existsSync(ctx.paths.profilePath) ? new YamlFile(ctx.paths.profilePath) : null;
+  const r = region(profile?.str(["application_details", "address", "country"]) ?? "");
+  const salary = (key: string) => profile?.str(["application_details", "salary_expectation", key]) ?? "";
   const target = join(ctx.paths.dataDir, "search.yml");
-  const out = current === target ? search : (() => {
-    cpSync(current, target);
-    return new YamlFile(target);
-  })();
-  out.set(["titles", "en"], own);
+  const ownSearch = current === target;
+  if (ownSearch) {
+    const en = titles("en");
+    const set = KINDS.filter((k) => salary(k.key)).map((k) => `${k.label.toLowerCase()} ${salary(k.key)}`);
+    const keep = await p.select({
+      message: `You look for ${en.slice(0, 6).join(", ")}${en.length > 6 ? ", ..." : ""}${set.length ? `; salary: ${set.join(", ")}` : ""}.`,
+      options: [
+        { value: "keep", label: "Keep it" },
+        { value: "change", label: "Change it" },
+      ],
+    });
+    if (keep === "keep") return;
+  }
+
+  const kinds = KINDS.filter((k) => !k.dach || r.dach || salary(k.key));
+  const chosen = await p.multiselect({
+    message: "Which kinds of jobs?",
+    options: kinds.map((k) => ({ value: k.key, label: k.label })),
+    initial: kinds.filter((k) => salary(k.key)).map((k) => k.key),
+    required: true,
+  });
+  const list = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
+  const en = list(await p.text({
+    message: "Job titles or topics, comma-separated",
+    initial: ownSearch ? titles("en").join(", ") : undefined,
+    placeholder: "Data Engineer, Backend, Python, Platform",
+  }));
+  const de = r.dach || (ownSearch && titles("de").length)
+    ? list(await p.text({ message: "The same in German, for German postings (optional)", initial: ownSearch ? titles("de").join(", ") || undefined : undefined, optional: true, placeholder: "Dateningenieur, Softwareentwicklung" }))
+    : [];
+
+  if (profile) {
+    p.section("Salary");
+    p.log("info", "Forms often ask for it. Leave one empty and the agent leaves that field for you.");
+    for (const k of KINDS) {
+      const value = chosen.includes(k.key)
+        ? await p.text({ message: `${k.label}, ${k.per}`, initial: salary(k.key) || undefined, placeholder: money(r, k.amount), optional: true })
+        : "";
+      profile.set(["application_details", "salary_expectation", k.key], value);
+    }
+    profile.save();
+  }
+
+  if (!ownSearch) cpSync(current, target);
+  const out = new YamlFile(target);
+  out.set(["titles", "en"], en);
   out.set(["titles", "de"], de);
   out.save();
   saveEnv(w, { AUTOPILOT_SEARCH: homePath(target, ctx.system.home) });
