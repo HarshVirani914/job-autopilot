@@ -338,7 +338,7 @@ export interface ReplyTracker {
 
 /** An employer reply that classify_replies has read. The mail's text is never kept. */
 export interface Reply {
-  /** The mail's id in Mailflare. */
+  /** The mail's id at its provider. */
   id: string;
   receivedAt: string;
   from: string;

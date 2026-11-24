@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Check the issue #3 prerequisites without printing any secret.
 //
-//   MAILFLARE_MCP_URL=… node scripts/check-prereqs.mjs --mailbox jobs@example.com [--own you@example.com]
+//   node scripts/check-prereqs.mjs --mailbox jobs@example.com [--own you@example.com]
 //
-// 1. Keychain holds job-autopilot.lisa, .mailflare and .vault.
+// The mailbox is the one the launcher picks (docs/setup/mail.md): AUTOPILOT_MAIL, else IMAP
+// when AUTOPILOT_IMAP_HOST is set, else Mailflare when MAILFLARE_MCP_URL is set, else none.
+// 1. Keychain holds job-autopilot.lisa, .vault and the mailbox's secret (.imap or .mailflare).
 // 2. application_details in the profile (AUTOPILOT_PROFILE, else the user data directory's) has no empty field.
-// 3. The Mailflare MCP key works, sees the account mailbox (and the user's own, once allowed), and is refused
+// 3. IMAP: the server takes the user name and password; no mail is opened.
+//    Mailflare: the MCP key works, sees the account mailbox (and the user's own, once allowed), and is refused
 //    for drafting, organising, send review and calendar tools (read and search only).
-// Plain Node 18+, no dependencies.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,6 +21,7 @@ const argMailbox = process.argv.indexOf("--mailbox");
 const MAILBOX = argMailbox > 0 ? process.argv[argMailbox + 1] : "";
 const argOwn = process.argv.indexOf("--own");
 const OWN = argOwn > 0 ? process.argv[argOwn + 1] : "";
+const PROVIDER = process.env.AUTOPILOT_MAIL || (process.env.AUTOPILOT_IMAP_HOST ? "imap" : MCP_URL ? "mailflare" : "none");
 
 let failures = 0;
 const ok = (msg) => console.log(`  ok    ${msg}`);
@@ -32,7 +35,7 @@ function keychain(service) {
 
 console.log("Keychain");
 const secrets = {};
-for (const name of ["lisa", "mailflare", "vault"]) {
+for (const name of ["lisa", "vault", ...(PROVIDER === "none" ? [] : [PROVIDER])]) {
   secrets[name] = keychain(`job-autopilot.${name}`);
   secrets[name] ? ok(`job-autopilot.${name} present`) : bad(`job-autopilot.${name} missing (bash scripts/keychain-setup.sh ${name})`);
 }
@@ -52,6 +55,27 @@ try {
   empty.length ? bad(`empty fields: ${empty.join(", ")}`) : ok("all fields filled");
 } catch (e) { bad(`cannot read ${PROFILE}: ${e.message}`); }
 
+if (PROVIDER === "none") console.log("Mailbox\n  none configured: no portal accounts are made and replies are not read (docs/setup/mail.md)");
+else if (PROVIDER === "imap") {
+  console.log(`IMAP mailbox (${process.env.AUTOPILOT_IMAP_USER ?? ""} at ${process.env.AUTOPILOT_IMAP_HOST ?? ""})`);
+  if (!MAILBOX) bad("skipped: pass --mailbox <the account address, such as you+jobs@gmail.com>");
+  else if (!secrets.imap) bad("skipped: no IMAP password in Keychain");
+  else {
+    const { ImapSource } = await import("../src/accounts/imap.ts");
+    const source = new ImapSource({
+      host: process.env.AUTOPILOT_IMAP_HOST ?? "",
+      port: Number(process.env.AUTOPILOT_IMAP_PORT || 993),
+      user: process.env.AUTOPILOT_IMAP_USER ?? "",
+      password: secrets.imap,
+    });
+    const now = new Date();
+    try {
+      // No sender is accepted, so the search runs but no mail is opened.
+      await source.find({ to: MAILBOX, since: new Date(now.getTime() - 86_400_000), until: now, from: () => false });
+      ok(`signed in and searched the inbox for mail to ${MAILBOX}`);
+    } catch (e) { bad(e.message); }
+  }
+} else {
 console.log(`Mailflare MCP key (${MCP_URL})`);
 if (!MCP_URL || !MAILBOX) bad("skipped: set MAILFLARE_MCP_URL and pass --mailbox <the account address>");
 else if (secrets.mailflare) {
@@ -107,6 +131,7 @@ else if (secrets.mailflare) {
     }
   } catch (e) { bad(`MCP call failed: ${e.message}`); }
 } else bad("skipped: no Mailflare key in Keychain");
+}
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll prerequisite checks passed.");
 process.exit(failures ? 1 : 0);

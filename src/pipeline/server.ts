@@ -362,7 +362,7 @@ export function createPipelineServer(
   answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
   staging: StagingConfig = defaultStagingConfig,
   applying: ApplyingConfig = defaultApplyingConfig,
-  // main.ts passes the vault, the browser proxy and Mailflare; without them every account tool is refused.
+  // main.ts passes the vault, the browser proxy and the mailbox; without them every account tool is refused.
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
   // Where the agent harness writes its logs and step screenshots; retention deletes them after 15 days.
   logsDir: string = defaultLogsDir,

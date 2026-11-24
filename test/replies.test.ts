@@ -391,12 +391,12 @@ describe("classify_replies", () => {
     assert.equal(trackerRow(run.resumes)?.status, "Interviewing");
   });
 
-  test("without a Mailflare configuration the call is refused", async (t) => {
+  test("without a mailbox the call is refused", async (t) => {
     await submittedJob(t, { MAILFLARE_MCP_URL: "", MAILFLARE_MCP_KEY: "" });
-    // The submitted job has a reply waiting, but there is no Mailflare to read it with.
+    // The submitted job has a reply waiting, but there is no mailbox to read it with.
     const res = await kit.h.call("classify_replies");
     assert.equal(res.isError, true);
-    assert.match(res.text, /Mailflare is not configured/);
+    assert.match(res.text, /No mailbox is configured: set the IMAP or Mailflare settings/);
   });
 
   test("it works outside the run window, where the run's own tools are refused", async (t) => {

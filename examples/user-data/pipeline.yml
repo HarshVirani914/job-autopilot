@@ -42,12 +42,14 @@ pacing:
   min_gap_seconds: 20
   max_gap_seconds: 60
 
-# The Mailflare addresses the agent creates ATS accounts with (Workday, SuccessFactors
-# and similar). reserve stays null until a portal blocks the first address and you
-# create a second mailbox (and allow it for the Mailflare key). CVs, letters and the
-# email field of application forms keep the profile's own address.
+# The addresses the agent creates ATS accounts with (Workday, SuccessFactors and
+# similar), in the mailbox the pipeline reads (docs/setup/mail.md): a plus address such
+# as you+jobs@gmail.com with IMAP, or a dedicated Mailflare address. reserve stays null
+# until a portal blocks the first address (another plus address, or a second Mailflare
+# mailbox allowed for its key). CVs, letters and the email field of application forms
+# keep the profile's own address.
 accounts:
-  address: jobs@example.com   # a mailbox the pipeline can read (Mailflare); "" makes no accounts
+  address: jobs@example.com   # an address in the mailbox the pipeline reads; "" makes no accounts
   reserve: null
 
 # Discovery rounds in one run (#87). Discovery stops as soon as batch_size jobs are

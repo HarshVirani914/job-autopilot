@@ -7,34 +7,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
+import { addresses, type Mail, type MailQuery, type MailSource } from "./mail.ts";
 import { AccountsError } from "./vault.ts";
-
-export interface Mail {
-  /** Stable across reads: the mailbox and Mailflare's id for the mail. */
-  id: string;
-  /** The sender's bare address, lower case. */
-  from: string;
-  /** ISO timestamp. */
-  receivedAt: string;
-  subject: string;
-  text: string;
-}
-
-export interface MailQuery {
-  /** The account address the mail was sent to. */
-  to: string;
-  since: Date;
-  until: Date;
-  /** Whether a sender's bare address (lower case) is the expected one. */
-  from: (address: string) => boolean;
-  /** Mail whose id this accepts is left unread: no body is opened for it. */
-  skip?: (id: string) => boolean;
-}
-
-/** Where verification mail is read from. */
-export interface MailSource {
-  find(query: MailQuery): Promise<Mail[]>;
-}
 
 const PAGE = 50;
 const MAX_PAGES = 4;
@@ -118,12 +92,4 @@ export class MailflareSource implements MailSource {
       await client.close().catch(() => undefined);
     }
   }
-}
-
-/** The bare addresses in a header value such as `Workday <no-reply@x.com>, b@y.com`, lower case. */
-export function addresses(value: string | null | undefined): string[] {
-  if (!value) return [];
-  // Display names are left out: only quoted text could hold an @, and it is skipped.
-  const unquoted = value.replace(/"[^"]*"/g, "");
-  return [...unquoted.matchAll(/[^\s<>,;"()]+@[^\s<>,;"()]+/g)].map((m) => m[0].toLowerCase());
 }

@@ -31,7 +31,7 @@ export function registerAccountTools(server: McpServer, store: RunStore, deps: A
     {
       title: "Account for this site",
       description:
-        "For the job you are applying to, read the candidate account for the site open in the browser (the page's host; it must be the job's own site). email is the address to sign in or sign up with: the dedicated Mailflare address, never the user's own. exists false means no account was created here yet: create one with this email and fill_password. exists true but the sign-in says there is no such account (a portal host shared by several employers, such as career55.sapsf.eu): register with the same email and fill_password; it is the same password. confirmed false means the site has not taken the password yet. After every sign-up or sign-in, tell the pipeline what the site said with account_outcome. The password is never shown; fill_password types it.",
+        "For the job you are applying to, read the candidate account for the site open in the browser (the page's host; it must be the job's own site). email is the address to sign in or sign up with: the account address, never the user's own. exists false means no account was created here yet: create one with this email and fill_password. exists true but the sign-in says there is no such account (a portal host shared by several employers, such as career55.sapsf.eu): register with the same email and fill_password; it is the same password. confirmed false means the site has not taken the password yet. After every sign-up or sign-in, tell the pipeline what the site said with account_outcome. The password is never shown; fill_password types it.",
       inputSchema: { agent, job_id: jobId },
       outputSchema: accountShape,
       annotations: { readOnlyHint: true },
@@ -72,7 +72,7 @@ export function registerAccountTools(server: McpServer, store: RunStore, deps: A
     {
       title: "Use the reserve address",
       description:
-        "Only when the site refuses the account address (blocked, or taken by an account you cannot use): move this site's account to the reserve Mailflare address with a new password, then sign up again with the email returned and fill_password. Refused when no reserve address is configured or the site already uses it: then flag the job with kind login.",
+        "Only when the site refuses the account address (blocked, or taken by an account you cannot use): move this site's account to the reserve address with a new password, then sign up again with the email returned and fill_password. Refused when no reserve address is configured or the site already uses it: then flag the job with kind login.",
       inputSchema: { agent, job_id: jobId },
       outputSchema: accountShape,
     },

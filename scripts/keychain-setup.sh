@@ -5,6 +5,7 @@
 #
 # Usage:
 #   bash scripts/keychain-setup.sh lisa        # paste the LISA API key at a hidden prompt
+#   bash scripts/keychain-setup.sh imap        # paste the IMAP (app) password at a hidden prompt
 #   bash scripts/keychain-setup.sh mailflare   # paste the Mailflare MCP key at a hidden prompt
 #   bash scripts/keychain-setup.sh vault       # generate a new age identity for the vault
 #   bash scripts/keychain-setup.sh guard       # generate the leak-check guard key, set it as the
@@ -18,6 +19,7 @@ set -euo pipefail
 ACCOUNT="$USER"
 SVC_LISA="job-autopilot.lisa"
 SVC_MAILFLARE="job-autopilot.mailflare"
+SVC_IMAP="job-autopilot.imap"
 SVC_VAULT="job-autopilot.vault"
 SVC_GUARD="job-autopilot.collection-guard"
 
@@ -41,6 +43,10 @@ store_pasted() { # service, label, what
 case "${1:-}" in
   lisa)
     store_pasted "$SVC_LISA" "job-autopilot LISA API key" "NEW LISA API key"
+    ;;
+  imap)
+    # Gmail and iCloud need an app password (2-Step Verification on); others take the account's.
+    store_pasted "$SVC_IMAP" "job-autopilot IMAP password (read-only use)" "IMAP password or app password"
     ;;
   mailflare)
     store_pasted "$SVC_MAILFLARE" "job-autopilot Mailflare MCP key (read-only, one mailbox)" "Mailflare MCP key"
@@ -78,12 +84,12 @@ case "${1:-}" in
     echo "Commit collection-guard.json; the Collect workflow checks with the same key."
     ;;
   status)
-    for s in "$SVC_LISA" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD"; do
+    for s in "$SVC_LISA" "$SVC_IMAP" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD"; do
       if exists "$s"; then echo "  $s: present"; else echo "  $s: MISSING"; fi
     done
     ;;
   *)
-    sed -n '6,12p' "$0" | sed 's/^# //'
+    sed -n '6,13p' "$0" | sed 's/^# //'
     exit 2
     ;;
 esac

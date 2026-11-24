@@ -64,10 +64,12 @@
 //   login typed). AUTOPILOT_LINKEDIN_BOARDS, AUTOPILOT_XING_BOARDS, AUTOPILOT_STEPSTONE_BOARDS
 //   and AUTOPILOT_INDEED_BOARDS replace a job board's origin in its search pages (the mock
 //   site's /boards/{site}).
-// MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY set the Mailflare MCP server get_verification
-//   reads the dedicated mailbox through. AUTOPILOT_{SYSTEM}_MAIL_FROM (a comma-separated
+// The mailbox get_verification and the reply tools read: AUTOPILOT_IMAP_HOST,
+//   AUTOPILOT_IMAP_PORT, AUTOPILOT_IMAP_USER and AUTOPILOT_IMAP_PASSWORD for IMAP, or
+//   MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY for Mailflare; AUTOPILOT_MAIL (imap, mailflare,
+//   none) chooses when both are set (src/accounts/mail.ts). AUTOPILOT_{SYSTEM}_MAIL_FROM (a comma-separated
 //   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
-//   The vault and Mailflare keys are removed from the environment once read, so no cv
+//   The vault key and the mail password or key are removed from the environment once read, so no cv
 //   command the server starts inherits them.
 // AUTOPILOT_LOGS sets the folder the agent harness writes its logs and step screenshots to
 //   (default: runs/logs); retention deletes files in it after 15 days.
@@ -93,7 +95,7 @@ import { PlaywrightTabs } from "../review/tabs.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { BrowserProxy } from "../accounts/browser-proxy.ts";
-import { MailflareSource } from "../accounts/mailflare.ts";
+import { mailSourceFromEnv } from "../accounts/mail.ts";
 import { Vault } from "../accounts/vault.ts";
 
 import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
@@ -160,10 +162,8 @@ if (env["AUTOPILOT_KEEP_AWAKE"] === "1") watchAwake(store, Number(env["AUTOPILOT
 // Every run that ends (finished or stopped, for any reason) leaves its summary file (#25).
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => lisa?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
-const mailflareUrl = env["MAILFLARE_MCP_URL"];
-const mailflareKey = env["MAILFLARE_MCP_KEY"];
+const mail = mailSourceFromEnv(env);
 delete env["AUTOPILOT_VAULT_KEY"];
-delete env["MAILFLARE_MCP_KEY"];
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 
 /** The review UI's ports: the one AUTOPILOT_REVIEW_URL names and, on-demand, the port it is bound to behind it. */
@@ -245,7 +245,7 @@ const makeServer =() => createPipelineServer(store, {
 }, {
   vault,
   browser,
-  mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
+  mail: mail.source,
   mailFrom: mailSenders(env),
 }, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, chat, processState);
 

@@ -659,7 +659,7 @@ Siemens and Mercedes on 2026-11-23) drops the entry so the agent registers again
 confirmed one the agent resets the password through the site's forgot-password mail
 (`fill_password` with `new_password`), and flags the job only when that fails too.
 `fill_password` empties the field before typing and types for one call at a time.
-The server removes the vault and Mailflare keys from its environment once read, and no
+The server removes the vault key and the mail password or key from its environment once read, and no
 tool result or log line holds a password.
 
 **The browser proxy.** Playwright's page snapshots show the value of every text field,
@@ -697,8 +697,12 @@ to the server only. Not covered: a password a page prints to the console as an e
 - **Tabs.** `browser_close` is not the agent's (it closes every tab, those left for the user
   included), nor are tabs in an isolated context.
 
-**Verification mail** is read through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
-`MAILFLARE_MCP_KEY`), with a key limited to the dedicated mailbox and to reading. Only
+**Verification mail** is read from the account mailbox (`src/accounts/mail.ts`,
+[`docs/setup/mail.md`](docs/setup/mail.md)): over IMAP (`AUTOPILOT_IMAP_HOST`,
+`AUTOPILOT_IMAP_USER`, the password from the Keychain; the mailbox opened read-only, the
+server asked only for mail to the account address, such as a plus address
+`you+jobs@gmail.com`), or through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
+`MAILFLARE_MCP_KEY`, with a key limited to the dedicated mailbox and to reading). Only
 the metadata of recent mail is listed (inbox and spam); a body is opened only for mail
 to the site's account address, inside the window, from a sender in the runbook's
 `mail_from` (addresses or `@domain`, subdomains included; `AUTOPILOT_{SYSTEM}_MAIL_FROM`
@@ -1199,6 +1203,9 @@ site's records and the pipeline state; `acceptance-down` stops its processes. Se
   `@vitejs/plugin-react` (MIT License) and TypeScript (Apache License 2.0). All are
   dependencies of `web/` only; the font is bundled, so the page loads nothing from
   elsewhere.
+
+- The IMAP mailbox is read with [imapflow](https://github.com/postalsys/imapflow) (MIT
+  License, Copyright (c) Postal Systems OÜ); used as a dependency, no code copied.
 
 - The vault is encrypted with [age-encryption](https://github.com/FiloSottile/typage)
   (typage), BSD 3-Clause License, Copyright 2023 The age Authors; used as a dependency,
