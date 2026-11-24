@@ -27,6 +27,7 @@ function scripted(answers: Answer[]) {
   const asked: string[] = [];
   const notes: string[] = [];
   const logs: string[] = [];
+  const placeholders: string[] = [];
   const next = (message: string) => {
     asked.push(message);
     const a = answers.shift();
@@ -40,7 +41,9 @@ function scripted(answers: Answer[]) {
     note: (m, t) => void notes.push(`${t ?? ""}: ${m}`),
     log: (k, m) => void logs.push(`${k}: ${m}`),
     step: () => {},
+    section: () => {},
     text: async (o) => {
+      if (o.placeholder) placeholders.push(`${o.message}: ${o.placeholder}`);
       const v = String(next(o.message));
       const error = v ? o.validate?.(v) : o.optional ? undefined : "Required.";
       assert.equal(error, undefined, `${o.message}: ${v} was refused: ${error}`);
@@ -52,7 +55,11 @@ function scripted(answers: Answer[]) {
       assert.ok(o.options.some((x) => x.value === v), `${o.message}: no option ${v} in ${o.options.map((x) => x.value).join(", ")}`);
       return v as never;
     },
-    multiselect: async (o) => next(o.message) as never,
+    multiselect: async (o) => {
+      const v = next(o.message) as string[];
+      for (const x of v) assert.ok(o.options.some((y) => y.value === x), `${o.message}: no option ${x} in ${o.options.map((y) => y.value).join(", ")}`);
+      return v as never;
+    },
     confirm: async (o) => Boolean(next(o.message)),
     spin: async (_m, work, done) => {
       const r = await work();
@@ -60,7 +67,7 @@ function scripted(answers: Answer[]) {
       return r;
     },
   };
-  return { prompter, asked, notes, logs, left: () => answers.length };
+  return { prompter, asked, notes, logs, placeholders, left: () => answers.length };
 }
 
 interface FakeOptions {
@@ -129,25 +136,25 @@ const FIRST_RUN: Answer[] = [
   [/Folder for your data/, "~/jobs-data"],
   // About you
   [/Full name/, "Mira Beispiel"],
-  [/Email for applications/, "mira@example.org"],
+  [/Country you live in/, "Germany"],
+  [/City/, "Berlin"],
+  [/Email/, "mira@example.org"],
   [/Phone/, "+49 170 1234567"],
-  [/City you live in/, "Berlin"],
-  [/Country/, "Germany"],
+  [/LinkedIn/, "https://www.linkedin.com/in/mira-b"],
+  [/GitHub or portfolio/, ""],
+  [/postal address, nationality and date of birth/, "now"],
   [/Street/, "Hauptstraße 5"],
   [/Postal code/, "10115"],
   [/Nationality/, "German"],
-  [/Salary expectation, werkstudent/, "18 €/h"],
-  [/Salary expectation, internship/, ""],
-  [/Salary expectation, full-time/, "60000 € a year"],
   [/Date of birth/, ""],
-  [/LinkedIn/, "https://www.linkedin.com/in/mira-b"],
-  [/GitHub/, ""],
   // CV
   [/How do you want to fill them/, "self"],
-  // Search
-  [/Jobs are found by title/, "own"],
+  // What you are looking for
+  [/Which kinds of jobs/, ["full_time", "werkstudent"]],
   [/Job titles or topics/, "Data Engineer, Backend"],
-  [/German titles/, "Dateningenieur"],
+  [/The same in German/, "Dateningenieur"],
+  [/Full-time, a year/, "60000 € a year"],
+  [/Working student \(Werkstudent\), an hour/, "18 €/h"],
   // Mailbox
   [/Which mailbox/, "imap"],
   [/Which provider/, "gmail"],
@@ -213,6 +220,40 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   assert.ok(p.logs.includes("outro: Setup done."), p.logs.join("\n"));
 });
 
+test("outside Germany: no working-student or German questions, local currency and dial code, and a note that discovery searches Germany", async () => {
+  const { root, home } = scratchRepo();
+  const mac = fakeMac(home);
+  await runInit(loadContext(root, mac.system, {}), scripted([[/Where should your profile/, "new"], [/Folder for your data/, "~/d"]]).prompter, {}, "data");
+  const you = scripted([
+    [/Full name/, "Arjun Rao"],
+    [/Country you live in/, "India"],
+    [/City/, "Pune"],
+    [/Email/, "arjun@example.org"],
+    [/Phone/, "+91 98000 00000"],
+    [/LinkedIn/, ""],
+    [/GitHub or portfolio/, ""],
+    [/postal address, nationality and date of birth/, "skip"],
+  ]);
+  await runInit(loadContext(root, mac.system, {}), you.prompter, {}, "you");
+  assert.equal(you.left(), 0);
+  assert.ok(you.notes.some((n) => /^Heads up: .*searches Germany today[\s\S]*Jobs in India are not found yet/.test(n)), you.notes.join("\n"));
+  assert.ok(you.placeholders.includes("Phone: +91 ..."));
+  const look = scripted([
+    [/Which kinds of jobs/, ["full_time"]],
+    [/Job titles or topics/, "Backend Engineer"],
+    [/Full-time, a year/, ""],
+  ]);
+  await runInit(loadContext(root, mac.system, {}), look.prompter, {}, "search");
+  assert.equal(look.left(), 0, "no German titles asked");
+  assert.ok(look.placeholders.includes("Full-time, a year: ₹60000"));
+  const ctx = loadContext(root, mac.system, {});
+  const profile = parse(readFileSync(ctx.paths.profilePath, "utf8"));
+  assert.deepEqual(profile.application_details.address, { street: "", postal_code: "", city: "Pune", country: "India" }, "nothing of the example person is left");
+  assert.equal(profile.application_details.nationality, "");
+  assert.deepEqual(profile.application_details.salary_expectation, { werkstudent: "", internship: "", full_time: "" });
+  assert.deepEqual(parse(readFileSync(join(ctx.paths.dataDir, "search.yml"), "utf8")).titles, { en: ["Backend Engineer"], de: [] });
+});
+
 test("a second run keeps every answer when the user keeps them", async () => {
   const { root, home } = scratchRepo();
   const mac = fakeMac(home);
@@ -220,9 +261,9 @@ test("a second run keeps every answer when the user keeps them", async () => {
   const envBefore = readFileSync(join(root, "autopilot.env"), "utf8");
   const p = scripted([
     [/Your data is in ~\/jobs-data/, "keep"],
-    [/Your details are set \(Mira Beispiel/, "keep"],
+    [/Your details are set \(Mira Beispiel, Berlin, Germany/, "keep"],
     [/How do you want to fill them/, "later"],
-    [/The titles now: Data Engineer, Backend/, "keep"],
+    [/You look for Data Engineer, Backend; salary: full-time 60000 € a year, working student/, "keep"],
     [/Which mailbox/, "imap"],
     [/Which provider/, "gmail"],
     [/Your Gmail address/, "mira.b@gmail.com"],
