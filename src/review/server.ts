@@ -152,7 +152,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "POST" && job?.[2] === "remove") {
       const cfg = opts.morning;
       const skip = cfg?.resumesDir
-        ? (folder: string) => setStatus({ resumesDir: cfg.resumesDir as string, node: cfg.node, timeoutMs: cfg.timeoutMs }, folder, "Skipped")
+        ? (folder: string) => setStatus({ resumesDir: cfg.resumesDir as string }, folder, "Skipped")
         : null;
       return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
     }
