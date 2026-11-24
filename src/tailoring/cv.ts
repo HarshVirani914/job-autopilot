@@ -1,10 +1,12 @@
-// Runs the Resumes/cv scripts as a black box (spec, "Seam 2"): `node cv/{command}.mjs
-// applications/{app}` from the Resumes root, and reports the exit code, what the script
-// printed and the files in the application folder it wrote.
+// Runs the CV commands as a black box (spec, "Seam 2"; ADR 0001): `node src/cv/main.ts
+// {command} applications/{app}` in the user data directory, and reports the exit code,
+// what the command printed and the files in the application folder it wrote. A
+// subprocess, so a build that hangs (it starts Chromium) can be killed on its timeout.
 
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const CV_COMMANDS = ["fit", "select", "check-truth", "build", "ats-check"] as const;
 export type CvCommand = (typeof CV_COMMANDS)[number];
@@ -13,7 +15,7 @@ export type CvCommand = (typeof CV_COMMANDS)[number];
 const MAX_OUTPUT = 20_000;
 
 export interface CvFile {
-  /** Relative to the Resumes root, for example applications/Acme_AIIntern/cv.pdf. */
+  /** Relative to the data directory, for example applications/Acme_AIIntern/cv.pdf. */
   path: string;
   bytes: number;
   /** Whether this run created or rewrote the file. */
@@ -33,17 +35,23 @@ export interface CvResult {
 }
 
 export interface CvRunner {
+  /** The user data directory. */
   resumesDir: string;
-  /** The Node binary that runs the scripts. */
+  /** The Node binary that runs the commands. */
   node: string;
+  /** The CV program (default src/cv/main.ts; tests use a fake with its command line). */
+  cvScript: string;
   timeoutMs: number;
 }
+
+/** The repository's own CV program. */
+export const CV_SCRIPT = fileURLToPath(new URL("../cv/main.ts", import.meta.url));
 
 export async function runCv(runner: CvRunner, command: CvCommand, app: string): Promise<CvResult> {
   const rel = join("applications", app);
   const appDir = join(runner.resumesDir, rel);
   const before = snapshot(appDir);
-  const args = [join("cv", `${command}.mjs`), rel, ...(command === "check-truth" ? ["--json"] : [])];
+  const args = [runner.cvScript, command, rel, ...(command === "check-truth" ? ["--json"] : [])];
   const { exitCode, stdout, stderr } = await exec(runner, args);
   const files = [...snapshot(appDir)].map(([name, now]) => {
     const was = before.get(name);
@@ -62,7 +70,8 @@ export async function runCv(runner: CvRunner, command: CvCommand, app: string): 
 
 function exec(runner: CvRunner, args: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    const child = spawn(runner.node, args, { cwd: runner.resumesDir, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const env = { ...process.env, AUTOPILOT_DATA: runner.resumesDir, AUTOPILOT_RESUMES: runner.resumesDir };
+    const child = spawn(runner.node, args, { cwd: runner.resumesDir, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));

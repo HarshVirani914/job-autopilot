@@ -1,0 +1,12 @@
+display:
+  name: { en: "Price Watch", de: "Price Watch" }
+  subtitle: { en: "Side project · 2024", de: "Eigenes Projekt · 2024" }
+  tech: "React, TypeScript, Next.js"
+
+bullets:
+  - id: pricewatch-app
+    angles: [full-stack]
+    en: "Built a React, TypeScript and Next.js web app that tracks second-hand bike prices and alerts about 30 users when one drops below their price."
+    de: "Eine Web-App mit React, TypeScript und Next.js gebaut, die Gebrauchtradpreise verfolgt und etwa 30 Nutzer benachrichtigt, wenn einer unter ihren Preis fällt."
+    sources: ["stories/price-watch.yml#what_i_did"]
+    approved: true

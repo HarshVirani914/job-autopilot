@@ -17,6 +17,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The CV build prints PDFs with Chromium; ats-check reads them back with poppler.
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y poppler-utils
       - run: npm run typecheck
       - run: npm run test:ci
       # The review UI's web app (web/): its own dependencies, type check and build.

@@ -1,0 +1,10 @@
+id: price-watch
+kind: project
+for_whom: "Side project"
+dates: "2024-05 to 2024-08"
+what_i_did: >
+  Built a web app in React, TypeScript and Next.js that tracks prices of second-hand
+  bikes and sends an alert when one drops below a set price. About 30 friends used it.
+numbers:
+  - "about 30 users"
+confirmed: true

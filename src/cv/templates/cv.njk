@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="{{ meta.lang }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ contact.name }} — CV — {{ meta.company }}</title>
+  <style>{{ css | safe }}</style>
+</head>
+<body data-template="{{ meta.template }}" data-lang="{{ meta.lang }}" data-pages="{{ meta.pages }}">
+  <div class="page-bg"></div>
+  <table class="sheet">
+    <thead class="sheet-toppad"><tr><td></td></tr></thead>
+    <tbody class="sheet-rows">
+      <tr><td class="sheet-cell">
+  {% include "partials/sidebar-cv.njk" %}
+  <main>
+    {% include "partials/header.njk" %}
+
+    <section class="summary">
+      <h2 class="section-label">{{ L.SUMMARY }}</h2>
+      <p>{{ summary }}</p>
+    </section>
+
+    {% if experience.length %}
+    <section class="experience">
+      <h2 class="section-label">{{ L.EXPERIENCE }}</h2>
+      {% include "partials/experience.njk" %}
+    </section>
+    {% endif %}
+
+    {% if thesis and thesis.bullets.length %}
+    <section class="thesis">
+      <h2 class="section-label">{{ L.THESIS }}</h2>
+      {% include "partials/thesis.njk" %}
+    </section>
+    {% endif %}
+
+    {% if projects.length %}
+    <section class="projects">
+      <h2 class="section-label">{{ projects_heading or L.PROJECTS }}</h2>
+      {% include "partials/projects.njk" %}
+    </section>
+    {% endif %}
+
+    {% if research.length and ("research" in sidebar.show) %}
+    <section class="research">
+      <h2 class="section-label">{{ L.RESEARCH }}</h2>
+      {% include "partials/research.njk" %}
+    </section>
+    {% endif %}
+  </main>
+      </td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{# Flat pill cloud. Caller sets `pillgroups` (list of { group, items }) before
+   including this partial. Group names are authoring structure only, not rendered. #}
+<div class="pills">
+  {% for g in pillgroups %}{% for item in g.items %}<span class="pill">{{ item }}</span>{% endfor %}{% endfor %}
+</div>

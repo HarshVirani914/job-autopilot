@@ -1,0 +1,47 @@
+<aside class="sidebar">
+  {% if contact.photo %}<img class="photo" src="{{ contact.photo }}" alt="{{ contact.photo_alt }}">{% endif %}
+
+  <div class="side-block">
+    <h3 class="side-label">{{ L.CONTACT }}</h3>
+    <ul class="contact-list">
+      <li>{{ contact.name }}</li>
+      {% if contact.location %}<li>{{ contact.location }}</li>{% endif %}
+      {% if contact.email %}<li><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></li>{% endif %}
+      {% if contact.phone %}<li>{{ contact.phone }}</li>{% endif %}
+      {% if contact.linkedin %}<li><a href="{{ contact.linkedin_url }}">linkedin.com/in/{{ contact.linkedin }}</a></li>{% endif %}
+      {% if contact.github %}<li><a href="{{ contact.github_url }}">github.com/{{ contact.github }}</a></li>{% endif %}
+    </ul>
+  </div>
+
+  {% if sidebar_bewerbung.length %}
+  <div class="side-block">
+    <h3 class="side-label">{{ L.APPLICATION }}</h3>
+    <ul class="plain-list">
+      {% for line in sidebar_bewerbung %}<li>{{ line }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if education.length %}
+  <div class="side-block">
+    <h3 class="side-label">{{ L.EDUCATION }}</h3>
+    <div class="edu-item">
+      <div class="edu-degree">{{ education[0].degree }}</div>
+      <div class="edu-inst">{{ education[0].institution }}</div>
+      <div class="edu-meta">
+        {%- if education[0].end_date %}{{ education[0].start_date | date }} – {{ education[0].end_date | date }}
+        {%- else %}{{ L.since }} {{ education[0].start_date | date }}{% endif -%}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if languages.length %}
+  <div class="side-block">
+    <h3 class="side-label">{{ L.LANGUAGES }}</h3>
+    <ul class="plain-list">
+      {% for l in languages %}<li><span class="lang-name">{{ l.language }}</span> — <span class="lang-lvl">{{ l.display }}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</aside>

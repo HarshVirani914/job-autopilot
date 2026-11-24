@@ -26,7 +26,8 @@
 //   point them at fixtures). AUTOPILOT_BUNDESAGENTUR_API sets the Jobsuche service base.
 // AUTOPILOT_RESUMES overrides AUTOPILOT_DATA (its older name); tailoring runs the cv/
 //   scripts in it and writes its applications/ and library/provisional.yml.
-// AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
+// AUTOPILOT_CV_TIMEOUT_MS sets how long one CV command may run (default: 300000), and
+//   AUTOPILOT_CV_SCRIPT the CV program (default: src/cv/main.ts; tests use a fake).
 // AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: documents.yml),
 //   AUTOPILOT_DOCUMENTS the curated documents folder (default: documents) and
 //   AUTOPILOT_STAGING the folder each job's uploads are staged in (default: runs/staging).
@@ -224,6 +225,7 @@ const makeServer =() => createPipelineServer(store, {
 }, {
   ...defaultTailoringConfig,
   resumesDir: data.dataDir,
+  ...(env["AUTOPILOT_CV_SCRIPT"] ? { cvScript: env["AUTOPILOT_CV_SCRIPT"] } : {}),
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
 }, {

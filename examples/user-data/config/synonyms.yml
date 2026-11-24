@@ -1,0 +1,14 @@
+# Synonym groups. Used two ways:
+#   1. JD matching: a JD term matches a library item or a skill when both fall in the
+#      same group.
+#   2. Allowed edits: a CV item may swap a term for another in the same group to mirror
+#      the JD's wording. Nothing else may be reworded.
+# The first entry is the canonical form. Matching is case-insensitive. Keep groups to
+# true synonyms: a group here licenses a swap.
+groups:
+  - [llm, large language model, large language models, sprachmodell, sprachmodelle]
+  - [rag, retrieval-augmented generation, retrieval augmented generation]
+  - [rest apis, rest api, rest]
+  - [next.js, nextjs]
+  - [postgresql, postgres]
+  - [tests, testing, test set, testsatz]

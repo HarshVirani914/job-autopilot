@@ -1,0 +1,64 @@
+/* Design tokens — one custom property per decision.
+   Values from the extracted resumeTheme (ref: Prit Dhanani CV). */
+:root {
+  --sidebar-w: 27%;
+  --sidebar-pad: 16px;
+  --main-pad-y: 20mm;
+  --main-pad-x: 16mm;
+  --page-pad-top: 10mm;
+  /* top gap on .sidebar / main (ref CV ~9mm) */
+  --sidebar-rule-w: 0.75pt;
+
+  /* colours — exact values from the Prit Dhanani reference CV */
+  --accent: #4E46DD;
+  /* ai-ml default — reference purple */
+  --accent-soft: #E7E6EF;
+  --page-bg: #FCFBF9;
+  /* main content */
+  --surface: #FCFBF9;
+  --sidebar-bg: #F7F5F0;
+  --ink: #303030;
+  /* textPrimary */
+  --ink-soft: #555555;
+  /* textSecondary */
+  --ink-faint: #888888;
+  /* textMuted */
+  --rule: #E5E4E0;
+  /* divider + sidebar section-title separator */
+  --sidebar-rule: #E5E4E0;
+  --pill-bg: #E7E6EF;
+  --pill-ink: #4E46DD;
+
+  /* type scale */
+  --font-sans: "Figtree", ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --fs-name: 30px;
+  --fs-headline: 15px;
+  /* subtitle */
+  --fs-heading: 16px;
+  /* entry / project heading */
+  --fs-section: 10px;
+  /* section + sidebar labels */
+  --fs-body: 10.5px;
+  --fs-small: 9px;
+  /* metadata */
+  --fs-side: 9.5px;
+  --fs-side-label: 10px;
+
+  --lh-body: 1.45;
+
+  /* spacing scale */
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --sp-xl: 24px;
+  --sp-xxl: 32px;
+  --space-entry: 12px;
+  --space-block: 24px;
+
+  --radius-tag: 6px;
+}
+
+/* full-stack shares the reference purple accent — no per-template override */

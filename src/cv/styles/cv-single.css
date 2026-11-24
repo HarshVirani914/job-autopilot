@@ -1,0 +1,49 @@
+/* Single-column CV. Loaded after cv.css, so entry / project / list styles are
+   shared; this file only sets the one-column page and the header. */
+
+@page { size: A4; margin: 14mm 16mm 14mm 16mm; }
+.page-bg { display: none; }
+
+/* one colour for page and margins: white (body is cream in the sidebar layout) */
+body[data-layout="single"] { background: #fff; }
+main.single { margin: 0; padding: 0; }
+
+.single-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-lg);
+  margin-bottom: var(--sp-lg);
+}
+.single-header .photo {
+  width: 26mm; height: 26mm; margin: 0; flex: none;
+  /* thin ring so the circle's edge shows where the photo background is near-white */
+  box-shadow: 0 0 0 0.8pt var(--rule);
+}
+.contact-line { margin-top: var(--sp-sm); font-size: var(--fs-small); color: var(--ink-soft); }
+.contact-line span:not(:last-child)::after { content: " · "; color: var(--ink-faint); }
+.contact-line a { color: var(--ink-soft); }
+.contact-line span { white-space: nowrap; }
+
+.single section { margin-bottom: var(--sp-lg); }
+.modules { font-size: var(--fs-small); color: var(--ink-faint); margin-top: 2px; }
+.skill-row { margin-bottom: 2px; color: var(--ink-soft); }
+.skill-group { color: var(--ink); font-weight: 600; }
+
+.extras .extra { margin-bottom: var(--sp-md); }
+.extras p, .extras li { color: var(--ink-soft); }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { margin-bottom: 2px; }
+
+/* Browser view: @page margins only apply in print, so show the CV as an A4 sheet with
+   the same padding. Without this the content runs edge to edge and the photo is cut. */
+@media screen {
+  html { background: #e8e8e6; }
+  body[data-layout="single"] { background: #e8e8e6; padding: 24px 0; }
+  main.single {
+    width: 210mm; max-width: calc(100% - 32px);
+    margin: 0 auto; padding: 14mm 16mm;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  }
+}

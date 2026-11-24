@@ -13,12 +13,25 @@
 //   node src/cv/main.ts provisional approve <id> [--en "edited text"] [--de "edited text"]
 //   node src/cv/main.ts provisional reject <id>
 //
+// Tailoring one application ({app} = applications/{Company}_{Role}, relative to the data
+// directory), in this order:
+//   node src/cv/main.ts fit {app}                  hard filters and must-haves -> fit.md, a proposed verdict
+//   node src/cv/main.ts select {app}               rule-based selection -> cv.content.yml, cover-letter.content.yml, decisions.md
+//   node src/cv/main.ts check-truth {app} [--json] fails on anything the fact base does not back
+//   node src/cv/main.ts build {app}                cv.html/pdf and cover-letter.html/pdf (Chromium)
+//   node src/cv/main.ts ats-check {app}            the PDFs read back in order (needs poppler)
+//
 // A command prints what it did and exits 0, or prints "✗ <reason>" to stderr and exits 1.
 
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { dataPaths } from "../config/data-dir.ts";
+import { atsCheckCommand, buildCommand } from "./build.ts";
+import { checkTruthCommand } from "./check-truth.ts";
+import { CvData } from "./data.ts";
+import { fitCommand } from "./fit.ts";
 import { loadProvisional, promote, reject } from "./provisional.ts";
+import { selectCommand } from "./select.ts";
 import {
   archiveApplications, CHANNELS, deleteApplications, oneEntry, readTracker, TRACKER_STATUSES,
   trackerYml, upsertEntry, writeTracker, type Channel, type TrackerEntry, type TrackerStatus,
@@ -158,7 +171,42 @@ export function provisional(dataDir: string, args: string[]): string {
   }
 }
 
-const COMMANDS: Record<string, (dataDir: string, args: string[]) => string> = { tracker, provisional };
+type Outcome = { ok: boolean; out: string };
+type Command = (dataDir: string, args: string[]) => Outcome | Promise<Outcome>;
+
+/** The application folder a command names: relative to the data directory, or absolute. */
+function application(dataDir: string, args: string[]): { appDir: string; app: string; data: CvData } {
+  const arg = args.find((a) => !a.startsWith("--"));
+  if (!arg) throw new Error("name the application folder, for example applications/Acme_AIIntern");
+  return { appDir: resolve(dataDir, arg), app: arg, data: new CvData(dataDir) };
+}
+
+const passed = (out: string): Outcome => ({ ok: true, out });
+
+const COMMANDS: Record<string, Command> = {
+  tracker: (dataDir, args) => passed(tracker(dataDir, args)),
+  provisional: (dataDir, args) => passed(provisional(dataDir, args)),
+  fit: (dataDir, args) => {
+    const { data, appDir, app } = application(dataDir, args);
+    return passed(fitCommand(data, appDir, app));
+  },
+  select: (dataDir, args) => {
+    const { data, appDir } = application(dataDir, args);
+    return passed(selectCommand(data, appDir));
+  },
+  "check-truth": (dataDir, args) => {
+    const { data, appDir } = application(dataDir, args);
+    return checkTruthCommand(data, appDir, args.includes("--json"));
+  },
+  build: async (dataDir, args) => {
+    const { data, appDir, app } = application(dataDir, args);
+    return passed(await buildCommand(data, appDir, app));
+  },
+  "ats-check": (dataDir, args) => {
+    const { data, appDir } = application(dataDir, args);
+    return atsCheckCommand(data, appDir);
+  },
+};
 
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2);
@@ -168,9 +216,15 @@ if (import.meta.main) {
     process.exit(command ? 1 : 0);
   }
   try {
-    console.log(run(dataPaths(process.env).dataDir, args));
+    const { ok, out } = await run(dataPaths(process.env).dataDir, args);
+    if (ok) console.log(out);
+    else {
+      // check-truth --json prints its report on stdout either way, for the pipeline.
+      (args.includes("--json") ? console.log : console.error)(out);
+      process.exitCode = 1;
+    }
   } catch (err) {
     console.error(`✗ ${(err as Error).message}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }

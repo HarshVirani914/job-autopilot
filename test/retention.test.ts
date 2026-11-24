@@ -222,7 +222,7 @@ describe("run_retention", () => {
     assert.ok(run.unselected.length > 0, "jobs below the batch were not selected");
     const titled = async (): Promise<Map<string, string | null>> =>
       new Map(((await kit.ok("get_status"))["jobs"] as { id: string; title: string | null }[]).map((j) => [j.id, j.title]));
-    const applicationsFolder = (): string[] => readdirSync(join(run.resumes, "applications")).filter((f) => !f.startsWith("tracker."));
+    const applicationsFolder = (): string[] => readdirSync(join(run.resumes, "applications")).filter((f) => !/^tracker\./i.test(f));
     const before = applicationsFolder();
     assert.equal(before.length, 3, "two drafted applications and the failed draft");
 
