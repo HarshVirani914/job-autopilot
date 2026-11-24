@@ -5,6 +5,7 @@
 // looked at nor touched.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
@@ -20,7 +21,8 @@ import { tempDir } from "./applying-kit.ts";
 import { DiscoveryKit } from "./discovery-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
 
-const PASSWORD = "Abcdefgh23456789Jkmnpqr!";
+// Made at run time, so no password-like literal sits in the repository (GitGuardian).
+const PASSWORD = `test-${randomBytes(10).toString("hex")}`;
 const LINKEDIN = "https://www.linkedin.com/jobs/view/4002/";
 const PORTAL = "https://careers.example.com/apply";
 
