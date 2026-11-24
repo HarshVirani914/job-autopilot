@@ -15,7 +15,7 @@ that version: `website/docs/...` is its published documentation, the rest is its
 1. `scripts/autopilot.sh up` runs `node src/hermes/main.ts install --home ~/.hermes
    --profile job-autopilot` once the pipeline, the browser and the review UI answer.
 2. It writes `~/.hermes/profiles/job-autopilot/config.yaml`, `SOUL.md` and `.env`, and
-   nothing else in the Hermes home: Harsh's own default profile is left alone. Edits made
+   nothing else in the Hermes home: The user's own default profile is left alone. Edits made
    from Hermes.app to the job profile are lost at the next `up`; change the generator
    instead. The acceptance run writes a second profile, `job-autopilot-acceptance`.
 3. `scripts/autopilot.sh run live|dry` starts `hermes -p job-autopilot chat -Q -s
@@ -124,7 +124,7 @@ The launcher sets `AUTOPILOT_PIPELINE_MCP_URL`, `PLAYWRIGHT_MCP_URL` and
 
 ## Needs-you chat message (#24)
 
-When a job needs Harsh while the run window is not open, the pipeline server posts a
+When a job needs the user while the run window is not open, the pipeline server posts a
 message with the reason, where the browser is and the review link (`src/review/notify.ts`).
 Hermes 0.23.1 has one supported way for another process to post a message:
 `hermes send --to <platform[:chat]>` (`hermes_cli`, `tools/send_message_tool.py`), which
@@ -183,7 +183,7 @@ resume a stopped run. The button refuses while that Hermes is still running, so 
 review UI never starts two.
 
 With `AUTOPILOT_AUTO_APPLY=1` (the launcher's default, #104) the review UI also starts
-Hermes this way by itself when a job Harsh handed back waits and no agent will take it:
+Hermes this way by itself when a job the user handed back waits and no agent will take it:
 an apply-only run after the run ended, a resume for a stopped run, or a message to carry
 on with a running run in phase applying that has not moved for 10 minutes. Once per
 hand-back at most.

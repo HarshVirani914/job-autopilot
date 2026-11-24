@@ -1,4 +1,4 @@
-// The Mac launcher (scripts/autopilot.sh) driven as Harsh runs it, with stand-ins for
+// The Mac launcher (scripts/autopilot.sh) driven as the user runs it, with stand-ins for
 // `security`, `node`, `hermes`, `curl` and `caffeinate` on PATH. The `node` stand-in
 // records each process the launcher starts (its arguments and its AUTOPILOT_*, MAILFLARE_*,
 // MOCK_* and PLAYWRIGHT_* environment) and then stays up like a server, so the tests check
@@ -88,7 +88,7 @@ function launch(s: Setup, args: string[], env: Record<string, string> = {}) {
     env: {
       PATH: `${s.stubs}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
       HOME: s.tmp,
-      USER: "harsh",
+      USER: "alex",
       REAL_NODE: process.execPath,
       AUTOPILOT_DATA: s.data,
       NODE_LOG: join(s.tmp, "node.log"),
@@ -189,7 +189,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(review.env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:6090");
     assert.equal(review.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(review.env["AUTOPILOT_NOVNC_URL"], "");
-    // The Vault page reads the key from the Keychain when Harsh opens it; the review never gets it at start.
+    // The Vault page reads the key from the Keychain when the user opens it; the review never gets it at start.
     assert.equal(review.env["AUTOPILOT_VAULT"], join(s.repo, "runs/vault.age"));
     assert.equal(review.env["AUTOPILOT_VAULT_KEYCHAIN"], "1");
     assert.equal(review.env["AUTOPILOT_VAULT_KEY"], undefined);
@@ -302,6 +302,36 @@ test("up keeps the Mac awake until --until, rolling over to the next day", () =>
     launch(s, ["down"]);
     const bad = launch(s, ["up", "--no-fetch", "--until", "7am"]);
     assert.notEqual(bad.status, 0);
+  } finally {
+    cleanup(s);
+  }
+});
+
+test("autopilot.env supplies the settings the environment leaves unset, and the environment wins", () => {
+  const s = setup();
+  try {
+    writeFileSync(
+      join(s.repo, "autopilot.env"),
+      `# settings\n\nAUTOPILOT_DATA=${s.data}\nMAILFLARE_MCP_URL=https://mail.example.test/mcp\nAUTOPILOT_LISA_API=https://llm.example.test/api\n`,
+    );
+    const fromFile = launch(s, ["up", "--no-fetch"], { AUTOPILOT_DATA: "", AUTOPILOT_CLOCK: "21:30:00" });
+    assert.equal(fromFile.status, 0, fromFile.output);
+    let pipeline = started(fromFile.node, "src/pipeline/main.ts");
+    assert.equal(pipeline.env["AUTOPILOT_DATA"], s.data);
+    assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "https://mail.example.test/mcp");
+    assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://llm.example.test/api");
+    launch(s, ["down"]);
+
+    const set = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", MAILFLARE_MCP_URL: "https://other.example.test/mcp" });
+    assert.equal(set.status, 0, set.output);
+    pipeline = started(set.node, "src/pipeline/main.ts");
+    assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "https://other.example.test/mcp", "the environment wins");
+    launch(s, ["down"]);
+
+    writeFileSync(join(s.repo, "autopilot.env"), "export AUTOPILOT_DATA=/x\n");
+    const bad = launch(s, ["status"]);
+    assert.equal(bad.status, 1);
+    assert.match(bad.output, /autopilot\.env: not a KEY=VALUE line/);
   } finally {
     cleanup(s);
   }

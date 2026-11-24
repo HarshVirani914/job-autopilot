@@ -53,10 +53,29 @@
 #
 # Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
 # AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
-# HERMES_HOME (default ~/.hermes).
+# HERMES_HOME (default ~/.hermes), MAILFLARE_MCP_URL and the AUTOPILOT_LISA_* endpoint; any of
+# them can also be set in autopilot.env (below).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+
+# autopilot.env in this repository (gitignored; see examples/autopilot.env): KEY=VALUE
+# lines for settings such as AUTOPILOT_DATA and MAILFLARE_MCP_URL, so a start by launchd
+# (on-demand) gets them too. A variable already set in the environment wins.
+if [ -f "$root/autopilot.env" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in '' | '#'*) continue ;; esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    if ! [[ "$line" == *=* && "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+      echo "autopilot: autopilot.env: not a KEY=VALUE line: $key" >&2
+      exit 1
+    fi
+    case "$value" in "~/"*) value="$HOME/${value#"~/"}" ;; esac
+    [ -z "${!key:-}" ] && export "$key=$value"
+  done <"$root/autopilot.env"
+fi
+
 runs="$root/runs"
 services="$runs/services"
 data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
@@ -67,7 +86,8 @@ playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 LISA_API="${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}"
 LISA_MODELS="${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}"
 LISA_VISION_MODELS="${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}"
-MAILFLARE_URL="${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev/mcp}"
+# The Mailflare MCP server that reads the account mailbox; unset, no portal accounts are made.
+MAILFLARE_URL="${MAILFLARE_MCP_URL:-}"
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
@@ -582,7 +602,7 @@ cmd_vault() {
   age -d -i <(printf '%s\n' "$key") "$runs/vault.age"
 }
 
-# Harsh's passwords into the vault: read twice without echo, handed to node on stdin and
+# The user's passwords into the vault: read twice without echo, handed to node on stdin and
 # the key in its environment, never in argv.
 cmd_vault_edit() {
   local key pw pw2
@@ -633,7 +653,7 @@ acceptance_scratch() {
   # answered for every page up to its step cap (15), so it hits the cap, not a question.
   if [ -f "$data/answers.yml" ]; then cp "$data/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
   cat >>"$scratch/answers.yml" <<'ANSWERS'
-  # Acceptance only: answers for the mock application site, never Harsh's.
+  # Acceptance only: answers for the mock application site, never the user's.
   - id: acc-work-authorization
     questions: ["Are you legally authorized to work in Germany?"]
     answer: "Yes"
@@ -731,7 +751,7 @@ cmd_acceptance() {
   cat <<EOF
 Acceptance processes are up (the real ones are untouched).
   Review: http://127.0.0.1:$p_review/   Mock site: $MOCK_SITE/__mock/submissions
-  Scratch Resumes folders and state: $state
+  Scratch user data and state: $state
 EOF
   if [ "$live" = 1 ]; then
     message="Start a live run now. This is the acceptance run: every posting is on the mock application site, so submit for real."

@@ -44,7 +44,7 @@ Logs are in `runs/services/acceptance-*.log`.
 | Ports | 8930 to 8932, 4100, 6090 | 8940 to 8942, 4110, 6091 |
 | Discovery | collected set, search.yml sources, registry | the mock site's Greenhouse, Workday and Personio APIs only (no collected set, no registry companies, no Bundesagentur) |
 | Apply URLs and boards | real hosts | `AUTOPILOT_{SYSTEM}_BOARDS` and `AUTOPILOT_{SITE}_BOARDS` on `http://127.0.0.1:4319` |
-| Mail | Mailflare, `jobs@harshvirani.dev` | the fake Mailflare (`127.0.0.1:4320`) over the mock site's mailbox, `autopilot@mailflare.mock`, a fixed key that is not a secret |
+| Mail | Mailflare, `jobs@example.com` | the fake Mailflare (`127.0.0.1:4320`) over the mock site's mailbox, `autopilot@mailflare.mock`, a fixed key that is not a secret |
 | Resumes writes | `applications/`, `library/provisional.yml` | the scratch copy in `runs/acceptance/resumes/` |
 | Review UI writes | tracker, library, answers.yml | the scratch copies |
 | Run window | 22:00 to 07:00 | off |
@@ -53,7 +53,7 @@ The pipeline starts through [`src/acceptance/pipeline.ts`](../src/acceptance/pip
 which derives its configs from the repository's own ([`src/acceptance/config.ts`](../src/acceptance/config.ts))
 into `runs/acceptance/config/`:
 
-- `search.yml`: Harsh's titles, scoring and filters, with the sources replaced by the
+- `search.yml`: The user's titles, scoring and filters, with the sources replaced by the
   three mock boards, no Bundesagentur searches, "Computer Vision" and "Robotics" added as
   topics and "Computer Vision" dropped from the exclusions (so Workday 2002 and Personio
   3001 are selected), `batch_size` raised to the number of mock postings (so Greenhouse 1003,
@@ -67,8 +67,8 @@ into `runs/acceptance/config/`:
 The mock site lists every job-board posting, unlisted ones too, so the night meets the
 redirects (#68), the unknown-question Easy Apply (4004) and enough Easy Apply postings to
 use up the cap (4002, 4010 to 4014). Its job-board links to Greenhouse stay on the mock
-site. Profile, stories, library, config and cv are copies of Harsh's real ones, and
-documents/ is the real one: the run uses his real CV. answers.yml is his real one plus
+site. Profile, stories, library, config and cv are copies of the user's real ones, and
+documents/ is the real one: the run uses their real CV. answers.yml is their real one plus
 answers for the mock site's questions.
 
 The mock site and the fake Mailflare listen on 127.0.0.1 only and contact no other host.
