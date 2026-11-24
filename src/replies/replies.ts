@@ -17,7 +17,7 @@ import { rmSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
 import type { AccountsDeps } from "../accounts/accounts.ts";
-import type { Mail } from "../accounts/mailflare.ts";
+import { NO_MAILBOX, type Mail } from "../accounts/mail.ts";
 import { AccountsError } from "../accounts/vault.ts";
 import { fromSender, loadRunbook } from "../applying/runbook.ts";
 import { setStatus, type ReplyStatus } from "../gate/tracker.ts";
@@ -54,7 +54,7 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const sent = [...submitted, ...unproven].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const first = sent[0];
   if (!first) return { opened: 0, replies: [], retried, unreadable: [], confirmed: [] };
-  if (!deps.mail) throw new AccountsError("Mailflare is not configured (MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY).");
+  if (!deps.mail) throw new AccountsError(NO_MAILBOX);
 
   const senders = new Map(sent.map((a) => [key(a), atsSenders(deps, a.system)]));
   const canBeEmployer = (address: string): boolean =>

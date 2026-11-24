@@ -53,8 +53,9 @@
 #
 # Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
 # AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
-# HERMES_HOME (default ~/.hermes), MAILFLARE_MCP_URL and the AUTOPILOT_LISA_* endpoint; any of
-# them can also be set in autopilot.env (below).
+# HERMES_HOME (default ~/.hermes), the mailbox (AUTOPILOT_IMAP_HOST, AUTOPILOT_IMAP_PORT and
+# AUTOPILOT_IMAP_USER, or MAILFLARE_MCP_URL; AUTOPILOT_MAIL chooses, see docs/setup/mail.md)
+# and the AUTOPILOT_LISA_* endpoint; any of them can also be set in autopilot.env (below).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -86,8 +87,21 @@ playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 LISA_API="${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}"
 LISA_MODELS="${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}"
 LISA_VISION_MODELS="${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}"
-# The Mailflare MCP server that reads the account mailbox; unset, no portal accounts are made.
+# The Mailflare MCP server that reads the account mailbox, when the mailbox is not IMAP.
 MAILFLARE_URL="${MAILFLARE_MCP_URL:-}"
+
+# Which mailbox the pipeline reads (src/accounts/mail.ts): AUTOPILOT_MAIL, else IMAP when
+# its host is set, else Mailflare when its URL is set, else none (no portal accounts).
+mail_provider() {
+  case "${AUTOPILOT_MAIL:-}" in
+    imap | mailflare | none) echo "$AUTOPILOT_MAIL" ;;
+    "")
+      if [ -n "${AUTOPILOT_IMAP_HOST:-}" ]; then echo imap
+      elif [ -n "$MAILFLARE_URL" ]; then echo mailflare
+      else echo none; fi ;;
+    *) die "AUTOPILOT_MAIL must be imap, mailflare or none, not $AUTOPILOT_MAIL" ;;
+  esac
+}
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
@@ -98,12 +112,20 @@ usage() { sed -n '15,52p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 SECRETS=(
   "job-autopilot.lisa:AUTOPILOT_LISA_KEY"
   "job-autopilot.mailflare:MAILFLARE_MCP_KEY"
+  "job-autopilot.imap:AUTOPILOT_IMAP_PASSWORD"
   "job-autopilot.vault:AUTOPILOT_VAULT_KEY"
 )
 
-# Arguments: Keychain services not to read (the acceptance run has no use for Mailflare's).
+# Arguments: Keychain services not to read (the acceptance run has no use for the mailbox's).
+# Of the two mail secrets only the configured mailbox's is read.
 read_secrets() {
-  local entry service var value missing=() skip=" $* "
+  local entry service var value missing=() skip=" $* " provider
+  provider="$(mail_provider)" || exit 1
+  case "$provider" in
+    imap) skip+="job-autopilot.mailflare " ;;
+    mailflare) skip+="job-autopilot.imap " ;;
+    none) skip+="job-autopilot.mailflare job-autopilot.imap " ;;
+  esac
   for entry in "${SECRETS[@]}"; do
     service="${entry%%:*}"; var="${entry#*:}"
     case "$skip" in *" $service "*) continue ;; esac
@@ -125,7 +147,7 @@ read_secrets() {
   [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
-    echo "  Store them with scripts/keychain-setup.sh (lisa, mailflare, vault)." >&2
+    echo "  Store them with scripts/keychain-setup.sh (lisa, vault, and imap or mailflare)." >&2
     exit 1
   fi
 }
@@ -370,6 +392,7 @@ start_pipeline() {
     export_paths
     export AUTOPILOT_LISA_KEY AUTOPILOT_VAULT_KEY AUTOPILOT_PIPELINE_TOKEN
     [ -n "${MAILFLARE_MCP_KEY:-}" ] && export MAILFLARE_MCP_KEY
+    [ -n "${AUTOPILOT_IMAP_PASSWORD:-}" ] && export AUTOPILOT_IMAP_PASSWORD
     export AUTOPILOT_PIPELINE_LISTEN="127.0.0.1:$p_pipeline" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$p_proxy" \
       AUTOPILOT_LISA_API="$LISA_API" \
@@ -710,7 +733,7 @@ cmd_acceptance() {
   check_tools
   check_data
   set_stack acceptance
-  read_secrets job-autopilot.mailflare
+  read_secrets job-autopilot.mailflare job-autopilot.imap
   # A fresh acceptance stack every time: its own processes, state and Chrome profile.
   stop_stack >/dev/null
   acceptance_scratch "$state"
@@ -741,6 +764,7 @@ cmd_acceptance() {
     AUTOPILOT_STEPSTONE_BOARDS="$MOCK_SITE/boards/stepstone" \
     AUTOPILOT_INDEED_BOARDS="$MOCK_SITE/boards/indeed" \
     AUTOPILOT_WORKDAY_MAIL_FROM=no-reply@mockcorp.myworkday.mock \
+    AUTOPILOT_MAIL=mailflare \
     AUTOPILOT_CHAT_TARGET=
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
   start_review AUTOPILOT_ANSWERS="$state/answers.yml"

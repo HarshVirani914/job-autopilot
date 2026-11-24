@@ -7,9 +7,9 @@ secret.
 | Step | What |
 | --- | --- |
 | 1. User data directory | Your profile, library and answers, made from `examples/user-data` |
-| 2. Account mailbox | A dedicated address for portal accounts, readable through Mailflare |
-| 3. Mailflare MCP key | Read and search only, limited to that mailbox (and your own address) |
-| 4. Keychain | The model key (LISA), the Mailflare key and the vault key |
+| 2. Account mailbox | An address for portal accounts the pipeline can read: a plus address over IMAP ([mail.md](mail.md)), or a dedicated Mailflare address |
+| 3. Mailflare MCP key | Mailflare only: read and search, limited to that mailbox (and your own address) |
+| 4. Keychain | The model key (LISA), the IMAP password or the Mailflare key, and the vault key |
 | 5. Model endpoint | An OpenAI-compatible endpoint the agent's model calls go to |
 | 6. Chrome profile | The autopilot's own browser profile, signed in where a session helps |
 
@@ -36,6 +36,9 @@ the selection config, `answers.yml`, `documents.yml` with `documents/`, and
 `pipeline.yml`.
 
 ## 2. Account mailbox on Mailflare
+
+With an IMAP mailbox (Gmail, Outlook, iCloud and others) follow [mail.md](mail.md)
+instead and skip step 3.
 
 The agent creates company portal accounts (Workday, SuccessFactors and similar) with a
 dedicated address, never with your own, and reads their verification mails through

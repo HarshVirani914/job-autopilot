@@ -11,7 +11,7 @@ import { fromSender, type Runbook } from "../applying/runbook.ts";
 import type { PipelineConfig } from "../pacing/config.ts";
 import type { Application, RunStore } from "../pipeline/store.ts";
 import type { BrowserProxy } from "./browser-proxy.ts";
-import type { MailSource } from "./mailflare.ts";
+import { NO_MAILBOX, type MailSource } from "./mail.ts";
 import { AccountsError, type Vault } from "./vault.ts";
 
 /** How far back get_verification reads mail: a verification mail comes within minutes. */
@@ -198,7 +198,7 @@ export async function getVerification(store: RunStore, deps: AccountsDeps, agent
   const senders = named.length > 0 ? named : [`@${registrableDomain(site)}`];
   const entry = await deps.vault.entry(site);
   if (!entry) throw new AccountsError(`There is no account for ${site} yet; create it with fill_password first.`);
-  if (!deps.mail) throw new AccountsError("Mailflare is not configured (MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY).");
+  if (!deps.mail) throw new AccountsError(NO_MAILBOX);
   const mails = await deps.mail.find({ to: entry.email, since: from, until: now, from: (address) => fromSender(senders, address) });
   return {
     site,

@@ -132,7 +132,7 @@ function cleanup(s: Setup): void {
 test("up starts the browser, the pipeline and the review UI as processes; only the pipeline gets the Keychain secrets", () => {
   const s = setup();
   try {
-    const run = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00" });
+    const run = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", MAILFLARE_MCP_URL: "https://mail.example.test/mcp" });
     assert.equal(run.status, 0, run.output);
 
     const browser = started(run.node, "/node_modules/@playwright/mcp/cli.js");
@@ -154,6 +154,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
 
     const pipeline = started(run.node, "src/pipeline/main.ts");
     for (const [service, variable] of Object.entries(SECRETS)) assert.equal(pipeline.env[variable], fakeSecret(service));
+    assert.equal(pipeline.env["AUTOPILOT_IMAP_PASSWORD"], undefined, "only the configured mailbox's secret is read");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8930");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8932");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_UPSTREAM"], "http://127.0.0.1:8931");
@@ -337,10 +338,51 @@ test("autopilot.env supplies the settings the environment leaves unset, and the 
   }
 });
 
+test("the IMAP mailbox gets its password from the Keychain; without a mailbox no mail secret is needed", () => {
+  const s = setup();
+  try {
+    const imap = launch(s, ["up", "--no-fetch"], {
+      AUTOPILOT_CLOCK: "21:30:00",
+      AUTOPILOT_IMAP_HOST: "imap.gmail.com",
+      AUTOPILOT_IMAP_USER: "alex@gmail.com",
+      MAILFLARE_MCP_URL: "https://mail.example.test/mcp",
+      KEYCHAIN_MISSING: "job-autopilot.mailflare",
+    });
+    assert.equal(imap.status, 0, imap.output);
+    let pipeline = started(imap.node, "src/pipeline/main.ts");
+    assert.equal(pipeline.env["AUTOPILOT_IMAP_PASSWORD"], fakeSecret("job-autopilot.imap"));
+    assert.equal(pipeline.env["AUTOPILOT_IMAP_HOST"], "imap.gmail.com");
+    assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], undefined);
+    for (const call of imap.node.filter((c) => c !== pipeline)) assert.equal(call.env["AUTOPILOT_IMAP_PASSWORD"], undefined, script(call));
+    assert.doesNotMatch(imap.output, /s3cret/);
+    launch(s, ["down"]);
+
+    const none = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.imap" });
+    assert.equal(none.status, 0, none.output);
+    pipeline = started(none.node, "src/pipeline/main.ts");
+    assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], undefined);
+    assert.equal(pipeline.env["AUTOPILOT_IMAP_PASSWORD"], undefined);
+    launch(s, ["down"]);
+
+    const missing = launch(s, ["up", "--no-fetch"], { AUTOPILOT_IMAP_HOST: "imap.gmail.com", KEYCHAIN_MISSING: "job-autopilot.imap" });
+    assert.equal(missing.status, 1);
+    assert.match(missing.output, /missing from the login Keychain: job-autopilot\.imap/);
+
+    const bad = launch(s, ["up", "--no-fetch"], { AUTOPILOT_MAIL: "gmail" });
+    assert.equal(bad.status, 1);
+    assert.match(bad.output, /AUTOPILOT_MAIL must be imap, mailflare or none/);
+  } finally {
+    cleanup(s);
+  }
+});
+
 test("up refuses to start when a Keychain entry is missing, and names it", () => {
   const s = setup();
   try {
-    const run = launch(s, ["up", "--no-fetch"], { KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.vault" });
+    const run = launch(s, ["up", "--no-fetch"], {
+      MAILFLARE_MCP_URL: "https://mail.example.test/mcp",
+      KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.vault",
+    });
     assert.equal(run.status, 1);
     assert.match(run.output, /job-autopilot\.mailflare job-autopilot\.vault/);
     assert.equal(run.node.length, 0, "nothing started");
