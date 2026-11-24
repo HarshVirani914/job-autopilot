@@ -9,6 +9,7 @@
 // opened by the review server.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
@@ -22,6 +23,9 @@ import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
+
+/** A throwaway password made at run time, so no password-like literal sits in the repository (GitGuardian). */
+const testPassword = (): string => `test-${randomBytes(10).toString("hex")}`;
 
 const kit = new DiscoveryKit();
 let site: MockSite;
@@ -555,7 +559,9 @@ describe("vault and local only", () => {
     // Seeded through the vault itself: making an account needs a portal in the agent's browser.
     const vault = new Vault(path, key, () => new Date(NOW));
     await vault.ensure("turck.wd3.myworkdayjobs.com", "jobs@autopilot.test");
-    await vault.set("career55.sapsf.eu", "jobs@autopilot.test", "Harsh-set-1!");
+    const harshSet = testPassword();
+    const newPass = testPassword();
+    await vault.set("career55.sapsf.eu", "jobs@autopilot.test", harshSet);
     const n = await night(t, { reviewEnv: { AUTOPILOT_VAULT: path, AUTOPILOT_VAULT_KEY: key } });
 
     const list = await n.review.json<{ sites: { site: string; email: string; confirmed: string | null }[]; fixed: unknown }>("/api/vault/accounts");
@@ -563,21 +569,21 @@ describe("vault and local only", () => {
     assert.ok(list.sites.every((s) => s.email === "jobs@autopilot.test"));
     assert.equal(list.fixed, null);
     const generated = await vault.password("turck.wd3.myworkdayjobs.com");
-    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${generated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|Harsh-set-1`), "the list carries no password");
+    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${generated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|${harshSet}`), "the list carries no password");
 
     const login = await n.review.post("/api/vault/login", { site: "career55.sapsf.eu" });
     assert.equal(login.status, 200, JSON.stringify(login.data));
-    assert.deepEqual(login.data, { site: "career55.sapsf.eu", email: "jobs@autopilot.test", password: "Harsh-set-1!" });
+    assert.deepEqual(login.data, { site: "career55.sapsf.eu", email: "jobs@autopilot.test", password: harshSet });
     assert.equal((await n.review.post("/api/vault/login", { site: "nowhere.example" })).status, 404);
 
     // Harsh corrects a login: the account on the portal uses his own address, and he set a new password there.
     const email = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test" });
     assert.deepEqual(email.data, { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", passwordChanged: false });
     assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), generated, "an empty password keeps the stored one");
-    const both = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: "New-pass-2!" });
+    const both = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: newPass });
     assert.equal(both.data["passwordChanged"], true);
     assert.deepEqual(await vault.entry("turck.wd3.myworkdayjobs.com").then((e) => e?.email), "harsh@example.test");
-    assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), "New-pass-2!");
+    assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), newPass);
     assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: "short" })).status, 400);
     assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "not-an-email" })).status, 400);
     assert.equal((await n.review.post("/api/vault/update", { site: "nowhere.example", email: "harsh@example.test" })).status, 404);
@@ -589,7 +595,7 @@ describe("vault and local only", () => {
       body: JSON.stringify({ site: "career55.sapsf.eu" }),
     });
     assert.equal(evil.status, 403);
-    assert.doesNotMatch(await evil.text(), /Harsh-set-1/);
+    assert.ok(!(await evil.text()).includes(harshSet));
   });
 
   test("without a vault key the Vault page says how to add one", async (t) => {
