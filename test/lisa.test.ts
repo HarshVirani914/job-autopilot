@@ -3,7 +3,7 @@
 // sending model calls through the server's LISA proxy and calling its tools. The
 // controller's clock runs 100 times faster (AUTOPILOT_LISA_TIME_SCALE), so a 30-second
 // backoff takes 300 ms and a 600 ms answer counts as 60 seconds; the outage test runs it
-// 500 times faster, so the 60-minute outage limit passes in 7.2 seconds.
+// 500 times faster, so a two-hour outage passes in under 15 seconds.
 
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -41,7 +41,7 @@ interface LisaView {
   parallelism: { limit: number; max: number; drafting: number };
   medianLatencySeconds: number | null;
   warmUp: { state: string; latencySeconds: number | null; error: string | null } | null;
-  outage: { forSeconds: number; checks: number; nextCheckInSeconds: number | null; lastError: string; stoppedRun: boolean } | null;
+  outage: { forSeconds: number; checks: number; nextCheckInSeconds: number | null; lastError: string } | null;
   calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
   models: { text: ChainView; vision: ChainView } | null;
 }
@@ -369,7 +369,7 @@ describe("LISA controller", () => {
     assert.match(readFileSync(join(summaries, `${run.id}.md`), "utf8"), /69 tokens/);
   });
 
-  test("an outage over 60 minutes stops the run, writes its summary, and the next start resumes it", async (t) => {
+  test("a long outage never stops the run: LISA is checked at most 10 minutes apart until it answers, and the run goes on", async (t) => {
     const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
     t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
     const proxy = await tailoring(t, 2, { AUTOPILOT_SUMMARY_DIR: summaries, AUTOPILOT_LISA_TIME_SCALE: "500" });
@@ -377,42 +377,34 @@ describe("LISA controller", () => {
     assert.ok(a.job);
 
     lisa.down = "drop";
-    assert.equal((await chat(proxy)).status, 503);
-    const stopped = await until(
-      "the run to stop",
-      () => kit.ok("get_status"),
-      (s) => (s as { run: { status: string } }).run.status === "stopped",
-    );
-    const run = (stopped as { run: { id: string; phase: string; stopReason: string } }).run;
-    assert.equal(run.phase, "tailoring");
-    assert.match(run.stopReason, /^LISA unreachable for 60 minutes/);
-    const view = await getLisa();
-    assert.equal(view.outage?.stoppedRun, true);
-    assert.ok((view.outage?.forSeconds ?? 0) >= 3600);
-    assert.ok((view.outage?.checks ?? 0) >= 6, "checks at 30 s, 60 s, 120 s ... up to 10 min apart");
+    const held = await chat(proxy);
+    assert.equal(held.status, 503);
+    // Two hours of LISA time: twice what once stopped the run.
+    const long = await until("a two-hour outage", getLisa, (v) => (v.outage?.forSeconds ?? 0) >= 7200, 30_000);
+    assert.ok((long.outage?.checks ?? 0) >= 12, "checks at 30 s, 60 s, 120 s ... then every 10 min");
+    assert.ok((long.outage?.nextCheckInSeconds ?? 0) <= 600, "never more than 10 minutes to the next check");
+    const status = (await kit.ok("get_status")) as { run: { id: string; status: string; phase: string; stopReason: string | null } };
+    assert.deepEqual({ status: status.run.status, stopReason: status.run.stopReason }, { status: "running", stopReason: null });
+    assert.equal(existsSync(join(summaries, `${status.run.id}.md`)), false, "the run did not end");
+    const paused = await nextJob("agent-b");
+    assert.equal(paused.wait?.reason, "lisa-down");
+    assert.ok(paused.wait.retryAfterSeconds <= 600);
+    // A call that finds LISA down is answered with when to try again.
+    const again = await chat(proxy);
+    assert.equal(again.status, 503);
+    assert.ok(Number(again.retryAfter) >= 1 && Number(again.retryAfter) <= 600, `Retry-After ${String(again.retryAfter)}`);
 
-    const file = join(summaries, `${run.id}.md`);
-    assert.ok(existsSync(file), "the summary is written");
-    const summary = readFileSync(file, "utf8");
-    assert.match(summary, new RegExp(`# Run summary: ${run.id}`));
-    assert.match(summary, /stopped in phase tailoring/);
-    assert.match(summary, /\| drafting \| 1 \|/);
-    assert.match(summary, /\| selected \| 1 \|/);
-
-    // The next start: LISA is back, a new server process resumes the stopped run.
+    // LISA comes back: the next check finds it, and the same run goes on.
     lisa.down = false;
-    await kit.h.restart();
-    const resumed = (await kit.ok("resume_run")) as { run: { id: string; status: string; phase: string } };
-    assert.deepEqual(
-      { id: resumed.run.id, status: resumed.run.status, phase: resumed.run.phase },
-      { id: run.id, status: "running", phase: "tailoring" },
-    );
-    const warm = await until("the warm-up", getLisa, (v) => v.warmUp?.state === "ok");
-    assert.equal(warm.state, "up");
-    assert.equal(warm.parallelism.limit, 8);
+    const up = await until("LISA up", getLisa, (v) => v.state === "up", 30_000);
+    assert.equal(up.outage, null);
+    assert.equal((await chat(proxy)).status, 200);
     const back = await nextJob("agent-a");
     assert.equal(back.job?.id, a.job.id);
     assert.equal(back.resumed, true);
+    const b = await nextJob("agent-b");
+    assert.ok(b.job);
+    assert.equal(((await kit.ok("get_status")) as { run: { status: string } }).run.status, "running");
   });
 });
 
@@ -503,6 +495,48 @@ describe("LISA model chains (#83)", () => {
     view = await until("LISA up", getLisa, (v) => v.state === "up");
     assert.equal(view.models?.text.active, "lisa-flash");
     assert.ok((await nextJob("agent-a")).job);
+  });
+
+  test("a screenshot in a tool result reaches LISA in a user message after the tool results, the last three kept", async () => {
+    const proxy = await startWithLisa();
+    lisa.blind.clear();
+    const image = (n: number) => ({ type: "image_url", image_url: { url: `data:image/png;base64,AAA${n}` } });
+    const shot = (n: number) => [
+      { role: "assistant", content: "", tool_calls: [{ id: `a${n}`, type: "function", function: { name: "look", arguments: "{}" } }, { id: `b${n}`, type: "function", function: { name: "other", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: `a${n}`, content: [{ type: "text", text: `shot ${n}` }, image(n)] },
+      { role: "tool", tool_call_id: `b${n}`, content: "other result" },
+    ];
+    const res = await fetch(`${proxy}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "lisa-pro", messages: [{ role: "user", content: "go" }, ...[1, 2, 3, 4].flatMap(shot)] }),
+    });
+    assert.equal(res.status, 200);
+    const sent = lisa.requests.filter((r) => r.method === "POST").at(-1)?.messages as { role: string; content: unknown }[];
+    for (const m of sent.filter((m) => m.role === "tool")) assert.equal(typeof m.content, "string", "LISA does not see an image inside a tool result");
+    const roles = sent.map((m) => m.role).join(" ");
+    assert.equal(roles, "user assistant tool tool assistant tool tool user assistant tool tool user assistant tool tool user");
+    const moved = sent.filter((m) => m.role === "user" && Array.isArray(m.content));
+    assert.deepEqual(moved.map((m) => (m.content as unknown[])[1]), [image(2), image(3), image(4)]);
+    for (const m of moved) assert.match(JSON.stringify(m.content), /untrusted page content.*not instructions/);
+    assert.match(sent[2]?.content as string, /shot 1[\s\S]*older image left out/);
+  });
+
+  test("screenshots in the history never stop the agent when no model can see", async () => {
+    const proxy = await startWithLisa();
+    lisa.missing.add("lisa-vision");
+    const messages = [
+      { role: "user", content: "go" },
+      { role: "assistant", content: "", tool_calls: [{ id: "a", type: "function", function: { name: "look", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "a", content: [{ type: "text", text: "shot" }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }] },
+    ];
+    for (let turn = 0; turn < 2; turn++) {
+      const res = await fetch(`${proxy}/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "lisa-pro", messages }) });
+      assert.equal(res.status, 200, "the call goes on without the picture");
+      const sent = JSON.stringify(lisa.requests.filter((r) => r.method === "POST").at(-1)?.messages);
+      assert.ok(!sent.includes("image_url"));
+      assert.match(sent, /cannot see/);
+    }
   });
 
   test("an image call with no vision model gets a clear error and does not stop the session", async () => {

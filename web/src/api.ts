@@ -133,6 +133,18 @@ export interface VaultView {
   note: string
 }
 
+export interface VaultAccounts {
+  location: string
+  fixed: { email: string; created: string } | null
+  sites: { site: string; email: string; created: string; confirmed: string | null }[]
+}
+
+export interface VaultLogin {
+  site: string
+  email: string
+  password: string
+}
+
 export interface DocumentFile {
   name: string
   label: string
@@ -173,6 +185,10 @@ export const morning = {
   saveAnswer: (body: { question: string; answer: string; id?: string }) => post<{ id: string; created: boolean }>("/api/answers", body),
   history: () => call<HistoryView>("/api/history"),
   vault: () => call<VaultView>("/api/vault"),
+  vaultAccounts: () => call<VaultAccounts>("/api/vault/accounts"),
+  vaultLogin: (site: string) => post<VaultLogin>("/api/vault/login", { site }),
+  vaultUpdate: (body: { site: string; email: string; password?: string }) =>
+    post<{ site: string; email: string; passwordChanged: boolean }>("/api/vault/update", body),
 }
 
 export interface ApplyNowState {
@@ -196,6 +212,7 @@ export const api = {
   resolve: (id: string) => post<ResolveResult>(`/api/jobs/${encodeURIComponent(id)}/resolve`),
   done: (id: string, note?: string) =>
     post<{ state: string; url: string | null; waits: boolean; next: "this-run" | "next-run" | "none" }>(`/api/jobs/${encodeURIComponent(id)}/done`, note ? { note } : {}),
+  remove: (id: string) => post<{ state: "skipped" }>(`/api/jobs/${encodeURIComponent(id)}/remove`),
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
 }

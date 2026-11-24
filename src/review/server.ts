@@ -29,7 +29,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
-import { done, queue, resolve, screenshotPath, stop } from "./handoff.ts";
+import { setStatus } from "../gate/tracker.ts";
+import { done, queue, remove, resolve, screenshotPath, stop } from "./handoff.ts";
 import {
   answersView,
   decideProvisional,
@@ -46,6 +47,7 @@ import { touchActivity } from "../pipeline/activity.ts";
 import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
 import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
+import { vaultAccounts, vaultLogin, vaultUpdate, type VaultAccess } from "./vault-view.ts";
 import type { TabControl } from "./tabs.ts";
 
 export interface ReviewOptions {
@@ -61,6 +63,8 @@ export interface ReviewOptions {
   hosts?: string[];
   /** The morning review's files and commands; without it those views answer 503. */
   morning?: MorningConfig;
+  /** The portal accounts' vault, opened only when Harsh asks; without it the Vault page answers 503. */
+  vault?: VaultAccess;
   /** How Apply now starts Hermes (#102); without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
   now?: () => Date;
@@ -118,7 +122,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     } else if (method !== "GET") {
       return send(res, 405, { error: "Method not allowed." });
     }
-    const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done)$/.exec(path);
+    const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done|remove)$/.exec(path);
     if (method === "GET" && path === "/api/queue") return send(res, 200, { ...queue(opts.store), novncUrl: opts.novncUrl });
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);
     const doc = /^\/api\/documents\/([^/]+)\/([^/]+)$/.exec(path);
@@ -143,11 +147,21 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "POST" && job?.[2] === "resolve") {
       return send(res, 200, { ...(await resolve(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""))), novncUrl: opts.novncUrl });
     }
+    if (method === "POST" && job?.[2] === "remove") {
+      const cfg = opts.morning;
+      const skip = cfg?.resumesDir
+        ? (folder: string) => setStatus({ resumesDir: cfg.resumesDir as string, node: cfg.node, timeoutMs: cfg.timeoutMs }, folder, "Skipped")
+        : null;
+      return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
+    }
     if (method === "POST" && job?.[2] === "done") {
       const note = body["note"];
       if (note !== undefined && note !== null && typeof note !== "string") throw new ReviewError(400, "note is text.");
       return send(res, 200, await done(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""), note ?? null));
     }
+    if (method === "GET" && path === "/api/vault/accounts") return send(res, 200, await vaultAccounts(opts.vault ?? null));
+    if (method === "POST" && path === "/api/vault/login") return send(res, 200, await vaultLogin(opts.vault ?? null, body["site"]));
+    if (method === "POST" && path === "/api/vault/update") return send(res, 200, await vaultUpdate(opts.vault ?? null, body));
     if (method === "POST" && path === "/api/stop") return send(res, 200, { run: stop(opts.store) });
     const clock = opts.now ?? (() => new Date());
     if (method === "GET" && path === "/api/status") return send(res, 200, liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs));

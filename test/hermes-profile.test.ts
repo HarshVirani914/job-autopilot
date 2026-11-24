@@ -85,6 +85,9 @@ test("the job profile turns off every built-in browser, computer-use and host-ac
   for (const name of HOST_ACTING) assert.ok(disabled.includes(name), `${name} is in agent.disabled_toolsets`);
   assert.equal(job["agent"]["reasoning_effort"], "high");
   assert.equal(job["delegation"]["max_iterations"], 1000);
+  // While LISA is down a model call keeps being retried, with growing waits, instead of ending the agent's turn.
+  assert.equal(job["agent"]["api_max_retries"], 3);
+  assert.ok((job["agent"]["auto_recovery_cycles"] as number) >= 100);
 
   // Desktop sessions (Hermes.app) and cron take the `cli` row; it names its toolsets one
   // by one, so no default bundle or default MCP server is merged in.
@@ -163,6 +166,9 @@ test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling bac
   assert.equal(lisa["request_timeout_seconds"], 300);
   assert.equal(lisa["key_env"], undefined);
   assert.deepEqual(job["fallback_providers"], [{ provider: "lisa", model: "lisa-vision" }]);
+  const models = (job["providers"] as Record<string, { models?: unknown }>)["lisa"]?.models;
+  assert.deepEqual(models, { "lisa-pro": { supports_vision: true }, "lisa-vision": { supports_vision: true } }, "Hermes passes screenshots on as images");
+  assert.deepEqual(job["tool_budget"], { mcp_result_size_chars: 100000 }, "a page is not moved into a file the agent cannot read");
   assert.deepEqual(Object.keys(job["providers"]), ["lisa"]);
 
   // Pointed at LISA itself (which would need the key in Hermes), refused.
@@ -303,4 +309,15 @@ test("the orchestration skill drives the run only through pipeline tools", async
   } finally {
     await pipeline.dispose();
   }
+});
+
+test("no instruction the agents get forbids signing in on company portals: only job boards are never logged into", () => {
+  for (const file of ["../hermes/SOUL.md", "../hermes/skills/job-autopilot-run/SKILL.md", "../runbooks/generic.yml"]) {
+    const text = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /never log in anywhere/i, file);
+  }
+  const skill = readFileSync(new URL("../hermes/skills/job-autopilot-run/SKILL.md", import.meta.url), "utf8");
+  const brief = skill.slice(skill.indexOf("Applying brief"), skill.indexOf("Tailoring brief:")).replace(/\s*\n>?\s*/g, " ");
+  assert.match(brief, /company portal/i, "the applying brief, which is what the browser agent reads, says so itself");
+  assert.match(brief, /get_account/);
 });

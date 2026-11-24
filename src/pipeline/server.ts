@@ -29,17 +29,18 @@ import { DocumentsError, LANGUAGES } from "../documents/config.ts";
 import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../documents/staging.ts";
 import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
 import { registerAnswerTools } from "../answers/tools.ts";
-import { defaultApplyingConfig, type ApplyingConfig } from "../applying/apply.ts";
+import { defaultApplyingConfig, held, type ApplyingConfig } from "../applying/apply.ts";
 import { registerApplyingTools, registerRouteTools } from "../applying/tools.ts";
 import { routeNeeded, routesPending } from "../applying/route.ts";
 import { registerBoardTools } from "../boards/tools.ts";
 import type { AccountsDeps } from "../accounts/accounts.ts";
 import { registerAccountTools } from "../accounts/tools.ts";
+import { findConfirmation } from "../replies/replies.ts";
 import { registerReplyTools } from "../replies/tools.ts";
 import { defaultLogsDir, finishApplication, runRetention, type RetentionConfig } from "../retention/retention.ts";
 import { registerRetentionTools } from "../retention/tools.ts";
-import { Vault } from "../accounts/vault.ts";
-import { gateJobs } from "../gate/gate.ts";
+import { AccountsError, Vault } from "../accounts/vault.ts";
+import { gateJobs, gateReasons } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { buildSummary, renderSummary } from "../review/summary.ts";
 import { SiteLimits } from "../pacing/limits.ts";
@@ -50,6 +51,7 @@ import { CV_COMMANDS } from "../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, VERDICTS } from "../tailoring/fit.ts";
 import { ITEM_KINDS, ProvisionalError } from "../tailoring/provisional.ts";
 import {
+  addCoverLetter,
   defaultTailoringConfig,
   finishDraft,
   nextJob,
@@ -438,7 +440,7 @@ export function createPipelineServer(
     {
       title: "Resume run",
       description:
-        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after a LISA outage stopped it), and send LISA a warm-up request. Resuming a running run changes nothing.",
+        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after the run window or Harsh stopped it), and send LISA a warm-up request. Resuming a running run changes nothing.",
       outputSchema: runOutput,
     },
     () =>
@@ -860,9 +862,33 @@ export function createPipelineServer(
     now: discovery.now,
     needsYou: chatOutsideWindow(chat.notifier, chat.links, pacing.configPath, discovery.now),
     browser: accounts.browser,
+    // Whether the agent already has an account on a portal; null when it can make none.
+    hasAccount: async (host: string): Promise<boolean | null> => {
+      try {
+        return (await accounts.vault.entry(host)) !== undefined;
+      } catch (error) {
+        if (error instanceof AccountsError) return null;
+        throw error;
+      }
+    },
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
     // Queued jobs Harsh approved in the morning review go out in the next live run (#25).
     releaseApproved: () => store.releaseApproved(),
+    // A portal that lands on its candidate profile after Submit: the employer's
+    // confirmation mail is the proof (accountsDeps is set below, before any call).
+    confirmationMail: async (jobId: string, since: Date) => {
+      const run = store.latestRun();
+      const job = run ? store.jobs(run.id).find((j) => j.id === jobId) : undefined;
+      const app = store.application(jobId);
+      if (!run || !job || !app) return null;
+      const mail = await findConfirmation(
+        store,
+        accountsDeps,
+        { runId: run.id, jobId, system: app.system, company: job.company ?? "", role: job.title ?? "" },
+        since,
+      );
+      return mail && { id: mail.id, from: mail.from, receivedAt: mail.receivedAt, subject: mail.subject };
+    },
     // An application that finished: its step screenshots and staged uploads go at once.
     onSubmitted: (runId: string, jobId: string) => {
       try {
@@ -873,6 +899,25 @@ export function createPipelineServer(
     },
   };
   registerApplyingTools(server, store, applyingDeps);
+
+  server.registerTool(
+    "add_cover_letter",
+    {
+      title: "Add a cover letter",
+      description:
+        "In phase applying, for the job you are applying to: the form wants a cover letter (an upload slot it will not go past, or a letter text field) but the job has none, because tailoring recorded that it takes no cover letter. Builds one from Harsh's library with the same cv commands as tailoring (select, check-truth, build, ats-check), then stages the documents again: upload the staging's cover letter, or type its letter text. ok false means a check failed or the letter needs text Harsh has not approved: flag the job with kind unknown-page and the reasons. Refused when the job already has a cover letter.",
+      inputSchema: { agent: z.string().min(1), job_id: z.string().min(1) },
+    },
+    ({ agent, job_id }) =>
+      guardedAsync(async () => {
+        held(store, agent, job_id);
+        const draft = store.draft(job_id);
+        if (!draft) throw new StateError(`Job ${job_id} has no draft.`);
+        const added = await addCoverLetter(store, tailoring, { jobId: job_id, draft }, gateReasons);
+        if (!added.ok) return result({ ...added, staging: null });
+        return result({ ...added, staging: await stageDocuments(store, applyingDeps.staging, job_id) });
+      }),
+  );
   registerRouteTools(server, store, applyingDeps, () => ({ limit: configuredBatchSize(discovery), routing: routesBoardJobs(discovery) }));
   registerRetentionTools(server, store, retention, discovery.now);
   const accountsDeps = {
@@ -891,7 +936,7 @@ export function createPipelineServer(
     {
       title: "LISA status",
       description:
-        "Read the LISA controller: whether LISA is up or down, the proxy URL the agent harness uses as its model provider, the parallelism limit (8 at the start of each run, halved when the median latency of recent calls passes 30 s or a call gets 429 or 5xx, one more after each 5 healthy calls) with the jobs drafting now, the warm-up request's result, and while LISA is down the outage: how long, how many checks, the next check (30 s, then doubling up to 10 min) and the last error, and the model chains (models.text and models.vision: the chain, the active model calls go to now, and the models LISA said do not exist; a call skips those, and the warm-up at each run start tries the first again). An outage over 60 minutes stops the running run and writes its summary to the summary folder; resume_run continues it. configured is false when the server has no LISA endpoint (AUTOPILOT_LISA_API).",
+        "Read the LISA controller: whether LISA is up or down, the proxy URL the agent harness uses as its model provider, the parallelism limit (8 at the start of each run, halved when the median latency of recent calls passes 30 s or a call gets 429 or 5xx, one more after each 5 healthy calls) with the jobs drafting now, the warm-up request's result, and while LISA is down the outage: how long, how many checks, the next check (30 s, then doubling up to 10 min) and the last error, and the model chains (models.text and models.vision: the chain, the active model calls go to now, and the models LISA said do not exist; a call skips those, and the warm-up at each run start tries the first again). An outage pauses the run however long it lasts, never stops it: the checks go on and the run goes on when LISA answers. configured is false when the server has no LISA endpoint (AUTOPILOT_LISA_API).",
       outputSchema: {
         configured: z.boolean(),
         state: z.enum(["off", "unknown", "up", "down"]),
@@ -908,7 +953,6 @@ export function createPipelineServer(
             checks: z.number().int(),
             nextCheckInSeconds: z.number().nullable(),
             lastError: z.string(),
-            stoppedRun: z.boolean(),
           })
           .nullable(),
         calls: z.object({

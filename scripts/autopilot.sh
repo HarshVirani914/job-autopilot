@@ -18,8 +18,8 @@
 #       or more hours old) and read the sources it skipped or could not read here; when it
 #       is missing or more than 12 hours old, read every public board here instead.
 #       --no-fetch skips both. Then start the pipeline, the browser and the review UI,
-#       write the Hermes profile, and keep the Mac awake until the end of the run window
-#       (07:00 unless --until says otherwise).
+#       write the Hermes profile, and keep the Mac awake until 07:00 (or --until) and,
+#       whatever the hour, for as long as a run runs.
 #   scripts/autopilot.sh run live|dry
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
 #       to runs/services/hermes.log. Or start it from Hermes.app in the job-autopilot profile.
@@ -27,6 +27,9 @@
 #       every agent tool and browser call is refused until the run is resumed.
 #   scripts/autopilot.sh vault     Print the vault's accounts (site, email, password),
 #       decrypted with the Keychain key; the review UI never shows passwords.
+#   scripts/autopilot.sh vault set-default [--email E] | set SITE [--email E] | list
+#       Your fixed password for every new portal account, or one site's own password (an
+#       account you made by hand), typed without echo; list names sites, never passwords.
 #   scripts/autopilot.sh down      Stop every process (state is kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Which processes run, and whether the Mac is kept awake.
 #   scripts/autopilot.sh on-demand install|uninstall|status
@@ -69,7 +72,7 @@ MAILFLARE_URL="${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,49p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,52p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
@@ -205,7 +208,7 @@ set_stack() {
   front_ports=""
   if [ -z "$prefix" ] && on_demand_installed; then
     p_pipeline=$((f_pipeline + 10000)); p_proxy=$((f_proxy + 10000)); p_lisa=$((f_lisa + 10000)); p_review=$((f_review + 10000))
-    front_ports="$p_pipeline:$f_pipeline,$p_proxy:$f_proxy,$p_lisa:$f_lisa"
+    front_ports="$p_pipeline:$f_pipeline,$p_proxy:$f_proxy,$p_lisa:$f_lisa,$p_review:$f_review"
   fi
 }
 
@@ -303,11 +306,22 @@ cmd_on_demand() {
   esac
 }
 
+# No page snapshot goes to disk (it would hold the vault's passwords): --snapshot-mode none,
+# and the browser proxy takes the snapshots, which then come back inline. Console messages
+# are logged to files, so only errors. No WebMCP: a page would add tools and text of its own
+# ahead of its snapshot. The config file makes selectors match visible elements only. An action gets 10 s and a second to settle, as portals are slow.
 start_browser() {
   start_svc "${prefix}browser" "$state/staging" node "$playwright_mcp" \
     --browser chrome \
     --user-data-dir "$state/browser-profile" \
     --output-dir "$state/browser-output" \
+    --config "$root/scripts/playwright-mcp.json" \
+    --snapshot-mode none \
+    --codegen none \
+    --console-level error \
+    --no-webmcp \
+    --timeout-action 10000 \
+    --timeout-settle 1000 \
     --shared-browser-context \
     --ignore-roots \
     --host 127.0.0.1 --port "$p_browser" \
@@ -347,6 +361,7 @@ start_pipeline() {
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_NOTIFY=mac \
       AUTOPILOT_KEEP_FOCUS=1 \
+      AUTOPILOT_KEEP_AWAKE=1 \
       MAILFLARE_MCP_URL="$MAILFLARE_URL"
     if [ -n "$front_ports" ]; then
       export AUTOPILOT_ACTIVITY_FILE="$services/activity" \
@@ -368,7 +383,9 @@ start_review() {
       AUTOPILOT_HERMES_PROFILE="$profile" \
       AUTOPILOT_HERMES_NAME="${prefix}hermes" \
       AUTOPILOT_SERVICES_DIR="$services" \
-      AUTOPILOT_AUTO_APPLY=1
+      AUTOPILOT_AUTO_APPLY=1 \
+      AUTOPILOT_VAULT="$state/vault.age" \
+      AUTOPILOT_VAULT_KEYCHAIN=1
     if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
@@ -448,7 +465,7 @@ keep_awake() {
   mkdir -p "$runs"
   nohup caffeinate -i -m -s -t "$secs" >/dev/null 2>&1 &
   echo "$!" >"$runs/caffeinate.pid"
-  echo "Keeping the Mac awake until $1 ($((secs / 60)) minutes; plug it in, -s only holds on AC power)."
+  echo "Keeping the Mac awake until $1 ($((secs / 60)) minutes) and past it until the run completes; plug it in, -s only holds on AC power."
 }
 
 # The set GitHub Actions collected, or, when there is none fresh, one collected here with
@@ -552,12 +569,33 @@ cmd_stop() {
 
 # The key goes to age through a file descriptor, never argv; the entries go to this terminal only.
 cmd_vault() {
+  case "${1:-}" in
+    set-default|set|list) cmd_vault_edit "$@"; return ;;
+    "") ;;
+    *) usage ;;
+  esac
   command -v age >/dev/null 2>&1 || die "age is not installed (brew install age)."
   [ -f "$runs/vault.age" ] || die "no vault at $runs/vault.age yet"
   local key
   key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
     die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
   age -d -i <(printf '%s\n' "$key") "$runs/vault.age"
+}
+
+# Harsh's passwords into the vault: read twice without echo, handed to node on stdin and
+# the key in its environment, never in argv.
+cmd_vault_edit() {
+  local key pw pw2
+  key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
+    die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
+  if [ "$1" != list ]; then
+    [ "$1" = set ] && { [ -n "${2:-}" ] || die "vault set needs the site, for example: vault set career55.sapsf.eu"; }
+    read -rs -p "Password: " pw; echo >&2
+    read -rs -p "Again: " pw2; echo >&2
+    [ "$pw" = "$pw2" ] || die "the passwords differ; nothing changed."
+  fi
+  (cd "$root" && printf '%s\n' "${pw:-}" | AUTOPILOT_VAULT="$runs/vault.age" AUTOPILOT_VAULT_KEY="$key" AUTOPILOT_PIPELINE="$root/pipeline.yml" \
+    node src/accounts/vault-cli.ts "$@")
 }
 
 cmd_down() {
@@ -573,7 +611,9 @@ cmd_status() {
     if pid="$(svc_pid "$name")"; then echo "  running  $name (pid $pid)"
     elif [ -f "$services/$name.pid" ]; then echo "  exited   $name (see runs/services/$name.log)"; fi
   done
-  if pid="$(caffeinate_pid)"; then echo "Mac kept awake (caffeinate pid $pid)."; else echo "Mac not kept awake."; fi
+  if pid="$(caffeinate_pid)"; then echo "Mac kept awake (caffeinate pid $pid)."
+  elif pid="$(svc_pid pipeline)" && pid="$(pgrep -P "$pid" -x caffeinate)"; then echo "Mac kept awake until the run completes (caffeinate pid $pid)."
+  else echo "Mac not kept awake."; fi
   cmd_on_demand status
 }
 
@@ -724,7 +764,7 @@ case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   run) shift; cmd_run "$@" ;;
   stop) cmd_stop ;;
-  vault) cmd_vault ;;
+  vault) shift; cmd_vault "$@" ;;
   down) cmd_down ;;
   status) cmd_status ;;
   on-demand) shift; cmd_on_demand "$@" ;;

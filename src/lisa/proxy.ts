@@ -10,6 +10,8 @@
 //   when it names a vision model, the text chain otherwise; a model LISA says does not
 //   exist is skipped for the rest of the run (#83), and when no model in the text chain
 //   exists LISA counts as down;
+// - an image in a tool result moves into a user message (images.ts): LISA shows the model
+//   none inside a tool message;
 // - a call with an image that the text model refuses is sent again to the vision model;
 // - the LISA key is added here, so the harness never holds it;
 // - the token use LISA reports with each answer is counted for the run summary (#25).
@@ -22,6 +24,7 @@ import type { Clock } from "./clock.ts";
 import { classify, type LisaController, type Outcome } from "./controller.ts";
 import { pageRequestRefusal } from "../pipeline/loopback.ts";
 import { isModelNotFound, type ModelChain } from "./models.ts";
+import { dropToolImages, liftToolImages } from "./images.ts";
 
 export interface LisaUpstream {
   /** Base URL the request path is appended to, for example https://lisa.example/api. */
@@ -135,11 +138,24 @@ export class LisaProxy {
     }
 
     const request = parseRequest(body);
+    const asSent = request?.messages;
+    if (request) request.messages = liftToolImages(asSent) as typeof request.messages;
+    let screenshots = request !== null && request.messages !== asSent;
     let chain = request && this.#upstream.visionModels.has(String(request.model)) ? this.#upstream.visionModels : this.#upstream.models;
     for (;;) {
       if (!(await c.waitUntilUp(deadline))) return this.#sendDown(res);
       const model = chain.active;
-      if (model === null) return this.#noModel(res, chain);
+      if (model === null) {
+        // Screenshots from the history must not stop the agent: it goes on without seeing them.
+        if (request && screenshots && chain === this.#upstream.visionModels) {
+          request.messages = dropToolImages(asSent) as typeof request.messages;
+          request.model = this.#upstream.models.models[0] as string;
+          screenshots = false;
+          chain = this.#upstream.models;
+          continue;
+        }
+        return this.#noModel(res, chain);
+      }
       const payload = request ? Buffer.from(JSON.stringify({ ...request, model })) : body;
       const started = c.clock.now();
       const upstream = await this.#attempt(path, headers, payload);

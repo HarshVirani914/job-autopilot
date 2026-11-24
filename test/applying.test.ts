@@ -133,6 +133,29 @@ describe("next_application", () => {
     assert.equal((await application(jobOf("1002"))).submitClickedAt, null);
   });
 
+  test("a form that wants a cover letter after all: the agent builds it from the library and gets it staged", async (t) => {
+    await applyingRun(t, kit, {
+      env: { AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse` },
+      discover: () => kit.discover("mockco"),
+      jobs: 4,
+      coverLetter: false,
+    });
+    const { handed } = await applyingTo(OPEN);
+    assert.ok(handed.job && handed.staging);
+    assert.ok(!handed.staging.documents.some((d) => d.id === "cover-letter"), "tailoring built no letter");
+
+    const built = await kit.ok("add_cover_letter", { agent: "browser", job_id: handed.job.id });
+    assert.equal(built["ok"], true, JSON.stringify(built));
+    const staging = built["staging"] as NonNullable<Handed["staging"]>;
+    const letter = staging.documents.find((d) => d.id === "cover-letter");
+    assert.ok(letter && existsSync(letter.path), "the new letter is staged");
+    assert.ok(staging.letter, "and its text, for a form with a text field");
+    assert.equal((await stateOf(handed.job.id)).state, "applying", "the agent keeps the job");
+
+    refused(await kit.h.call("add_cover_letter", { agent: "browser", job_id: handed.job.id }), /already has a cover letter/);
+    refused(await kit.h.call("add_cover_letter", { agent: "other", job_id: handed.job.id }), /held by agent/);
+  });
+
   test("the job comes with its staged documents, resolved personal fields and the Greenhouse runbook", async (t) => {
     await applying(t);
     const { handed } = await applyingTo(OPEN);
@@ -216,7 +239,7 @@ describe("submitting", () => {
     const jobId = handed.job.id;
     await kit.ok("record_step", { agent: "browser", job_id: jobId, url: handed.job.applyUrl, note: "application form" });
     const resolved = await kit.ok("resolve_questions", { agent: "browser", job_id: jobId, questions: MOCK_QUESTIONS });
-    assert.equal(resolved["flagged"], false);
+    assert.deepEqual(resolved["write"], []);
     const answers = resolved["answers"] as { question: string; answer: string | null; source: string | null }[];
     assert.equal(answers.find((a) => a.question === "Gender (voluntary)")?.source, "rule");
 
@@ -313,7 +336,7 @@ describe("submitting", () => {
     browser.fake.focus("password", "Password");
     await kit.ok("fill_password", { agent: "browser", job_id: jobId });
     const password = browser.fake.fields[0]?.value ?? "";
-    assert.equal(password.length, 24);
+    assert.equal(password.length, 16);
 
     // The confirmation page echoes it, in text and in an attribute.
     await browser.show(final.url, `${final.page}<p>Your password: ${password}</p><input value="${password}">`);
@@ -416,7 +439,7 @@ describe("flagging", () => {
     assert.equal(trackerRows(resumes).find((r) => r.company === "MockCo")?.status, "NeedsYou");
   });
 
-  test("an unknown screening question flags the job with the question", async (t) => {
+  test("a question the bank has no wording for is left to the agent to write, and flagged only when the agent flags it", async (t) => {
     const { resumes } = await applying(t);
     const { handed } = await applyingTo(OPEN);
     assert.ok(handed.job);
@@ -426,12 +449,16 @@ describe("flagging", () => {
       agent: "browser",
       job_id: jobId,
       questions: [...MOCK_QUESTIONS, { question: unknown, required: true }],
-      url: handed.job.applyUrl,
     });
-    assert.equal(res["flagged"], true);
+    assert.deepEqual(res["write"], [unknown]);
     const answers = res["answers"] as { question: string; status: string }[];
     assert.deepEqual(answers.filter((a) => a.status === "unknown").map((a) => a.question), [unknown]);
+    const bank = res["bank"] as { id: string; answer: string }[];
+    assert.ok(bank.length > 0 && bank.every((e) => e.id && e.answer), "Harsh's approved answers come along to reuse");
+    assert.equal((await stateOf(jobId)).state, "applying", "an unknown question no longer flags the job by itself");
 
+    // Nothing the agent was given answers it, so the agent flags the job with the question.
+    await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "unknown-question", detail: "no fact for a driving licence", url: handed.job.applyUrl, questions: [unknown] });
     const { state, reason } = await stateOf(jobId);
     assert.equal(state, "needs-you");
     assert.match(reason ?? "", /^unknown-question: .*driving licence/);
