@@ -19,6 +19,7 @@ import { parse } from "yaml";
 import { generateX25519Identity } from "age-encryption";
 
 import { Vault } from "../src/accounts/vault.ts";
+import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
@@ -420,6 +421,32 @@ describe("documents (#106)", () => {
       assert.equal(refused.status, 404, `${jobId} ${file} ${run}`);
     }
     assert.equal((await n.review.get("/api/documents?run=run-nope")).status, 404);
+  });
+});
+
+describe("an approval for a job that is already over", () => {
+  test("never releases it into a run again, and stops waiting", async (t) => {
+    const n = await night(t, { jobs: 4, queued: 1 });
+    const run1 = ((await kit.ok("get_status"))["run"] as { id: string }).id;
+    for (let handed = await next(); handed.job; handed = await next()) {
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    const [queued] = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;
+    assert.ok(queued);
+    assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(queued.id)}/approve`)).status, 200);
+    // Harsh applied to it himself and the employer's mail proved it (HUK, 2026-11-24). No tool
+    // submits a queued job, so the store records the proof as classify_replies would.
+    const store = new RunStore(kit.h.dbPath);
+    store.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });
+    store.close();
+
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    assert.equal((await next()).job, null, "the submitted job is not applied to twice");
+    assert.equal(await stateOf(queued.id), undefined);
+    assert.deepEqual((await n.review.json<{ applyNow: { pending: unknown } }>("/api/status")).applyNow.pending, { approved: 0, handedBack: 0 });
   });
 });
 
