@@ -104,6 +104,9 @@ function launch(s: Setup, args: string[], env: Record<string, string> = {}) {
   // caffeinate is started in the background; give it a moment to record its arguments.
   if (out.status === 0 && args[0] === "up") {
     for (let i = 0; i < 40 && !read("caffeinate.log"); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    // The services start in the background too, the review UI last; on a slow CI runner its
+    // stub may not have logged yet when the script returns.
+    for (let i = 0; i < 100 && !read("node.log").includes("src/review/main.ts"); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   }
   const lines = (f: string) => read(f).split("\n").filter(Boolean).map((l) => JSON.parse(l));
   return {
