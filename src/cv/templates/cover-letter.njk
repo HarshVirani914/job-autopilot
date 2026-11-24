@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="{{ meta.lang }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ contact.name }} — {{ L.DOCTYPE_LETTER }} — {{ meta.company }}</title>
+  <style>{{ css | safe }}</style>
+</head>
+<body data-lang="{{ meta.lang }}" data-doc="cover-letter">
+  <div class="page-bg"></div>
+  {% include "partials/sidebar-letter.njk" %}
+  <main>
+    <header class="main-header">
+      <h1 class="name">{{ contact.name }}</h1>
+      {% if date %}<span class="header-date">{{ contact.city }}, {{ date | longdate }}</span>{% endif %}
+    </header>
+    <div class="letter-doctype">{{ L.DOCTYPE_LETTER }}</div>
+
+    <div class="letter-recipient">
+      {% if recipient.org %}<span>{{ recipient.org }}</span>{% endif %}
+      {% if recipient.team %}<span>{{ recipient.team }}</span>{% endif %}
+      {% if recipient.address %}<span>{{ recipient.address }}</span>{% endif %}
+    </div>
+
+    {% if subject %}<p class="letter-subject"><strong>{{ subject }}</strong></p>{% endif %}
+
+    <p class="letter-salutation">
+      {%- if recipient.salutation_line -%}
+        {{ recipient.salutation_line }}
+      {%- elif recipient.salutation -%}
+        {{ L.salutation_default | replace("{name}", recipient.salutation) }}
+      {%- else -%}
+        {{ L.salutation_generic }}
+      {%- endif -%}
+    </p>
+
+    <div class="letter-body">
+      {% for blk in body.blocks %}
+        {% if body.format == "sections" and blk.heading %}
+        <h2 class="letter-heading">{{ blk.heading }}</h2>
+        {% endif %}
+        <p>{{ blk.text | mdBold }}</p>
+      {% endfor %}
+    </div>
+
+    <p class="letter-closing">{{ closing }}</p>
+    <p class="letter-signature">{{ contact.name }}</p>
+
+    {% if meta.signature_block %}
+    <div class="signature-block">
+      <span class="sig-line"></span>
+      <span>{{ contact.city }}{% if date %}, {{ date | longdate }}{% endif %}</span>
+    </div>
+    {% endif %}
+  </main>
+</body>
+</html>

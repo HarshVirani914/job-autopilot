@@ -12,18 +12,20 @@ import { loadSkills } from "../discovery/scoring.ts";
 import { StateError, type Draft, type Job, type RunStore } from "../pipeline/store.ts";
 import type { Posting } from "../discovery/posting.ts";
 import { folderName, frontMatterFor, writeJobPosting, type ParsedPosting } from "./application.ts";
-import { runCv, type CvCommand, type CvResult } from "./cv.ts";
+import { CV_SCRIPT, runCv, type CvCommand, type CvResult } from "./cv.ts";
 import { recordFit, type FitRecord, type Judgement, type Verdict } from "./fit.ts";
 import { intakeFor, type Intake } from "./intake.ts";
 import { appendItem, classify, loadLibrary, validate, type Classification, type ProposedItem } from "./provisional.ts";
 
 export interface TailoringConfig {
-  /** The Resumes repository: cv/ scripts, library/ and applications/. */
+  /** The user data directory: library/ and applications/. */
   resumesDir: string;
-  /** Harsh's profile, read for the start-date rule and his skills. */
+  /** The user's profile, read for the start-date rule and their skills. */
   profilePath: string;
-  /** The Node binary that runs the cv scripts. */
+  /** The Node binary that runs the CV commands. */
   node: string;
+  /** The CV program (src/cv/main.ts; AUTOPILOT_CV_SCRIPT points tests at a fake). */
+  cvScript: string;
   /** How long one cv command may run (build starts a browser). */
   timeoutMs: number;
 }
@@ -31,6 +33,7 @@ export interface TailoringConfig {
 export const defaultTailoringConfig: Omit<TailoringConfig, "profilePath"> = {
   resumesDir: dataPaths({}).dataDir,
   node: process.execPath,
+  cvScript: CV_SCRIPT,
   timeoutMs: 300_000,
 };
 

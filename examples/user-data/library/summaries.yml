@@ -1,0 +1,25 @@
+# Headlines and profile summaries, English and German. config/selection.yml picks one of
+# each per angle.
+headlines:
+  - id: headline-ai-engineering
+    angle: ai-engineering
+    en: "AI Engineering · LLM tools, RAG, Python"
+    de: "KI-Entwicklung · LLM-Tools, RAG, Python"
+    approved: true
+  - id: headline-full-stack
+    angle: full-stack
+    en: "Full-Stack Development · React, TypeScript, Python"
+    de: "Full-Stack-Entwicklung · React, TypeScript, Python"
+    approved: true
+
+summaries:
+  - id: summary-ai-engineering
+    angle: ai-engineering
+    en: "Computer science master's student who builds LLM tools that people check rather than trust blindly, with a test set for every one."
+    de: "Informatik-Masterstudent, der LLM-Tools baut, die Menschen prüfen statt ihnen blind zu vertrauen, jedes mit einem eigenen Testsatz."
+    approved: true
+  - id: summary-full-stack
+    angle: full-stack
+    en: "Computer science master's student who ships web apps end to end, from the React front end to the Python API."
+    de: "Informatik-Masterstudent, der Web-Apps von Anfang bis Ende baut, vom React-Frontend bis zur Python-API."
+    approved: true

@@ -1199,3 +1199,12 @@ site's records and the pipeline state; `acceptance-down` stops its processes. Se
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`) and [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers)
   (`ats-companies/greenhouse.csv`), both MIT License.
+- The CV commands in `src/cv/` (fit check, selection, truth check, build, ATS check,
+  tracker and provisional items) and their templates and styles are ported to TypeScript
+  from the `cv/` scripts of the author's private Resumes repository, by the same author,
+  under this repository's MIT License. The CV and letter styles embed the
+  [Figtree](https://github.com/erikdkennedy/figtree) and
+  [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts (SIL Open Font
+  License 1.1). PDFs are printed with [Playwright](https://github.com/microsoft/playwright)
+  (Apache License 2.0) and templates rendered with
+  [Nunjucks](https://github.com/mozilla/nunjucks) (BSD 2-Clause License).

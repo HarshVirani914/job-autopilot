@@ -1,0 +1,12 @@
+{% for p in projects %}
+<div class="project">
+  <div class="project-title">{% if p.link %}<a href="{{ p.link }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</div>
+  {% if p.subtitle %}<div class="project-sub">{{ p.subtitle }}</div>{% endif %}
+  {% if p.bullets.length %}
+  <ul>
+    {% for b in p.bullets %}<li>{{ b | mdBold }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if p.tech %}<p class="tech-line"><span class="tech-key">{{ L.TECH }}:</span> {{ p.tech }}</p>{% endif %}
+</div>
+{% endfor %}

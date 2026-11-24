@@ -1,0 +1,18 @@
+# CV bullets for one story card, English and German. Only `approved: true` items are used.
+display:
+  name: { en: "Northwind Logistics", de: "Northwind Logistics" }
+  tech: "Python, FastAPI, OpenAI API, GitHub Actions"
+
+bullets:
+  - id: northwind-forms
+    angles: [ai-engineering]
+    en: "Built a Python and FastAPI tool that reads delivery notes with the OpenAI API and fills the shipment form, so dispatchers check 3 fields instead of typing 12."
+    de: "Ein Python- und FastAPI-Tool gebaut, das Lieferscheine mit der OpenAI API ausliest und das Sendungsformular ausfüllt, sodass Disponenten 3 Felder prüfen statt 12 abzutippen."
+    sources: ["stories/northwind.yml#what_i_did"]
+    approved: true
+  - id: northwind-tests
+    angles: [ai-engineering, full-stack]
+    en: "Added a test set of 40 labelled delivery notes that runs on every change in GitHub Actions and catches regressions before release."
+    de: "Einen Testsatz aus 40 annotierten Lieferscheinen aufgebaut, der bei jeder Änderung in GitHub Actions läuft und Regressionen vor dem Release findet."
+    sources: ["stories/northwind.yml#what_i_did"]
+    approved: true

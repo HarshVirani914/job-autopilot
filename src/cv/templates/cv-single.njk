@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="{{ meta.lang }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ contact.name }} — CV — {{ meta.company }}</title>
+  <style>{{ css | safe }}</style>
+</head>
+{# Single-column CV: one reading order top to bottom, so PDF text extraction
+   (ATS parsers) gets every section in sequence. No floats, no sidebar. #}
+<body data-template="{{ meta.template }}" data-lang="{{ meta.lang }}" data-layout="single">
+<main class="single">
+  <header class="single-header">
+    <div class="single-id">
+      <h1 class="name">{{ contact.name }}</h1>
+      <p class="headline">{{ headline }}</p>
+      <p class="contact-line">
+        {% if contact.location %}<span>{{ contact.location }}</span>{% endif %}
+        {% if contact.email %}<span><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></span>{% endif %}
+        {% if contact.phone %}<span>{{ contact.phone }}</span>{% endif %}
+        {% if contact.linkedin %}<span><a href="{{ contact.linkedin_url }}">linkedin.com/in/{{ contact.linkedin }}</a></span>{% endif %}
+        {% if contact.github %}<span><a href="{{ contact.github_url }}">github.com/{{ contact.github }}</a></span>{% endif %}
+        {% if contact.portfolio %}<span><a href="{{ contact.portfolio }}">{{ contact.portfolio | replace("https://", "") | replace("http://", "") }}</a></span>{% endif %}
+      </p>
+    </div>
+    {% if contact.photo and meta.photo != false %}<img class="photo" src="{{ contact.photo }}" alt="{{ contact.photo_alt }}">{% endif %}
+  </header>
+
+  <section class="summary">
+    <h2 class="section-label">{{ L.SUMMARY }}</h2>
+    <p>{{ summary }}</p>
+  </section>
+
+  {% if experience.length %}
+  <section class="experience">
+    <h2 class="section-label">{{ L.EXPERIENCE }}</h2>
+    {% include "partials/experience.njk" %}
+  </section>
+  {% endif %}
+
+  {% if thesis and thesis.bullets.length %}
+  <section class="thesis">
+    <h2 class="section-label">{{ L.THESIS }}</h2>
+    {% include "partials/thesis.njk" %}
+  </section>
+  {% endif %}
+
+  {% if projects.length %}
+  <section class="projects">
+    <h2 class="section-label">{{ projects_heading or L.PROJECTS }}</h2>
+    {% include "partials/projects.njk" %}
+  </section>
+  {% endif %}
+
+  <section class="education">
+    <h2 class="section-label">{{ L.EDUCATION }}</h2>
+    {% for e in education %}
+    <div class="entry">
+      <div class="entry-head">
+        <span class="entry-title">{{ e.degree }}</span>
+        <span class="date-stamp">{{ e.start_date | date }} – {% if e.end_date %}{{ e.end_date | date }}{% elif e.expected_graduation %}{{ e.expected_graduation | date }} ({{ L.expected }}){% else %}{{ L.present }}{% endif %}</span>
+      </div>
+      <div class="entry-org">{{ e.institution }}{% if e.grade %} · {{ e.grade }}{% endif %}</div>
+      {% if e.key_modules.length %}<p class="modules">{{ e.key_modules | join(", ") }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+
+  {% if sidebar.skills.length %}
+  <section class="skills">
+    <h2 class="section-label">{{ L.SKILLS }}</h2>
+    {% for g in sidebar.skills %}
+    <p class="skill-row"><span class="skill-group">{{ g.group }}:</span> {{ g.items | join(", ") }}</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="extras">
+    <div class="extra">
+      <h2 class="section-label">{{ L.LANGUAGES }}</h2>
+      <p>{% for l in languages %}{{ l.language }} ({{ l.display }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    </div>
+    {% if sidebar.certifications.length %}
+    <div class="extra">
+      <h2 class="section-label">{{ L.CERTIFICATIONS }}</h2>
+      <ul class="plain">
+        {% for c in sidebar.certifications %}<li>{% if c.url %}<a href="{{ c.url }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}, {{ c.issuer }}{% if c.date_display %}, {{ c.date_display }}{% endif %}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if sidebar.awards.length %}
+    <div class="extra">
+      <h2 class="section-label">{{ L.AWARDS }}</h2>
+      <ul class="plain">
+        {% for a in sidebar.awards %}<li>{% if a.url %}<a href="{{ a.url }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}{% if a.org %}, {{ a.org }}{% endif %}{% if a.year %}, {{ a.year }}{% endif %}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if sidebar.availability.length and ("availability" in sidebar.show) %}
+    <div class="extra">
+      <h2 class="section-label">{{ L.AVAILABILITY }}</h2>
+      <p>{{ sidebar.availability | join(" · ") }}</p>
+    </div>
+    {% endif %}
+  </section>
+
+  {% if research.length and ("research" in sidebar.show) %}
+  <section class="research">
+    <h2 class="section-label">{{ L.RESEARCH }}</h2>
+    {% include "partials/research.njk" %}
+  </section>
+  {% endif %}
+</main>
+</body>
+</html>

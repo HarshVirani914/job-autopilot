@@ -1,0 +1,18 @@
+display:
+  name: { en: "Support-ticket triage agent", de: "Agent zur Ticket-Triage" }
+  subtitle: { en: "Course project · 2026", de: "Studienprojekt · 2026" }
+  tech: "LangChain, RAG, PostgreSQL"
+
+bullets:
+  - id: triage-agent
+    angles: [ai-engineering]
+    en: "Built a support-ticket agent with LangChain and RAG over 200 help-centre articles that drafts an answer with sources or routes the ticket to a person."
+    de: "Einen Support-Agenten mit LangChain und RAG über 200 Hilfeartikel gebaut, der eine Antwort mit Quellen entwirft oder das Ticket an einen Menschen weiterleitet."
+    sources: ["stories/ticket-triage.yml#what_i_did"]
+    approved: true
+  - id: triage-eval
+    angles: [ai-engineering]
+    en: "Measured answer quality on 50 hand-checked tickets."
+    de: "Die Antwortqualität an 50 von Hand geprüften Tickets gemessen."
+    sources: ["stories/ticket-triage.yml#what_i_did"]
+    approved: true

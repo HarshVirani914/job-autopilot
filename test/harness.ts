@@ -16,6 +16,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 const SERVER_ENTRY = new URL("../src/pipeline/main.ts", import.meta.url).pathname;
 const PIPELINE_ANY_HOUR = new URL("./fixtures/pipeline.yml", import.meta.url).pathname;
+const FAKE_CV = new URL("./fixtures/fake-cv.mjs", import.meta.url).pathname;
 
 export interface ToolResult {
   isError: boolean;
@@ -60,6 +61,9 @@ export class PipelineHarness {
       AUTOPILOT_PIPELINE: PIPELINE_ANY_HOUR,
       // next_job and next_application answer an empty queue at once; the long-poll test sets its own.
       AUTOPILOT_LONG_POLL_SECONDS: "0",
+      // The CV commands are fakes with the real command line (test/fixtures/fake-cv.mjs):
+      // a real build needs Chromium and poppler. test/cv-*.test.ts drive the real ones.
+      AUTOPILOT_CV_SCRIPT: FAKE_CV,
       ...this.env,
       AUTOPILOT_STATE_DB: this.dbPath,
     };

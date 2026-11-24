@@ -1,0 +1,18 @@
+# A story card: the facts of one job, project or course of study, in plain words. Every
+# library sentence about it cites a field here (sources: ["stories/northwind.yml#what_i_did"]).
+# Numbers in a CV or letter must appear in a story card or the profile.
+id: northwind
+kind: job
+for_whom: "Northwind Logistics GmbH, a freight forwarder"
+dates: "2025-11 to now"
+what_i_did: >
+  Built an internal tool in Python and FastAPI that reads delivery notes with the OpenAI API
+  and fills the shipment form, so dispatchers check 3 fields instead of typing 12. Added a
+  test set of 40 labelled delivery notes that runs on every change in GitHub Actions.
+what_changed: "Dispatchers type far less; the test set catches regressions before release."
+numbers:
+  - "3 fields checked instead of 12 typed"
+  - "40 labelled delivery notes in the test set"
+facts_i_must_not_claim:
+  - "fully automated (a person still checks the flagged fields)"
+confirmed: true

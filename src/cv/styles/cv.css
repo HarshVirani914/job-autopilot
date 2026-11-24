@@ -1,0 +1,159 @@
+/* CV layout — tokens from the extracted resumeTheme (ref: Prit Dhanani CV).
+   Two-column layout that flows naturally across pages:
+   - `.page-bg` is an empty fixed bar. With `@page { margin: 0 }` Chromium
+     repeats it on every printed page and lets it bleed to all four edges, so
+     the grey sidebar ground + divider are continuous onto page 2.
+   - the top gap repeats on every page via a `display: table-header-group`
+     spacer (`.sheet-toppad`). Chromium re-draws a table header at the top of
+     each printed page, so page 2+ gets the same gap as page 1 — `@page`
+     margin can't do this, Chromium refuses to paint the sidebar into a
+     non-zero page margin and leaves a white band.
+   - `.sidebar` is a float in normal flow, so its blocks paginate onto page 2.
+   - `main` keeps a permanent left margin so its text never wraps under the
+     sidebar column, even where the float has ended. */
+body { position: relative; background: var(--surface); }
+
+.page-bg {
+  position: fixed;
+  inset: 0;
+  width: var(--sidebar-w);
+  background: var(--sidebar-bg);
+  border-right: var(--sidebar-rule-w) solid var(--sidebar-rule);
+  z-index: -1;
+}
+
+.sheet { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sheet-toppad td { height: var(--page-pad-top); padding: 0; border: 0; }
+.sheet-cell { padding: 0; border: 0; vertical-align: top; }
+
+.sidebar, main { position: relative; z-index: 1; }
+
+.sidebar {
+  float: left;
+  width: var(--sidebar-w);
+  padding: 0 var(--sidebar-pad) var(--sidebar-pad);
+  font-size: var(--fs-side);
+  line-height: 1.42;
+  color: var(--ink-soft);
+}
+
+main {
+  margin-left: var(--sidebar-w);
+  padding: 0 var(--main-pad-x) var(--main-pad-x);
+}
+
+/* --- sidebar --- */
+.photo {
+  width: 30mm; height: 30mm;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin: 0 auto var(--sp-lg);
+}
+.side-block { margin-bottom: var(--sp-lg); }
+.side-label {
+  font-size: var(--fs-side-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding-bottom: var(--sp-xs);
+  border-bottom: 0.5pt solid var(--sidebar-rule);
+  margin-bottom: var(--sp-sm);
+}
+.contact-list li { margin-bottom: var(--sp-xs); word-break: break-word; }
+.plain-list li { margin-bottom: var(--sp-xs); word-break: break-word; }
+.plain-list .lang-name { color: var(--ink); }
+.plain-list .lang-lvl, .cert-meta { color: var(--ink-faint); }
+.cert-meta { display: block; font-size: var(--fs-small); }
+.award-desc { font-style: italic; }
+
+.edu-item { margin-bottom: var(--sp-md); }
+.edu-degree { font-weight: 600; color: var(--ink); }
+.edu-inst { color: var(--ink-soft); }
+.edu-meta { font-size: var(--fs-small); color: var(--ink-faint); }
+.edu-modules { font-size: var(--fs-small); color: var(--ink-faint); margin-top: var(--sp-xs); }
+
+/* flat pill cloud — no per-group labels (matches reference) */
+.pills { display: flex; flex-wrap: wrap; gap: var(--sp-sm) var(--sp-sm); }
+.pill {
+  background: var(--pill-bg);
+  color: var(--pill-ink);
+  border-radius: var(--radius-tag);
+  padding: 2px 8px;
+  font-size: var(--fs-small);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* --- main --- */
+.main-header { margin-bottom: var(--sp-xl); }
+.name {
+  font-size: var(--fs-name);
+  font-weight: 500;
+  line-height: 1.05;
+  color: var(--ink);
+}
+.headline {
+  font-size: var(--fs-headline);
+  color: var(--accent);
+  font-weight: 400;
+  margin-top: var(--sp-sm);
+  line-height: 1.4;
+}
+
+section { margin-bottom: var(--sp-xl); }
+section:last-child, .project:last-child, .entry:last-child { margin-bottom: 0; }
+.section-label {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding-bottom: var(--sp-xs);
+  border-bottom: 0.6pt solid var(--rule);
+  margin-bottom: var(--sp-md);
+}
+
+.summary p { color: var(--ink-soft); }
+
+.entry, .project { margin-bottom: var(--sp-lg); }
+.entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-lg);
+}
+.entry-title { font-size: var(--fs-heading); font-weight: 500; color: var(--ink); }
+.entry-org { color: var(--accent); margin-top: 2px; }
+.project-title { font-size: var(--fs-heading); font-weight: 600; color: var(--ink); line-height: 1.25; letter-spacing: -0.005em; }
+.project-title a { color: var(--ink); }
+.project-sub { font-size: var(--fs-body); color: var(--ink-faint); margin-top: 1px; }
+.thesis-title { font-size: var(--fs-heading); font-weight: 600; font-style: italic; color: var(--ink); line-height: 1.25; letter-spacing: -0.005em; }
+.thesis-meta { font-size: var(--fs-small); color: var(--ink-faint); margin-top: 1px; }
+.date-stamp {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  color: var(--ink-faint);
+  white-space: nowrap;
+  text-align: right;
+}
+/* Real <ul><li> lists with native markers — ATS parsers read these as lists,
+   unlike a CSS ::before glyph ("graphical bullet" warning). Accent-coloured
+   filled disc via ::marker. */
+.entry ul, .project ul, .research-list {
+  margin: var(--sp-sm) 0 0 0;
+  padding-left: 1.15em;
+  list-style: disc outside;
+}
+.entry li, .project li, .research-list li {
+  padding-left: 0.2em;
+  margin-bottom: var(--sp-xs);
+  color: var(--ink-soft);
+}
+.entry li::marker, .project li::marker, .research-list li::marker {
+  color: var(--accent);
+  font-size: 0.9em;
+}
+.tech-line { margin-top: var(--sp-sm); font-size: var(--fs-small); color: var(--ink-faint); }
+.tech-key { color: var(--ink-faint); }
