@@ -1,8 +1,9 @@
 # Prerequisites
 
-The manual setup only you can do before the pipeline runs for real. Work through the
-steps in order; `node scripts/check-prereqs.mjs` checks steps 1 to 4 and never prints a
-secret.
+The setup only you can do before the pipeline runs for real. `./job-autopilot init` walks
+through all of it and checks each part as it goes; this page is the same setup by hand.
+`job-autopilot doctor` checks it either way, never prints a secret, and names the fix for
+each problem.
 
 | Step | What |
 | --- | --- |
@@ -179,9 +180,12 @@ directory outside `~/Desktop`, `~/Documents` and `~/Downloads` (for example unde
 ## Check
 
 ```bash
-node scripts/check-prereqs.mjs --mailbox jobs@example.com --own you@example.com
+job-autopilot doctor
 ```
 
-All checks pass when the three Keychain entries exist, `application_details` has no
-empty field, and the Mailflare key sees only the account mailbox (and your own address)
-and is refused for everything but reading.
+It checks the tools, that the profile is no longer the example person, the Keychain
+entries, the account address in `pipeline.yml`, a sign-in to the mailbox (no mail is
+opened), that a Mailflare key sees only the account mailbox (and the profile's own
+address) and is refused for everything but reading, and one call to the first model.
+`--offline` skips the sign-in and the model call. Empty `application_details` fields are
+listed as a warning: the agent leaves those form fields for you.

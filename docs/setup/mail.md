@@ -12,7 +12,9 @@ It only reads. It never sends, moves, deletes or marks mail. It opens a mail onl
 mail went to the account address, inside the time window, from the application system or
 the employer. Everything else in the mailbox is never opened.
 
-Choose one of three providers. The agent never learns which one you use.
+`job-autopilot init mail` sets up any of these, checks the sign-in and stores the
+password in the Keychain; the steps below are the same by hand. Choose one of three
+providers. The agent never learns which one you use.
 
 | Provider | What you need | Account address |
 | --- | --- | --- |
@@ -65,7 +67,7 @@ Choose one of three providers. The agent never learns which one you use.
 5. Check it. This signs in and searches the inbox without opening any mail:
 
    ```bash
-   node scripts/check-prereqs.mjs --mailbox you+jobs@gmail.com
+   job-autopilot doctor
    ```
 
 The pipeline reads the inbox and, when the server marks them, the junk and trash folders, so a mail filter that moves portal mail away does not hide a verification code.

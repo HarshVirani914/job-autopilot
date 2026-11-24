@@ -15,9 +15,12 @@
     "collect": "node src/collect/main.ts",
     "mock-site": "node src/mock-site/main.ts",
     "review": "node src/review/main.ts",
-    "build:web": "npm --prefix web ci && npm --prefix web run build"
+    "build:web": "npm --prefix web ci && npm --prefix web run build",
+    "setup": "node src/cli/main.ts init",
+    "doctor": "node src/cli/main.ts doctor"
   },
   "dependencies": {
+    "@clack/prompts": "^1.9.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/mcp": "0.0.86",
     "age-encryption": "^0.3.1",
@@ -32,5 +35,8 @@
     "@types/node": "^26.6.6",
     "@types/nunjucks": "^3.2.6",
     "typescript": "^7.0.2"
+  },
+  "bin": {
+    "job-autopilot": "job-autopilot"
   }
 }

@@ -1,0 +1,665 @@
+// `job-autopilot init`: the guided setup. It walks through every step a new user needs,
+// in order, and can be run again at any time: each step shows what is set and offers to
+// keep it. `job-autopilot init <step>` runs one step. Every answer is saved as soon as its
+// step ends, so a cancelled run keeps what was done.
+//
+// Secrets (the model key, the mailbox password, the vault key, the portal password) go to
+// the macOS Keychain or the vault, never to a file and never to the screen.
+
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+
+import { formatChecks, HERMES_INSTALL, runChecks, TOOLS } from "./checks.ts";
+import { type Context, mailProvider, type MailProviderName, refresh } from "./context.ts";
+import { expandHome, homePath } from "./envfile.ts";
+import { listModels, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
+import type { Choice, Prompter } from "./prompter.ts";
+import { SERVICES } from "./system.ts";
+import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
+
+export const STEPS = ["tools", "data", "you", "cv", "search", "mail", "model", "passwords", "finish"] as const;
+export type StepId = (typeof STEPS)[number];
+
+const TITLES: Record<StepId, string> = {
+  tools: "Tools",
+  data: "Your data folder",
+  you: "About you",
+  cv: "Your CV, experience and stories",
+  search: "What to search for",
+  mail: "Mailbox for portal accounts",
+  model: "Model endpoint",
+  passwords: "Portal passwords",
+  finish: "Finish",
+};
+
+interface Wizard {
+  ctx: Context;
+  p: Prompter;
+  processEnv: Record<string, string | undefined>;
+}
+
+export async function runInit(ctx: Context, p: Prompter, processEnv: Record<string, string | undefined>, only?: StepId): Promise<Context> {
+  const w: Wizard = { ctx, p, processEnv };
+  p.intro(only ? `job-autopilot setup: ${TITLES[only].toLowerCase()}` : "job-autopilot setup");
+  if (!only) {
+    p.note(
+      [
+        "This sets up everything a night needs, in about ten minutes:",
+        "tools, your data, your mailbox, the model and your portal password.",
+        "",
+        "Run it again at any time: each step shows what is set and offers to keep it.",
+        "Secrets go to the macOS Keychain, never to a file.",
+        "Nothing is applied for until you start a run, and the first one is a dry run.",
+      ].join("\n"),
+      "Welcome",
+    );
+  }
+  for (const id of only ? [only] : STEPS) {
+    p.step(TITLES[id]);
+    await STEP[id](w);
+    w.ctx = refresh(w.ctx, processEnv);
+  }
+  return w.ctx;
+}
+
+const STEP: Record<StepId, (w: Wizard) => Promise<void>> = {
+  tools: stepTools,
+  data: stepData,
+  you: stepYou,
+  cv: stepCv,
+  search: stepSearch,
+  mail: stepMail,
+  model: stepModel,
+  passwords: stepPasswords,
+  finish: stepFinish,
+};
+
+function saveEnv(w: Wizard, values: Record<string, string | null>): void {
+  for (const [k, v] of Object.entries(values)) v === null ? w.ctx.envFile.unset(k) : w.ctx.envFile.set(k, v);
+  w.ctx.envFile.save();
+  w.ctx = refresh(w.ctx, w.processEnv);
+}
+
+// --- 1. Tools ----------------------------------------------------------------------------
+
+async function stepTools(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  const missing = TOOLS.filter((t) => !t.present(ctx));
+  if (!missing.length) {
+    p.log("success", `All tools are installed: ${TOOLS.map((t) => t.label).join(", ")}.`);
+    return;
+  }
+  p.note(missing.map((t) => `${t.label}: ${t.why}${t.missing === "warn" ? " (optional)" : ""}`).join("\n"), "Missing");
+  const brew = ctx.system.which("brew");
+  const formulas = missing.filter((t) => t.brew && !t.brew.startsWith("--cask")).map((t) => t.brew as string);
+  const casks = missing.filter((t) => t.brew?.startsWith("--cask")).map((t) => (t.brew as string).replace("--cask ", ""));
+  if ((formulas.length || casks.length) && !brew) {
+    p.log("warn", "Homebrew installs the rest. Get it from https://brew.sh, then run `job-autopilot init tools`.");
+  }
+  if (brew && formulas.length && (await p.confirm({ message: `Install ${formulas.join(", ")} with Homebrew now?` }))) {
+    await install(w, "brew", ["install", ...formulas]);
+  }
+  if (brew && casks.length && (await p.confirm({ message: `Install ${casks.join(", ")} with Homebrew now?` }))) {
+    await install(w, "brew", ["install", "--cask", ...casks]);
+  }
+  if (missing.some((t) => t.id === "chromium") && (await p.confirm({ message: "Download Chromium for printing PDFs now (about 150 MB)?" }))) {
+    await install(w, "npx", ["playwright", "install", "chromium"]);
+  }
+  if (missing.some((t) => t.id === "hermes")) {
+    p.note(`Hermes Agent runs the nights. Its installer:\n${HERMES_INSTALL}\nSee https://github.com/NousResearch/hermes-agent`, "Hermes Agent");
+    if (await p.confirm({ message: "Run the Hermes installer now?" })) await install(w, "bash", ["-c", HERMES_INSTALL]);
+  }
+  const still = TOOLS.filter((t) => !t.present(ctx));
+  if (still.length) p.log("warn", `Still missing: ${still.map((t) => `${t.label} (${t.fix})`).join(", ")}. Setup goes on; \`job-autopilot doctor\` checks again.`);
+  else p.log("success", "All tools are installed.");
+}
+
+async function install(w: Wizard, command: string, args: string[]): Promise<void> {
+  w.p.log("info", `$ ${command} ${args.join(" ")}`);
+  const code = await w.ctx.system.interactive(command, args, { cwd: w.ctx.root });
+  if (code !== 0) w.p.log("error", `${command} exited with ${code}.`);
+}
+
+// --- 2. Data folder ----------------------------------------------------------------------
+
+const EXAMPLE_DIR = "examples/user-data";
+const EXAMPLE_APPLICATION = "applications/ExampleCorp_WerkstudentAI";
+
+async function stepData(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  const current = ctx.paths.dataDir;
+  if (existsSync(join(current, "profile", "personal_profile.yml"))) {
+    const keep = await p.select({
+      message: `Your data is in ${shown(w, current)}.`,
+      options: [
+        { value: "keep", label: "Keep it" },
+        { value: "other", label: "Use another folder" },
+      ],
+    });
+    if (keep === "keep") return;
+  }
+  const how = await p.select({
+    message: "Where should your profile, CV text and applications live?",
+    options: [
+      { value: "new", label: "Make a new folder", hint: "starts from the example person, which you then replace" },
+      { value: "existing", label: "Use a folder I already have", hint: "the same layout as examples/user-data" },
+    ],
+  });
+  const suggestion = homePath(join(ctx.root, "user"), ctx.system.home);
+  const dir = absolute(w, await p.text({
+    message: how === "new" ? "Folder for your data" : "Your data folder",
+    initial: how === "new" ? suggestion : undefined,
+    placeholder: suggestion,
+    validate: (v) => {
+      const abs = absolute(w, v);
+      if (how === "existing" && !existsSync(join(abs, "profile", "personal_profile.yml"))) return "No profile/personal_profile.yml there.";
+      if (how === "new" && existsSync(abs) && readdirSync(abs).length > 0) return "That folder is not empty: pick a new one, or use it as an existing folder.";
+      return undefined;
+    },
+  }));
+  if (/^\/Users\/[^/]+\/(Desktop|Documents|Downloads)(\/|$)/.test(dir)) {
+    p.log("warn", "macOS keeps launchd jobs out of Desktop, Documents and Downloads, so the automatic start cannot read this folder.");
+  }
+  if (how === "new") {
+    cpSync(join(ctx.root, EXAMPLE_DIR), dir, { recursive: true });
+    rmSync(join(dir, EXAMPLE_APPLICATION), { recursive: true, force: true });
+    writeFileSync(join(dir, "applications", "tracker.yml"), "[]\n");
+    p.log("success", `Made ${shown(w, dir)} from the example. The next steps replace the example person with you.`);
+  }
+  const insideRepo = !relative(ctx.root, dir).startsWith("..");
+  if (insideRepo && relative(ctx.root, dir) !== "user") p.log("warn", "This folder is inside the repository: check that git ignores it.");
+  saveEnv(w, { AUTOPILOT_DATA: homePath(dir, ctx.system.home) });
+}
+
+function absolute(w: Wizard, path: string): string {
+  const expanded = expandHome(path.trim(), w.ctx.system.home);
+  return isAbsolute(expanded) ? expanded : resolve(w.ctx.root, expanded);
+}
+
+function shown(w: Wizard, path: string): string {
+  return homePath(path, w.ctx.system.home);
+}
+
+// --- 3. About you ------------------------------------------------------------------------
+
+async function stepYou(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  if (!existsSync(ctx.paths.profilePath)) {
+    p.log("error", `No profile at ${shown(w, ctx.paths.profilePath)}: run \`job-autopilot init data\` first.`);
+    return;
+  }
+  const profile = new YamlFile(ctx.paths.profilePath);
+  const isExample = profile.str(["personal", "full_name"]) === EXAMPLE_NAME;
+  if (!isExample) {
+    const empty = profile.emptyFields(["application_details"]);
+    const keep = await p.select({
+      message: `Your details are set (${profile.str(["personal", "full_name"])}, ${profile.str(["personal", "email"])}${empty.length ? `; left empty: ${empty.join(", ")}` : ""}).`,
+      options: [
+        { value: "keep", label: "Keep them" },
+        { value: "edit", label: "Go through them again" },
+      ],
+    });
+    if (keep === "keep") return;
+  }
+  p.note(
+    "These go on your CV and into application forms exactly as you type them.\nLeave a field empty to have the agent leave it for you on each form.",
+    "About you",
+  );
+  const was = (path: string[]) => (isExample ? "" : profile.str(path));
+  const ask = async (path: string[], message: string, o: { optional?: boolean; placeholder?: string; validate?: (v: string) => string | undefined; initial?: string } = {}) => {
+    const value = await p.text({ message, initial: was(path) || o.initial, placeholder: o.placeholder, optional: o.optional, validate: o.validate });
+    profile.set(path, value);
+    return value;
+  };
+  const name = await ask(["personal", "full_name"], "Full name");
+  profile.set(["personal", "preferred_name"], was(["personal", "preferred_name"]) || name.split(/\s+/)[0]);
+  await ask(["personal", "email"], "Email for applications", { validate: email });
+  await ask(["personal", "phone", "display"], "Phone, as employers should see it", { placeholder: "+49 151 0000000" });
+  const city = await ask(["personal", "location", "city"], "City you live in");
+  const country = await ask(["application_details", "address", "country"], "Country", { initial: "Germany" });
+  profile.set(["personal", "location", "display"], `${city}, ${country}`);
+  if (isExample) profile.set(["personal", "location", "display_de"], city);
+  await ask(["application_details", "address", "street"], "Street and number (forms only)", { optional: true });
+  await ask(["application_details", "address", "postal_code"], "Postal code", { optional: true });
+  profile.set(["application_details", "address", "city"], city);
+  await ask(["application_details", "nationality"], "Nationality, as on your passport", { optional: true });
+  for (const kind of ["werkstudent", "internship", "full_time"]) {
+    await ask(["application_details", "salary_expectation", kind], `Salary expectation, ${kind.replace("_", "-")}`, {
+      optional: true,
+      placeholder: kind === "full_time" ? "65000 € a year" : kind === "werkstudent" ? "18 €/h" : "1800 € a month",
+    });
+  }
+  await ask(["application_details", "date_of_birth"], "Date of birth (YYYY-MM-DD; entered only where a form requires it)", {
+    optional: true,
+    validate: (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? undefined : "Use YYYY-MM-DD."),
+  });
+  if (isExample) {
+    profile.set(["personal", "links", "linkedin"], { handle: "", url: "" });
+    profile.set(["personal", "links", "github"], { handle: "", url: "" });
+    const linkedin = await p.text({ message: "LinkedIn profile URL", optional: true, placeholder: "https://www.linkedin.com/in/you" });
+    if (linkedin) profile.set(["personal", "links", "linkedin"], { handle: linkedin.replace(/\/+$/, "").split("/").pop() ?? "", url: linkedin });
+    const github = await p.text({ message: "GitHub profile URL", optional: true, placeholder: "https://github.com/you" });
+    if (github) profile.set(["personal", "links", "github"], { handle: github.replace(/\/+$/, "").split("/").pop() ?? "", url: github });
+  }
+  profile.set(["logistics", "current_location"], city);
+  profile.save();
+  p.log("success", `Saved to ${shown(w, ctx.paths.profilePath)}.`);
+}
+
+function email(v: string): string | undefined {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? undefined : "Not an email address.";
+}
+
+// --- 4. CV, experience and stories ---------------------------------------------------------
+
+const AGENTS: { command: string; label: string; args: (prompt: string) => string[] | null }[] = [
+  { command: "claude", label: "Claude Code", args: (prompt) => [prompt] },
+  { command: "codex", label: "Codex", args: (prompt) => [prompt] },
+  { command: "gemini", label: "Gemini CLI", args: (prompt) => ["-i", prompt] },
+  { command: "hermes", label: "Hermes Agent", args: () => null },
+  { command: "opencode", label: "OpenCode", args: () => null },
+];
+
+async function stepCv(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  if (!existsSync(ctx.paths.profilePath)) return;
+  const profile = new YamlFile(ctx.paths.profilePath);
+  const stillExample = String(profile.get(["education", 0, "institution"]) ?? "").startsWith("Example ") ||
+    existsSync(join(ctx.paths.dataDir, "stories", "northwind.yml"));
+  if (!stillExample) {
+    p.log("success", "Your experience and stories are in place.");
+    return;
+  }
+  p.note(
+    [
+      "Your education, experience, stories and approved CV text are still the example person's.",
+      "An AI agent can read your CV, interview you, and write them, showing you each file first.",
+      "Or edit the files yourself: examples/user-data/README.md explains each one.",
+    ].join("\n"),
+    "Your CV",
+  );
+  const found = AGENTS.filter((a) => ctx.system.which(a.command));
+  const choice = await p.select<string>({
+    message: "How do you want to fill them?",
+    options: [
+      ...found.map((a) => ({ value: a.command, label: `Interview with ${a.label}`, hint: "reads your CV first" })),
+      { value: "self", label: "I'll edit the files myself" },
+      { value: "later", label: "Later" },
+    ],
+  });
+  if (choice === "self") {
+    p.note(`Edit the files in ${shown(w, ctx.paths.dataDir)}: profile/, stories/, library/, config/selection.yml and answers.yml.\nDelete stories/*.yml and library/bullets/*.yml of the example first.`, "By hand");
+    return;
+  }
+  if (choice === "later") {
+    p.log("warn", "Until then every CV would describe the example person: `job-autopilot doctor` reminds you.");
+    return;
+  }
+  const cv = await p.text({
+    message: "Your CV file (PDF, Word or Markdown); drag it into the terminal",
+    optional: true,
+    validate: (v) => (existsSync(absolute(w, unquote(v))) ? undefined : "No such file."),
+  });
+  let cvPath = "";
+  if (cv) {
+    const importDir = join(ctx.paths.dataDir, "import");
+    mkdirSync(importDir, { recursive: true });
+    cvPath = join(importDir, basename(absolute(w, unquote(cv))));
+    cpSync(absolute(w, unquote(cv)), cvPath);
+  }
+  const prompt = [
+    `Read docs/agents/profile-interview.md and follow it.`,
+    `The user data directory is ${ctx.paths.dataDir}.`,
+    cvPath ? `The user's CV is ${cvPath}.` : "The user has no CV file: interview them from the start.",
+  ].join(" ");
+  const agent = AGENTS.find((a) => a.command === choice)!;
+  const args = agent.args(prompt);
+  if (args === null) {
+    p.note(`${agent.label} opens next. Paste this as your first message:\n\n${prompt}`, "Interview");
+    await p.confirm({ message: "Ready?" });
+  } else {
+    p.log("info", `${agent.label} opens now. Exit it (Ctrl-D or /exit) when the interview is done to come back here.`);
+  }
+  const code = await ctx.system.interactive(agent.command, args ?? [], { cwd: ctx.root, env: { AUTOPILOT_DATA: ctx.paths.dataDir } });
+  if (code !== 0) p.log("warn", `${agent.label} exited with ${code}. Run \`job-autopilot init cv\` to go on later.`);
+  else p.log("success", "Back from the interview.");
+}
+
+function unquote(v: string): string {
+  return v.trim().replace(/^['"]|['"]$/g, "").replace(/\\ /g, " ");
+}
+
+// --- 5. Search ---------------------------------------------------------------------------
+
+async function stepSearch(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  const current = absolute(w, ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml"));
+  const search = new YamlFile(current);
+  const titles = (lang: string) => ((search.doc.getIn(["titles", lang]) as { toJSON(): unknown } | undefined)?.toJSON() as string[] | undefined) ?? [];
+  const en = titles("en");
+  const preview = en.slice(0, 8).join(", ") + (en.length > 8 ? `, and ${en.length - 8} more` : "");
+  const keep = await p.select({
+    message: `Jobs are found by title. The titles now: ${preview || "none"}.`,
+    options: [
+      { value: "keep", label: "Keep these" },
+      { value: "own", label: "Set my own" },
+    ],
+  });
+  if (keep === "keep") return;
+  const list = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
+  const own = list(await p.text({ message: "Job titles or topics, comma-separated", placeholder: "Data Engineer, Backend, Python, Platform" }));
+  const de = list(await p.text({ message: "German titles too (for German postings), comma-separated", optional: true, placeholder: "Datenengineer, Softwareentwicklung" }));
+  const target = join(ctx.paths.dataDir, "search.yml");
+  const out = current === target ? search : (() => {
+    cpSync(current, target);
+    return new YamlFile(target);
+  })();
+  out.set(["titles", "en"], own);
+  out.set(["titles", "de"], de);
+  out.save();
+  saveEnv(w, { AUTOPILOT_SEARCH: homePath(target, ctx.system.home) });
+  p.log("success", `Saved to ${shown(w, target)}. Places, exclusions and scoring are in the same file.`);
+}
+
+// --- 6. Mailbox --------------------------------------------------------------------------
+
+interface ImapKind {
+  label: string;
+  host: string;
+  plus: boolean;
+  password: string;
+}
+
+const IMAP_KINDS: Record<string, ImapKind> = {
+  gmail: {
+    label: "Gmail",
+    host: "imap.gmail.com",
+    plus: true,
+    password: "Gmail needs an app password: turn on 2-Step Verification, then create one at\nhttps://myaccount.google.com/apppasswords (name it job-autopilot).",
+  },
+  icloud: { label: "iCloud Mail", host: "imap.mail.me.com", plus: true, password: "iCloud needs an app-specific password: create one at https://account.apple.com\n(Sign-In and Security, App-Specific Passwords)." },
+  fastmail: { label: "Fastmail", host: "imap.fastmail.com", plus: true, password: "Create an app password in Fastmail: Settings, Privacy & Security, App passwords\n(access: IMAP only)." },
+  outlook: {
+    label: "Outlook / Hotmail",
+    host: "outlook.office365.com",
+    plus: true,
+    password: "Microsoft may refuse password sign-in for Outlook.com accounts (it wants OAuth).\nTry an app password from https://account.microsoft.com/security; if it is refused, use another mailbox.",
+  },
+  gmx: { label: "GMX", host: "imap.gmx.net", plus: false, password: "Turn on IMAP in GMX (Settings, POP3 & IMAP), then use your account password." },
+  other: { label: "Another IMAP server", host: "", plus: false, password: "Use an app password if your provider offers one, else the account password." },
+};
+
+async function stepMail(w: Wizard): Promise<void> {
+  const { p } = w;
+  p.note(
+    [
+      "The agent makes accounts on company portals (Workday, SuccessFactors and similar)",
+      "with an address of its own, and reads their verification codes from your mailbox.",
+      "It only reads, and only mail sent to that address; it never sends, moves or deletes mail.",
+    ].join("\n"),
+    "Mailbox",
+  );
+  const current = mailProvider(w.ctx.env);
+  for (;;) {
+    const provider = await p.select<MailProviderName>({
+      message: "Which mailbox?",
+      initial: current,
+      options: [
+        { value: "imap", label: "My own mailbox over IMAP", hint: "Gmail, iCloud, Fastmail, Outlook, GMX, any IMAP" },
+        { value: "mailflare", label: "Mailflare", hint: "a domain routed to Mailflare" },
+        { value: "none", label: "None", hint: "no portal accounts; those jobs are left for you" },
+      ],
+    });
+    const done = provider === "imap" ? await mailImap(w) : provider === "mailflare" ? await mailMailflare(w) : await mailNone(w);
+    if (done) return;
+  }
+}
+
+async function accountAddress(w: Wizard, suggestion: string): Promise<string> {
+  const pipeline = new YamlFile(w.ctx.paths.pipelinePath);
+  const now = pipeline.str(["accounts", "address"]);
+  const address = await w.p.text({
+    message: "Address the agent signs up with",
+    initial: now && now !== EXAMPLE_ACCOUNT ? now : suggestion,
+    validate: email,
+  });
+  pipeline.set(["accounts", "address"], address);
+  pipeline.save();
+  return address;
+}
+
+async function storedSecret(w: Wizard, service: string, what: string, note?: string, fresh = false): Promise<string> {
+  const { ctx, p } = w;
+  const stored = fresh ? null : await ctx.system.keychain.get(service);
+  if (stored && (await p.confirm({ message: `Keep the ${what} stored in the Keychain?` }))) return stored;
+  if (note) p.note(note, what[0]!.toUpperCase() + what.slice(1));
+  const value = await p.secret({ message: `Paste the ${what} (hidden)` });
+  await ctx.system.keychain.set(service, `job-autopilot ${what}`, value);
+  p.log("success", `Stored in the Keychain as ${service}.`);
+  return value;
+}
+
+/** Returns false to choose the mailbox again. */
+async function mailImap(w: Wizard): Promise<boolean> {
+  const { ctx, p } = w;
+  const hostNow = ctx.env["AUTOPILOT_IMAP_HOST"];
+  const kindNow = Object.entries(IMAP_KINDS).find(([, k]) => k.host && k.host === hostNow)?.[0] ?? (hostNow ? "other" : "gmail");
+  const kindId = await p.select({
+    message: "Which provider?",
+    initial: kindNow,
+    options: Object.entries(IMAP_KINDS).map(([value, k]) => ({ value, label: k.label })),
+  });
+  const kind = IMAP_KINDS[kindId]!;
+  let host = kind.host;
+  let port = "993";
+  if (kindId === "other") {
+    host = await p.text({ message: "IMAP server", initial: hostNow, placeholder: "imap.example.com" });
+    port = await p.text({ message: "Port (993 is IMAP over TLS)", initial: ctx.env["AUTOPILOT_IMAP_PORT"] ?? "993", validate: (v) => (/^\d+$/.test(v) ? undefined : "A number.") });
+  }
+  let own = "";
+  try {
+    own = new YamlFile(ctx.paths.profilePath).str(["personal", "email"]);
+  } catch {
+    own = "";
+  }
+  const user = await p.text({ message: `Your ${kind.label} address (the login)`, initial: ctx.env["AUTOPILOT_IMAP_USER"] ?? (own.endsWith(`@${kind.host.replace(/^imap\./, "")}`) ? own : undefined), validate: email });
+  const [local, domain] = user.split("@") as [string, string];
+  if (kind.plus) p.log("info", `A plus address such as ${local}+jobs@${domain} arrives in your inbox, and portals see an address of its own.`);
+  const address = await accountAddress(w, kind.plus ? `${local}+jobs@${domain}` : user);
+  for (let fresh = false; ; fresh = true) {
+    const password = await storedSecret(w, SERVICES.imap, "IMAP password", kind.password, fresh);
+    const source = ctx.system.mailSource({ AUTOPILOT_MAIL: "imap", AUTOPILOT_IMAP_HOST: host, AUTOPILOT_IMAP_PORT: port, AUTOPILOT_IMAP_USER: user, AUTOPILOT_IMAP_PASSWORD: password });
+    const r = await p.spin(`Signing in to ${host}`, () => mailboxSignIn(source!, address), (r) => (r.ok ? `Signed in to ${host}; no mail was opened.` : "Sign-in failed."));
+    if (r.ok) break;
+    p.log("error", r.error);
+    const next = await p.select({
+      message: "What now?",
+      options: [
+        { value: "again", label: "Enter the password again" },
+        { value: "keep", label: "Save the settings anyway", hint: "doctor checks again later" },
+        { value: "back", label: "Choose another mailbox" },
+      ],
+    });
+    if (next === "back") return false;
+    if (next === "keep") break;
+  }
+  saveEnv(w, { AUTOPILOT_MAIL: "imap", AUTOPILOT_IMAP_HOST: host, AUTOPILOT_IMAP_USER: user, AUTOPILOT_IMAP_PORT: port === "993" ? null : port });
+  p.log("success", `Mail to ${address} is read from ${user}.`);
+  return true;
+}
+
+async function mailMailflare(w: Wizard): Promise<boolean> {
+  const { ctx, p } = w;
+  p.note("Create a mailbox and a read-only MCP key first: docs/setup/prerequisites.md, steps 2 and 3.", "Mailflare");
+  const url = await p.text({
+    message: "Mailflare MCP URL",
+    initial: ctx.env["MAILFLARE_MCP_URL"],
+    placeholder: "https://mailflare.example.workers.dev/mcp",
+    validate: (v) => (/^https:\/\//.test(v) ? undefined : "An https:// URL."),
+  });
+  const address = await accountAddress(w, "");
+  const key = await storedSecret(w, SERVICES.mailflare, "Mailflare MCP key");
+  let own = "";
+  try {
+    own = new YamlFile(ctx.paths.profilePath).str(["personal", "email"]);
+  } catch {
+    own = "";
+  }
+  const findings = await p.spin("Checking the key", () => mailflareKey(ctx.system.fetch, url, key, address, own), (f) => (f.every((x) => x.ok) ? "The key works and can only read." : "The key has problems."));
+  for (const f of findings) p.log(f.ok ? "success" : "error", f.message);
+  if (!findings.every((f) => f.ok) && !(await p.confirm({ message: "Save these settings anyway?", initial: false }))) return false;
+  saveEnv(w, { AUTOPILOT_MAIL: "mailflare", MAILFLARE_MCP_URL: url });
+  return true;
+}
+
+async function mailNone(w: Wizard): Promise<boolean> {
+  const { p } = w;
+  const sure = await p.confirm({
+    message: "Without a mailbox, a job that needs a portal account is left for you, and confirmation mails are not read. Go on?",
+    initial: true,
+  });
+  if (!sure) return false;
+  const pipeline = new YamlFile(w.ctx.paths.pipelinePath);
+  pipeline.set(["accounts", "address"], "");
+  pipeline.save();
+  saveEnv(w, { AUTOPILOT_MAIL: "none" });
+  return true;
+}
+
+// --- 7. Model ----------------------------------------------------------------------------
+
+async function stepModel(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  p.note(
+    [
+      "The agent's model calls go to an OpenAI-compatible endpoint: your own server, OpenRouter,",
+      "a provider's API or a local one (LM Studio, Ollama, vLLM). Its key stays in the Keychain;",
+      "the agent never sees it.",
+    ].join("\n"),
+    "Model",
+  );
+  for (;;) {
+    const api = (await p.text({
+      message: "Endpoint base URL (the part before /chat/completions)",
+      initial: ctx.env["AUTOPILOT_LISA_API"],
+      placeholder: "https://openrouter.ai/api/v1",
+      validate: (v) => (/^https?:\/\//.test(v) ? undefined : "An http:// or https:// URL."),
+    })).replace(/\/+$/, "");
+    const key = await storedSecret(w, SERVICES.lisa, "model API key");
+    const listed = await p.spin("Asking the endpoint for its models", () => listModels(ctx.system.fetch, api, key), (r) => (r.ok ? `${r.models.length} models listed.` : "No model list."));
+    let models: string[];
+    let vision: string[];
+    const nowText = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const nowVision = (ctx.env["AUTOPILOT_LISA_VISION_MODELS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (listed.ok && listed.models.length) {
+      const opts: Choice<string>[] = listed.models.map((m) => ({ value: m, label: m }));
+      const main = await p.select({ message: "Main model (reads pages and fills forms)", options: opts, initial: listed.models.includes(nowText[0] ?? "") ? nowText[0] : undefined });
+      const fallbacks = await p.multiselect({
+        message: "Fallbacks, used when the main model fails (optional)",
+        options: opts.filter((o) => o.value !== main),
+        initial: nowText.slice(1).filter((m) => listed.models.includes(m)),
+      });
+      models = [main, ...fallbacks];
+      const v = await p.select({
+        message: "Model for screenshots (must accept images)",
+        options: [...opts, { value: "", label: "None", hint: "screenshots are not read" }],
+        initial: listed.models.includes(nowVision[0] ?? "") ? nowVision[0] : "",
+      });
+      vision = v ? [v] : [];
+    } else {
+      if (!listed.ok) p.log("warn", `${listed.error}. Type the model names instead.`);
+      const list = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
+      models = list(await p.text({ message: "Model names, best first, comma-separated", initial: nowText.join(",") || undefined }));
+      vision = list(await p.text({ message: "Model for screenshots (accepts images)", optional: true, initial: nowVision.join(",") || undefined }));
+    }
+    const ping = await p.spin(`Calling ${models[0]}`, () => pingModel(ctx.system.fetch, api, key, models[0]!), (r) => (r.ok ? `${models[0]} answered in ${(r.ms / 1000).toFixed(1)} s.` : `${models[0]} did not answer.`));
+    if (!ping.ok) {
+      p.log("error", ping.error);
+      const next = await p.select({
+        message: "What now?",
+        options: [
+          { value: "again", label: "Change the settings" },
+          { value: "keep", label: "Save them anyway", hint: "doctor checks again later" },
+        ],
+      });
+      if (next === "again") continue;
+    }
+    saveEnv(w, {
+      AUTOPILOT_LISA_API: api,
+      AUTOPILOT_LISA_MODELS: models.join(","),
+      AUTOPILOT_LISA_VISION_MODELS: vision.length ? vision.join(",") : null,
+    });
+    return;
+  }
+}
+
+// --- 8. Portal passwords -------------------------------------------------------------------
+
+async function stepPasswords(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  if (!(await ctx.system.keychain.has(SERVICES.vault))) {
+    if (!ctx.system.which("age-keygen")) {
+      p.log("error", "age is not installed (brew install age): run `job-autopilot init passwords` after installing it.");
+      return;
+    }
+    p.log("info", "Making the vault key: portal passwords are kept encrypted with it in runs/vault.age.");
+    const code = await ctx.system.interactive("bash", ["scripts/keychain-setup.sh", "vault"], { cwd: ctx.root });
+    if (code !== 0) {
+      p.log("error", "The vault key was not made.");
+      return;
+    }
+  } else p.log("success", "The vault key is in the Keychain.");
+  if (mailProvider(ctx.env) === "none") return;
+  const address = new YamlFile(ctx.paths.pipelinePath).str(["accounts", "address"]);
+  const vaultExists = existsSync(join(ctx.root, "runs", "vault.age"));
+  p.note(
+    [
+      `The agent signs up on company portals as ${address} with one password of yours.`,
+      "Pick one you use nowhere else. It is stored encrypted and typed into the portal for you;",
+      "the agent never sees it. `scripts/autopilot.sh vault` shows the accounts made.",
+    ].join("\n"),
+    "Portal password",
+  );
+  if (!(await p.confirm({ message: vaultExists ? "Set a new portal password (replaces the current one)?" : "Set the portal password now?", initial: !vaultExists }))) return;
+  const code = await ctx.system.interactive("bash", ["scripts/autopilot.sh", "vault", "set-default", "--email", address], { cwd: ctx.root });
+  if (code === 0) p.log("success", "Portal password saved in the vault.");
+  else p.log("error", "The portal password was not saved; run `job-autopilot init passwords` to try again.");
+}
+
+// --- 9. Finish ---------------------------------------------------------------------------
+
+async function stepFinish(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  if (!ctx.system.which("job-autopilot") && (await p.confirm({ message: "Add the job-autopilot command to your PATH (npm link)?" }))) {
+    await install(w, "npm", ["link"]);
+  }
+  const report = await p.spin("Checking everything", () => runChecks(ctx, { online: true }), (c) => {
+    const fails = c.filter((x) => x.status === "fail").length;
+    return fails ? `${fails} still to fix.` : "Everything is ready.";
+  });
+  p.note(formatChecks(report, false), "job-autopilot doctor");
+  const ready = !report.some((c) => c.status === "fail");
+  if (ready && (await p.confirm({ message: "Start the services automatically when you open Hermes or the dashboard (launchd)?", initial: false }))) {
+    await install(w, "bash", ["scripts/autopilot.sh", "on-demand", "install"]);
+  }
+  const cmd = ctx.system.which("job-autopilot") ? "job-autopilot" : "./job-autopilot";
+  p.note(
+    [
+      `${cmd} start       start the services; in the Chrome window it opens,`,
+      "                        sign in to LinkedIn and job boards once",
+      `${cmd} run dry     a whole night that stops before every Submit`,
+      `${cmd} open        the dashboard: what needs you, drafts, results`,
+      `${cmd} run live    when the dry run looks right`,
+      `${cmd} doctor      check the setup again`,
+    ].join("\n"),
+    "Next",
+  );
+  p.outro(ready ? "Setup done." : `Setup saved. Fix what doctor lists, then run \`${cmd} doctor\`.`);
+}
+
+export function stepId(value: string | undefined): StepId | undefined {
+  if (!value) return undefined;
+  if ((STEPS as readonly string[]).includes(value)) return value as StepId;
+  throw new Error(`No setup step "${value}". Steps: ${STEPS.join(", ")}.`);
+}
+
