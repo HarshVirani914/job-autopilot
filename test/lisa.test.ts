@@ -89,14 +89,14 @@ const real = (seconds: number, scale = SCALE): number => (seconds * 1000) / scal
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** One model call through the proxy, as the agent harness makes it. */
-async function chat(proxyUrl: string, options: { image?: boolean; auth?: string; model?: string } = {}): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
+async function chat(proxyUrl: string, options: { image?: boolean; auth?: string; model?: string; effort?: string } = {}): Promise<{ status: number; body: unknown; retryAfter: string | null }> {
   const content = options.image
     ? [{ type: "text", text: "What does this say?" }, { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }]
     : "Hello";
   const res = await fetch(`${proxyUrl}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: options.auth ?? "Bearer from-the-harness" },
-    body: JSON.stringify({ model: options.model ?? "lisa-pro", messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model: options.model ?? "lisa-pro", messages: [{ role: "user", content }], ...(options.effort ? { reasoning_effort: options.effort } : {}) }),
   });
   return { status: res.status, body: await res.json(), retryAfter: res.headers.get("retry-after") };
 }
@@ -224,6 +224,28 @@ describe("LISA controller", () => {
     assert.equal(view.calls.fallbacks, 1);
     assert.equal(view.calls.rejected, 1);
     assert.equal(view.parallelism.limit, 8);
+  });
+
+  test("a model that refuses reasoning effort high gets the nearest one it names, at once from then on; others keep high", async () => {
+    const proxy = await startWithLisa();
+    lisa.noHigh.add("lisa-vision");
+    const text = await chat(proxy, { effort: "high" });
+    assert.equal(text.status, 200);
+    const image = await chat(proxy, { image: true, effort: "high" });
+    assert.equal(image.status, 200, JSON.stringify(image.body));
+    const again = await chat(proxy, { image: true, effort: "high" });
+    assert.equal(again.status, 200);
+    assert.deepEqual(
+      lisa.requests.filter((r) => r.method === "POST").map((r) => [r.model, r.effort]),
+      [
+        ["lisa-pro", "high"],
+        ["lisa-pro", "high"],
+        ["lisa-vision", "high"],
+        ["lisa-vision", "xhigh"],
+        ["lisa-pro", "high"],
+        ["lisa-vision", "xhigh"],
+      ],
+    );
   });
 
   test("a 429 or 5xx halves parallelism once per burst, and healthy calls bring it back", async () => {

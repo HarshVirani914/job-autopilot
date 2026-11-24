@@ -19,8 +19,8 @@ export const DISABLED_TOOLSETS: readonly string[] = [
 ];
 
 /** The built-in toolsets the job profile keeps: loading skills, a task list, and delegation. */
-/** How much the model thinks before it answers (Hermes agent.reasoning_effort). LISA accepts only xhigh (its default), medium and low; "high" is refused with HTTP 400. The apply steps judge fit and answers, so xhigh. */
-export const REASONING_EFFORT = "xhigh";
+/** How much the model thinks before it answers (Hermes agent.reasoning_effort); the apply steps judge fit and answers, so high. */
+export const REASONING_EFFORT = "high";
 
 /** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while LISA is down (see lockedDown). */
 export const AUTO_RECOVERY_CYCLES = 200;
