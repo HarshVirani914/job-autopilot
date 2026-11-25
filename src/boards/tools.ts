@@ -50,6 +50,7 @@ const searchesOutput = {
       site: z.enum(SITES),
       searches: z.array(z.object({ keywords: z.string(), location: z.string(), url: z.string() })),
       views: budgetShape,
+      searchViews: budgetShape,
       applications: budgetShape,
       stopped: z.object({ kind: z.enum(WARNING_KINDS), detail: z.string(), at: z.string() }).nullable(),
       nextAt: z.string().nullable(),
@@ -88,7 +89,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
     {
       title: "Get job-board searches",
       description:
-        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Sites come with the board read longest ago first (lastAt) and a stopped board last: take turns between the boards, one search on the first board listed, then ask again, so every board is read in a round; while use_site says one board is too soon, read another. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site with action view before every page you open on a board (search pages and job pages) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full, #87): then there are no searches; stop reading the boards and go on with applying.",
+        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Sites come with the board read longest ago first (lastAt) and a stopped board last: take turns between the boards, one search on the first board listed, then ask again, so every board is read in a round; while use_site says one board is too soon, read another. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site before every page you open on a board (action search for a search results page, action view for a job page; the browser refuses a page opened without it) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full, #87): then there are no searches; stop reading the boards and go on with applying.",
       outputSchema: searchesOutput,
       annotations: { readOnlyHint: true },
     },
@@ -116,6 +117,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
                   ? boards.searches.map((s) => ({ keywords: s.keywords, location: s.location, url: searchUrl(site, s, opts.origins) }))
                   : [],
               views: view.views,
+              searchViews: view.searchViews,
               applications: view.applications,
               stopped: view.stopped,
               nextAt: view.nextAt,

@@ -11,8 +11,12 @@ import { z } from "zod";
 export const SITES = ["linkedin", "xing", "stepstone", "indeed"] as const;
 export type Site = (typeof SITES)[number];
 
-/** What an agent does on a site: open a job page, or submit an application there. */
-export const SITE_ACTIONS = ["view", "apply"] as const;
+/**
+ * What an agent does on a site: open a search results page (search), open a job page (view),
+ * or submit an application there (apply). Search pages have a budget of their own so they
+ * cannot use up the job-page views (LinkedIn's 40).
+ */
+export const SITE_ACTIONS = ["view", "search", "apply"] as const;
 export type SiteAction = (typeof SITE_ACTIONS)[number];
 
 /**
@@ -25,6 +29,7 @@ export type WarningKind = (typeof WARNING_KINDS)[number];
 /** Daily caps per action; null means no cap. */
 export interface SiteCaps {
   view: number | null;
+  search: number | null;
   apply: number | null;
 }
 
@@ -53,15 +58,15 @@ export interface PipelineConfig {
   maxRounds: number;
 }
 
-/** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views and 5 Easy Apply applications (#71), XING 5, StepStone and Indeed 10 each. */
+/** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications (#71), XING 5, StepStone and Indeed 10 each. */
 export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   timezone: "Europe/Berlin",
   runWindow: { enabled: true, start: 22 * 60, end: 7 * 60 },
   caps: {
-    linkedin: { view: 40, apply: 5 },
-    xing: { view: null, apply: 5 },
-    stepstone: { view: null, apply: 10 },
-    indeed: { view: null, apply: 10 },
+    linkedin: { view: 40, search: 16, apply: 5 },
+    xing: { view: null, search: null, apply: 5 },
+    stepstone: { view: null, search: null, apply: 10 },
+    indeed: { view: null, search: null, apply: 10 },
   },
   minGapSeconds: 20,
   maxGapSeconds: 60,
@@ -90,7 +95,7 @@ const schema = z.object({
     .object({ enabled: z.boolean().optional(), start: clock.optional(), end: clock.optional() })
     .optional(),
   caps: z
-    .object(Object.fromEntries(SITES.map((s) => [s, z.object({ views: cap.optional(), applications: cap.optional() }).optional()])))
+    .object(Object.fromEntries(SITES.map((s) => [s, z.object({ views: cap.optional(), searches: cap.optional(), applications: cap.optional() }).optional()])))
     .optional(),
   pacing: z
     .object({ min_gap_seconds: z.number().min(0).optional(), max_gap_seconds: z.number().min(0).optional() })
@@ -132,6 +137,7 @@ export function loadPipelineConfig(path: string): PipelineConfig {
         site,
         {
           view: given?.views === undefined ? d.caps[site].view : given.views,
+          search: given?.searches === undefined ? d.caps[site].search : given.searches,
           apply: given?.applications === undefined ? d.caps[site].apply : given.applications,
         },
       ];

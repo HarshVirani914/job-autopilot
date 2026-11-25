@@ -64,6 +64,9 @@ export class PipelineHarness {
       // The CV commands are fakes with the real command line (test/fixtures/fake-cv.mjs):
       // a real build needs Chromium and poppler. test/cv-*.test.ts drive the real ones.
       AUTOPILOT_CV_SCRIPT: FAKE_CV,
+      // Opening a board page needs a permit from use_site in a real night. Most tests open
+      // board pages without asking one; test/board-permits.test.ts turns it on.
+      AUTOPILOT_BOARD_PERMITS: "off",
       ...this.env,
       AUTOPILOT_STATE_DB: this.dbPath,
     };

@@ -824,12 +824,22 @@ tests).
 before each job-page view (`view`) or application (`apply`) on a board. It counts the
 action against the board's cap for the night, and is refused once the cap is reached:
 
-| Site | Job-page views | Applications |
-| --- | --- | --- |
-| `linkedin` | 40 | 5 (Easy Apply, #71) |
-| `xing` | no cap | 5 |
-| `stepstone` | no cap | 10 |
-| `indeed` | no cap | 10 |
+| Site | Job-page views | Search-page views | Applications |
+| --- | --- | --- | --- |
+| `linkedin` | 40 | 16 | 5 (Easy Apply, #71) |
+| `xing` | no cap | no cap | 5 |
+| `stepstone` | no cap | no cap | 10 |
+| `indeed` | no cap | no cap | 10 |
+
+Search results pages have a budget of their own (`caps.{site}.searches` in `pipeline.yml`),
+so they cannot use up LinkedIn's job-page views. `use_site` takes `action` `search` for a
+results page, `view` for a job page, or `apply`.
+
+**Opening a page needs a permit.** `use_site` counts the page and gives one permit for one
+page of that kind. The browser proxy takes it when the agent opens a board page by address
+(`browser_navigate`, `browser_tabs new`) and refuses the page without one, so the caps and
+the pacing hold whatever the agent forgets. A page reached by a click inside a page is not
+counted. `AUTOPILOT_BOARD_PERMITS=off` turns the rule off (the tests do).
 
 A night is named by the date its window opens, so 01:30 on the 17th counts for the night
 of the 16th; counts are kept in the state database and hold across restarts and server
