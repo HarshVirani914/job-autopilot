@@ -20,6 +20,10 @@
 //   Hermes profile AUTOPILOT_HERMES_PROFILE (default job-autopilot); its pid and log go to
 //   AUTOPILOT_SERVICES_DIR (default runs/services) as AUTOPILOT_HERMES_NAME.pid and .log
 //   (default hermes), where scripts/autopilot.sh status and down find them.
+// AUTOPILOT_AUTO_APPLY=1 (#104, set by the launcher) starts Hermes by itself, as Apply now
+//   does, whenever a job Harsh handed back waits and no agent will take it; checked every
+//   AUTOPILOT_AUTO_APPLY_MS (default 15000). AUTOPILOT_IDLE_MINUTES (default 10): how long
+//   a running run in phase applying must show no movement before it counts as having no agent.
 // AUTOPILOT_BANNER_POLL_MS: how often a tab Harsh holds is checked for the banner's
 //   Continue button (default 2000).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
@@ -31,6 +35,8 @@ import { RunStore } from "../pipeline/store.ts";
 import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
+import { keychainVaultKey } from "./vault-view.ts";
+import { IDLE_MS, watchAutoApply } from "./apply-now.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
 
@@ -48,16 +54,23 @@ const host = (m[1] as string).replace(/^\[(.*)\]$/, "$1");
 
 if (tabs) watchContinue(store, tabs, Number(env["AUTOPILOT_BANNER_POLL_MS"] ?? 2000));
 
+const applyNowConfig = {
+  command: env["AUTOPILOT_HERMES_COMMAND"] || "hermes",
+  profile: env["AUTOPILOT_HERMES_PROFILE"] || "job-autopilot",
+  servicesDir: env["AUTOPILOT_SERVICES_DIR"] || "runs/services",
+  name: env["AUTOPILOT_HERMES_NAME"] || "hermes",
+  cwd: process.cwd(),
+};
+const idleMs = env["AUTOPILOT_IDLE_MINUTES"] ? Number(env["AUTOPILOT_IDLE_MINUTES"]) * 60_000 : IDLE_MS;
+if (env["AUTOPILOT_AUTO_APPLY"] === "1") {
+  watchAutoApply(store, applyNowConfig, Number(env["AUTOPILOT_AUTO_APPLY_MS"] ?? 15_000), { now, idleMs });
+}
+
 const server = createReviewServer({
   store,
   tabs,
-  applyNow: {
-    command: env["AUTOPILOT_HERMES_COMMAND"] || "hermes",
-    profile: env["AUTOPILOT_HERMES_PROFILE"] || "job-autopilot",
-    servicesDir: env["AUTOPILOT_SERVICES_DIR"] || "runs/services",
-    name: env["AUTOPILOT_HERMES_NAME"] || "hermes",
-    cwd: process.cwd(),
-  },
+  applyNow: applyNowConfig,
+  idleMs,
   novncUrl: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
   proofDir: env["AUTOPILOT_PROOF"] ?? "runs/proof",
   staticDir: env["AUTOPILOT_REVIEW_STATIC"] ?? new URL("../../web/dist", import.meta.url).pathname,
@@ -70,6 +83,12 @@ const server = createReviewServer({
     timeoutMs: 60_000,
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
+  // The vault key is read from the Keychain each time Harsh opens the Vault page
+  // (AUTOPILOT_VAULT_KEYCHAIN=1, the launcher), or given directly (tests); never kept.
+  vault: {
+    path: env["AUTOPILOT_VAULT"] ?? "runs/vault.age",
+    key: () => env["AUTOPILOT_VAULT_KEY"] || (env["AUTOPILOT_VAULT_KEYCHAIN"] === "1" ? keychainVaultKey() : null),
+  },
 });
 await new Promise<void>((resolve, reject) => {
   server.once("error", reject);

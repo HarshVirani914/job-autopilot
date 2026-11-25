@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { DiscoveryKit } from "./discovery-kit.ts";
+import { DiscoveryKit, PROFILE } from "./discovery-kit.ts";
 import { PipelineHarness, type ToolResult } from "./harness.ts";
 
 // November: Germany is at UTC+1.
@@ -60,7 +60,8 @@ async function serverAt(now: string, config?: string, env: Record<string, string
   h = new PipelineHarness();
   const path = join(h.dir, "pipeline.yml");
   if (config !== undefined) writeFileSync(path, config);
-  h.env = { AUTOPILOT_NOW: now, AUTOPILOT_PIPELINE: path, ...env };
+  // The fixture profile, so next_application never reads the Mac's ../Resumes (absent on CI).
+  h.env = { AUTOPILOT_NOW: now, AUTOPILOT_PIPELINE: path, AUTOPILOT_PROFILE: PROFILE, ...env };
   await h.start();
   return h;
 }
@@ -302,6 +303,17 @@ describe("run window", () => {
     assert.equal(status["run"], null);
     await moveTo(MON_2300);
     await ok("start_run");
+  });
+
+  test("an apply-only run (Apply now, #104) works outside the window; a normal run there is still refused", async () => {
+    await serverAt(MON_2100);
+    refused(await must().call("start_run"), /Outside the run window/);
+    const run = (await ok("start_run", { apply_only: true }))["run"] as { phase: string; applyOnly: boolean };
+    assert.deepEqual([run.phase, run.applyOnly], ["applying", true]);
+    await ok("next_application", { agent: "browser" });
+    await ok("complete_phase", { phase: "applying" });
+    await ok("complete_phase", { phase: "reporting" });
+    refused(await must().call("start_run"), /Outside the run window/);
   });
 
   test("the window can be turned off", async () => {

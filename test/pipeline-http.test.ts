@@ -203,3 +203,65 @@ test("a request from a web page is refused before the token is looked at: an Ori
     await h.dispose();
   }
 });
+
+async function freePort(): Promise<number> {
+  const { createServer } = await import("node:net");
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+test("behind launchd (#105) the port a request is relayed from counts as the server's own Host; any other is still refused", async () => {
+  const port = await freePort();
+  const front = port === 65000 ? 64999 : 65000;
+  const h = new PipelineHarness({ AUTOPILOT_PIPELINE_LISTEN: `127.0.0.1:${port}`, AUTOPILOT_FRONT_PORTS: `${port}:${front}` }, { transport: "http" });
+  try {
+    await h.start();
+    const url = h.url as string;
+    const auth = { Authorization: `Bearer ${h.token}`, accept: "application/json, text/event-stream" };
+    assert.equal(await rawPost(url, { ...auth, host: `127.0.0.1:${front}` }), 200);
+    assert.equal(await rawPost(url, { ...auth, host: `127.0.0.1:${front - 1}` }), 403);
+    assert.equal(await rawPost(url, { ...auth, host: `evil.example:${front}` }), 403);
+  } finally {
+    await h.dispose();
+  }
+});
+
+test("on-demand (#105): requests mark the stack in use; with no run running and no Hermes it stops itself once idle, never during a run", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "autopilot-idle-"));
+  const activity = join(dir, "activity");
+  const env = (marker: string): Record<string, string> => ({
+    AUTOPILOT_ACTIVITY_FILE: activity,
+    AUTOPILOT_IDLE_DOWN_SECONDS: "1",
+    AUTOPILOT_IDLE_DOWN_COMMAND: `touch '${marker}'`,
+    AUTOPILOT_HERMES_PID_FILES: join(dir, "hermes.pid"),
+  });
+  const { existsSync } = await import("node:fs");
+  // A run is running: the stack stays up however long nothing happens.
+  const during = join(dir, "during");
+  const busy = new PipelineHarness(env(during), { transport: "http" });
+  try {
+    await busy.start();
+    assert.equal((await busy.call("start_run")).isError, false);
+    assert.ok(existsSync(activity), "the requests touched the activity file");
+    await sleep(2500);
+    assert.equal(existsSync(during), false, "nothing is stopped during a run");
+  } finally {
+    await busy.dispose();
+  }
+  // No run running, no Hermes: once idle, the down command runs, once.
+  const idle = join(dir, "idle");
+  const quiet = new PipelineHarness(env(idle), { transport: "http" });
+  try {
+    await quiet.start();
+    for (let i = 0; i < 60 && !existsSync(idle); i++) await sleep(100);
+    assert.ok(existsSync(idle), "the stack stopped itself");
+  } finally {
+    await quiet.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

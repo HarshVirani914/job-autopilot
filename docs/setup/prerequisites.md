@@ -65,7 +65,9 @@ Mail keys are personal keys, so create it from your own settings, not from
    messages"). Leave these off: **Manage drafts**, **Organize mail**,
    **Request send review**, **Read calendar**, **Manage calendar**.
 4. Leave the plain API scopes off too, above all **Send mail**.
-5. Under **Allowed mailboxes**, select only `jobs@harshvirani.dev`.
+5. Under **Allowed mailboxes**, select only `jobs@harshvirani.dev` and
+   `harsh@harshvirani.dev` (the forms' contact email, so employer confirmations and
+   replies sent there are read too; added 2026-11-24).
 6. Create the key. It is shown only once: copy it straight into step 4, do not paste
    it into a terminal command, a note or a chat.
 
@@ -166,6 +168,18 @@ queues jobs for approval and when a run ends, outside the run window. Clicking o
 the review UI on that job. Without `terminal-notifier` the notification still shows
 (through osascript) but does not open anything; `scripts/autopilot.sh up` warns about it.
 Allow notifications for terminal-notifier in System Settings, Notifications.
+
+## 8. On-demand start (optional)
+
+```bash
+scripts/autopilot.sh on-demand install
+```
+
+After this, a chat in Hermes.app (profile job-autopilot) or opening the review UI starts
+everything; it stops itself after an idle hour. Keep both repositories outside
+`~/Desktop`, `~/Documents` and `~/Downloads` (here: `~/Code/job-autopilot` and
+`~/Code/Resumes`), since macOS does not let launchd jobs read those folders.
+`scripts/autopilot.sh on-demand uninstall` undoes it.
 
 ## Check
 

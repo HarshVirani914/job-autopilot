@@ -226,6 +226,8 @@ describe("record_job_posting", () => {
     const data = await recordPosting("agent-1", job.id, {
       front_matter: frontMatter({
         posting_language: "de",
+        role_type: "internship",
+        internship_kind: "mandatory",
         contact: { name: "Anna Müller", last_name: "Müller", gender: "f" },
       }),
     });
@@ -250,6 +252,7 @@ describe("record_job_posting", () => {
     assert.equal(fm["send_date"], "2026-11-15");
     assert.equal(fm["start_date"], "2026-11-29");
     assert.equal(fm["posting_language"], "de");
+    assert.deepEqual([fm["role_type"], fm["internship_kind"]], ["internship", "mandatory"]);
     assert.deepEqual(fm["must_haves"], ["Python experience", "Works well in a team", "Kubernetes in production"]);
     assert.equal(m[2]!.trim(), job.description.trim());
   });
@@ -435,6 +438,18 @@ describe("propose_provisional", () => {
     );
     assert.deepEqual(await classOf(id, { id: "p-german", de: "Baute Python-Dienste für 3 Teams." }), [true, ["German text"]]);
     assert.deepEqual(await classOf(id, { id: "p-held", en: "Built Python services." }, true), [true, ["held by the agent"]]);
+  });
+
+  test("a bullet's story given as a source path is stored as the card's name; an unknown card is refused (#107)", async (t) => {
+    const resumes = await tailoring(t);
+    const job = await mustNextJob("agent-1");
+    const res = await propose(job.id, { id: "p-path", story: "stories/techstaunch.yml#what_i_did", en: "Shipped Python services." });
+    assert.equal(res.isError, false, res.text);
+    const items = (parse(readFileSync(join(resumes, "library", "provisional.yml"), "utf8")) as { items: { id: string; story: string }[] }).items;
+    assert.equal(items.find((i) => i.id === "p-path")?.story, "techstaunch", "Resumes promotes it into bullets/techstaunch.yml");
+    const unknown = await propose(job.id, { id: "p-nope", story: "no-such-story", en: "Did things." });
+    assert.equal(unknown.isError, true);
+    assert.match(unknown.text, /no story card no-such-story.*story is one of: .*techstaunch/);
   });
 
   test("writes the item to provisional.yml for this application only, keeping the file's comments", async (t) => {

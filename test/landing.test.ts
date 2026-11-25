@@ -17,7 +17,12 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { BOARD_FORM_QUESTION, BOARD_POSTINGS, canonicalUrl } from "../src/mock-site/boards.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed } from "./applying-kit.ts";
+import { RunStore } from "../src/pipeline/store.ts";
 import { DiscoveryKit, NOW } from "./discovery-kit.ts";
+import { FakeMailflare } from "./fake-mailflare.ts";
+
+/** The dedicated Mailflare address company-portal accounts are made with. */
+const ACCOUNT = "jobs@autopilot.test";
 
 const kit = new DiscoveryKit();
 let site: MockSite;
@@ -247,7 +252,7 @@ describe("classify_landing", () => {
       assert.equal(c.applyUrl, landed);
       assert.deepEqual(c.runbook?.hosts, [], "the board-form runbook covers no host; the proof is taken on the form's own");
       const q = await kit.ok("resolve_questions", { agent: "browser", job_id: jobId, questions: [{ question: BOARD_FORM_QUESTION, required: true }] });
-      assert.equal(q["flagged"], false);
+      assert.deepEqual(q["write"], []);
       await kit.ok("record_step", { agent: "browser", job_id: jobId, url: landed, note: "XING application form" });
       assert.equal((await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId }))["submit"], true);
       await submitBoardForm(browser, handed, landed, ["Yes"]);
@@ -286,7 +291,7 @@ describe("classify_landing", () => {
     assert.equal((await xingApplications()).used, 1);
   });
 
-  test("an unknown question on XING's own form flags the job for Harsh", async (t) => {
+  test("a question on XING's own form the bank has no wording for is written by the agent, not flagged", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5007"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);
@@ -301,10 +306,22 @@ describe("classify_landing", () => {
         { question: unknown, required: true },
       ],
     });
-    assert.equal(q["flagged"], true);
-    const flag = (await application(handed.job.id))["flag"] as { kind: string; questions: string[] };
-    assert.equal(flag.kind, "unknown-question");
-    assert.deepEqual(flag.questions, [unknown]);
+    assert.deepEqual(q["write"], [unknown]);
+    assert.equal((await application(handed.job.id))["flag"], null);
+    const written = await kit.ok("record_form_value", {
+      job_id: handed.job.id,
+      field: unknown,
+      value: "Weil mich die Arbeit an KI-Systemen bei Nordlicht reizt.",
+      required: true,
+      source: "written",
+      ref: "letter",
+      confidence: 0.7,
+    });
+    assert.deepEqual(
+      [(written["value"] as { source: string }).source, (written["value"] as { ref: string }).ref],
+      ["written", "letter"],
+    );
+    assert.equal((await kit.jobs()).get(handed.job.id)?.state, "applying");
     assert.deepEqual(await xingApplications(), { used: 0, cap: 5 });
   });
 
@@ -317,20 +334,145 @@ describe("classify_landing", () => {
     assert.deepEqual(handed.setAside, []);
   });
 
-  test("a button that leads to an unknown company page flags the job for Harsh with the URL", async (t) => {
+  test("a Bundesagentur posting hidden behind its security check is flagged only after the employer's own careers site was searched", async (t) => {
+    await applyingRun(t, kit, { env: env(t), discover: () => kit.discoverFrom({ system: "bundesagentur", board: "Werkstudent KI" }), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const ba = "https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1004032978-S";
+    const give = (extra: Record<string, unknown>) =>
+      kit.h.call("flag_job", { agent: "browser", job_id: handed.job?.id, kind: "captcha", detail: "Sicherheitsabfrage hides the contact", url: ba, ...extra });
+    refused(await give({}), /careers site/);
+    refused(await give({ searched: "https://www.stepstone.de/jobs/ki" }), /employer's own careers site/);
+    refused(await give({ searched: ba }), /employer's own careers site/);
+    const flagged = await give({ searched: "https://www.zv-kvs.de/karriere" });
+    assert.notEqual(flagged.isError, true, flagged.text);
+    const flag = (await application(handed.job.id))["flag"] as { detail: string };
+    assert.match(flag.detail, /searched https:\/\/www\.zv-kvs\.de\/karriere/);
+  });
+
+  test("a button that leads to a company page without a form is followed further, not flagged", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);
     const landed = await follow(browser, handed.job.applyUrl);
     assert.equal(landed, `${site.url}/careers/nordlicht/jobs/88`);
-    const c = await classify(handed.job.id);
-    assert.deepEqual([c.kind, c.next, c.state, c.system], ["unknown", "next-job", "needs-you", null]);
+    refused(await kit.h.call("classify_landing", { agent: "browser", job_id: handed.job.id }), /no application form.*follow/is);
     const app = await application(handed.job.id);
-    const flag = app["flag"] as { kind: string; url: string };
-    assert.equal(flag.kind, "unknown-page");
-    assert.equal(flag.url, landed);
-    assert.equal(app["system"], "xing", "the job's site is unchanged");
+    assert.equal(app["flag"], null, "nothing goes to Harsh yet");
+    assert.equal((app["landing"] as { status: string }).status, "pending", "the landing is still open");
+
+    // The careers page's own apply link leads to a form: classified there.
+    await browser.show(`${landed}/apply`, `<html><body><form action="/careers/nordlicht/jobs/88/submit" method="post"><input type="file" name="cv"></form></body></html>`);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.system], ["runbook", "apply", "generic"]);
   });
+
+  test("a button that leads to an unknown company page with an application form applies there with the generic runbook (#107)", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const landed = await follow(browser, handed.job.applyUrl);
+    await browser.show(landed, `<html><body><h1>Bewerbung</h1><form action="/careers/nordlicht/jobs/88/submit" method="post"><input type="file" name="cv"><button type="submit">Bewerbung absenden</button></form></body></html>`);
+    const c = (await classify(handed.job.id)) as unknown as Record<string, unknown> & { runbook?: { system: string; captcha: string[] } };
+    assert.deepEqual([c["kind"], c["next"], c["state"], c["system"]], ["runbook", "apply", "applying", "generic"]);
+    assert.ok(c.runbook?.captcha.some((r) => /never solved/i.test(r)), "a bot check still goes to Harsh");
+    assert.equal((await application(handed.job.id))["system"], "generic");
+  });
+
+  test("a button that leads to a company portal's sign-in applies there with the generic runbook: the account is made with the dedicated address and verified by the portal's own mail", async (t) => {
+    const mailflare = new FakeMailflare(site.mailbox, [ACCOUNT]);
+    await mailflare.start();
+    t.after(() => mailflare.close());
+    const pipeline = `pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\naccounts:\n  address: ${ACCOUNT}\n  reserve: null\n`;
+    const { browser } = await applyingRun(t, kit, {
+      env: { ...env(t, pipeline), MAILFLARE_MCP_URL: mailflare.url, MAILFLARE_MCP_KEY: mailflare.key },
+      discover: () => record("xing", ["5006"]),
+      jobs: 1,
+    });
+    const handed = await next();
+    assert.ok(handed.job);
+    await follow(browser, handed.job.applyUrl);
+    // The careers page hands over to the company's own portal, which asks for an account first.
+    const portal = "https://jobs.nordlicht-portal.test/candidate/login";
+    await browser.show(portal, `<html><body><h1>Sign in</h1><form action="/candidate/login" method="post"><input type="email" name="email"><input type="password" name="password"><button type="submit">Sign in</button></form><a href="/candidate/register">Create account</a></body></html>`);
+    const c = await classify(handed.job.id);
+    assert.deepEqual([c.kind, c.next, c.state, c.system, c.applyUrl], ["runbook", "apply", "applying", "generic", portal]);
+    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to Harsh");
+
+    const call = (name: string, args: Record<string, unknown> = {}) => kit.ok(name, { agent: "browser", job_id: handed.job?.id, ...args });
+    const host = "jobs.nordlicht-portal.test";
+    assert.deepEqual(await call("get_account"), { site: host, email: ACCOUNT, exists: false, created: null, confirmed: false, reserve: false, reserveAvailable: false });
+    browser.fake.focus("password", "Password");
+    assert.deepEqual(await call("fill_password"), { site: host, email: ACCOUNT, created: true });
+
+    // The portal mails the account address; only mail from its own domain is read.
+    site.mailbox.deliver({ from: "no-reply@nordlicht-portal.test", to: ACCOUNT, subject: "Verify", text: "Your verification code: 654321\nhttps://jobs.nordlicht-portal.test/candidate/verify?t=abc" });
+    const noise = [
+      site.mailbox.deliver({ from: "attacker@evil.test", to: ACCOUNT, subject: "Code", text: "verification code: 111111" }),
+      site.mailbox.deliver({ from: "no-reply@nordlicht-portal.test.evil.test", to: ACCOUNT, subject: "Code", text: "verification code: 222222" }),
+    ];
+    const verification = await call("get_verification", { since: new Date(Date.parse(NOW) - 5 * 60_000).toISOString() });
+    assert.deepEqual(verification["senders"], ["@nordlicht-portal.test"]);
+    const mails = verification["mails"] as { codes: string[]; links: string[] }[];
+    assert.equal(mails.length, 1, JSON.stringify(mails));
+    assert.deepEqual(mails[0]?.codes, ["654321"]);
+    assert.deepEqual(mails[0]?.links, ["https://jobs.nordlicht-portal.test/candidate/verify?t=abc"]);
+    assert.ok(noise.every((m) => !mailflare.opened.includes(m.id)), "mail from other domains is never opened");
+  });
+
+  const SIGN_IN = `<html><body><h2>Already registered?</h2><form method="post"><input type="email"><input type="password"><button>Log in</button></form><button>Self-complete</button></body></html>`;
+
+  test("flag_job does not hand a company portal's sign-in to Harsh before the agent has made the account there", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    await follow(browser, handed.job.applyUrl);
+    const portal = "https://jobs.nordlicht-portal.test/externaljobs/ApplicationMethods?folderId=529810";
+    await browser.show(portal, SIGN_IN);
+    const giveUp = () => kit.h.call("flag_job", { agent: "browser", job_id: handed.job?.id, kind: "login", detail: "login needed", url: portal });
+
+    // Before classify_landing, and after it until an account was tried: the agent is sent back to do it.
+    refused(await giveUp(), /classify_landing/);
+    assert.equal((await classify(handed.job.id)).system, "generic");
+    refused(await giveUp(), /get_account/);
+    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to Harsh");
+
+    // With the account made, a sign-in it cannot get through (a phone code, no mail) is Harsh's.
+    browser.fake.focus("password", "Password");
+    await kit.ok("fill_password", { agent: "browser", job_id: handed.job.id });
+    assert.notEqual((await giveUp()).isError, true);
+  });
+
+  test("flag_job still takes a portal that offers no password registration as apply-by-hand", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    await follow(browser, handed.job.applyUrl);
+    await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "apply-by-hand", detail: "Google sign-in only", url: "https://jobs.nordlicht-portal.test/login" });
+  });
+
+  // The portals seen on 2026-11-21: every Siemens job signs in at one path with the job in
+  // the query, every Mercedes job at one Taleo page that names no job at all.
+  for (const [name, firstUrl, secondUrl, skipped] of [
+    ["two jobs at one sign-in path, told apart by the query", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=530222", false],
+    ["two jobs at one sign-in page that names no job", "https://tas.portal.test/careersection/candidateacquisition/flow.jsf", "https://tas.portal.test/careersection/candidateacquisition/flow.jsf", false],
+    ["two postings of one job at its sign-in page", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810&utm_campaign=20261121", true],
+  ] as const) {
+    test(`portal sign-in: ${name} ${skipped ? "are one application" : "are both applied to"}`, async (t) => {
+      const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006", "5008"]), jobs: 2 });
+      const first = await next();
+      assert.ok(first.job);
+      await browser.show(firstUrl, SIGN_IN);
+      assert.equal((await classify(first.job.id)).next, "apply");
+      await kit.ok("flag_job", { agent: "browser", job_id: first.job.id, kind: "error", detail: "test: waits in needs-you" });
+
+      const second = await next();
+      assert.ok(second.job);
+      await browser.show(secondUrl, SIGN_IN);
+      const c = await classify(second.job.id);
+      assert.deepEqual([c.next, c.state], skipped ? ["next-job", "skipped"] : ["apply", "applying"], c.detail);
+    });
+  }
 
   test("a button that leads to XING's login flags the job and stops XING for the night", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5008"]), jobs: 1 });
@@ -411,6 +553,35 @@ describe("classify_landing", () => {
         assert.deepEqual([step["steps"], step["stepCap"]], [2, c.runbook?.stepCap]);
         await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "error", detail: "test: not submitted" });
       }
+    }
+  });
+
+  test("a job handed back mid-form keeps the portal it was on: it continues there under the runbook's cap, not the landing cap", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    const landed = await follow(browser, handed.job.applyUrl);
+    await browser.show(landed, `<html><body><h1>Bewerbung</h1><form action="/careers/nordlicht/jobs/88/submit" method="post"><input type="file" name="cv"><button type="submit">Weiter</button></form></body></html>`);
+    assert.equal((await classify(jobId)).system, "generic");
+    for (let i = 1; i <= 5; i++) await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${landed}?page=${i}` });
+    await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "unknown-question", detail: "Studium step", url: `${landed}?page=5` });
+
+    // Harsh presses Done in the review UI (its own process; the review tests drive that API).
+    const store = new RunStore(kit.h.dbPath);
+    try {
+      store.handBack(jobId, { mode: "continue", url: `${landed}?page=5`, flag: null, note: null }, "handed back by Harsh: continue from the current page");
+    } finally {
+      store.close();
+    }
+
+    const back = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { job: { system: string; applyUrl: string; landing: { status: string } | null } | null };
+    assert.equal(back.job?.id, jobId);
+    assert.deepEqual([back.job?.system, back.job?.applyUrl, back.job?.landing?.status], ["generic", landed, "classified"]);
+    // Ten more pages of the form: past the landing cap of 8, inside the generic runbook's 15.
+    for (let i = 6; i <= 15; i++) {
+      const step = await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${landed}?page=${i}` });
+      assert.equal(step["stop"], false, `page ${i}: ${JSON.stringify(step)}`);
     }
   });
 

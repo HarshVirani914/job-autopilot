@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { loadLogistics } from "../discovery/logistics.ts";
 import { loadSkills } from "../discovery/scoring.ts";
 import { StateError, type Draft, type Job, type RunStore } from "../pipeline/store.ts";
+import type { Posting } from "../discovery/posting.ts";
 import { folderName, frontMatterFor, writeJobPosting, type ParsedPosting } from "./application.ts";
 import { runCv, type CvCommand, type CvResult } from "./cv.ts";
 import { recordFit, type FitRecord, type Judgement, type Verdict } from "./fit.ts";
@@ -60,8 +61,19 @@ export function nextJob(store: RunStore, config: TailoringConfig, agent: string)
   return { job: handed(store, config, claim.job, claim.draft), resumed: claim.resumed };
 }
 
+/**
+ * A job's posting as it is tailored: with the employer's own job description in place of
+ * the board's when selection read a longer one on the way to the application page (#108).
+ */
+export function postingOf(store: RunStore, jobId: string): Posting | undefined {
+  const posting = store.posting(jobId);
+  const own = store.route(jobId)?.description;
+  if (!posting || !own || own.trim().length <= posting.description.trim().length) return posting;
+  return { ...posting, description: own };
+}
+
 function handed(store: RunStore, config: TailoringConfig, job: Job, draft: Draft): HandedJob {
-  const posting = store.posting(job.id);
+  const posting = postingOf(store, job.id);
   const intake = intakeFor({
     runStartedAt: runStartedAt(store),
     logistics: loadLogistics(config.profilePath),
@@ -90,7 +102,7 @@ export function recordJobPosting(
   input: { agent: string; jobId: string; posting: ParsedPosting; coverLetter: boolean },
 ): { path: string; frontMatter: Record<string, unknown>; intake: Intake } {
   const { job, draft } = store.heldDraft(input.jobId, input.agent);
-  const posting = store.posting(job.id);
+  const posting = postingOf(store, job.id);
   if (!posting) throw new StateError(`Job ${job.id} has no stored posting.`);
   const intake = intakeFor({
     runStartedAt: runStartedAt(store),
@@ -197,4 +209,47 @@ function runStartedAt(store: RunStore): string {
   const run = store.latestRun();
   if (!run) throw new StateError("No run is open; start one first.");
   return run.startedAt;
+}
+
+export interface AddedLetter {
+  /** false when a cv command failed or the letter needs text Harsh has not approved: flag the job with `reasons`. */
+  ok: boolean;
+  reasons: string[];
+  /** The command runs, in order, with their exit codes. */
+  commands: { command: CvCommand; exitCode: number; stderr: string }[];
+}
+
+/**
+ * The applying agent found that the job's form wants a cover letter although tailoring
+ * recorded none (the posting said none was needed). For the job the agent applies to, the
+ * front matter is set to cover_letter true and select, check-truth, build and ats-check
+ * run again: the letter comes from Harsh's library, as at tailoring. It is used only when
+ * the checks pass and it needs no critical text Harsh has not approved (the gate's rule);
+ * otherwise `ok` is false with the reasons.
+ */
+export async function addCoverLetter(
+  store: RunStore,
+  config: TailoringConfig,
+  input: { jobId: string; draft: Draft },
+  gateReasons: (draft: Draft) => string[],
+): Promise<AddedLetter> {
+  const { jobId, draft } = input;
+  const fm = draft.frontMatter;
+  if (!fm) throw new StateError(`Job ${jobId} has no recorded job posting.`);
+  if (fm["cover_letter"] !== false) throw new StateError(`Job ${jobId} already has a cover letter; upload the staged one.`);
+  const posting = postingOf(store, jobId);
+  if (!posting) throw new StateError(`Job ${jobId} has no stored posting.`);
+  const frontMatter = { ...fm, cover_letter: true };
+  writeJobPosting(join(config.resumesDir, "applications", draft.app), frontMatter, posting);
+  store.setDraftPosting(jobId, frontMatter, draft.intake ?? {});
+  const commands: AddedLetter["commands"] = [];
+  for (const command of ["select", "check-truth", "build", "ats-check"] as const) {
+    const result = await runCv(config, command, draft.app);
+    store.addCvRun(jobId, command, result.exitCode, result);
+    commands.push({ command, exitCode: result.exitCode, stderr: result.stderr });
+    if (result.exitCode !== 0) return { ok: false, reasons: [`${command} failed: ${result.stderr || result.stdout}`], commands };
+  }
+  const after = store.draft(jobId);
+  const reasons = after ? gateReasons(after).filter((r) => r.startsWith("critical new text") || r.includes("check did not pass")) : ["no draft recorded"];
+  return { ok: reasons.length === 0, reasons, commands };
 }
