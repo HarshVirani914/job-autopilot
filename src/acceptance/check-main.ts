@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 
 import { DEFAULT_PIPELINE_CONFIG, loadPipelineConfig } from "../pacing/config.ts";
 import { checkAcceptance, formatTable, readPipeline, readSite } from "./check.ts";
+import { checkScenario } from "./check-scenario.ts";
 
 const { values } = parseArgs({
   options: { site: { type: "string" }, state: { type: "string" }, pipeline: { type: "string" } },
@@ -22,7 +23,11 @@ const state = values.state ?? process.env["AUTOPILOT_STATE_DB"] ?? "runs/state.d
 const pipelinePath = values.pipeline ?? "runs/acceptance/config/pipeline.yml";
 const config = existsSync(pipelinePath) ? loadPipelineConfig(pipelinePath) : DEFAULT_PIPELINE_CONFIG;
 
-const criteria = checkAcceptance(await readSite(site), readPipeline(state), { linkedinCap: config.caps.linkedin.apply ?? Infinity });
+const pipeline = readPipeline(state);
+const criteria = [
+  ...checkAcceptance(await readSite(site), pipeline, { linkedinCap: config.caps.linkedin.apply ?? Infinity }),
+  ...checkScenario(pipeline),
+];
 console.log(formatTable(criteria));
 const failed = criteria.filter((c) => c.status === "fail").length;
 console.log(failed === 0 ? "\nAcceptance: pass" : `\nAcceptance: ${failed} criterion/criteria failed`);

@@ -1,5 +1,7 @@
-// The acceptance run's configs (issue #73), derived from the real ones so the run uses
-// The user's scoring, caps and answers but reads only the mock site:
+// The acceptance run's configs (issue #73, #110), derived from FIXED inputs, never the
+// user's: src/acceptance/fixtures/search.yml (a frozen copy of the repository's) and
+// examples/user-data/pipeline.yml, so the verdict does not change when the user tunes
+// their own. The run uses that scoring and those caps but reads only the mock site:
 //   search.yml    sources: the mock site's Greenhouse, Workday and Personio boards only; no
 //                 Bundesagentur searches; every mock title passes the title filters (the
 //                 mock postings include "Intern Computer Vision" and "Robotics Software");
@@ -7,8 +9,8 @@
 //                 job-board search per board (the mock boards list every posting whatever
 //                 the search).
 //   batch_size    every mock posting is selected, so the special ones are never cut by rank.
-//   pipeline.yml  run window off (the acceptance runs at any hour), the same caps, shorter
-//                 pacing, and the ATS account address on the fake Mailflare's mailbox.
+//   pipeline.yml  run window off (the acceptance runs at any hour), the example's caps
+//                 except LinkedIn Easy Apply (the scenario's cap, 2), shorter pacing, and the ATS account address on the fake Mailflare's mailbox.
 //   companies.yml no hand-added companies.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +20,7 @@ import { parse, stringify } from "yaml";
 
 import { BOARD_POSTINGS } from "../mock-site/boards.ts";
 import { DISCOVERY_POSTINGS, DISCOVERY_SOURCES } from "../mock-site/discovery.ts";
+import { ACCEPTANCE_LINKEDIN_CAP } from "./scenario.ts";
 
 /** The mailbox ATS accounts are created with in the acceptance run; the fake Mailflare reads it. */
 export const ACCEPTANCE_MAILBOX = "autopilot@mailflare.mock";
@@ -71,6 +74,8 @@ export function acceptanceSearch(realYaml: string): Doc {
 export function acceptancePipeline(realYaml: string): Doc {
   const doc = record(parse(realYaml));
   doc["run_window"] = { ...record(doc["run_window"]), enabled: false };
+  const caps = record(doc["caps"]);
+  doc["caps"] = { ...caps, linkedin: { ...record(caps["linkedin"]), applications: ACCEPTANCE_LINKEDIN_CAP } };
   doc["pacing"] = { min_gap_seconds: 5, max_gap_seconds: 15 };
   doc["accounts"] = { address: ACCEPTANCE_MAILBOX, reserve: null };
   return doc;

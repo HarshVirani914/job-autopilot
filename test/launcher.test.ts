@@ -65,6 +65,8 @@ function setup(): Setup {
   writeFileSync(join(repo, "node_modules/@playwright/mcp/cli.js"), "");
   mkdirSync(join(repo, "web/dist"), { recursive: true });
   writeFileSync(join(repo, "web/dist/index.html"), "");
+  // The acceptance run's inputs: the fictional user (#110), never the real data below.
+  cpSync(join(root, "examples/user-data"), join(repo, "examples/user-data"), { recursive: true });
   mkdirSync(join(tmp, "Applications/Google Chrome.app"), { recursive: true });
   const data = join(tmp, "user-data");
   for (const dir of ["profile", "stories", "library", "config", "applications"]) {
@@ -515,10 +517,15 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     const check = started(run.node, "src/acceptance/check-main.ts");
     assert.deepEqual(check.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml")]);
 
-    // Scratch copies; the real files are left alone.
-    assert.equal(readFileSync(join(scratch, "data/applications/tracker.yml"), "utf8"), "- company: Real\n");
-    assert.equal(readFileSync(join(scratch, "data/library/provisional.yml"), "utf8"), "items: [real]\n");
+    // The run reads the fictional example user, never the real data, which is left alone.
+    assert.equal(readFileSync(join(scratch, "data/applications/tracker.yml"), "utf8"), "[]\n");
+    assert.equal(readFileSync(join(scratch, "data/library/provisional.yml"), "utf8"), readFileSync(join(root, "examples/user-data/library/provisional.yml"), "utf8"));
+    assert.match(readFileSync(join(scratch, "data/profile/personal_profile.yml"), "utf8"), /Alex/);
     assert.match(readFileSync(join(scratch, "answers.yml"), "utf8"), /acc-work-authorization/);
+    assert.equal(pipeline.env["AUTOPILOT_DOCUMENTS_CONFIG"], join(scratch, "data/documents.yml"));
+    assert.equal(pipeline.env["AUTOPILOT_DOCUMENTS"], join(scratch, "data/documents"));
+    assert.equal(readFileSync(join(s.data, "applications/tracker.yml"), "utf8"), "- company: Real\n");
+    assert.equal(readFileSync(join(s.data, "library/provisional.yml"), "utf8"), "items: [real]\n");
 
     const live = launch(s, ["acceptance", "--live"]);
     assert.equal(live.status, 0, live.output);
