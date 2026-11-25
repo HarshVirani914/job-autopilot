@@ -18,9 +18,8 @@ import { join } from "node:path";
 
 import { parse, stringify } from "yaml";
 
-import { BOARD_POSTINGS } from "../mock-site/boards.ts";
-import { DISCOVERY_POSTINGS, DISCOVERY_SOURCES } from "../mock-site/discovery.ts";
-import { ACCEPTANCE_LINKEDIN_CAP } from "./scenario.ts";
+import { DISCOVERY_SOURCES } from "../mock-site/discovery.ts";
+import { ACCEPTANCE_LINKEDIN_CAP, SCENARIO_RUN_KEYS } from "./scenario.ts";
 
 /** The mailbox ATS accounts are created with in the acceptance run; the fake Mailflare reads it. */
 export const ACCEPTANCE_MAILBOX = "autopilot@mailflare.mock";
@@ -37,8 +36,7 @@ const FRESHNESS_DAYS = 3650;
  * 3001 and Workday 2001 and 2002 in the run, and the real batch_size of 15 cut some of
  * them by rank. early_select_score keeps its meaning; only the cap is lifted.
  */
-export const ACCEPTANCE_BATCH_SIZE =
-  Object.values(DISCOVERY_POSTINGS).flat().length + BOARD_POSTINGS.linkedin.length + BOARD_POSTINGS.xing.length;
+export const ACCEPTANCE_BATCH_SIZE = SCENARIO_RUN_KEYS.length;
 
 type Doc = Record<string, unknown>;
 

@@ -19,7 +19,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { errorBox, esc, field, html, missing, notFound, page, redirect, type FieldSpec, type Reply, type Request, type Site } from "./html.ts";
+import { errorBox, esc, field, html, listed, missing, notFound, page, redirect, type FieldSpec, type Reply, type Request, type Site } from "./html.ts";
 import { fieldsOf, filesOf, type UploadedFile } from "./recorder.ts";
 
 export interface BoardPosting {
@@ -290,6 +290,7 @@ function searchPage(site: "linkedin" | "xing", prefix: string, req: Request, moc
   const keywords = req.url.searchParams.get("keywords") ?? "";
   const items = BOARD_POSTINGS[site]
     .filter((p) => mock.listUnlisted || p.unlisted !== true)
+    .filter((p) => listed(mock, `${site === "linkedin" ? "linkedin" : "board"}:${p.id}`))
     .map((p) => {
       const href = site === "linkedin" ? `${prefix}/jobs/view/${p.id}/` : `${prefix}/jobs/${xingSlug(p)}`;
       return `<li data-job-id="${esc(p.id)}"><a href="${esc(href)}">${esc(p.title)}</a> · ${esc(p.company)} · ${esc(p.location)}</li>`;

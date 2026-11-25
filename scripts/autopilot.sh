@@ -821,7 +821,7 @@ cmd_acceptance() {
   stop_stack >/dev/null
   acceptance_scratch "$state"
 
-  start_svc acceptance-mock-site "$root" env MOCK_SITE_PORT=4319 MOCK_SITE_LIST_UNLISTED=1 MOCK_SITE_LOCAL_LINKS=1 \
+  start_svc acceptance-mock-site "$root" env MOCK_SITE_PORT=4319 MOCK_SITE_LIST_UNLISTED=1 MOCK_SITE_LOCAL_LINKS=1 MOCK_SITE_ONLY=scenario \
     node src/mock-site/main.ts
   wait_up acceptance-mock-site "$MOCK_SITE/__mock/flows"
   start_svc acceptance-mailflare "$root" env MOCK_SITE_URL="$MOCK_SITE" MOCK_MAILFLARE_PORT=4320 \

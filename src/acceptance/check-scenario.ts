@@ -4,7 +4,10 @@
 // against hand-built pipeline records in both orders.
 
 import { keysOf, type Criterion, type PipelineJob, type PipelineRecord } from "./check.ts";
-import { ACCEPTANCE_LINKEDIN_CAP, expectedOutcome, GROUPS, SCENARIO, type GroupId, type Outcome } from "./scenario.ts";
+import { ACCEPTANCE_LINKEDIN_CAP, expectedOutcome, GROUPS, inRun, SCENARIO as ALL, type GroupId, type Outcome } from "./scenario.ts";
+
+/** The postings of the night: the ones a unit test already covers are not in it. */
+const SCENARIO = ALL.filter(inRun);
 
 /** What a job of the run came to, in the scenario's words (deferred and not-in-run carry no reason). */
 export function actualOutcome(jobs: PipelineJob[]): string {
