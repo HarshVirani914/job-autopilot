@@ -818,8 +818,8 @@ async function stepFinish(w: Wizard): Promise<void> {
   const cmd = ctx.system.which("job-autopilot") ? "job-autopilot" : "./job-autopilot";
   p.note(
     [
-      `${cmd} start       start the services; in the Chrome window it opens,`,
-      "                        sign in to LinkedIn and job boards once",
+      `${cmd} login       sign in to LinkedIn and the job boards once (services stopped)`,
+      `${cmd} start       start the services`,
       `${cmd} run dry     a whole night that stops before every Submit`,
       `${cmd} open        the dashboard: what needs you, drafts, results`,
       `${cmd} run live    when the dry run looks right`,
