@@ -60,6 +60,12 @@ const CONFIRMATION = [
   /bewerbung (ist )?(bei uns )?(erfolgreich )?eingegangen/,
   /(vielen )?dank für (ihre|deine|ihr) (bewerbung|interesse)/,
   /haben (ihre|deine) bewerbung (erhalten|empfangen)/,
+  /danke (dir |ihnen )?für (ihre|deine|dein|ihr) (bewerbung|interesse)/,
+  /eingangsbestätigung/,
+  /bewerbungseingang/,
+  /(ihre|deine) (bewerbung|unterlagen) (ist|sind) (bei uns )?(gut |erfolgreich )?(eingegangen|angekommen)/,
+  /wir haben (ihre|deine) (bewerbung|unterlagen|bewerbungsunterlagen) (gut |erfolgreich )?(erhalten|bekommen)/,
+  /bewerbung (abgeschlossen|übermittelt|versendet)/,
 ];
 
 export function classifyReply(subject: string, text: string): Classified {

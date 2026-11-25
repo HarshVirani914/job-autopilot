@@ -31,12 +31,15 @@ export function registerReplyTools(server: McpServer, store: RunStore, deps: Rep
     "classify_replies",
     {
       title: "Classify employer replies",
-      description: `Read the dedicated mailbox (Mailflare, read only) for replies to submitted applications and classify each as confirmation, rejection, interview-invite or other. A rejection sets the application's tracker status to Rejected and an interview invite to Interviewing, through the tracker script. A confirmation is matched to its application and deletes the application's saved confirmation screenshot. A mail is opened only when it went to the account address after the earliest submission of the last ${REPLY_WINDOW_DAYS} days, comes from the application system's sender or from a domain carrying the company's name, and was not read before; it is never opened twice and its text is not returned. A reply that matches no single application, or reads as a rejection and an invite at once, is class other or unmatched with needsReview true: Harsh decides, nothing is written to the tracker. A tracker write that failed is tried again by the next call. Works at any hour and without a run, since replies come days later: call it in the morning and when Harsh asks.`,
+      description: `Read the dedicated mailbox (Mailflare, read only) for replies to submitted applications and classify each as confirmation, rejection, interview-invite or other. A rejection sets the application's tracker status to Rejected and an interview invite to Interviewing, through the tracker script. A confirmation is matched to its application and deletes the application's saved confirmation screenshot. A confirmation for an application that went out without proof (flagged after its Submit click, sent by Harsh himself, or left applying when a run ended) records it as submitted, by mail, and sets its tracker row to Submitted (listed in confirmed). Call it at the end of applying, after waiting a few minutes for the last confirmations, so jobs flagged only for missing proof leave Harsh's queue. A mail is opened only when it went to the account address (or Harsh's own address, when Mailflare allows it) after the earliest submission of the last ${REPLY_WINDOW_DAYS} days, comes from the application system's sender or from a domain carrying the company's name, and was not read before; it is never opened twice and its text is not returned. A reply that matches no single application, or reads as a rejection and an invite at once, is class other or unmatched with needsReview true: Harsh decides, nothing is written to the tracker. A tracker write that failed is tried again by the next call. Works at any hour and without a run, since replies come days later: call it in the morning and when Harsh asks.`,
       outputSchema: {
         opened: z.number().int(),
         replies: z.array(replyShape),
         retried: z.array(replyShape),
         unreadable: z.array(z.string()),
+        confirmed: z.array(
+          z.object({ runId: z.string(), jobId: z.string(), company: z.string(), tracker: z.enum(["set", "failed"]), error: z.string().nullable() }),
+        ),
       },
     },
     () => guarded(async () => result({ ...(await classifyReplies(store, deps)) })),

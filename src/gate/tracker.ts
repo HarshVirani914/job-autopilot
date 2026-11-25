@@ -62,15 +62,21 @@ export function writeApplication(script: TrackerScript, app: QueuedApplication, 
 /** The tracker statuses a reply from the employer sets. */
 export type ReplyStatus = "Rejected" | "Interviewing";
 
-/** The statuses `set` writes: a reply from the employer, or Harsh skipping a queued job. */
-export type SetStatus = ReplyStatus | "Skipped";
+/** The statuses `set` writes: a reply from the employer, Harsh skipping a queued job, or a confirmation mail proving a submission. */
+export type SetStatus = ReplyStatus | "Skipped" | "Submitted";
+
+/** Every status the tracker script accepts (cv/lib/tracker-io.mjs STATUSES), in its order. */
+export const TRACKER_STATUSES = [
+  "Evaluated", "Skipped", "Drafting", "Queued", "NeedsYou", "Submitted", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn",
+] as const;
+export type TrackerStatus = (typeof TRACKER_STATUSES)[number];
 
 /**
  * Sets an application's status through the tracker script (`set <folder> <Status>`),
  * for a reply from the employer or a skipped job. Returns null when it passed, otherwise what went wrong.
  * Repeating it is harmless.
  */
-export function setStatus(script: TrackerScript, folder: string, status: SetStatus): string | null {
+export function setStatus(script: TrackerScript, folder: string, status: SetStatus | TrackerStatus): string | null {
   const r = spawnSync(script.node, [join("cv", "tracker.mjs"), "set", folder, status], {
     cwd: script.resumesDir,
     encoding: "utf8",

@@ -1,6 +1,8 @@
-// The answer bank (spec, "Answers and personal data"): screening questions are answered
-// only from Harsh's approved answers.yml, by an exact or a normalised match of one of an
-// entry's question variants; anything else is unknown and left for Harsh, never guessed.
+// The answer bank (spec, "Answers and personal data"): Harsh's approved answers.yml,
+// matched by an exact or a normalised match of one of an entry's question variants. A
+// question no variant matches is unknown to the bank: the agent writes its answer itself
+// from Harsh's facts (source written, see provenance.ts) and flags the job only when no
+// fact it was given backs one (Harsh, 2026-11-24).
 // Harsh's own answers win for every question the bank covers, demographic ones included,
 // whether the form requires them or not (his decision on PR #49, in place of user story
 // 38). Only an optional diversity or disability question the bank does not cover falls
@@ -34,7 +36,8 @@ export type Lookup =
   | { status: "answered"; answer: string; source: "rule"; ref: typeof DIVERSITY_RULE; match: null; confidence: number; reason: null }
   | { status: "unknown"; answer: null; source: null; ref: null; match: null; confidence: null; reason: string };
 
-export const UNKNOWN_REASON = "No approved answer in answers.yml; leave the question for Harsh.";
+export const UNKNOWN_REASON =
+  "No entry in answers.yml has this wording. Write the answer yourself from Harsh's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.";
 
 export function loadAnswers(path: string): AnswerEntry[] {
   let doc: unknown;
@@ -66,7 +69,7 @@ export function loadAnswers(path: string): AnswerEntry[] {
       throw new AnswersError(`${at} needs an answer.`);
     }
     for (const question of questions) {
-      const key = normalise(question);
+      const key = compact(question);
       const other = variants.get(key);
       if (other && other.id !== id) {
         throw new AnswersError(
@@ -85,8 +88,8 @@ export function lookupAnswer(entries: AnswerEntry[], question: string, required:
   const asked = question.trim();
   const exact = entries.find((e) => e.questions.some((q) => q.trim() === asked));
   if (exact) return answered(exact, "exact");
-  const key = normalise(question);
-  const normalised = entries.find((e) => e.questions.some((q) => normalise(q) === key));
+  const key = compact(question);
+  const normalised = entries.find((e) => e.questions.some((q) => compact(q) === key));
   if (normalised) return answered(normalised, "normalised");
   if (!required && isDiversityQuestion(question)) {
     return {
@@ -122,6 +125,11 @@ export function normalise(text: string): string {
     .replace(/ß/g, "ss")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+}
+
+/** The normalised question without spaces, so "Deutsch-Kenntnisse" matches "Deutschkenntnisse". */
+export function compact(text: string): string {
+  return normalise(text).replace(/ /g, "");
 }
 
 /** Word starts that mark a demographic question (equal-opportunity and German forms). */

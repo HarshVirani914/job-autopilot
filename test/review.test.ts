@@ -25,6 +25,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
+import { RunStore } from "../src/pipeline/store.ts";
 import { applyingRun, PNG, refused, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, NOW } from "./discovery-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
@@ -98,11 +99,12 @@ async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Reco
     writeFileSync(pipeline, `timezone: Europe/Berlin\nrun_window:\n  enabled: true\n  start: "20:00"\n  end: "23:00"\n`);
     env["AUTOPILOT_PIPELINE"] = pipeline;
   }
-  const { proof } = await applyingRun(t, kit, { env, discover: () => kit.discover("mockco"), jobs: 4 });
+  const { proof, resumes } = await applyingRun(t, kit, { env, discover: () => kit.discover("mockco"), jobs: 4 });
   const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
   assert.ok(handed.job);
   fake.openTab(handed.job.applyUrl, "Apply");
-  const review = await startReview(t, { AUTOPILOT_STATE_DB: kit.h.dbPath, AUTOPILOT_PROOF: proof, ...opts.reviewEnv });
+  // The run's own Resumes copy, never the real one next to this repository.
+  const review = await startReview(t, { AUTOPILOT_STATE_DB: kit.h.dbPath, AUTOPILOT_PROOF: proof, AUTOPILOT_RESUMES: resumes, ...opts.reviewEnv });
   return { proof, chat, proxy: `http://127.0.0.1:${port}/mcp`, review, job: handed.job };
 }
 
@@ -188,6 +190,16 @@ async function agentBrowser(t: TestContext, proxy: string) {
 
 async function flag(n: Night, url: string): Promise<void> {
   await kit.ok("flag_job", { agent: "browser", job_id: n.job.id, kind: "captcha", detail: "hCaptcha on the form", url, screenshot: PNG });
+}
+
+/** Takes every other released job out of the run (handed out, flagged, removed), so phase applying can complete. */
+async function clearTheRest(n: Night): Promise<void> {
+  for (;;) {
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    if (!handed.job) return;
+    await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(handed.job.id)}/remove`)).status, 200);
+  }
 }
 
 async function stateOf(jobId: string): Promise<string | undefined> {
@@ -289,6 +301,8 @@ describe("Resolve and Done", () => {
     };
     assert.equal(back.job?.id, n.job.id);
     assert.deepEqual(back.handoff && { mode: back.handoff.mode, url: back.handoff.url }, { mode: "continue", url: `${n.job.applyUrl}?step=2` });
+    // It is told which open tab shows the job, so it does not open another.
+    assert.deepEqual(back.tab && { index: back.tab.index, url: back.tab.url }, { index: tab, url: `${n.job.applyUrl}?step=2` });
     assert.equal(await stateOf(n.job.id), "applying");
     assert.equal((await browser("browser_tabs", { action: "list" })).isError, false, "the browser is the agent's again");
   });
@@ -331,6 +345,110 @@ describe("Resolve and Done", () => {
     assert.match(await chatLines(n.chat, /Your turn/), /Your turn: the form for .* is refilled/);
 
     refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: blocking }), /no longer applying/);
+  });
+
+  test("a refill Harsh asked for over an hour ago is handed over without holding the browser", async (t) => {
+    // Harsh pressed Resolve in the afternoon and left; the agent got to the refill at night.
+    const asked = new Date(Date.parse(NOW) - 2 * 3_600_000).toISOString();
+    const n = await night(t, { reviewEnv: { AUTOPILOT_NOW: asked } });
+    const browser = await agentBrowser(t, n.proxy);
+    const blocking = `${n.job.applyUrl}?step=3`;
+    await flag(n, blocking);
+    await browser("browser_navigate", { url: "about:blank" });
+    fake.tabs.splice(1);
+    fake.current = 0;
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "refill");
+
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { handoff: { mode: string } | null };
+    assert.equal(handed.handoff?.mode, "refill");
+    await browser("browser_tabs", { action: "new" });
+    await browser("browser_navigate", { url: blocking });
+    const refilled = fake.current;
+    const over = await kit.ok("hand_over", { agent: "browser", job_id: n.job.id, url: blocking });
+    const app = over["application"] as { heldSince: string | null; flag: { url: string } };
+    assert.equal(app.heldSince, null, "nobody is there to take the tab");
+    assert.equal(app.flag.url, blocking);
+    assert.equal(await stateOf(n.job.id), "needs-you");
+    assert.ok(fake.tabs[refilled]?.elements.has(BANNER), "the refilled tab waits with the your-turn banner");
+
+    // The agent goes on with the next job; the browser is its own.
+    assert.equal((await n.review.json<QueueView>("/api/queue")).held, null);
+    assert.equal((await browser("browser_tabs", { action: "list" })).isError, false);
+    const next = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    assert.notEqual(next.wait?.reason, "held");
+    assert.ok(next.job, JSON.stringify(next.wait));
+    assert.notEqual(next.job.id, n.job.id);
+  });
+
+  test("a hold Harsh left for over an hour lapses, so the night goes on", async (t) => {
+    // Harsh took the tab over two hours before the pipeline's clock and never pressed Done.
+    const took = new Date(Date.parse(NOW) - 2 * 3_600_000).toISOString();
+    const n = await night(t, { reviewEnv: { AUTOPILOT_NOW: took } });
+    const browser = await agentBrowser(t, n.proxy);
+    await flag(n, n.job.applyUrl);
+    fake.openTab("about:blank");
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "live-tab");
+
+    assert.equal((await browser("browser_tabs", { action: "list" })).isError, false, "the lapsed hold no longer guards the browser");
+    const next = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    assert.notEqual(next.wait?.reason, "held");
+    assert.ok(next.job, JSON.stringify(next.wait));
+    assert.equal(await stateOf(n.job.id), "needs-you", "the job still waits for Harsh");
+  });
+
+  for (const [name, portal, ready] of [
+    ["names the job", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810", true],
+    ["names no job", "https://tas.portal.test/careersection/candidateacquisition/flow.jsf", false],
+  ] as const) {
+    test(`Resolve on an old portal sign-in flag (the page ${name}) gives the job to the agent: it signs in, nothing is handed back`, async (t) => {
+      const n = await night(t);
+      const browser = await agentBrowser(t, n.proxy);
+      await flag(n, portal);
+      // A flag from before agents made portal accounts: no tool writes one any more, so it is seeded.
+      const store = new RunStore(kit.h.dbPath);
+      try {
+        store.setFlag(n.job.id, { kind: "login", detail: "logging in is never automated, apply by hand", url: portal });
+      } finally {
+        store.close();
+      }
+      await browser("browser_navigate", { url: "about:blank" });
+      fake.tabs.splice(1);
+      fake.current = 0;
+      assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "refill");
+
+      const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { handoff: unknown };
+      assert.equal(handed.job?.id, n.job.id);
+      assert.equal(handed.handoff, null, "not a refill to hand over");
+      refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: portal }), /no refill to hand over/);
+      assert.equal((await n.review.json<QueueView>("/api/queue")).held, null);
+      if (!ready) {
+        // A session page cannot be opened again: the job is followed from its own apply URL.
+        assert.equal(handed.job?.applyUrl, n.job.applyUrl);
+        return;
+      }
+      assert.deepEqual([handed.job?.system, handed.job?.applyUrl, handed.runbook?.system], ["generic", portal, "generic"]);
+      await browser("browser_navigate", { url: portal });
+      const account = await kit.ok("get_account", { agent: "browser", job_id: n.job.id });
+      assert.equal(account["site"], "jobs.portal.test", "the account tools work there at once");
+    });
+  }
+
+  test("Done on a portal sign-in flag lets the agent continue with the account tools on Harsh's page", async (t) => {
+    const n = await night(t);
+    const browser = await agentBrowser(t, n.proxy);
+    const portal = "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810";
+    await flag(n, portal);
+    const store = new RunStore(kit.h.dbPath);
+    try {
+      store.setFlag(n.job.id, { kind: "login", detail: "logging in is never automated, apply by hand", url: portal });
+    } finally {
+      store.close();
+    }
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { handoff: { mode: string } | null };
+    assert.deepEqual([handed.handoff?.mode, handed.job?.system, handed.job?.applyUrl], ["continue", "generic", portal]);
+    await browser("browser_navigate", { url: portal });
+    assert.equal((await kit.ok("get_account", { agent: "browser", job_id: n.job.id }))["site"], "jobs.portal.test");
   });
 
   test("the hold and the job-board guard are both active in the browser proxy", async (t) => {
@@ -507,6 +625,34 @@ describe("hand back from the tab (#102)", () => {
     assert.deepEqual(status.applying.map((a) => [a.id, a.handedBack]), [[n.job.id, true]]);
   });
 
+  test("the Continue check works in the job's own tab: it selects it, and opens or touches no other tab", async (t) => {
+    const n = await night(t, { reviewEnv: { AUTOPILOT_BANNER_POLL_MS: "50" } });
+    const tab = fake.current;
+    await flag(n, n.job.applyUrl);
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "live-tab");
+    const jobTab = fake.tabs[tab];
+    assert.ok(jobTab);
+
+    // Another tab comes to the front and the job's page reloads without the banner.
+    fake.openTab("https://example.test/other");
+    const other = fake.current;
+    const count = fake.tabs.length;
+    jobTab.elements.clear();
+    await until(() => jobTab.elements.has(BANNER), "the banner to come back in the job's tab");
+    assert.equal(fake.current, tab, "the job's tab was selected");
+    assert.equal(fake.tabs.length, count, "no tab was opened");
+    assert.equal(fake.tabs[other]?.elements.has(BANNER), false);
+
+    // Harsh closes the job's tab: the check finds no tab for it and leaves the others alone.
+    fake.tabs.splice(tab, 1);
+    fake.current = fake.tabs.length - 1;
+    const left = fake.tabs[fake.current];
+    assert.ok(left);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(fake.tabs.length, count - 1, "no tab was opened");
+    assert.equal(left.elements.has(BANNER), false, "no banner on a page of another job");
+  });
+
   test("Done takes a note from the review UI too", async (t) => {
     const n = await night(t);
     await flag(n, n.job.applyUrl);
@@ -515,6 +661,100 @@ describe("hand back from the tab (#102)", () => {
     assert.equal(done.data["waits"], false, "the open run takes it back at once");
     const back = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { handoff: { note: string | null } | null };
     assert.equal(back.handoff?.note, "Upload the German CV.");
+  });
+});
+
+describe("Remove", () => {
+  test("takes a flagged job out for good: it leaves the queue, ends skipped, and the agent never gets it again", async (t) => {
+    const n = await night(t);
+    await flag(n, n.job.applyUrl);
+    const removed = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/remove`);
+    assert.equal(removed.status, 200, JSON.stringify(removed.data));
+    assert.equal(removed.data["state"], "skipped");
+    assert.equal(await stateOf(n.job.id), "skipped");
+    assert.deepEqual((await n.review.json<QueueView>("/api/queue")).items, []);
+    const next = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    assert.notEqual(next.job?.id, n.job.id, "the removed job is never handed out again");
+  });
+
+  test("takes back a job handed back but not yet picked up, and refuses one the agent is applying to", async (t) => {
+    const n = await night(t);
+    await flag(n, n.job.applyUrl);
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`, undefined, { note: "Find it on the careers page." });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/remove`)).status, 200);
+    assert.equal(await stateOf(n.job.id), "skipped");
+    const next = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
+    assert.ok(next.job);
+    assert.notEqual(next.job.id, n.job.id);
+
+    // The job the agent now applies to cannot be removed under it.
+    const refusedRemove = await n.review.post(`/api/jobs/${encodeURIComponent(next.job.id)}/remove`);
+    assert.equal(refusedRemove.status, 409);
+    assert.match(String(refusedRemove.data["error"]), /applying/);
+  });
+});
+
+describe("when a run ends", () => {
+  test("it closes the tabs no job needs: the needs-you job's tab stays", async (t) => {
+    const n = await night(t);
+    await flag(n, n.job.applyUrl);
+    const flagged = fake.tabs[fake.current];
+    fake.openTab(`${site.url}/greenhouse/mockco/jobs/done-job`, "Submitted");
+    fake.openTab("about:blank");
+    assert.ok(fake.tabs.length >= 3);
+
+    await kit.ok("stop_run", { reason: "Harsh asked to stop" });
+    await until(() => fake.tabs.length === 1, "the other tabs to close");
+    assert.equal(fake.tabs[0], flagged, "the flagged job's tab is left open");
+  });
+
+  test("a job Harsh handed back that no agent has finished keeps its tab, so a later run carries on in it", async (t) => {
+    const n = await night(t);
+    await flag(n, n.job.applyUrl);
+    const handedBack = fake.tabs[fake.current];
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
+    fake.openTab("about:blank");
+
+    await kit.ok("stop_run", { reason: "Harsh asked to stop" });
+    await until(() => fake.tabs.length === 1, "the other tab to close");
+    assert.equal(fake.tabs[0], handedBack, "the handed-back job's tab is left open");
+  });
+
+  test("a job that still needs Harsh goes into the next run of the same kind, and Resolve works on it there", async (t) => {
+    const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
+    await flag(n, n.job.applyUrl);
+    await clearTheRest(n);
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    assert.equal(((await kit.ok("get_status"))["run"] as { status: string }).status, "finished");
+
+    await kit.ok("start_run", { dry_run: false });
+    const q = await n.review.json<QueueView>("/api/queue");
+    assert.equal(q.run?.phase, "warm-up");
+    assert.deepEqual(q.items.map((i) => [i.id, i.flag?.kind]), [[n.job.id, "captcha"]]);
+    assert.equal(await stateOf(n.job.id), "needs-you");
+    const resolved = await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`);
+    assert.equal(resolved.data["outcome"], "live-tab", JSON.stringify(resolved.data));
+    assert.equal((await n.review.json<QueueView>("/api/queue")).held, n.job.id);
+  });
+
+  test("a carried job resolved with its tab gone is the first job handed out once applying starts", async (t) => {
+    const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
+    await flag(n, n.job.applyUrl);
+    await clearTheRest(n);
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    await kit.ok("start_run", { dry_run: false });
+    await kit.ok("complete_phase", { phase: "warm-up" });
+    // The browser was restarted: no tab shows the job.
+    fake.tabs.splice(0, fake.tabs.length, { url: "about:blank", title: "", html: "", elements: new Map(), dataset: {} });
+    fake.current = 0;
+
+    assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "refill");
+    assert.equal(await stateOf(n.job.id), "released", "it waits, released, while the run discovers");
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { handoff: { mode: string; url: string | null } | null };
+    assert.deepEqual([handed.job?.id, handed.handoff?.mode, handed.handoff?.url], [n.job.id, "refill", n.job.applyUrl]);
   });
 });
 

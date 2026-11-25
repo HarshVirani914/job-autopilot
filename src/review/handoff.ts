@@ -5,7 +5,7 @@
 
 import { StateError, type Application, type Job, type Run, type RunStore } from "../pipeline/store.ts";
 import { BANNER_CLEAR, BANNER_POLL, bannerScript } from "./banner.ts";
-import type { TabControl } from "./tabs.ts";
+import type { Tab, TabControl } from "./tabs.ts";
 
 export interface QueueItem {
   id: string;
@@ -52,6 +52,8 @@ export function browserGuard(store: RunStore): () => string | null {
 export function queue(store: RunStore): Queue {
   const run = store.latestRun() ?? null;
   if (!run) return { run: null, held: null, items: [] };
+  // First, so a hold that lapsed is cleared before the items show it.
+  const held = store.heldTab()?.jobId ?? null;
   const items: QueueItem[] = [];
   for (const job of store.jobs(run.id)) {
     const app = store.application(job.id);
@@ -60,7 +62,7 @@ export function queue(store: RunStore): Queue {
     items.push(item(job, app, refilling));
   }
   items.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
-  return { run, held: store.heldTab()?.jobId ?? null, items };
+  return { run, held, items };
 }
 
 function item(job: Job, app: Application | undefined, refilling: boolean): QueueItem {
@@ -107,8 +109,9 @@ export interface ResolveResult {
 }
 
 export async function resolve(store: RunStore, tabs: TabControl | null, jobId: string): Promise<ResolveResult> {
-  const { app } = needsYou(store, jobId);
+  // First, so a hold that lapsed is cleared before the job is read.
   const other = store.heldTab();
+  const { app } = needsYou(store, jobId);
   if (other && other.jobId !== jobId) throw new StateError(`You already hold the tab of job ${other.jobId}; press Done there first.`);
   if (app.heldSince) return { outcome: "live-tab", detail: "You already hold this job's tab." };
   const target = str(app.flag?.["url"]);
@@ -116,7 +119,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
   if (tabs) {
     let found: { index: number } | undefined;
     try {
-      found = (await tabs.list()).find((t) => matches(t.url, target, app.applyUrl));
+      found = findJobTab(await tabs.list(), app);
       if (found) {
         await tabs.select(found.index);
         const shown = await tabs.evaluate(bannerScript());
@@ -128,7 +131,7 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
       return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in the Chrome window." };
     }
     store.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "Harsh asked for a refill: the job's tab was closed");
-    return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner." };
+    return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner (a company portal's sign-in it does itself)." };
   }
   store.holdTab(jobId);
   return { outcome: "held", detail: "No browser is connected to check the tab; it is yours, look for it in the Chrome window." };
@@ -142,8 +145,8 @@ export interface DoneResult {
   waits: boolean;
   /**
    * Who finishes the job: this-run (the open run hands it out next), next-run (the next
-   * live run, or the apply-only run Apply now, or the review UI by itself, starts), or
-   * none (a dry run that is over: a dry run's job never goes out live).
+   * live run, or the apply-only run Apply now, or the review UI by itself, starts; also for
+   * a dry run that is over), or none (kept for older clients; no longer returned).
    */
   next: "this-run" | "next-run" | "none";
 }
@@ -163,7 +166,7 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
   let url = str(app.flag?.["url"]);
   if (tabs && app.heldSince) {
     try {
-      const href = await tabs.evaluate(BANNER_CLEAR);
+      const href = (await onJobTab(tabs, app)) ? await tabs.evaluate(BANNER_CLEAR) : null;
       if (typeof href === "string" && /^https?:/.test(href)) url = href;
     } catch {
       // The banner stays up; the agent's next page removes it.
@@ -171,6 +174,28 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
   }
   store.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by Harsh: continue from the current page");
   return { state: "released", url, ...afterHandBack(store) };
+}
+
+/** How remove sets the tracker row to Skipped: the Resumes tracker script, or null when the server has no Resumes repository. */
+export type SkipTracker = ((folder: string) => string | null) | null;
+
+/**
+ * Harsh removes a job he does not want applied to (the agent cannot find the posting, it
+ * is gone, he applied already): a needs-you job, or one he handed back that no agent has
+ * picked up yet. It ends skipped for good. In a live run whose tracker row was written,
+ * the row is set to Skipped first, so a failed write leaves the job as it was.
+ */
+export function remove(store: RunStore, skipTracker: SkipTracker, jobId: string): { state: "skipped" } {
+  const app = store.application(jobId);
+  const run = store.latestRun();
+  const draft = store.draft(jobId);
+  if (run && !run.dryRun && app?.tracker?.["status"] === "written" && draft) {
+    if (!skipTracker) throw new StateError("The review server has no Resumes repository (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
+    const failure = skipTracker(`applications/${draft.app}`);
+    if (failure) throw new StateError(`The job was not removed: the tracker could not be set to Skipped (${failure}).`);
+  }
+  store.removeJob(jobId, "removed by Harsh in the review UI");
+  return { state: "skipped" };
 }
 
 export function stop(store: RunStore): Run {
@@ -182,7 +207,9 @@ export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next
   const run = store.latestRun();
   const over = !run || run.status === "finished" || run.phase === "reporting";
   if (!over) return { waits: false, next: "this-run" };
-  return { waits: true, next: run?.dryRun ? "none" : "next-run" };
+  // A job handed back from a dry run that is over goes out with the next live run too
+  // (Harsh, 2026-11-24): handing it back is his go to apply to it for real.
+  return { waits: true, next: "next-run" };
 }
 
 /** A needs-you job of the latest run, open or finished (#102: a finished run's jobs can be resolved and handed back too). */
@@ -209,6 +236,34 @@ function matches(tabUrl: string, flagUrl: string | null, applyUrl: string): bool
 }
 
 /**
+ * The tab that shows a job, if one is open: the page it was flagged or handed back on, the
+ * last page the agent recorded, or a page of its application.
+ */
+export function findJobTab(list: readonly Tab[], app: Application): Tab | undefined {
+  const bare = (u: string): string => u.replace(/#.*$/, "");
+  const pages = [str(app.flag?.["url"]), app.handoff?.url ?? null, app.steps.at(-1)?.url ?? null].filter((u): u is string => !!u).map(bare);
+  return (
+    list.find((t) => t.current && pages.includes(bare(t.url))) ??
+    list.find((t) => pages.includes(bare(t.url))) ??
+    list.find((t) => t.current && matches(t.url, null, app.applyUrl)) ??
+    list.find((t) => matches(t.url, null, app.applyUrl))
+  );
+}
+
+/**
+ * Makes the job's tab the review session's current tab, so a script runs there and not in a
+ * new tab: Playwright MCP opens one for a session that has no current tab. Selects only when
+ * it is not current already, so Chrome is not brought forward on every check. False when the
+ * job has no open tab.
+ */
+async function onJobTab(tabs: TabControl, app: Application): Promise<boolean> {
+  const tab = findJobTab(await tabs.list(), app);
+  if (!tab) return false;
+  if (!tab.current) await tabs.select(tab.index);
+  return true;
+}
+
+/**
  * While Harsh holds a tab, checks it every `ms` (#102): puts the banner back after a
  * navigation, and when its Continue button was pressed, hands the job back as Done does.
  * The click is read from the page, which a page script can write too, so it carries no
@@ -223,6 +278,8 @@ export function watchContinue(store: RunStore, tabs: TabControl, ms: number): ()
     if (!held) return;
     busy = true;
     try {
+      // No open tab for the job: nothing to look at (evaluating anyway would open a new tab).
+      if (!(await onJobTab(tabs, held))) return;
       if ((await tabs.evaluate(BANNER_POLL)) === "continue") await done(store, tabs, held.jobId, null);
     } catch {
       // The browser is busy or gone, or the job moved on: the next tick looks again.

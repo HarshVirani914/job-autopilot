@@ -65,7 +65,9 @@ Mail keys are personal keys, so create it from your own settings, not from
    messages"). Leave these off: **Manage drafts**, **Organize mail**,
    **Request send review**, **Read calendar**, **Manage calendar**.
 4. Leave the plain API scopes off too, above all **Send mail**.
-5. Under **Allowed mailboxes**, select only `jobs@harshvirani.dev`.
+5. Under **Allowed mailboxes**, select only `jobs@harshvirani.dev` and
+   `harsh@harshvirani.dev` (the forms' contact email, so employer confirmations and
+   replies sent there are read too; added 2026-11-24).
 6. Create the key. It is shown only once: copy it straight into step 4, do not paste
    it into a terminal command, a note or a chat.
 

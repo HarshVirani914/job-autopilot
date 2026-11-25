@@ -30,6 +30,28 @@ export const PERSONAL_FIELDS = [
   "degree",
   "field_of_study",
   "graduation_date",
+  "study_start_date",
+  "current_grade",
+  // The completed degree that ended last (the Bachelor), from the `education` block.
+  "previous_school",
+  "previous_degree",
+  "previous_start_date",
+  "previous_end_date",
+  "previous_grade",
+  "previous_grade_de",
+  // The main job: the first entry of the profile's `experience` block.
+  "employer",
+  "job_title",
+  "job_start_date",
+  "job_end_date",
+  // CEFR levels from the `languages` block, and the notice period from `logistics`.
+  "german_level",
+  "english_level",
+  "notice_period_days",
+  // Working hours and how long he can work as a student, from `logistics`.
+  "weekly_hours_semester",
+  "weekly_hours_breaks",
+  "available_until",
 ] as const;
 export type PersonalField = (typeof PERSONAL_FIELDS)[number];
 
@@ -73,7 +95,16 @@ export function loadApplicationDetails(profilePath: string): Record<string, unkn
   if (typeof details !== "object" || details === null || Array.isArray(details)) {
     throw new AnswersError(`The profile ${profilePath} has no application_details block; Harsh fills it once (spec, prerequisites).`);
   }
-  return { ...(details as Record<string, unknown>), contact: contactOf(doc), education: educationOf(doc) };
+  return {
+    ...(details as Record<string, unknown>),
+    contact: contactOf(doc),
+    education: educationOf(doc),
+    previous: previousOf(doc),
+    job: jobOf(doc),
+    languages: languagesOf(doc),
+    notice: noticeOf(doc),
+    logistics: logisticsOf(doc),
+  };
 }
 
 /** Name, email and phone from the profile's `personal` block, as the `contact` details. */
@@ -109,8 +140,81 @@ function educationOf(doc: unknown): Record<string, unknown> {
     degree: { en: current["degree"], de: current["degree_de"] ?? current["degree"] },
     field_of_study: current["field_of_study"],
     graduation_date: current["expected_graduation"],
+    study_start_date: current["start_date"],
+    current_grade: gradingOf(current)["current_gpa"],
   };
 }
+
+function objectOf(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function gradingOf(entry: Record<string, unknown>): Record<string, unknown> {
+  return objectOf(entry["grading"]);
+}
+
+function entriesOf(doc: unknown, key: string): Record<string, unknown>[] {
+  const list = objectOf(doc)[key];
+  return Array.isArray(list) ? list.filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null) : [];
+}
+
+/**
+ * The completed degree that ended last (the entry with the latest end_date), as the
+ * `previous` details. Its id is kept for the value's ref.
+ */
+function previousOf(doc: unknown): Record<string, unknown> {
+  const done = entriesOf(doc, "education").filter((e) => typeof e["end_date"] === "string" && e["end_date"] !== "");
+  const last = done.sort((a, b) => String(b["end_date"]).localeCompare(String(a["end_date"])))[0];
+  if (last === undefined) return {};
+  const grading = gradingOf(last);
+  return {
+    id: last["id"],
+    school: { en: last["institution"], de: last["institution_de"] ?? last["institution"] },
+    degree: { en: last["degree"], de: last["degree_de"] ?? last["degree"] },
+    start_date: last["start_date"],
+    end_date: last["end_date"],
+    grade: grading["final_cgpa"] ?? grading["final_gpa"],
+    grade_de: grading["german_equivalent"],
+    gradeKey: grading["final_cgpa"] !== undefined ? "final_cgpa" : "final_gpa",
+  };
+}
+
+/** The main job, the first entry of the `experience` list, as the `job` details. */
+function jobOf(doc: unknown): Record<string, unknown> {
+  const first = entriesOf(doc, "experience")[0];
+  if (first === undefined) return {};
+  return { id: first["id"], employer: first["company"], job_title: first["title"], start_date: first["start_date"], end_date: first["end_date"] };
+}
+
+/** CEFR levels by language name, from the `languages` list. */
+function languagesOf(doc: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const e of entriesOf(doc, "languages")) {
+    if (typeof e["language"] === "string") out[e["language"]] = e["cefr"] ?? e["level"];
+  }
+  return out;
+}
+
+function noticeOf(doc: unknown): Record<string, unknown> {
+  return { days: objectOf(objectOf(objectOf(doc)["logistics"])["earliest_start"])["notice_days"] };
+}
+
+/** Weekly hours and the end of student availability, from `logistics`. */
+function logisticsOf(doc: unknown): Record<string, unknown> {
+  const logistics = objectOf(objectOf(doc)["logistics"]);
+  const hours = objectOf(logistics["weekly_hours"]);
+  return {
+    weekly_hours_semester: hours["semester"],
+    weekly_hours_breaks: hours["breaks"],
+    available_until: objectOf(logistics["study_end"])["available_as_student_until"],
+  };
+}
+
+const LOGISTICS_KEYS: Record<string, string> = {
+  weekly_hours_semester: "weekly_hours.semester",
+  weekly_hours_breaks: "weekly_hours.breaks",
+  available_until: "study_end.available_as_student_until",
+};
 
 /** The profile keys each education field comes from. */
 const EDUCATION_KEYS: Record<string, string> = {
@@ -118,10 +222,32 @@ const EDUCATION_KEYS: Record<string, string> = {
   degree: "degree",
   field_of_study: "field_of_study",
   graduation_date: "expected_graduation",
+  study_start_date: "start_date",
+  current_grade: "grading.current_gpa",
 };
 
+const PREVIOUS_KEYS: Record<string, string> = {
+  school: "institution",
+  degree: "degree",
+  start_date: "start_date",
+  end_date: "end_date",
+  grade_de: "grading.german_equivalent",
+};
+
+const JOB_KEYS: Record<string, string> = { employer: "company", job_title: "title", start_date: "start_date", end_date: "end_date" };
+
 /** Where a details path sits in the profile, for the value's ref. */
-function refOf(path: string[]): string {
+function refOf(path: string[], details: Record<string, unknown>): string {
+  const de = path[2] === "de" ? "_de" : "";
+  if (path[0] === "previous") {
+    const prev = objectOf(details["previous"]);
+    const key = path[1] === "grade" ? `grading.${String(prev["gradeKey"])}` : PREVIOUS_KEYS[path[1] ?? ""] ?? "";
+    return `education.${String(prev["id"] ?? "previous")}.${key}${de}`;
+  }
+  if (path[0] === "job") return `experience.${String(objectOf(details["job"])["id"] ?? "first")}.${JOB_KEYS[path[1] ?? ""] ?? ""}`;
+  if (path[0] === "languages") return `languages.${path[1] ?? ""}.cefr`;
+  if (path[0] === "notice") return "logistics.earliest_start.notice_days";
+  if (path[0] === "logistics") return `logistics.${LOGISTICS_KEYS[path[1] ?? ""] ?? ""}`;
   if (path[0] === "contact") return ["personal", ...path.slice(1)].join(".");
   if (path[0] === "education") return `education.${EDUCATION_KEYS[path[1] ?? ""] ?? ""}${path[2] === "de" ? "_de" : ""}`;
   return ["application_details", ...path].join(".");
@@ -129,7 +255,7 @@ function refOf(path: string[]): string {
 
 export function personalField(details: Record<string, unknown>, req: PersonalRequest): PersonalValue {
   const path = pathOf(req);
-  const ref = refOf(path);
+  const ref = refOf(path, details);
   if (path.length === 0) {
     return unknown("application_details.salary_expectation",`The profile has no salary expectation for role type ${String(req.roleType)}; leave the field for Harsh.`);
   }
@@ -184,7 +310,33 @@ function pathOf(req: PersonalRequest): string[] {
       return ["education", req.field, req.lang ?? "en"];
     case "field_of_study":
     case "graduation_date":
+    case "study_start_date":
+    case "current_grade":
       return ["education", req.field];
+    case "previous_school":
+    case "previous_degree":
+      return ["previous", req.field.slice("previous_".length), req.lang ?? "en"];
+    case "previous_start_date":
+    case "previous_end_date":
+    case "previous_grade":
+    case "previous_grade_de":
+      return ["previous", req.field.slice("previous_".length)];
+    case "employer":
+    case "job_title":
+      return ["job", req.field];
+    case "job_start_date":
+    case "job_end_date":
+      return ["job", req.field.slice("job_".length)];
+    case "german_level":
+      return ["languages", "German"];
+    case "english_level":
+      return ["languages", "English"];
+    case "notice_period_days":
+      return ["notice", "days"];
+    case "weekly_hours_semester":
+    case "weekly_hours_breaks":
+    case "available_until":
+      return ["logistics", req.field];
     case "nationality":
     case "date_of_birth":
       return [req.field];
