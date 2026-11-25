@@ -100,3 +100,10 @@ test("a human check has one owner: the run skill's Human checks section", () => 
   assert.doesNotMatch(rest, /A CAPTCHA or security check is never solved: search/, "the routing step restates the rule");
   assert.doesNotMatch(rest, /flag it with kind `captcha` and leave the tab open/, "the applying intro restates the rule");
 });
+
+test("the refusal the browser gives on a human check says what the skill's Human checks section says", () => {
+  const refusal = read("src/accounts/human-check.ts");
+  assert.match(refusal, /On the application form itself, call flag_job with kind captcha/);
+  assert.match(refusal, /In the way to the form[^"]*employer's own careers site/);
+  assert.doesNotMatch(refusal, /While applying, call flag_job/, "the old split (applying vs following) flags Bundesagentur postings the skill says to search first");
+});
