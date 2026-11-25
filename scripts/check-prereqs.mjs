@@ -5,7 +5,7 @@
 //
 // 1. Keychain holds job-autopilot.lisa, .mailflare and .vault.
 // 2. application_details in the Resumes profile has no empty field.
-// 3. The Mailflare MCP key works, sees exactly the one mailbox, and is refused
+// 3. The Mailflare MCP key works, sees the account mailbox (and Harsh's own, once allowed), and is refused
 //    for drafting, organising, send review and calendar tools (read and search only).
 // Plain Node 18+, no dependencies.
 import { execFileSync } from "node:child_process";
@@ -17,6 +17,8 @@ const MCP_URL = process.env.MAILFLARE_MCP_URL ?? "https://mailflare.harshvirani-
 const PROFILE = process.env.RESUMES_PROFILE ?? join(homedir(), "Desktop/Data/Harsh/Resumes/profile/personal_profile.yml");
 const argMailbox = process.argv.indexOf("--mailbox");
 const MAILBOX = argMailbox > 0 ? process.argv[argMailbox + 1] : "jobs@harshvirani.dev";
+const argOwn = process.argv.indexOf("--own");
+const OWN = argOwn > 0 ? process.argv[argOwn + 1] : "harsh@harshvirani.dev";
 
 let failures = 0;
 const ok = (msg) => console.log(`  ok    ${msg}`);
@@ -76,9 +78,16 @@ if (secrets.mailflare) {
     const boxes = await call("list_mailboxes", {});
     const list = boxes.isError ? [] : JSON.parse(boxes.body);
     if (boxes.isError) bad(`list_mailboxes refused: ${boxes.body} (key needs "Read mail")`);
-    else if (list.length !== 1) bad(`key sees ${list.length} mailboxes (${list.map((b) => b.address).join(", ")}); it must see only ${MAILBOX}`);
-    else if (list[0].address.toLowerCase() !== MAILBOX.toLowerCase()) bad(`key sees ${list[0].address}, expected ${MAILBOX}`);
-    else ok(`sees only ${MAILBOX}`);
+    else {
+      // The account mailbox, plus Harsh's own address (the forms' contact email) once he
+      // allows it, so employer confirmations and replies sent there are read too.
+      const seen = list.map((b) => b.address.toLowerCase());
+      const extra = seen.filter((a) => a !== MAILBOX.toLowerCase() && a !== OWN.toLowerCase());
+      if (!seen.includes(MAILBOX.toLowerCase())) bad(`key sees ${seen.join(", ")}, expected ${MAILBOX}`);
+      else if (extra.length > 0) bad(`key also sees ${extra.join(", ")}; it may see only ${MAILBOX} and ${OWN}`);
+      else ok(`sees ${seen.join(" and ")}`);
+      if (!seen.includes(OWN.toLowerCase())) console.log(`  note  ${OWN} is not allowed yet: confirmations and replies sent there are not read`);
+    }
     const mailboxId = list[0]?.id;
     if (mailboxId) {
       const search = await call("search_emails", { mailboxId, query: "verification" });

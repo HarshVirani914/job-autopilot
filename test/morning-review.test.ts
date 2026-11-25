@@ -9,16 +9,24 @@
 // opened by the review server.
 
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { parse } from "yaml";
 
+import { generateX25519Identity } from "age-encryption";
+
+import { Vault } from "../src/accounts/vault.ts";
+import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
+
+/** A throwaway password made at run time, so no password-like literal sits in the repository (GitGuardian). */
+const testPassword = (): string => `test-${randomBytes(10).toString("hex")}`;
 
 const kit = new DiscoveryKit();
 let site: MockSite;
@@ -95,8 +103,10 @@ async function submit1001(browser: AgentBrowser): Promise<string> {
 async function flagNextWithQuestion(question: string): Promise<string> {
   const handed = await next();
   assert.ok(handed.job);
+  // Nothing the agent was given answers the question, so it flags the job with it.
   const res = await kit.ok("resolve_questions", { agent: "browser", job_id: handed.job.id, questions: [{ question, required: true }] });
-  assert.equal(res["flagged"], true);
+  assert.deepEqual(res["write"], [question]);
+  await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "unknown-question", detail: `no fact for: ${question}`, questions: [question] });
   return handed.job.id;
 }
 
@@ -200,6 +210,15 @@ describe("queued jobs", () => {
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(skip.id)}/skip`)).status, 200);
     assert.equal(trackerStatus(skip.folder), "Skipped", "Skip sets the tracker row to Skipped");
     assert.equal(trackerStatus(approve.folder), "Queued", "approving leaves the row Queued");
+
+    // The Tracker page sets any row's status through the tracker script.
+    const set = await n.review.post("/api/history/status", { folder: skip.folder, status: "Applied" });
+    assert.equal(set.status, 200, JSON.stringify(set.data));
+    assert.equal(trackerStatus(skip.folder), "Applied");
+    assert.ok((set.data["statuses"] as string[]).includes("Rejected"), "the page is told which statuses it can set");
+    assert.equal((await n.review.post("/api/history/status", { folder: skip.folder, status: "Ghosted" })).status, 400);
+    assert.equal((await n.review.post("/api/history/status", { folder: "applications/Nobody_Role", status: "Applied" })).status, 404);
+    assert.equal(trackerStatus(skip.folder), "Applied", "a refused change leaves the row as it was");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/skip`)).status, 409, "a job is decided once");
     assert.equal((await n.review.post("/api/queued/nope/approve")).status, 404);
 
@@ -342,18 +361,26 @@ describe("a resolved job always gets finished (#104)", () => {
     assert.equal(handed.handoff?.note, "Answered it.");
   });
 
-  test("a dry run's job is never carried into a live run", async (t) => {
+  test("a dry run's job is not carried into a live run, but one Harsh hands back after it is over is", async (t) => {
     const n = await night(t, { jobs: 2, queued: 0, dryRun: true });
     const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
     await flagTheRest();
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
-    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`);
+    const before = await n.review.json<{ applyNow: { pending: { handedBack: number } } }>("/api/status");
+    assert.equal(before.applyNow.pending.handedBack, 0, "a flagged dry-run job waits for Harsh, not for a live run");
+
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "Answered it." });
     assert.equal(done.status, 200, JSON.stringify(done.data));
-    assert.deepEqual([done.data["waits"], done.data["next"]], [true, "none"]);
-    const status = await n.review.json<{ applyNow: { action: string | null; pending: { handedBack: number } } }>("/api/status");
-    assert.equal(status.applyNow.pending.handedBack, 0);
-    assert.equal(status.applyNow.action, null);
+    assert.deepEqual([done.data["waits"], done.data["next"]], [true, "next-run"]);
+    const status = await n.review.json<{ applyNow: { pending: { handedBack: number } } }>("/api/status");
+    assert.equal(status.applyNow.pending.handedBack, 1);
+
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    const handed = (await next()) as Handed & { handoff: { note: string | null } | null };
+    assert.equal(handed.job?.id, flagged, "the live apply-only run hands out the job handed back from the dry run");
+    assert.equal(handed.handoff?.note, "Answered it.");
   });
 });
 
@@ -394,6 +421,32 @@ describe("documents (#106)", () => {
       assert.equal(refused.status, 404, `${jobId} ${file} ${run}`);
     }
     assert.equal((await n.review.get("/api/documents?run=run-nope")).status, 404);
+  });
+});
+
+describe("an approval for a job that is already over", () => {
+  test("never releases it into a run again, and stops waiting", async (t) => {
+    const n = await night(t, { jobs: 4, queued: 1 });
+    const run1 = ((await kit.ok("get_status"))["run"] as { id: string }).id;
+    for (let handed = await next(); handed.job; handed = await next()) {
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    const [queued] = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;
+    assert.ok(queued);
+    assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(queued.id)}/approve`)).status, 200);
+    // Harsh applied to it himself and the employer's mail proved it (HUK, 2026-11-24). No tool
+    // submits a queued job, so the store records the proof as classify_replies would.
+    const store = new RunStore(kit.h.dbPath);
+    store.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });
+    store.close();
+
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    assert.equal((await next()).job, null, "the submitted job is not applied to twice");
+    assert.equal(await stateOf(queued.id), undefined);
+    assert.deepEqual((await n.review.json<{ applyNow: { pending: unknown } }>("/api/status")).applyNow.pending, { approved: 0, handedBack: 0 });
   });
 });
 
@@ -526,6 +579,59 @@ describe("provisional text", () => {
 });
 
 describe("vault and local only", () => {
+  test("the Vault page lists the portal accounts without passwords and shows one site's login on request", async (t) => {
+    const root = tempDir(t, "autopilot-vault-");
+    const path = join(root, "vault.age");
+    const key = await generateX25519Identity();
+    // Seeded through the vault itself: making an account needs a portal in the agent's browser.
+    const vault = new Vault(path, key, () => new Date(NOW));
+    await vault.ensure("turck.wd3.myworkdayjobs.com", "jobs@autopilot.test");
+    const harshSet = testPassword();
+    const newPass = testPassword();
+    await vault.set("career55.sapsf.eu", "jobs@autopilot.test", harshSet);
+    const n = await night(t, { reviewEnv: { AUTOPILOT_VAULT: path, AUTOPILOT_VAULT_KEY: key } });
+
+    const list = await n.review.json<{ sites: { site: string; email: string; confirmed: string | null }[]; fixed: unknown }>("/api/vault/accounts");
+    assert.deepEqual(list.sites.map((s) => s.site).sort(), ["career55.sapsf.eu", "turck.wd3.myworkdayjobs.com"]);
+    assert.ok(list.sites.every((s) => s.email === "jobs@autopilot.test"));
+    assert.equal(list.fixed, null);
+    const generated = await vault.password("turck.wd3.myworkdayjobs.com");
+    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${generated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|${harshSet}`), "the list carries no password");
+
+    const login = await n.review.post("/api/vault/login", { site: "career55.sapsf.eu" });
+    assert.equal(login.status, 200, JSON.stringify(login.data));
+    assert.deepEqual(login.data, { site: "career55.sapsf.eu", email: "jobs@autopilot.test", password: harshSet });
+    assert.equal((await n.review.post("/api/vault/login", { site: "nowhere.example" })).status, 404);
+
+    // Harsh corrects a login: the account on the portal uses his own address, and he set a new password there.
+    const email = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test" });
+    assert.deepEqual(email.data, { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", passwordChanged: false });
+    assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), generated, "an empty password keeps the stored one");
+    const both = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: newPass });
+    assert.equal(both.data["passwordChanged"], true);
+    assert.deepEqual(await vault.entry("turck.wd3.myworkdayjobs.com").then((e) => e?.email), "harsh@example.test");
+    assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), newPass);
+    assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: "short" })).status, 400);
+    assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "not-an-email" })).status, 400);
+    assert.equal((await n.review.post("/api/vault/update", { site: "nowhere.example", email: "harsh@example.test" })).status, 404);
+
+    // A page on another site cannot ask for a password.
+    const evil = await fetch(new URL("/api/vault/login", n.review.url), {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ site: "career55.sapsf.eu" }),
+    });
+    assert.equal(evil.status, 403);
+    assert.ok(!(await evil.text()).includes(harshSet));
+  });
+
+  test("without a vault key the Vault page says how to add one", async (t) => {
+    const n = await night(t, { reviewEnv: { AUTOPILOT_VAULT: join(tempDir(t, "autopilot-vault-"), "vault.age") } });
+    const res = await fetch(new URL("/api/vault/accounts", n.review.url));
+    assert.equal(res.status, 503);
+    assert.match(await res.text(), /keychain-setup\.sh vault/);
+  });
+
   test("the vault view says how to open it on the Mac and carries no secret; actions from another site are refused", async (t) => {
     const n = await night(t);
     const vault = await n.review.json<{ command: string; note: string }>("/api/vault");

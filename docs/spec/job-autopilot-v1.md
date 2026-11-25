@@ -81,7 +81,7 @@ All capability (files, browser, secrets, mail) lives inside Docker containers ex
 33. As Harsh, I want the Oracle and Anthropic certificates not uploaded, because they are already on my CV.
 34. As Harsh, I want the agent to paste the approved letter text when a portal has a text field instead of an upload, so that the letter still reaches the employer.
 35. As Harsh, I want screening questions answered only from an approved `answers.yml`, so that the agent never invents salary, permit or notice-period answers.
-36. As Harsh, I want any unseen screening question to flag the job instead of being guessed, so that I answer it once and it is saved for future runs.
+36. As Harsh, I want a screening question my answers do not word exactly to be answered by the agent from my approved answers, profile and letter (recorded as written, with what it rests on), and only a required question nothing I gave answers to flag the job, so that a reworded "how did you hear about us" does not hold a job up. (Changed 2026-11-24: this replaced "any unseen screening question flags the job".)
 37. As Harsh, I want personal form fields (address, nationality, salutation, salary per role type, date of birth only when required) filled from a new `application_details` block in my profile, so that the profile stays the single source of truth.
 38. As Harsh, I want optional diversity and disability questions answered "prefer not to say", so that I don't disclose what isn't required.
 39. As Harsh, I want a final screenshot and the confirmation page saved for every submission, so that I have proof of what was sent.
@@ -215,7 +215,7 @@ A Node service written in TypeScript (strict mode, type-checked with `tsc` in CI
 - **Gate**: evaluate the overnight submit rule for each drafted job and either release it for applying or queue it for Harsh.
 - **Applying**: hand the browser agent the next released job with its staged documents and resolved answers; `fill_password(site)` types a generated password into the focused field through the browser server without returning it; record submission proof; flag a job with a reason and saved form progress.
 - **Runbooks per application system**: a data file per system (Greenhouse, Lever, Ashby, Personio, Recruitee, SmartRecruiters, Workday, SuccessFactors, Join and others as met) with success URL or page-state pattern, upload order (for example upload before filling fields where uploads reset the form), step cap, Submit-button rules (ignore hidden duplicates), demographic-field handling and known CAPTCHA or bot-wall points. The browser agent receives the runbook with each job. Modelled on the site notes published by the MIT-licensed AIHawk project.
-- **Answer provenance**: every value written into a form is recorded with its source (answers bank entry, profile field, story card, generated document) and a confidence; unknown required questions are left for Harsh, never guessed.
+- **Answer provenance**: every value written into a form is recorded with its source (answers bank entry, profile field, story card, generated document, or an answer the agent wrote from those) and a confidence; a required question none of them answers is left for Harsh, never made up.
 - **Answers and personal data**: look up a screening question in `answers.yml` (exact and normalised match) and return the answer or "unknown"; resolve personal fields from the profile's `application_details`.
 - **Mail**: `get_verification(company, since)` and `classify_replies()`, backed by a Mailflare MCP key limited to the dedicated mailbox with read and search tools only.
 - **Caps and pacing**: per-site daily counters, the run window, the parallelism controller and the LISA health check, retry and pause policy.
@@ -239,7 +239,7 @@ A Node service written in TypeScript (strict mode, type-checked with `tsc` in CI
 ### Secrets and the vault
 
 - The launcher reads the LISA key, the Mailflare key and the vault key from macOS Keychain and passes them to Docker Compose as environment variables. Only the services that need a secret receive it.
-- The vault is an `age`-encrypted YAML file in a Docker volume, one entry per site (login email, generated 24-character password, created date).
+- The vault is an `age`-encrypted YAML file in a Docker volume, one entry per site (login email, password, created date). The password is Harsh's fixed one (`autopilot.sh vault set-default`) when he set it, else a generated 16-character one; `vault set <site>` sets one site's own.
 
 ### Accounts and email
 

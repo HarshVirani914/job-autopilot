@@ -873,8 +873,15 @@ batch_size: 15
 # Running selection (the pipelined run, issue #39): while discovery is still reading, a
 # job scoring at least early_select_score is selected as soon as it is scored, so it can
 # be drafted at once; never more than batch_size in all. select_jobs gives the slots left
-# to the best of the rest at the end. Leave it out to select only at the end.
-early_select_score: 0.9
+# to the best of the rest at the end. Left out (Harsh, 2026-11-21, #108): discovery reads
+# every source first, then the best batch_size jobs are picked.
+# early_select_score: 0.9
+
+# Before a job found on a job board (Bundesagentur, XING, StepStone, Indeed, LinkedIn) is
+# selected, the browser agent follows it to the employer's application form (#108):
+# next_route / record_route. A job with no way to apply is skipped and the next best one
+# takes its place, so only jobs that can be applied to are tailored.
+route_board_jobs: true
 
 # Wall-clock minutes one discovery read may take. Sources not read by then carry over
 # to the next run and are read first.
