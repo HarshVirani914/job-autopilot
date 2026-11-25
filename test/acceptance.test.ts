@@ -4,6 +4,7 @@
 // stack turns on, and the checker's criteria against a session recorded on the mock site.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,7 @@ import { parse } from "yaml";
 
 import { checkAcceptance, mockKey, readPipeline, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
 import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
+import { loadAnswers } from "../src/answers/bank.ts";
 import { MailflareSource } from "../src/accounts/mailflare.ts";
 import { titlePasses } from "../src/discovery/filters.ts";
 import { loadSearch } from "../src/discovery/search.ts";
@@ -310,5 +312,24 @@ describe("the acceptance checker", () => {
     const run = store.startRun(true);
     store.close();
     assert.deepEqual(readPipeline(path), { run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" }, jobs: [] });
+  });
+});
+
+describe("the acceptance answers", () => {
+  // The bank refuses a question two entries share, and that stops every answer lookup of
+  // the run. The acceptance entries are appended to the user's own bank, so they must not
+  // repeat a wording the shipped example (and so a fresh user's bank) already has.
+  test("appended to the shipped example bank they load without a clash", () => {
+    const dir = mkdtempSync(join(tmpdir(), "acceptance-answers-"));
+    try {
+      const script = readFileSync(join(ROOT, "scripts/autopilot.sh"), "utf8");
+      const start = script.indexOf("acceptance_scratch() {");
+      const end = script.indexOf("\n}\n", start) + 3;
+      const result = spawnSync("bash", ["-c", `${script.slice(start, end)}\ndata="$1"; acceptance_scratch "$2"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch")], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotThrow(() => loadAnswers(join(dir, "scratch/answers.yml")));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
