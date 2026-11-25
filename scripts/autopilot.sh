@@ -385,6 +385,7 @@ export_paths() {
     AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
     AUTOPILOT_TRACKER="$stack_data/applications/tracker.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
+    AUTOPILOT_BOARD_SESSIONS="$state/board-sessions.json" \
     AUTOPILOT_SUMMARY_DIR="$state/summaries" \
     AUTOPILOT_PROOF="$state/proof" \
     AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \

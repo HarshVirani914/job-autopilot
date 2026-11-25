@@ -231,6 +231,7 @@ const makeServer =() => createPipelineServer(store, {
   configPath: pipelineConfig,
   limits,
   now,
+  ...(env["AUTOPILOT_BOARD_SESSIONS"] ? { boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] } : {}),
 }, lisa, {
   answersPath: data.answersPath,
   profilePath,

@@ -37,6 +37,19 @@ export const PHASE_WORDS: Record<string, string> = {
   reporting: "Writing the report",
 }
 
+/** The job boards whose session the login preflight did not find signed in: the night leaves them alone. */
+function BoardSessions({ boards }: { boards: TonightView["boards"] }) {
+  const due = boards.filter((b) => b.status !== "logged-in" || b.stale)
+  if (due.length === 0) return null
+  const words = (b: TonightView["boards"][number]) =>
+    b.status === null ? "not checked" : b.status === "logged-in" ? "checked long ago" : b.status === "checkpoint" ? "security check" : "signed out"
+  return (
+    <p className="text-sm text-muted-foreground" role="status">
+      Job boards to sign in to before tonight: {due.map((b) => `${b.site} (${words(b)})`).join(", ")}. Close the agent's Chrome (<span className="font-mono">job-autopilot stop</span>), then run <span className="font-mono">job-autopilot login</span>.
+    </p>
+  )
+}
+
 export function TonightPage() {
   const tonight = usePoll(control.tonight)
   const queue = usePoll<Queue>(api.queue)
@@ -121,6 +134,7 @@ export function TonightPage() {
       </header>
 
       <NoticeAlert notice={notice} />
+      <BoardSessions boards={t.boards} />
       {!t.canStart.ok && !running && run?.status !== "stopped" && t.canStart.reason ? <p className="text-sm text-muted-foreground">{t.canStart.reason}</p> : null}
 
       <Frame title="Tonight's line" aside={run ? <span className="font-mono text-xs">{run.minutes} min · {t.slots.length} of {t.capacity} jobs</span> : null}>

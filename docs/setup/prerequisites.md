@@ -146,11 +146,16 @@ personal cookies, saved passwords or extensions.
 
 - No password manager, no sync, no Google account sign-in. Passwords come from the
   vault through `fill_password`, never from Chrome.
-- Start it once with `scripts/autopilot.sh up --no-fetch` outside the run window, and in
-  the Chrome window it opens sign in by hand only where a session helps: LinkedIn
-  (discovery, and Easy Apply for postings with no company page) and job boards that
-  need a login. The autopilot never logs in to them itself. Company portal accounts are
-  created by the agent later, so do not pre-create them. Then `scripts/autopilot.sh down`.
+- Sign in to the job boards (LinkedIn for discovery and Easy Apply, XING, StepStone,
+  Indeed) with `job-autopilot login`, with the services stopped. It opens the agent's
+  Chrome profile in a visible window, opens each board's account page, and for a board
+  that is signed out waits up to five minutes while you sign in by hand (Enter skips the
+  board). The autopilot never logs in itself. Each board's result is stored in
+  `runs/board-sessions.json`: `job-autopilot doctor` and Tonight show it, and when a run
+  starts, a board that was signed out (or at a security check) when last checked, within
+  the last two days, is stopped for the night, so the agent does not open it just to meet
+  a login wall. Run it again after a session expires. `login --check` only looks.
+  Company portal accounts are created by the agent later, so do not pre-create them.
 - To reset: `scripts/autopilot.sh down`, delete `runs/browser-profile`, sign in again.
 
 ## 7. Notifications

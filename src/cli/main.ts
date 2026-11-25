@@ -7,7 +7,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { formatChecks, runChecks } from "./checks.ts";
-import { loadContext } from "./context.ts";
+import { loadBoards } from "../boards/config.ts";
+import { SITES, type Site } from "../boards/sites.ts";
+import { loadContext, type Context } from "./context.ts";
+import { runLogin } from "./login.ts";
+import { openBoardBrowser, profileInUse } from "./login-browser.ts";
 import { runInit, stepId, STEPS } from "./init.ts";
 import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
@@ -21,6 +25,9 @@ Setup
   init [step]          guided setup; run again to change anything
                        steps: ${STEPS.join(", ")}
   doctor [--offline]   check the setup (--offline: no sign-in or model call)
+  login [board ...]    sign in to LinkedIn, XING, StepStone and Indeed in the agent's
+                       Chrome once, and check that each session still works
+                       (--check: only look, wait for nobody). Run it before a night.
 
 Every day
   start [--no-fetch]   start the services (pipeline, browser, dashboard)
@@ -41,6 +48,67 @@ More
 
 async function launcher(args: string[]): Promise<number> {
   return macSystem().interactive("bash", [join(ROOT, "scripts", "autopilot.sh"), ...args], { cwd: ROOT });
+}
+
+async function login(ctx: Context, args: string[]): Promise<number> {
+  const checkOnly = args.includes("--check");
+  const named = args.filter((a) => !a.startsWith("--"));
+  const unknown = named.filter((a) => !(SITES as readonly string[]).includes(a));
+  if (unknown.length > 0) {
+    process.stderr.write(`Unknown board: ${unknown.join(", ")} (boards: ${SITES.join(", ")})\n`);
+    return 2;
+  }
+  let sites = named as Site[];
+  if (sites.length === 0) {
+    try {
+      sites = loadBoards(ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml")).sites;
+    } catch {
+      sites = [...SITES];
+    }
+  }
+  if (sites.length === 0) {
+    process.stdout.write("search.yml reads no job board (job_boards.sites), so there is nothing to sign in to.\n");
+    return 0;
+  }
+  const profile = ctx.env["AUTOPILOT_BROWSER_PROFILE"] ?? join(ctx.root, "runs", "browser-profile");
+  const busy = profileInUse(profile);
+  if (busy !== null) {
+    process.stderr.write(`The autopilot's Chrome is running (pid ${busy}) and holds the profile. Stop the services first (job-autopilot stop) so no night is interrupted, then run job-autopilot login again.\n`);
+    return 1;
+  }
+  let skip = false;
+  const onKey = () => {
+    skip = true;
+  };
+  if (process.stdin.isTTY) process.stdin.on("data", onKey);
+  const browser = await openBoardBrowser(profile);
+  try {
+    const results = await runLogin(
+      sites,
+      {
+        page: browser.page,
+        say: (m) => process.stdout.write(`${m}\n`),
+        sleep: async (ms) => {
+          await new Promise((r) => setTimeout(r, ms));
+        },
+        now: () => new Date(),
+        skipped: () => {
+          const was = skip;
+          skip = false;
+          return was;
+        },
+        file: ctx.env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ctx.root, "runs", "board-sessions.json"),
+      },
+      { waitMs: 5 * 60_000, pollMs: 2000, checkOnly },
+    );
+    return results.every((r) => r.status === "logged-in") ? 0 : 1;
+  } finally {
+    if (process.stdin.isTTY) {
+      process.stdin.off("data", onKey);
+      process.stdin.pause();
+    }
+    await browser.close();
+  }
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -77,6 +145,8 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(`${formatChecks(checks, Boolean(process.stdout.isTTY))}\n`);
       return checks.some((c) => c.status === "fail") ? 1 : 0;
     }
+    case "login":
+      return login(ctx(), rest);
     case "start":
       return launcher(["up", ...rest]);
     case "stop":
