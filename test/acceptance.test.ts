@@ -302,6 +302,11 @@ describe("the acceptance checker", () => {
     const running = goodPipeline();
     assert.deepEqual(failing(record, { ...running, run: { ...running.run!, status: "running", phase: "applying" } }), ["run"]);
     assert.ok(failing(record, { run: null, jobs: [] }).includes("run"));
+    // A job released and waiting for the next window (a board's nightly cap) keeps the run open by design.
+    const waiting = { ...running, run: { ...running.run!, status: "running" as const, phase: "applying" as const }, jobs: [...running.jobs, job("easy", "/easy", {})] };
+    assert.deepEqual(failing(record, waiting), []);
+    // A job still being worked on is not a wait.
+    assert.deepEqual(failing(record, { ...waiting, jobs: [...waiting.jobs, job("busy", "/busy", { state: "applying" })] }), ["run"]);
   });
 
   test("readPipeline reads the latest run of a state database", () => {
