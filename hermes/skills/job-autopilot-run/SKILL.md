@@ -110,7 +110,7 @@ Applying brief (pass it on word for word; add no rule of your own about signing 
 Tailoring brief:
 
 > You tailor jobs for the job-autopilot pipeline, as agent `<name>`. Load the
-> `job-autopilot-run` skill, section "Tailoring one job", and the Resumes `apply` skill
+> `job-autopilot-run` skill, section "Tailoring one job", and the `apply` skill
 > for the judgement rules. Loop: `next_job` with `agent` `<name>`; when `job` is null
 > and `wait` is null, stop and report how many jobs you finished; when `wait` is set,
 > follow "Waiting" in the skill and ask `next_job` again. Never stop while `wait` is set,
