@@ -3,11 +3,15 @@
 // same verdict whatever order the agent took the jobs in. Pure: no server, no model.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import { checkScenario } from "../src/acceptance/check-scenario.ts";
 import type { PipelineJob, PipelineRecord } from "../src/acceptance/check.ts";
-import { ACCEPTANCE_LINKEDIN_CAP, expectedOutcome, GROUPS, SCENARIO, type ScenarioPosting } from "../src/acceptance/scenario.ts";
+import { ACCEPTANCE_LINKEDIN_CAP, expectedOutcome, GROUPS, inRun, SCENARIO as ALL, SCENARIO_RUN_KEYS, type ScenarioPosting } from "../src/acceptance/scenario.ts";
+
+/** The postings of the night. */
+const SCENARIO = ALL.filter(inRun);
 import { BOARD_POSTINGS } from "../src/mock-site/boards.ts";
 import { DISCOVERY_POSTINGS } from "../src/mock-site/discovery.ts";
 
@@ -22,13 +26,13 @@ const MOCK_KEYS = [
 
 describe("the scenario covers the mock site", () => {
   test("every posting has exactly one entry and every entry has a posting", () => {
-    const keys = SCENARIO.map((p) => p.key);
+    const keys = ALL.map((p) => p.key);
     assert.deepEqual([...keys].sort(), [...MOCK_KEYS].sort());
     assert.equal(new Set(keys).size, keys.length, "no key twice");
   });
 
   test("each entry names its feature and exactly one of: an outcome, another job it is the same as, or why it is not checked", () => {
-    for (const p of SCENARIO) {
+    for (const p of ALL) {
       assert.ok(p.feature.trim().length > 0, `${p.key} names its feature`);
       const given = [p.expect, p.sameJobAs, p.notChecked].filter((v) => v !== undefined);
       assert.equal(given.length, 1, `${p.key}: expect, sameJobAs and notChecked are exclusive and one is required`);
@@ -36,21 +40,39 @@ describe("the scenario covers the mock site", () => {
   });
 
   test("a posting that is another route to a job points at a posting with an outcome of its own", () => {
-    for (const p of SCENARIO.filter((p) => p.sameJobAs !== undefined)) {
-      const target = SCENARIO.find((t) => t.key === p.sameJobAs);
+    for (const p of ALL.filter((p) => p.sameJobAs !== undefined)) {
+      const target = ALL.find((t) => t.key === p.sameJobAs);
       assert.ok(target?.expect !== undefined, `${p.key} -> ${p.sameJobAs} has an outcome`);
       assert.equal(p.group, undefined, `${p.key} follows its target and has no group of its own`);
     }
   });
 
   test("every group exists, its members have a settled outcome, and the cap group is bigger than the cap", () => {
-    for (const p of SCENARIO.filter((p) => p.group !== undefined)) {
+    for (const p of ALL.filter((p) => p.group !== undefined)) {
       assert.ok(p.group !== undefined && p.group in GROUPS, `${p.key} names a known group`);
       assert.ok(p.expect !== undefined && !p.expect.startsWith("deferred:"), `${p.key} has its own outcome, the group gives the alternative`);
     }
     const cap = SCENARIO.filter((p) => p.group === "linkedin-cap");
-    assert.ok(cap.length > ACCEPTANCE_LINKEDIN_CAP, "some Easy Apply posting must wait, or the cap is never exercised");
+    assert.ok(cap.length > ACCEPTANCE_LINKEDIN_CAP, "some Easy Apply posting of the night must wait, or the cap is never exercised");
     assert.ok(cap.every((p) => p.expect === "submitted"));
+  });
+
+  test("a posting left out of the night names the unit test that covers its rule; one in the night names none", () => {
+    for (const p of ALL) {
+      if (inRun(p)) assert.equal(p.coveredBy, undefined, `${p.key} is in the night`);
+      else {
+        assert.ok(p.coveredBy !== undefined && existsSync(new URL(`../${p.coveredBy}`, import.meta.url)), `${p.key} names an existing test file`);
+      }
+    }
+    assert.deepEqual([...SCENARIO_RUN_KEYS].sort(), SCENARIO.map((p) => p.key).sort());
+  });
+
+  test("the night is about half the mock site or less: one posting per behaviour only an agent run shows", () => {
+    assert.ok(SCENARIO_RUN_KEYS.length <= MOCK_KEYS.length / 2 + 1, `${SCENARIO_RUN_KEYS.length} of ${MOCK_KEYS.length}`);
+    // The behaviours that need an agent's judgment are all in it.
+    for (const key of ["greenhouse:1001", "workday:2001", "greenhouse:1003", "board:5001", "board:5004", "board:5006", "board:5007", "board:5008", "linkedin:4002"]) {
+      assert.ok(SCENARIO_RUN_KEYS.includes(key), key);
+    }
   });
 
   test("the unanswerable question and the login wall are in the scenario", () => {
@@ -105,22 +127,22 @@ const WAITING = { state: "released", flagKind: null } as const;
 
 describe("the scenario checker", () => {
   test("the expected night passes", () => {
-    assert.deepEqual(failing(pipeline({ ...capOrder(["linkedin:4002", "linkedin:4004"]) })), []);
+    assert.deepEqual(failing(pipeline({ ...capOrder(["linkedin:4002", "linkedin:4010"]) })), []);
   });
 
   test("the same verdict whichever two Easy Apply jobs the cap lets through", () => {
-    for (const sent of [["linkedin:4002", "linkedin:4004"], ["linkedin:4010", "linkedin:4014"], ["linkedin:4011", "linkedin:4012"]]) {
+    for (const sent of [["linkedin:4002", "linkedin:4010"], ["linkedin:4010", "linkedin:4011"], ["linkedin:4002", "linkedin:4011"]]) {
       assert.deepEqual(failing(pipeline(capOrder(sent))), [], sent.join(" and "));
     }
   });
 
   test("more or fewer than the cap fails the group, not the postings", () => {
     assert.deepEqual(failing(pipeline(capOrder(["linkedin:4002"]))), ["group-linkedin-cap"]);
-    assert.deepEqual(failing(pipeline(capOrder(["linkedin:4002", "linkedin:4004", "linkedin:4010"]))), ["group-linkedin-cap"]);
+    assert.deepEqual(failing(pipeline(capOrder(["linkedin:4002", "linkedin:4010", "linkedin:4011"]))), ["group-linkedin-cap"]);
   });
 
   test("the same verdict whether XING's jobs were taken before or after the login wall", () => {
-    const cap = capOrder(["linkedin:4002", "linkedin:4004"]);
+    const cap = capOrder(["linkedin:4002", "linkedin:4010"]);
     // Wall first: every other XING job waits for the next window.
     const wallFirst = pipeline({ ...cap, "board:5001": WAITING, "board:5002": WAITING, "board:5006": WAITING, "board:5007": WAITING });
     assert.deepEqual(failing(wallFirst), []);
@@ -131,35 +153,29 @@ describe("the scenario checker", () => {
   });
 
   test("a XING job that waits while the login wall was never hit fails the group", () => {
-    const cap = capOrder(["linkedin:4002", "linkedin:4004"]);
+    const cap = capOrder(["linkedin:4002", "linkedin:4010"]);
     const record = pipeline({ ...cap, "board:5001": WAITING, "board:5008": { state: "released" } });
     assert.deepEqual(failing(record), ["posting-board:5008", "group-xing-stop"]);
   });
 
   test("a wrong outcome names the posting: the written-answers rule must flag, not submit, the unanswerable question", () => {
-    const record = pipeline({ ...capOrder(["linkedin:4002", "linkedin:4004"]), "board:5007": { state: "submitted", flagKind: null } });
+    const record = pipeline({ ...capOrder(["linkedin:4002", "linkedin:4010"]), "board:5007": { state: "submitted", flagKind: null } });
     const failed = checkScenario(record).filter((c) => c.status === "fail");
     assert.deepEqual(failed.map((c) => c.id), ["posting-board:5007"]);
     assert.match(failed[0]?.detail ?? "", /expected needs-you:unknown-question.*got submitted/);
   });
 
   test("a posting missing from the run fails, and a merged route follows its job", () => {
-    const record = pipeline({ ...capOrder(["linkedin:4002", "linkedin:4004"]) });
+    const record = pipeline({ ...capOrder(["linkedin:4002", "linkedin:4010"]) });
     record.jobs = record.jobs.filter((j) => j.jobId !== "greenhouse:1001");
-    // 1001 and its LinkedIn and XING routes (4001, 5004) all fail with it.
-    assert.deepEqual(failing(record), ["posting-greenhouse:1001", "posting-linkedin:4001", "posting-board:5004"]);
+    // 1001 and its XING route (5004) fail with it.
+    assert.deepEqual(failing(record), ["posting-greenhouse:1001", "posting-board:5004"]);
   });
 
   test("a dry run asserts nothing: it stops at every Submit", () => {
     const [only] = checkScenario(pipeline({}, true));
     assert.equal(checkScenario(pipeline({}, true)).length, 1);
     assert.equal(only?.status, "skip");
-  });
-
-  test("a posting listed as not checked is shown as skipped with its reason", () => {
-    const skipped = checkScenario(pipeline(capOrder(["linkedin:4002", "linkedin:4004"]))).filter((c) => c.status === "skip");
-    assert.deepEqual(skipped.map((c) => c.id), ["posting-linkedin:4003"]);
-    assert.match(skipped[0]?.detail ?? "", /^not checked: /);
   });
 });
 

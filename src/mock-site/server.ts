@@ -27,6 +27,8 @@ export interface MockSiteOptions {
   listUnlisted?: boolean;
   /** Job-board links to a mocked ATS lead to the mock site's own flow, not the real host (#73). */
   localLinks?: boolean;
+  /** List only these postings (`{flow}:{job}`); the acceptance run's scenario (#110). */
+  only?: ReadonlySet<string>;
 }
 
 export interface MockSite {
@@ -120,6 +122,7 @@ export async function startMockSite(options: MockSiteOptions = {}): Promise<Mock
     captchaToken: randomUUID(),
     listUnlisted: options.listUnlisted ?? false,
     localLinks: options.localLinks ?? false,
+    only: options.only ?? null,
   };
   const workdayState = new WorkdayState();
   const linkedinState = new LinkedInState();

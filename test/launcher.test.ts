@@ -503,6 +503,7 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(scratch, "state.db"));
     assert.equal(pipeline.env["AUTOPILOT_ANSWERS"], join(scratch, "answers.yml"));
     assert.equal(started(run.node, "src/mock-site/main.ts").env["MOCK_SITE_LOCAL_LINKS"], "1");
+    assert.equal(started(run.node, "src/mock-site/main.ts").env["MOCK_SITE_ONLY"], "scenario", "the night lists only the scenario's postings");
     started(run.node, "src/mock-site/mailflare-main.ts");
     const browser = started(run.node, "/cli.js");
     assert.equal(browser.argv[browser.argv.indexOf("--user-data-dir") + 1], join(scratch, "browser-profile"));

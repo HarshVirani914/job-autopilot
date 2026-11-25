@@ -35,6 +35,17 @@ export interface Site {
    * a browser with internet access never leaves the mock site (the acceptance run, #73).
    */
   localLinks: boolean;
+  /**
+   * The postings (`{flow}:{job}`) the discovery APIs and the board search pages list; null
+   * lists them all. The acceptance run lists only its scenario's (docs/acceptance.md). A
+   * posting not listed is still served at its own address.
+   */
+  only: ReadonlySet<string> | null;
+}
+
+/** Whether a posting is listed on this site. */
+export function listed(site: Site, key: string): boolean {
+  return site.only === null || site.only.has(key);
 }
 
 export function esc(value: string): string {

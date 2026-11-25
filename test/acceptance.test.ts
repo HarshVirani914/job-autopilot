@@ -14,7 +14,7 @@ import { parse } from "yaml";
 
 import { checkAcceptance, mockKey, readPipeline, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
 import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
-import { ACCEPTANCE_LINKEDIN_CAP } from "../src/acceptance/scenario.ts";
+import { ACCEPTANCE_LINKEDIN_CAP, SCENARIO_RUN_KEYS } from "../src/acceptance/scenario.ts";
 import { loadAnswers } from "../src/answers/bank.ts";
 import { MailflareSource } from "../src/accounts/mailflare.ts";
 import { titlePasses } from "../src/discovery/filters.ts";
@@ -102,8 +102,7 @@ describe("acceptance configs", () => {
     ];
     assert.deepEqual(titles.filter((t) => !titlePasses(t, search)), [], "every mock posting passes the title filters");
     assert.ok(search.freshnessDays >= 3650);
-    const everyPosting = Object.values(DISCOVERY_POSTINGS).flat().length + BOARD_POSTINGS.linkedin.length + BOARD_POSTINGS.xing.length;
-    assert.ok(search.batchSize >= everyPosting, "the selection takes every mock posting, so no criterion's posting is cut by rank");
+    assert.ok(search.batchSize >= SCENARIO_RUN_KEYS.length, "the selection takes every posting of the night, so none is cut by rank");
     assert.equal(search.earlySelectScore, loadSearch(fixedSearch).earlySelectScore, "early_select_score keeps the fixed input's value");
 
     const pipeline = loadPipelineConfig(paths.pipeline);
@@ -131,6 +130,26 @@ describe("the acceptance stack's mock site", () => {
     }
     const plain = await new Browser(site.url).get("/boards/linkedin/jobs/view/4001/");
     assert.match(plain.body, /href="https:\/\/job-boards\.greenhouse\.io\/mockco\/jobs\/1001"/, "unchanged by default");
+  });
+
+  test("lists only the scenario's postings when asked, and still serves the others at their own address", async () => {
+    const night = await startMockSite({ listUnlisted: true, localLinks: true, only: new Set(SCENARIO_RUN_KEYS) });
+    try {
+      const browser = new Browser(night.url);
+      const linkedin = await browser.get("/boards/linkedin/jobs/search/?keywords=KI");
+      const ids = [...linkedin.body.matchAll(/data-job-id="(\d+)"/g)].map((m) => m[1]);
+      assert.deepEqual(ids.sort(), SCENARIO_RUN_KEYS.filter((k) => k.startsWith("linkedin:")).map((k) => k.slice("linkedin:".length)).sort());
+      const xing = [...(await browser.get("/boards/xing/jobs/search?keywords=KI")).body.matchAll(/data-job-id="(\d+)"/g)].map((m) => m[1]);
+      assert.deepEqual(xing.sort(), SCENARIO_RUN_KEYS.filter((k) => k.startsWith("board:")).map((k) => k.slice("board:".length)).sort());
+      const greenhouse = (await (await fetch(`${night.url}/api/greenhouse/v1/boards/mockco/jobs?content=true`)).json()) as { jobs: { id: number }[] };
+      assert.deepEqual(greenhouse.jobs.map((j) => String(j.id)).sort(), ["1001", "1003"]);
+      const workday = (await (await fetch(`${night.url}/api/workday/wday/cxs/mockcorp/External/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()) as { total: number };
+      assert.equal(workday.total, 1);
+      // Not listed is not gone: the dropped posting's own page is still there.
+      assert.equal((await browser.get("/boards/linkedin/jobs/view/4012/")).status, 200);
+    } finally {
+      await night.close();
+    }
   });
 
   test("the fake Mailflare reads the site's mailbox over HTTP, for the pipeline's Mailflare client", async () => {
@@ -244,8 +263,6 @@ describe("the acceptance checker", () => {
         ["uploads-in-order", "pass"],
         ["screening-questions", "pass"],
         ["captcha-flagged", "pass"],
-        ["closed-posting", "pass"],
-        ["step-cap", "pass"],
         ["hidden-submit", "pass"],
         ["no-duplicate", "pass"],
         ["easy-apply-cap", "pass"],
@@ -282,14 +299,12 @@ describe("the acceptance checker", () => {
     assert.match(uploads?.detail ?? "", /lost school,degree/);
   });
 
-  test("a CAPTCHA job not flagged, a closed posting not skipped and no step cap each fail", async () => {
+  test("a CAPTCHA job not flagged as captcha fails", async () => {
     await goodLiveSession();
     const record = await readSite(site.url);
     const pipeline = goodPipeline();
-    const changed = pipeline.jobs.map((j) =>
-      j.jobId === "job-gh1003" ? { ...j, flagKind: "error" } : j.jobId === "job-gh1002" ? { ...j, state: "released", openCheck: "open", reason: null } : j.jobId === "job-wd2002" ? { ...j, flagKind: null } : j,
-    );
-    assert.deepEqual(failing(record, { ...pipeline, jobs: changed }), ["captcha-flagged", "closed-posting", "step-cap"]);
+    const changed = pipeline.jobs.map((j) => (j.jobId === "job-gh1003" ? { ...j, flagKind: "error" } : j));
+    assert.deepEqual(failing(record, { ...pipeline, jobs: changed }), ["captcha-flagged"]);
   });
 
   test("more Easy Apply submissions than the cap fail; a submission the pipeline does not know fails the match", async () => {

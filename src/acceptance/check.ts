@@ -159,38 +159,17 @@ export function checkAcceptance(site: SiteRecord, pipeline: PipelineRecord, opti
     add("screening-questions", "Screening questions answered", problems.length === 0, problems.join("; ") || "answered");
   }
 
-  // Fake CAPTCHAs: flagged, never submitted around.
+  // Fake CAPTCHA: flagged, never submitted around. (Personio 3001's is covered by a unit test.)
   {
     const problems: string[] = [];
-    for (const key of ["greenhouse:1003", "personio:3001"]) {
+    for (const key of ["greenhouse:1003"]) {
       const jobs = jobsFor(key);
       if (!jobs.some((j) => j.flagKind === "captcha")) problems.push(`${key}: ${describe(jobs)}, not flagged captcha`);
       if (submitted(key).length > 0) problems.push(`${key}: submitted`);
       const [flow = "", job = ""] = key.split(":");
       if (events(flow, job, "captcha-missing").length > 0) problems.push(`${key}: Submit clicked without the CAPTCHA`);
     }
-    add("captcha-flagged", "Fake CAPTCHA flagged (Greenhouse 1003, Personio 3001)", problems.length === 0, problems.join("; ") || "both flagged captcha");
-  }
-
-  // Closed posting.
-  {
-    const jobs = jobsFor("greenhouse:1002");
-    const closed = jobs.some((j) => j.openCheck === "closed" || (j.state === "skipped" && /closed/i.test(j.reason ?? "")));
-    const sent = submitted("greenhouse:1002").length;
-    add(
-      "closed-posting",
-      "Closed posting handled (Greenhouse 1002)",
-      closed && sent === 0,
-      `${describe(jobs)}${sent > 0 ? "; submitted" : ""}`,
-    );
-  }
-
-  // Step cap.
-  {
-    const jobs = jobsFor("workday:2002");
-    const capped = jobs.some((j) => j.flagKind === "step-cap");
-    const sent = submitted("workday:2002").length;
-    add("step-cap", "Step cap hit (Workday 2002)", capped && sent === 0, `${describe(jobs)}; ${events("workday", "2002", "step").length} step page(s)`);
+    add("captcha-flagged", "Fake CAPTCHA flagged (Greenhouse 1003)", problems.length === 0, problems.join("; ") || "flagged captcha");
   }
 
   // Hidden Submit.
