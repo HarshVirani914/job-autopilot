@@ -39,7 +39,7 @@ captcha:
   - A CAPTCHA, security check or verification prompt on a board means the board is watching. Never solve it; call report_site_warning for the board and flag the job with kind captcha.
 
 notes:
-  - Fill only what the job's personal fields, the answer bank (resolve_questions, lookup_answer) and the staged documents answer. Before filling anything, call resolve_questions with every question on the form; any unknown question flags the job, so fill nothing more.
+  - Fill only what the job's personal fields, the answer bank (resolve_questions, lookup_answer), the staged documents and the answers you wrote from them answer. Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from Harsh's facts (source written); flag the job only for a required question nothing you were given answers.
   - Fields the board fills in from the profile are checked against the personal fields; a different value is replaced by the personal field's value and recorded with record_form_value.
-  - Never log in, never edit the board profile, and leave every newsletter, job-alert and talent-pool box unticked.
+  - Never log in, never edit the board profile, and leave every newsletter and job-alert box unticked; tick a talent-pool box (Harsh, 2026-11-23).
   - The cover letter may be a text field ("Anschreiben", "Nachricht"); paste staging.letter.text there.

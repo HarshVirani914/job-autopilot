@@ -24,7 +24,9 @@ through its tools:
 | `get_registry` | Counts per status and source, and the registry entries matching a filter |
 | `start_discovery` | In `discovery`: read the default sources in the background and return at once; boards are stored, scored and (with `early_select_score`) selected as they come in; stops at `discovery_budget_minutes` |
 | `get_discovery` | Progress of the background discovery read: state, sources read and left, jobs added and selected, errors, sources carried over |
-| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest |
+| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest. With `route_board_jobs`, a top job found on a job board is listed under `routing` instead, and the rest stay as spares until every route is done (#108) |
+| `next_route` | In `selection`, with `route_board_jobs` (#108): the best top job found on a job board whose application form is not known yet, for the browser agent to follow there; tops the batch up from the spares when a job had no way to apply; `done` when the batch is complete |
+| `record_route` | In `selection`: read the page in the agent's tab (through its own browser session) for the job `next_route` handed out: `page` keeps the employer's own job description for tailoring, `found` selects the job on its application page (refused on a page with no form yet), `none` skips it with the reason |
 | `next_job` | In `tailoring` (or from `discovery` on, in the pipelined run): hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
 | `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
 | `run_cv` | Run `fit`, `select`, `check-truth`, `build` or `ats-check` from `Resumes/cv/`; return the exit code, output and files |
@@ -37,7 +39,7 @@ through its tools:
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
-| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for Harsh (a login wall, an unusual-activity notice, an unknown page) |
+| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for Harsh (a login wall, an unusual-activity notice). A page with no form yet is refused, and the agent follows it further (#108) |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
@@ -354,8 +356,12 @@ build rendered, so it is the same approved text as the PDF.
 (`AUTOPILOT_ANSWERS`), Harsh's approved answers, each entry with the question variants
 it covers. A question equal to a variant is an exact match (confidence 1); one equal
 once case, accents and umlauts, ß, punctuation, spacing and `*` / `(optional)` markers
-are ignored is a normalised match (0.9). Anything else is `unknown` and left for
-Harsh, never guessed. Harsh's bank answers are used for every question they cover,
+are ignored is a normalised match (0.9), spaces and hyphens inside words included.
+Anything else is `unknown` to the bank: `resolve_questions` lists it in `write` with the
+bank, and the agent writes the answer from Harsh's facts (an entry asking the same in
+other words, a personal field, the staged letter), recorded with source `written` and
+what it rests on; it flags the job only when a required question needs a fact it was not
+given. Harsh's bank answers are used for every question they cover,
 diversity and disability questions included, whether the form requires them or not
 (the shipped file holds his gender, disability and ethnicity answers). Only an optional
 diversity or disability question the bank does not cover (veteran status, sexual
@@ -405,6 +411,15 @@ applies on SuccessFactors gets that runbook); a job with neither is flagged for 
 except a job-board posting, which gets the runbook of the page its apply button leads to
 (`classify_landing`, see Job-board discovery).
 
+A page or system no runbook covers is applied to with the generic runbook
+(`runbooks/generic.yml`, #107) instead of going straight to Harsh: `classify_landing`
+chooses it when the page the apply button opens has an application form, and
+`next_application` when a job's system has none. It is careful: a bot check, a login, a
+required question nothing answers or a page with no form flags the job, and success counts only on a whole
+confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...) or a query flag
+(`?submitted=true`); otherwise the agent flags "looks submitted" after its one Submit click
+and Harsh confirms it. A CAPTCHA is never solved, by any runbook.
+
 Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
 are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
 Workday job through the pipeline tools: the review page is refused, the page after its
@@ -450,9 +465,16 @@ open (the agent opens every job in a new tab and leaves a flagged one open) it i
 to the front in the Chrome window with a "your turn" banner; when it is gone the job is released with
 a refill request, `next_application` hands it out first with `handoff.mode` `refill`, and
 the agent fills the recorded form values up to the blocking page and calls `hand_over`,
-which puts the job back in needs-you with the banner up. While Harsh holds a tab, the
-browser proxy answers every agent browser call with a refusal and `next_application`
-waits (`wait.reason` `held`). **Done** takes the banner down, hands the tab back and
+which puts the job back in needs-you with the banner up and the tab held for Harsh. While
+Harsh holds a tab, the browser proxy answers every agent browser call with a refusal and
+`next_application` waits (`wait.reason` `held`). A hold blocks the browser for an hour at
+most: after that it lapses (Harsh walked away), the agents go on with the other jobs, and
+the job stays in needs-you with its tab open for Resolve to take over again. A refill
+asked for more than an hour before `hand_over` holds nothing: nobody is waiting for it,
+so the refilled tab waits with the banner while the night goes on. A job that was
+blocked on a company portal's sign-in, with no account made there yet, is never refilled
+for Harsh: Resolve (tab gone) and Done both give it to the agent, which signs in itself
+(on that page when its URL names the job, else from the job's own apply URL). **Done** takes the banner down, hands the tab back and
 releases the job with `handoff.mode` `continue` and the page Harsh left it on; the agent
 takes it first and finishes from that page. The banner in the tab has its own
 **Continue** button, so Harsh can hand the job back without leaving the tab: the review UI
@@ -493,7 +515,11 @@ when the run is over (finished, or reporting: the job is carried over and an app
 run starts once the run has ended), stopped (it is resumed), or running in phase applying
 with nothing moving for 10 minutes (`AUTOPILOT_IDLE_MINUTES`; Hermes is asked to carry
 on with it). Each hand-back starts Hermes once at most, so a Hermes that fails is not
-started over and over. A dry run's job is never carried into a live run. An apply-only
+started over and over. A dry run's job is never carried into a live run, except one Harsh
+hands back after that dry run is over: handing it back is his go to apply to it for real,
+so it goes out with the next live run (or Apply now) like a live run's. A tab showing a
+handed-back job no agent has finished yet stays open when a run ends, so the next run
+carries on in it. An apply-only
 run works at any hour, outside the run window too. `GET /api/status` gives the live status the UI shows: the run, its
 counts, each job being applied to with its last page and step, and the Apply now state.
 
@@ -509,7 +535,7 @@ The review UI's other views are the morning review (issue #25):
 
 - **Run summary.** Every run writes `AUTOPILOT_SUMMARY_DIR/{run id}.md` and `.json`
   (default `runs/summaries`) whenever it ends: finished, or stopped by `stop_run`, the
-  Stop button, `autopilot stop`, the run window or a LISA outage. It lists the submitted
+  Stop button, `autopilot stop` or the run window. It lists the submitted
   jobs with their proof, the queued jobs and flagged jobs with the reasons, errors, form
   values that differ from their source, and the minutes and LISA tokens used (the LISA
   proxy counts the `usage` each answer reports). `get_run_summary` gives the agent the
@@ -547,7 +573,11 @@ agent creates it itself with the dedicated Mailflare address, never with Harsh's
 `accounts.reserve` for a site that blocks the first address (null until Harsh creates
 that mailbox and allows it for the Mailflare key). The CV, the letters and the email
 field of application forms keep the profile's own address; the account tools never
-touch them.
+touch them. When Harsh allows his own address for the Mailflare key too,
+`classify_replies` and `record_submission` (which takes an employer's confirmation mail
+as proof when a portal lands on no confirmation page) read it as well, under the same
+rules: only mail from the application's system or the company's domain, after the
+submission; until then it is listed as unreadable.
 
 | Tool | What it does |
 | --- | --- |
@@ -567,8 +597,22 @@ characters landed in it.
 **The vault** (`AUTOPILOT_VAULT`, `/data/vault/vault.age` in the stack) is an
 age-encrypted YAML file with one entry per site: login email, password and created date.
 It is encrypted to the age identity in `AUTOPILOT_VAULT_KEY` (from the Keychain), so
-Harsh can read it with `age -d -i <key file> vault.age`. Passwords are 24 random
-characters with an upper- and lower-case letter, a digit and a symbol, unique per site.
+Harsh can read it with `age -d -i <key file> vault.age`. A site's first sign-up takes
+Harsh's fixed password when he set one (`scripts/autopilot.sh vault set-default`), else
+16 random characters with an upper- and lower-case letter, a digit and a symbol, unique
+per site; either way the site keeps it in its own entry, so a new fixed password applies
+to new sites only. `scripts/autopilot.sh vault set <site>` stores his own password for
+one site (an account he made or reset by hand), and `vault list` names the sites without
+any password. The pipeline reads the vault on every call, so these take effect at once.
+One fixed password everywhere is Harsh's choice (2026-11-23): one leaked portal exposes
+the others, which share the Mailflare address.
+An entry counts as confirmed only once the site took its password: the agent reports
+every sign-up and sign-in with `account_outcome`, and `vault set` counts as confirmed. A
+rejected sign-in on an unconfirmed entry (a registration that never went through, as on
+Siemens and Mercedes on 2026-11-23) drops the entry so the agent registers again; on a
+confirmed one the agent resets the password through the site's forgot-password mail
+(`fill_password` with `new_password`), and flags the job only when that fails too.
+`fill_password` empties the field before typing and types for one call at a time.
 The server removes the vault and Mailflare keys from its environment once read, and no
 tool result or log line holds a password.
 
@@ -580,8 +624,32 @@ in front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://127.0.0.1:8931`). It passes ev
 through and replaces each vault password with `<secret>` in every answer, event streams
 included. It also remembers the browser session the agent works in, and `fill_password`
 presses the keys in that session, so they go to the agent's own tab and the answers come
-to the server only. Not covered: a page that talks the agent into reading a password
-field and transforming its value in `browser_evaluate`.
+to the server only. Not covered: a password a page prints to the console as an error
+(Playwright logs those to `runs/browser-output`).
+
+- **No snapshot files.** Playwright MCP would write a snapshot file, passwords in plain
+  text, after every action, and answer with a link the agent cannot open. The launcher
+  starts it with `--snapshot-mode none`; the proxy takes the snapshots, which then come
+  back inline. The `filename` arguments are refused, so the agent writes no file either
+  (one in the staging folder could be uploaded).
+- **The page after every action.** An action is answered with the page it led to: a new
+  page in full, otherwise what changed, with the problems the page shows first
+  (`src/accounts/page-view.ts`). Long pages are cut below the 100,000 characters Hermes
+  passes on whole, controls kept.
+- **Checked on the live page.** Before an acting call the proxy reads the page again, so
+  the guards judge the URL and element labels of that moment, parsed as YAML so page text
+  cannot pose as a ref or URL. The agent's calls run one at a time.
+- **Human checks.** A CAPTCHA or "are you human" check is never clicked, typed into or
+  photographed (`src/accounts/human-check.ts`); the agent is told to hand the job over.
+  It is found by its words, and before a screenshot also in the DOM; a check that shows
+  neither is not recognised.
+- **Vision.** `browser_take_screenshot` gives the agent a picture, except while the page
+  holds a vault password or a human check. LISA shows a model no image inside a tool
+  message (it describes one it has not seen), so the LISA proxy moves the last three into
+  user messages (`src/lisa/images.ts`); with no model that can see, the call goes on
+  without them.
+- **Tabs.** `browser_close` is not the agent's (it closes every tab, those left for Harsh
+  included), nor are tabs in an isolated context.
 
 **Verification mail** is read through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
 `MAILFLARE_MCP_KEY`), with a key limited to the dedicated mailbox and to reading. Only
@@ -745,8 +813,8 @@ Where a board posting is applied to:
     accept the new host only because of this switch.
   - the board's own form on XING, StepStone or Indeed: the generic
     [`board-form`](runbooks/board-form.yml) runbook, which fills only what the personal
-    fields, the answer bank and the staged documents answer and flags every unknown
-    question. `ready_to_submit` counts the application against the board's nightly cap
+    fields, the answer bank, the staged documents and the answers written from them answer,
+    and flags only a required question nothing answers. `ready_to_submit` counts the application against the board's nightly cap
     and its pacing before clearing Submit; an application on an ATS the board redirects
     to counts against nothing on the board. While the board is stopped `next_application`
     passes its postings over (`deferred`); at its cap it still hands out postings not
@@ -769,8 +837,19 @@ Where a board posting is applied to:
   - an unusual-activity notice or security check on LinkedIn (kind `site-warning`):
     flagged `captcha`, and LinkedIn stops for the night. `flag_job` with kind `captcha` or
     `login` on any job board's page stops that board too, as `report_site_warning` would.
-  - a login page (by URL or a password field): flagged `login`, never logged into; on a
-    job board the board also stops for the night, as `report_site_warning` would.
+  - a job board's login page (by URL or a password field): flagged `login`, never logged
+    into, and the board stops for the night, as `report_site_warning` would. That login is
+    Harsh's own account.
+  - a company portal's sign-in or account page (Taleo, Avature, a company's own candidate
+    portal): applied to with the `generic` runbook. The agent registers or signs in with
+    the dedicated address (`get_account`, `fill_password`), and `get_verification` reads
+    the verification mail from the portal's own domain (`@example.com` for
+    `jobs.example.com`). The sign-in is not handed to Harsh: `flag_job` refuses kind
+    `login` on a portal until the account was made, so it is flagged `login` only when
+    that account cannot get in, and `apply-by-hand` when the portal has no registration
+    with email and password. Jobs that share a sign-in path are told apart by the posting
+    number in the query; a sign-in page that names no job (Taleo's `flow.jsf`) never
+    makes a job a duplicate of another.
   - anything else: flagged `unknown-page` with the URL.
 
   `classify_landing` takes only the job id, and `ready_to_submit`, `record_submission`
@@ -783,9 +862,13 @@ Where a board posting is applied to:
   after a board is never used for its pages.
 
 **Browser rules.** The browser proxy (`AUTOPILOT_BROWSER_UPSTREAM`) enforces the board
-rules on the agent's own Playwright calls (`src/boards/guard.ts`), learning the current
-page, its element labels and the dialog each element sits in from the answers it passes
-on. LinkedIn is read only: no apply button is clicked except a link to the company's
+rules on the agent's own Playwright calls (`src/boards/guard.ts`), judged on a snapshot
+it takes just before each acting call: the page's URL, each element's own label and text,
+and the dialog it sits in. It fails closed: on LinkedIn a selector, a ref the page does
+not show or an element without a label is not clicked, and the agent's own description
+can only get a call refused. In the Easy Apply modal only fields are typed into or
+filled, and there is no double click, Enter or typed tab (each can press Submit).
+LinkedIn is read only: no apply button is clicked except a link to the company's
 website, nothing is typed, uploaded or filled, no connect, message, follow or profile
 button is clicked, messaging, network and profile pages are not opened, no key but
 scrolling and navigation keys is pressed, no script clicks or submits, and the apply flow
@@ -867,9 +950,12 @@ its model provider, so every model call passes the controller, whatever the harn
   as long each time, at most 10 minutes apart. A model call that finds LISA down waits up
   to 240 s (inside the harness's own 300 s timeout) and is sent again once LISA answers,
   else it gets 503 with `Retry-After`.
-- An outage over 60 minutes stops the running run (`stopReason` says why), whose
-  summary is written as at any run end (see the morning review). Its
-  phase and jobs are kept; `resume_run` on the next start continues it.
+- An outage pauses the run, however long it lasts, and never stops it: the checks go on
+  every 10 minutes at most, and the run goes on from where it was when LISA answers. The
+  Hermes profile retries a model call that finds LISA down with growing waits
+  (`agent.auto_recovery_cycles` 200: 15 s, 30 s, then 60 s apart, or the proxy's
+  `Retry-After` up to 120 s), so an agent keeps waiting instead of ending its turn. Only
+  the run window (off unless `run_window.enabled`) or Harsh ends the night.
 - Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
   burst), and so does a median latency over 30 s across the last calls (at least 5);
   each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
@@ -955,7 +1041,7 @@ Everything runs as plain processes on the Mac, started by the launcher, all on
 127.0.0.1 only; there is no Docker:
 
 ```bash
-scripts/autopilot.sh up        # collected set, start the processes, keep the Mac awake until 07:00
+scripts/autopilot.sh up        # collected set, start the processes, keep the Mac awake until 07:00 and until the run completes
 scripts/autopilot.sh run live  # start tonight's run through Hermes (or `run dry`)
 scripts/autopilot.sh status    # which processes run
 scripts/autopilot.sh stop      # stop the run now (as the review UI's Stop button)
@@ -966,7 +1052,7 @@ scripts/autopilot.sh on-demand install   # or: let the first Hermes chat start e
 | Process | Runs | Secrets |
 | --- | --- | --- |
 | `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the `Resumes/cv` scripts | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
-| `browser` | Playwright MCP on 8931, driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
+| `browser` | Playwright MCP 0.0.86 on 8931 (selectors match visible elements only, `scripts/playwright-mcp.json`), driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
 | `review` | the review UI on 6090 with the morning review | none |
 | Hermes | the Mac's own Hermes Agent in the `job-autopilot` profile | the pipeline token, in the profile's `.env` (0600) |
 
@@ -977,6 +1063,12 @@ and exports them to the pipeline process only; each `up` also generates a random
 pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
 get. `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
 `AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
+
+The Mac is kept awake until 07:00 (`up --until`) and, whatever the hour, for as long as a
+run runs: the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
+from the run's start or resume until it finishes or is stopped, or the stack goes down.
+A run that hangs while running keeps the Mac awake until it is stopped. This works on
+power only, and does not stop the sleep that closing the lid causes.
 
 ### On-demand start (#105)
 

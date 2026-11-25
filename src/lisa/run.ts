@@ -1,10 +1,12 @@
 // How the LISA controller acts on the run: next_job hands out no new job while LISA is
-// down or while the parallelism limit is reached, and an outage over 60 minutes stops
-// the running run (its summary is written as for any run end), so resume_run on the next start continues it.
+// down or while the parallelism limit is reached. An outage only pauses the run, however
+// long it lasts: the controller keeps checking LISA (at most 10 minutes apart), the agent
+// harness keeps retrying its model calls (src/hermes/profile.ts), and the run goes on
+// when LISA answers; only the run window or Harsh ends the night.
 
 import type { RunStore } from "../pipeline/store.ts";
 import { scaledClock } from "./clock.ts";
-import { LISA_POLICY, LisaController, type LisaSnapshot } from "./controller.ts";
+import { LISA_POLICY, LisaController } from "./controller.ts";
 import { chainsFromEnv, ModelChain } from "./models.ts";
 import { LisaProxy, probeLisa } from "./proxy.ts";
 
@@ -51,17 +53,6 @@ export function nextJobWait(store: RunStore, lisa: LisaController, agent: string
 }
 
 /**
- * Stops the running run after an outage over the limit. The run's summary is written by
- * the store's run-end listener (src/review/summary.ts), with the outage in it.
- */
-export function stopRunForOutage(store: RunStore, lisa: LisaSnapshot): void {
-  const open = store.latestRun();
-  if (!open || open.status !== "running") return;
-  const minutes = Math.floor((lisa.outage?.forSeconds ?? 0) / 60);
-  store.stopRun(`LISA unreachable for ${minutes} minutes (${lisa.outage?.lastError ?? "no answer"}); resume_run continues the run.`);
-}
-
-/**
  * The controller and proxy the environment configures, or null without
  * AUTOPILOT_LISA_API (the server then works without them, as in most tests).
  */
@@ -82,7 +73,6 @@ export async function lisaFromEnv(
   const controller = new LisaController({
     clock,
     probe: probeLisa(upstream, clock, LISA_POLICY.callTimeoutMs),
-    onOutageLimit: (snapshot) => stopRunForOutage(store, snapshot),
     models: () => ({ text: upstream.models.view(), vision: upstream.visionModels.view() }),
   });
   const proxy = new LisaProxy(controller, upstream, (usage) => store.addUsage(usage));

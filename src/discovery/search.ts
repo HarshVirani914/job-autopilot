@@ -51,6 +51,7 @@ const schema = z.object({
     .optional(),
   batch_size: z.number().int().min(1),
   early_select_score: unit.optional(),
+  route_board_jobs: z.boolean().default(false),
   discovery_budget_minutes: z.number().positive().default(75),
   rate_limit: z
     .object({
@@ -98,6 +99,11 @@ export interface SearchConfig {
    * default) selects only at the end of discovery.
    */
   earlySelectScore: number | null;
+  /**
+   * Selection follows each top job found on a job board to its application form before it
+   * is selected (#108), so only jobs that can be applied to are tailored. Off by default.
+   */
+  routeBoardJobs: boolean;
   /** Wall-clock minutes a discovery read may take; sources not read by then carry over to the next run. */
   discoveryBudgetMinutes: number;
   /** Per-host limits for every adapter's requests (rate_limit, each field defaulted). */
@@ -148,6 +154,7 @@ export function loadSearch(path: string): SearchConfig {
     titleSimilarity: s.dedupe.title_similarity,
     batchSize: s.batch_size,
     earlySelectScore: s.early_select_score ?? null,
+    routeBoardJobs: s.route_board_jobs,
     discoveryBudgetMinutes: s.discovery_budget_minutes,
     limits: {
       concurrency: s.rate_limit?.concurrency ?? DEFAULT_LIMITS.concurrency,

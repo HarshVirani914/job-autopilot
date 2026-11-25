@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { DiscoveryKit } from "./discovery-kit.ts";
+import { DiscoveryKit, PROFILE } from "./discovery-kit.ts";
 import { PipelineHarness, type ToolResult } from "./harness.ts";
 
 // November: Germany is at UTC+1.
@@ -60,7 +60,8 @@ async function serverAt(now: string, config?: string, env: Record<string, string
   h = new PipelineHarness();
   const path = join(h.dir, "pipeline.yml");
   if (config !== undefined) writeFileSync(path, config);
-  h.env = { AUTOPILOT_NOW: now, AUTOPILOT_PIPELINE: path, ...env };
+  // The fixture profile, so next_application never reads the Mac's ../Resumes (absent on CI).
+  h.env = { AUTOPILOT_NOW: now, AUTOPILOT_PIPELINE: path, AUTOPILOT_PROFILE: PROFILE, ...env };
   await h.start();
   return h;
 }
