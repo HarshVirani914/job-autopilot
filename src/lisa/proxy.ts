@@ -149,7 +149,9 @@ export class LisaProxy {
       const model = chain.active;
       if (model === null) {
         // Screenshots from the history must not stop the agent: it goes on without seeing them.
-        if (request && screenshots && chain === this.#upstream.visionModels) {
+        // A call with no image at all (Hermes falls back to the vision model after a slow
+        // answer, text calls included) needs no vision model either.
+        if (request && chain === this.#upstream.visionModels && (screenshots || !hasImage(request))) {
           request.messages = dropToolImages(asSent) as typeof request.messages;
           request.model = this.#upstream.models.models[0] as string;
           screenshots = false;
@@ -296,7 +298,11 @@ function parseRequest(body: Buffer): ChatRequest | null {
 
 /** Whether LISA refused the request for an image it carries. */
 function wantsVision(request: ChatRequest, errorText: string): boolean {
-  return /image|vision|multimodal/i.test(errorText) && JSON.stringify(request.messages ?? null).includes('"image_url"');
+  return /image|vision|multimodal/i.test(errorText) && hasImage(request);
+}
+
+function hasImage(request: ChatRequest): boolean {
+  return JSON.stringify(request.messages ?? null).includes('"image_url"');
 }
 
 function outcomeOf(status: number, latencyMs: number): Outcome {

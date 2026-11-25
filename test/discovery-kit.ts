@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
+import { JOB_STATES } from "../src/pipeline/states.ts";
 import { FixtureServer } from "./fixture-server.ts";
 import { PipelineHarness } from "./harness.ts";
 
@@ -181,7 +182,8 @@ export class DiscoveryKit {
   }
 
   async jobs(): Promise<Map<string, JobView>> {
-    const data = await this.ok("get_status");
+    // Every job with its whole record: a bare get_status lists only short lines, without the filtered ones.
+    const data = await this.ok("get_status", { states: [...JOB_STATES], detail: true });
     return new Map((data["jobs"] as JobView[]).map((j) => [j.id, j]));
   }
 

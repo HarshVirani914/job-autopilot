@@ -8,7 +8,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { loadProvisional } from "./provisional.ts";
+import { loadProvisional, storyName } from "./provisional.ts";
 import type { LibraryItem, Profile, SelectionConfig, StoryCard, StoryDisplay, TextRef } from "./types.ts";
 import { loadYaml } from "./yaml.ts";
 
@@ -221,11 +221,12 @@ export class CvData {
 
   /**
    * The story card an experience entry's bullets come from: the selection config's
-   * `story`, else the profile entry's `story`, else a story with the entry's own id.
+   * `story`, else the profile entry's `story`, else a story with the entry's own id. A
+   * story may be named as its card's path ("stories/techstaunch.yml"): its bare name counts.
    */
   experienceStory(ref: string, configured?: string): string {
-    if (configured) return configured;
+    if (configured) return storyName(configured);
     const own = this.profile().experience?.find((e) => e.id === ref)?.story;
-    return own ?? ref;
+    return own ? storyName(own) : ref;
   }
 }

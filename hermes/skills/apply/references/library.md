@@ -1,18 +1,22 @@
 # Proposing a library addition
 
-Use this when an application needs a sentence the library does not have: a new bullet
-angle, a reworded claim, a company-specific letter line, a German variant.
+Use `propose_provisional` when `build_application` or `check-truth` shows that the approved
+library has no sentence that says what the posting asks: a new bullet angle, a reworded
+claim, a company line for this letter, a German variant. It is the only way to add one. The
+item is written for this application only; the pipeline classes it, and a critical one holds
+the job for the user's decision in the morning review instead of sending it overnight.
 
-1. **Source first.** Every fact in the new item must trace to a field of a confirmed story
-   card (`stories/{id}.yml`), the profile, or — for company facts — the JD / material
-   the user gave. If the fact is not there, ask the user; do not write it.
-2. **Write it to the rules** in `library/README.md` (plain first half, tools in
-   parentheses, numbers only as tagged, no coined names, one technical term at most for
-   llm-eval / research items, natural German).
-3. **Show the user** the EN and DE text, its `angles`, and its `sources`. Wait for approve /
-   edit / reject.
-4. **Save** the approved item in the right file (`library/bullets/{story}.yml`,
-   `library/summaries.yml`, or `library/cover-letter-blocks.yml`; application-specific
-   letter lines go under `custom:` with `for_app: {Company}_{Role}`) with
-   `approved: true   # approved YYYY-MM-DD`.
-5. Rerun `node src/cv/main.ts select` so the new item is picked by the rules, not by hand.
+1. **Source first.** Every fact in the item must trace to a field of a story card, the
+   profile, or, for a fact about the company, the posting. List each in `sources`, for
+   example `stories/techstaunch.yml#what_i_did`, or `JD` for the posting. A fact you cannot
+   trace is not proposed: leave it out.
+2. **Write it to the library's rules**: plain first half, tools in parentheses, numbers only
+   as tagged, no coined names, at most one technical term for llm-eval or research items,
+   natural German. Give `en` and `de`, and for a bullet its `angles` and its `story`.
+3. **Mark it critical** (`critical` true) for any new number, skill, company claim, letter
+   opening or German text. The pipeline already classes these itself; marking one explicitly
+   only ever holds the job, never releases it.
+4. Call `build_application` again so the item can be picked by the selection rules. Never
+   pick it by hand.
+
+A company line (an opening or a bridge) follows [company.md](company.md).

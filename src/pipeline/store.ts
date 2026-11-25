@@ -709,6 +709,32 @@ interface RegistryRow {
   added_at: string;
 }
 
+/**
+ * The per-job records a later run takes over with a job: a needs-you job carried on, an
+ * approved job released, a handed-back job. The draft and what it was built from, the
+ * application page found for it, the application so far. `skip` names columns left behind
+ * (the tab is nobody's until the user resolves it again; a sequence number is new).
+ * Every other table keyed by run and job is in NOT_TAKEN_OVER, with why: a test fails when a
+ * table is in neither, so a new one cannot be forgotten in one of the takeovers.
+ */
+export const TAKEN_OVER: Record<string, { onConflict: "REPLACE" | "IGNORE"; skip: string[] }> = {
+  drafts: { onConflict: "REPLACE", skip: [] },
+  // Keyed by library item: tonight's own proposal of the same item stays.
+  proposals: { onConflict: "IGNORE", skip: [] },
+  routes: { onConflict: "REPLACE", skip: [] },
+  applications: { onConflict: "REPLACE", skip: ["held_since"] },
+  cv_runs: { onConflict: "REPLACE", skip: ["seq"] },
+};
+
+export const NOT_TAKEN_OVER: Record<string, string> = {
+  jobs: "each takeover writes the row itself, in the state it needs",
+  job_moves: "each takeover records its own move",
+  form_values: "recorded again when the form is filled in the new run",
+  handbacks: "the decision stays with the run it was made in; released_run_id marks the takeover",
+  queue_decisions: "the decision stays with the run it was made in; released_run_id marks the takeover",
+  replies: "an employer's reply belongs to the job, not to a run's work",
+};
+
 export class RunStore {
   readonly #db: DatabaseSync;
   readonly #now: () => Date;
@@ -784,22 +810,23 @@ export class RunStore {
         )
         .run(runId, ts, from.id, jobId);
       this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'needs-you', ?)").run(runId, jobId, ts);
-      for (const table of [
-        "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
-        "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
-        "routes (run_id, job_id, status, url, kind, description, detail, at) SELECT ?, job_id, status, url, kind, description, detail, at FROM routes",
-        // held_since is not taken over: the tab is nobody's until the user presses Resolve again.
-        `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
-         SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
-      ]) {
-        this.#db.prepare(`INSERT OR REPLACE INTO ${table} WHERE run_id = ? AND job_id = ?`).run(runId, from.id, jobId);
-      }
+      this.#takeOver(from.id, runId, jobId);
+    }
+  }
+
+  /**
+   * Copies the records TAKEN_OVER lists from `from` to `to` for one job: what a later run needs
+   * to go on with it. Columns come from the table itself, so one added later travels too.
+   */
+  #takeOver(from: string, to: string, jobId: string): void {
+    for (const [table, spec] of Object.entries(TAKEN_OVER)) {
+      const columns = (this.#db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as unknown as { name: string }[])
+        .map((c) => c.name)
+        .filter((name) => name !== "run_id" && !spec.skip.includes(name))
+        .join(", ");
       this.#db
-        .prepare(
-          `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
-           SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
-        )
-        .run(runId, from.id, jobId);
+        .prepare(`INSERT OR ${spec.onConflict} INTO ${table} (run_id, ${columns}) SELECT ?, ${columns} FROM ${table} WHERE run_id = ? AND job_id = ? ORDER BY rowid`)
+        .run(to, from, jobId);
     }
   }
 
@@ -2219,24 +2246,7 @@ export class RunStore {
                  score = excluded.score, breakdown = excluded.breakdown`,
             )
             .run(run.id, d.job_id, ts, reason, queued.change, queued.score, queued.breakdown);
-          this.#db
-            .prepare(
-              `INSERT OR REPLACE INTO drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit)
-               SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts WHERE run_id = ? AND job_id = ?`,
-            )
-            .run(run.id, d.run_id, d.job_id);
-          this.#db
-            .prepare(
-              `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
-               SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
-            )
-            .run(run.id, d.run_id, d.job_id);
-          this.#db
-            .prepare(
-              `INSERT OR IGNORE INTO proposals (run_id, job_id, item_id, kind, critical, reasons, at)
-               SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals WHERE run_id = ? AND job_id = ?`,
-            )
-            .run(run.id, d.run_id, d.job_id);
+          this.#takeOver(d.run_id, run.id, d.job_id);
         }
         this.#db
           .prepare("UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?")
@@ -2264,20 +2274,7 @@ export class RunStore {
           )
           .run(run.id, h.job_id, ts, from.reason, from.change, from.score, from.breakdown);
         this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, h.job_id, ts);
-        for (const table of [
-          "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
-          "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
-          `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
-           SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
-        ]) {
-          this.#db.prepare(`INSERT OR REPLACE INTO ${table} WHERE run_id = ? AND job_id = ?`).run(run.id, h.run_id, h.job_id);
-        }
-        this.#db
-          .prepare(
-            `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
-             SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
-          )
-          .run(run.id, h.run_id, h.job_id);
+        this.#takeOver(h.run_id, run.id, h.job_id);
         this.#db.prepare("UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?").run(run.id, ts, h.run_id, h.job_id);
         released.push(h.job_id);
       }

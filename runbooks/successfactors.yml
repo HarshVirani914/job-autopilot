@@ -22,9 +22,10 @@ closed:
   statuses: [404, 410]
 
 # Like Workday, the application can end on a review page that submits nothing. Its
-# confirmation has no rule here yet beyond the page state, so a live submission is
-# flagged as unknown-page (see notes) until one is checked.
+# confirmation has no known URL or marker, so its wording counts (page_text), but only
+# on a page without the form and without a Submit button (not the review page).
 success:
+  page_text: true
   page_state:
     attribute: data-application-state
     value: submitted
@@ -58,6 +59,6 @@ captcha:
   - Account creation and sign-in can show a CAPTCHA. Never solve it; flag the job with kind captcha.
 
 notes:
-  - Applying needs a candidate account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never Harsh's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
+  - Applying needs a candidate account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
   - Fields are often marked required only after Submit; read the page after every Save for error messages.
   - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

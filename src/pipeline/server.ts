@@ -60,6 +60,7 @@ import {
   recordFitRows,
   recordJobPosting,
   runCommand,
+  buildApplication,
   type TailoringConfig,
 } from "../tailoring/tailor.ts";
 import { nextJobWait, WAIT_REASONS, type Lisa } from "../lisa/run.ts";
@@ -89,15 +90,16 @@ const statusOutput = {
     z.object({
       id: z.string(),
       state: z.enum(JOB_STATES),
-      updatedAt: z.string(),
+      updatedAt: z.string().optional(),
       reason: z.string().nullable(),
       title: z.string().nullable(),
       company: z.string().nullable(),
-      location: z.string().nullable(),
-      postedAt: z.string().nullable(),
-      firstSeen: z.string().nullable(),
-      lastSeen: z.string().nullable(),
-      change: z.enum(["new", "changed", "unchanged"]).nullable(),
+      // The fields below come only with detail true.
+      location: z.string().nullable().optional(),
+      postedAt: z.string().nullable().optional(),
+      firstSeen: z.string().nullable().optional(),
+      lastSeen: z.string().nullable().optional(),
+      change: z.enum(["new", "changed", "unchanged"]).nullable().optional(),
       score: z.number().nullable(),
       scoreBreakdown: z
         .object({
@@ -113,7 +115,8 @@ const statusOutput = {
             evidence: z.string().nullable(),
           }),
         })
-        .nullable(),
+        .nullable()
+        .optional(),
       sources: z.array(
         z.object({
           id: z.string(),
@@ -123,7 +126,8 @@ const statusOutput = {
           applyUrl: z.string(),
           removed: z.boolean(),
         }),
-      ),
+      )
+        .optional(),
     }),
   ),
 };
@@ -415,12 +419,12 @@ export function createPipelineServer(
     {
       title: "Get status",
       description:
-        "Read the latest run (phase, status, dry-run flag) and the state of each of its jobs. run is null when no run was ever started. jobCounts always counts every state; with states, jobs lists only the jobs in those states (a short read for a loop that polls).",
-      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional() },
+        "Read the latest run (phase, status, dry-run flag) and its jobs. run is null when no run was ever started. jobCounts always counts every state. jobs lists each job's id, state, title, company, score and reason; without states it leaves out the discovered and filtered ones (thousands, counted in jobCounts), with states only the jobs in those states. detail true adds each job's location, dates, score breakdown and sources (long: use it only to inspect a few jobs, with states).",
+      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional(), detail: z.boolean().optional() },
       outputSchema: statusOutput,
       annotations: { readOnlyHint: true },
     },
-    ({ states }) => guarded(() => statusResult(store, states)),
+    ({ states, detail }) => guarded(() => statusResult(store, states, detail ?? false)),
   );
 
   server.registerTool(
@@ -653,7 +657,7 @@ export function createPipelineServer(
     {
       title: "Next job to draft",
       description:
-        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
+        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, build_application (select, check-truth, build and ats-check in one call), propose_provisional where the library lacks a sentence, and finish_draft.",
       inputSchema: { agent },
       outputSchema: nextJobOutput,
     },
@@ -676,7 +680,7 @@ export function createPipelineServer(
     {
       title: "Record job posting",
       description:
-        "Write the job's job_posting.md (apply skill Step 2): the front matter read from the posting, then the posting text verbatim. company, role and url default to the posting's. The intake answers are set by the pipeline, not asked: cv_lang = posting_language, cover_letter = true unless the application form takes no cover letter, send_date = the run's night, start_date from the profile's rule, contact = the contact person named in the posting or null for a generic greeting. Writing it again replaces the file. Returns the front matter as written.",
+        "Write the job's job_posting.md (the rules are the apply skill's job-posting reference): the front matter read from the posting, then the posting text verbatim. company, role and url default to the posting's. The intake answers are set by the pipeline, not asked: cv_lang = posting_language, cover_letter = true unless the application form takes no cover letter, send_date = the run's night, start_date from the profile's rule, contact = the contact person named in the posting or null for a generic greeting. Writing it again replaces the file. Returns the front matter as written.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -731,11 +735,29 @@ export function createPipelineServer(
   );
 
   server.registerTool(
+    "build_application",
+    {
+      title: "Build the application",
+      description:
+        "After record_fit: run select, check-truth, build and ats-check on the job's application folder in that order, each as its own process, stopping at the first that fails. One call instead of four run_cv calls. Returns ok, the failed command (null when all passed), each command's exit code with its output only when it failed, check-truth's report (errors, notes, provisional items) and the files the chain wrote. A failure is a result, not a tool error: fix the cause (propose_provisional for a missing sentence, record_fit, record_job_posting) and call it again. Needs record_job_posting first.",
+      inputSchema: { agent, job_id: jobId },
+      outputSchema: {
+        ok: z.boolean(),
+        failed: z.enum(CV_COMMANDS).nullable(),
+        steps: z.array(z.object({ command: z.enum(CV_COMMANDS), exitCode: z.number().int(), ok: z.boolean(), output: z.string() })),
+        truth: cvResultShape.truth,
+        written: z.array(z.string()),
+      },
+    },
+    async ({ agent, job_id }) => guardedAsync(async () => result({ ...(await buildApplication(store, tailoring, { agent, jobId: job_id })) })),
+  );
+
+  server.registerTool(
     "record_fit",
     {
       title: "Record fit rows",
       description:
-        "Complete fit.md after run_cv fit passed (apply skill Step 3): decide every must-have row fit marked \"needs judgement\" (and any \"partially\" row you can settle) as have, partially or missing, citing the story card field as evidence, and give the verdict (apply, fix-first or skip) with a one-line reason. The pipeline writes the agent sections of fit.md, which fit keeps when run again, and records every must-have's final status; must-haves left missing are listed under missing.",
+        "Complete fit.md after run_cv fit passed (the rules are the apply skill's fit verdict): decide every must-have row fit marked \"needs judgement\" (and any \"partially\" row you can settle) as have, partially or missing, citing the story card field as evidence, and give the verdict (apply, fix-first or skip) with a one-line reason. The pipeline writes the agent sections of fit.md, which fit keeps when run again, and records every must-have's final status; must-haves left missing are listed under missing.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -1025,12 +1047,24 @@ function runResult(run: Run): CallToolResult {
   return result({ run });
 }
 
-function statusResult(store: RunStore, states?: readonly JobState[]): CallToolResult {
+/** The states a bare get_status leaves out of its job list: every posting read, counted only. */
+const UNLISTED_STATES: readonly JobState[] = ["discovered", "filtered"];
+
+/**
+ * The run and its jobs. The agent polls this many times a night and every answer stays in
+ * its context, so by default each job is a short line and the thousands of discovered and
+ * filtered postings are only counted; detail gives the whole record.
+ */
+function statusResult(store: RunStore, states?: readonly JobState[], detail = false): CallToolResult {
   const run = store.latestRun() ?? null;
   const jobs = run ? store.jobs(run.id) : [];
   const jobCounts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
   for (const job of jobs) jobCounts[job.state] += 1;
-  return result({ run, jobCounts, jobs: states ? jobs.filter((j) => states.includes(j.state)) : jobs });
+  const listed = jobs.filter((j) => (states ? states.includes(j.state) : !UNLISTED_STATES.includes(j.state)));
+  const shown = detail
+    ? listed
+    : listed.map((j) => ({ id: j.id, state: j.state, title: j.title, company: j.company, score: j.score, reason: j.reason }));
+  return result({ run, jobCounts, jobs: shown });
 }
 
 function result(structuredContent: Record<string, unknown>): CallToolResult {
