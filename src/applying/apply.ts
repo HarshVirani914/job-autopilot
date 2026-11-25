@@ -170,7 +170,7 @@ export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { apply
   const jobs = store.jobs(run.id);
   const released = jobs
     .filter((job) => job.state === "released")
-    .filter((job) => boardUnavailable(deps, target(deps, job, store.route(job.id)), store.application(job.id)?.landing ?? null) === null)
+    .filter((job) => deferral(store, deps, job).reason === null)
     .map((job) => job.id);
   return { applying: jobs.filter((job) => job.state === "applying").map((job) => job.id), released };
 }
@@ -223,8 +223,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       });
     }
     const claimed = store.claimApplication(agent, (job) => {
-      const t = target(deps, job, store.route(job.id));
-      const reason = boardUnavailable(deps, t, store.application(job.id)?.landing ?? null);
+      const { target: t, reason } = deferral(store, deps, job);
       if (reason === null) return t;
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
       return null;
@@ -435,6 +434,16 @@ const LANDING_SYSTEMS = ["linkedin", "xing", "stepstone", "indeed", "unknown"] a
 function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): Site | null {
   if ((SITES as readonly string[]).includes(t.system)) return t.system as Site;
   return siteOfUrl(t.applyUrl, deps.sites?.origins);
+}
+
+/**
+ * Where a released job would be applied to and whether it can start tonight. The one place
+ * both questions are asked together: next_application claims by it, and what keeps phase
+ * applying open counts by it, so the two cannot disagree on what is waiting.
+ */
+function deferral(store: RunStore, deps: ApplyingDeps, job: Job): { target: { system: string; applyUrl: string }; reason: { site: Site; reason: string } | null } {
+  const t = target(deps, job, store.route(job.id));
+  return { target: t, reason: boardUnavailable(deps, t, store.application(job.id)?.landing ?? null) };
 }
 
 /**
@@ -660,8 +669,10 @@ export interface SubmissionResult {
 }
 
 /**
- * Records a submission once the final page shows success by the runbook's rule (URL or
- * page state, never wording). The pipeline takes the proof itself: the page's URL and
+ * Records a submission once the final page shows success by the runbook's rule: its URL, its
+ * page-state attribute, or, only where the runbook allows it (page_text), confirmation
+ * wording on a page without the form; failing those, the employer's confirmation mail
+ * since the Submit click. The pipeline takes the proof itself: the page's URL and
  * HTML and a full-page PNG, read through the agent's own browser session in the proxy
  * (a model cannot reproduce either byte for byte). The page must be on the job's own
  * site, and the stored HTML has the vault's passwords replaced by <secret>. Then the job
