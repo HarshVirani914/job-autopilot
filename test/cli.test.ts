@@ -379,3 +379,24 @@ test("autopilot.env keeps its comments: a key is replaced, a commented one is fi
   fresh.save();
   assert.match(readFileSync(join(dir, "new.env"), "utf8"), /^# Settings for scripts\/autopilot.sh[\s\S]*\nAUTOPILOT_DATA=~\/c\n$/);
 });
+
+test("doctor lists each job board with what the login preflight last found", async () => {
+  const { root, home } = scratchRepo();
+  const mac = fakeMac(home);
+  writeFileSync(join(root, "search.yml"), "job_boards:\n  sites: [linkedin, xing, stepstone]\n  keywords: [KI]\n");
+  mkdirSync(join(root, "runs"), { recursive: true });
+  const now = Date.now();
+  const at = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+  writeFileSync(join(root, "runs", "board-sessions.json"), JSON.stringify({ linkedin: { status: "logged-in", checkedAt: at(2) }, xing: { status: "logged-out", checkedAt: at(3) } }));
+  const boards = (await runChecks(loadContext(root, mac.system, {}), { online: false })).filter((c) => c.section === "Job boards");
+  assert.deepEqual(boards.map((c) => [c.label, c.status]), [["linkedin", "ok"], ["xing", "warn"], ["stepstone", "warn"]]);
+  assert.match(boards[0]?.detail ?? "", /signed in, checked 2 h ago/);
+  assert.match(boards[1]?.detail ?? "", /signed out 3 h ago: the run leaves it alone/);
+  assert.equal(boards[2]?.detail, "never checked");
+  assert.ok(boards.every((c) => c.status === "ok" || c.fix === "job-autopilot login"));
+  // A result older than a night can rely on is only a reminder.
+  writeFileSync(join(root, "runs", "board-sessions.json"), JSON.stringify({ linkedin: { status: "logged-in", checkedAt: at(100) } }));
+  const old = (await runChecks(loadContext(root, mac.system, {}), { online: false })).find((c) => c.section === "Job boards" && c.label === "linkedin");
+  assert.equal(old?.status, "warn");
+  assert.match(old?.detail ?? "", /check again before a night/);
+});

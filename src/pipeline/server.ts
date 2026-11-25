@@ -44,6 +44,7 @@ import { AccountsError, Vault } from "../accounts/vault.ts";
 import { gateJobs, gateReasons } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { buildSummary, renderSummary } from "../review/summary.ts";
+import { stopSignedOutBoards } from "../boards/preflight.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { announceQueued, chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
@@ -408,6 +409,15 @@ export function createPipelineServer(
           runRetention(store, retention, discovery.now());
         } catch (error) {
           console.error(`retention cleanup failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
+        // The login preflight's result: a board signed out when last checked stays closed tonight.
+        if (pacing.boardSessions !== undefined) {
+          try {
+            const stopped = stopSignedOutBoards({ sessionsPath: pacing.boardSessions, limits: pacing.limits, config: loadPipelineConfig(pacing.configPath), now: discovery.now() });
+            if (stopped.length > 0) console.error(`login preflight: stopped for the night: ${stopped.join(", ")}`);
+          } catch (error) {
+            console.error(`login preflight failed: ${error instanceof Error ? error.name : typeof error}`);
+          }
         }
         void lisa?.controller.warmUp();
         return runResult(run);

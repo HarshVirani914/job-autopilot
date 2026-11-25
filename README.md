@@ -44,7 +44,8 @@ Secrets (the model key, the mailbox password, the vault key) go to the macOS Key
 never to a file; the settings go to `autopilot.env`, which git ignores. Then:
 
 ```bash
-job-autopilot start        # start the services; sign in to LinkedIn in the Chrome window once
+job-autopilot login        # with the services stopped: sign in to the job boards once
+job-autopilot start        # start the services
 job-autopilot run dry      # a whole night that stops before every Submit
 job-autopilot open         # the dashboard: what needs you, drafts, results
 job-autopilot run live     # when the dry run looks right

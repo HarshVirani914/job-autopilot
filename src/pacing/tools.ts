@@ -59,6 +59,8 @@ export interface PacingOptions {
   configPath: string;
   limits: SiteLimits;
   now: () => Date;
+  /** runs/board-sessions.json (AUTOPILOT_BOARD_SESSIONS): the login preflight's result; start_run stops the boards it says are signed out. */
+  boardSessions?: string;
 }
 
 type Handler = (...args: unknown[]) => CallToolResult | Promise<CallToolResult>;

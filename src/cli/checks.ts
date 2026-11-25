@@ -5,6 +5,8 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { loadBoards } from "../boards/config.ts";
+import { ago, readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
 import { type Context, mailProvider } from "./context.ts";
 import { listModels, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import { SERVICES } from "./system.ts";
@@ -221,6 +223,29 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   if (!vault) add({ section: "Passwords", label: "Vault key", status: "fail", detail: `${SERVICES.vault} missing`, fix: "job-autopilot init" });
   else if (!vault.startsWith("AGE-SECRET-KEY-")) add({ section: "Passwords", label: "Vault key", status: "fail", detail: "not an age identity" });
   else add({ section: "Passwords", label: "Vault key", status: "ok" });
+
+  // Job boards: the agent never logs in, so each board's session in its Chrome profile must
+  // be signed in before the night (job-autopilot login).
+  const B = "Job boards";
+  let sites: string[] = [];
+  try {
+    sites = loadBoards(ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml")).sites;
+  } catch {
+    sites = [];
+  }
+  const sessions = readSessions(ctx.env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ctx.root, "runs", "board-sessions.json"));
+  const now = new Date();
+  for (const site of sites) {
+    const record = sessions[site as keyof typeof sessions];
+    const fix = "job-autopilot login";
+    if (!record) add({ section: B, label: site, status: "warn", detail: "never checked", fix });
+    else {
+      const hours = sessionAgeHours(record, now);
+      const when = ago(hours);
+      if (record.status === "logged-in") add(hours > SESSION_FRESH_HOURS ? { section: B, label: site, status: "warn", detail: `signed in ${when}; check again before a night`, fix } : { section: B, label: site, status: "ok", detail: `signed in, checked ${when}` });
+      else add({ section: B, label: site, status: "warn", detail: `${record.status === "checkpoint" ? "a security check" : "signed out"} ${when}: the run leaves it alone`, fix });
+    }
+  }
 
   return out;
 }

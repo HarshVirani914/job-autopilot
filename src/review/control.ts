@@ -9,6 +9,8 @@ import { join, resolve } from "node:path";
 
 import { parseDocument, type Document } from "yaml";
 
+import { loadBoards } from "../boards/config.ts";
+import { readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
 import { EnvFile } from "../cli/envfile.ts";
 import { mailProvider } from "../cli/context.ts";
 import { loadSearch } from "../discovery/search.ts";
@@ -98,6 +100,17 @@ export interface TonightView {
   applyNow: ReturnType<typeof applyNowState>;
   /** The agent Start runs in (Settings changes it). */
   agent: ChosenAgent;
+  /** The job boards the night reads and what the login preflight last found (job-autopilot login). */
+  boards: BoardSessionLine[];
+}
+
+export interface BoardSessionLine {
+  site: string;
+  /** null: never checked. */
+  status: "logged-in" | "logged-out" | "checkpoint" | null;
+  checkedAt: string | null;
+  /** The result is older than a night can rely on. */
+  stale: boolean;
 }
 
 /** AUTOPILOT_AGENT and AUTOPILOT_AGENT_COMMAND: the environment wins over autopilot.env; Hermes unless set. */
@@ -183,7 +196,22 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
     canStart: startable(store, apply, now),
     applyNow: applyNowState(store, apply, () => now),
     agent: chosen(cfg),
+    boards: boardLines(cfg, now),
   };
+}
+
+function boardLines(cfg: ControlConfig, now: Date): BoardSessionLine[] {
+  let sites: string[] = [];
+  try {
+    sites = loadBoards(cfg.searchPath).sites;
+  } catch {
+    return [];
+  }
+  const sessions = readSessions(cfg.env["AUTOPILOT_BOARD_SESSIONS"] ?? resolve("runs", "board-sessions.json"));
+  return sites.map((site) => {
+    const r = sessions[site as keyof typeof sessions];
+    return { site, status: r?.status ?? null, checkedAt: r?.checkedAt ?? null, stale: r ? sessionAgeHours(r, now) > SESSION_FRESH_HOURS : false };
+  });
 }
 
 /** The on-demand stack's kept pipeline token (runs/services/pipeline.token), as an absolute path, or null. Its contents are never read here. */

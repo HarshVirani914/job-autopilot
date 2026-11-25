@@ -277,6 +277,8 @@ export interface TonightView {
   canStart: { ok: boolean; reason: string | null }
   applyNow: ApplyNowState
   agent: { kind: AgentKind; label: string }
+  /** What the login preflight (job-autopilot login) last found, per job board. */
+  boards: { site: string; status: "logged-in" | "logged-out" | "checkpoint" | null; checkedAt: string | null; stale: boolean }[]
 }
 
 export interface SettingsView {
