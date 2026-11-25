@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { parse, parseDocument, isMap, isSeq } from "yaml";
 
 import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
-import { setStatus } from "../gate/tracker.ts";
+import { setStatus, TRACKER_STATUSES, type TrackerStatus } from "../gate/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 
 export interface MorningConfig {
@@ -301,6 +301,8 @@ function uniqueId(question: string, taken: Set<string>): string {
 export interface HistoryView {
   tracker: Record<string, string>[];
   trackerError: string | null;
+  /** The statuses Harsh can set a row to; empty when the server cannot run the tracker script. */
+  statuses: string[];
   replies: {
     id: string;
     receivedAt: string;
@@ -332,6 +334,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
   return {
     tracker,
     trackerError,
+    statuses: cfg.resumesDir ? [...TRACKER_STATUSES] : [],
     replies: store.replies().map((r) => ({
       id: r.id,
       receivedAt: r.receivedAt,
@@ -345,11 +348,34 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
   };
 }
 
+/**
+ * Harsh sets a tracker row's status by hand (2026-11-24), for example Applied for a job he
+ * sent himself or Rejected for a reply the mail check did not match. The row is named by
+ * its folder and changed only through the tracker script, as every other write is.
+ */
+export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Record<string, unknown>): HistoryView {
+  const { folder, status } = body;
+  if (typeof folder !== "string" || folder.trim() === "") throw new ReviewError(400, "folder names the tracker row, for example applications/Acme_AIIntern.");
+  if (typeof status !== "string" || !(TRACKER_STATUSES as readonly string[]).includes(status)) {
+    throw new ReviewError(400, `status is one of ${TRACKER_STATUSES.join(", ")}.`);
+  }
+  if (!cfg.resumesDir) throw new ReviewError(503, "The review server has no Resumes folder, so it cannot run the tracker script.");
+  const before = history(store, cfg);
+  if (before.trackerError) throw new ReviewError(503, before.trackerError);
+  const row = before.tracker.find((r) => r["folder"] === folder);
+  if (!row) throw new ReviewError(404, `The tracker has no row for ${folder}.`);
+  if (row["status"] !== status) {
+    const failure = setStatus({ resumesDir: cfg.resumesDir, node: cfg.node, timeoutMs: cfg.timeoutMs }, folder, status as TrackerStatus);
+    if (failure) throw new ReviewError(502, `The tracker could not be set to ${status}: ${failure}`);
+  }
+  return history(store, cfg);
+}
+
 // ---- vault ----
 
 /** How Harsh opens the vault: on the Mac, never through the review server. */
 export const VAULT_VIEW = {
   command: "scripts/autopilot.sh vault",
   location: "runs/vault.age in the job-autopilot folder",
-  note: "The review server has no vault key and never reads the vault. The command decrypts it on your Mac with the key from your Keychain and prints each site's login email and password in your terminal only.",
+  note: "The Vault page lists the accounts and shows a password when you ask, reading the key from your Keychain only then. The command decrypts it on your Mac too and prints each site's login email and password in your terminal.",
 } as const;

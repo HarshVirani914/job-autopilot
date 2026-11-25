@@ -14,29 +14,22 @@
 // - No board's login, checkpoint or verification page is typed into: logging in and
 //   CAPTCHAs are always left to Harsh.
 //
-// The proxy learns the current page from the answers it passes on (the "Page URL" line
-// and the snapshot's element refs, with the dialog each ref sits in), so a click is
-// judged by the element's own label as the agent saw it, not only by the agent's
-// description of it.
+// The proxy reads the page afresh just before each acting call (src/accounts/page.ts), so
+// a click is judged by what the element says on the page now. It fails closed: on LinkedIn
+// an element the page does not show by that ref (a selector, a stale ref), or one with no
+// label, is not clicked. The agent's own description of an element can only get a call
+// refused, never allowed.
 
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
+import type { Page, PageElement } from "../accounts/page.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
 
-/** What the proxy knows of the agent's current page. */
-export interface PageState {
-  url: string | null;
-  /** Snapshot element refs to their role and name, from the latest snapshot of the page. */
-  refs: Map<string, string>;
-  /** Snapshot element refs to the label of the dialog they sit in (the nearest one), from the same snapshot. */
-  dialogs: Map<string, string>;
-}
-
 /** Decides a browser tool call: a refusal to give the agent instead of calling the browser, or null to pass it on. */
-export type BrowserGuard = (tool: string, args: Record<string, unknown>, page: PageState) => string | null;
+export type BrowserGuard = (tool: string, args: Record<string, unknown>, page: Page) => string | null;
 
 /** The job being applied to through LinkedIn's Easy Apply (#71), as the guard needs it. */
 export interface EasyApplyHold {
@@ -84,11 +77,13 @@ const APPLY_LABEL = /easy\s*apply|einfach\s+bewerben|\bapply\b|bewerb|submit|abs
 /** LinkedIn's Easy Apply button. */
 const EASY_APPLY_LABEL = /easy\s*apply|einfach\s+bewerben/i;
 /** A control that sends the application. */
-const SUBMIT_LABEL = /submit|absenden|bewerbung\s+senden|send\s+application/i;
+const SUBMIT_LABEL = /submit|absenden|abschicken|einreichen|\bsenden\b|\bsend\b/i;
 /** The only apply control that may be followed on LinkedIn: a link to the company's own page. */
 const COMPANY_LINK = /company('s)?\s+(web)?site|on\s+company|unternehmenswebsite|website\s+des\s+unternehmens|arbeitgeberwebsite/i;
 /** Controls that reach out to people or change the profile: never clicked on LinkedIn. */
 const SOCIAL_LABEL = /\bconnect\b|vernetzen|\bmessage\b|nachricht|\binvite\b|einladen|\bfollow\b|\bfolgen\b|edit\s+profile|profil\s+bearbeiten|\bendorse|\brepost\b|\bcomment\b|kommentieren|\blike\b|gefällt\s+mir|start\s+a\s+post|beitrag\s+beginnen|open\s+to\b/i;
+const UNKNOWN_ELEMENT =
+  "Refused by the autopilot: on LinkedIn only an element with a label is clicked, given by its ref from the page shown to you now (never a selector, a locator or an old ref), so the autopilot can tell Submit, apply and connect buttons from the rest. Take a browser_snapshot and use the ref.";
 /** The Easy Apply modal, by its dialog's label ("Apply to {company}"). */
 const EASY_APPLY_DIALOG = /easy\s*apply|\bapply\s+to\b|bewerbung\s+bei|einfach\s+bewerben/i;
 /** LinkedIn's apply flow, by URL. */
@@ -97,6 +92,8 @@ const LINKEDIN_APPLY_URL = /\/apply\b|easy-?apply|openSDUIApplyFlow|SDUIApply/i;
 const LINKEDIN_OFF_LIMITS_URL = /\/(messaging|mynetwork|psettings|mypreferences)(\/|$|\?)|\/in\/[^/]+\/(edit|details|add-edit)\b|\/post\/new\b|\/feed\/update\b/i;
 /** A login, checkpoint or verification page on any board, by URL. */
 const LOGIN_URL = /\/(login|signin|sign-in|uas|checkpoint|challenge|auth|authwall|account\/login)\b|^https?:\/\/(login|secure|auth)\./i;
+/** What is written into in the Easy Apply modal. Typing on a button or link presses it (Space, Enter). */
+const FIELD_ROLES = new Set(["textbox", "searchbox", "combobox", "checkbox", "radio", "switch", "slider", "spinbutton", "listbox"]);
 /** Keys that only move around a page. */
 const MOVING_KEYS = new Set(["PageDown", "PageUp", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Tab"]);
 /** Scripts that act on a page rather than read it. */
@@ -109,7 +106,7 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
   };
 
   return (tool, args, page) => {
-    if (tool === "browser_navigate") {
+    if (tool === "browser_navigate" || (tool === "browser_tabs" && args["action"] === "new" && args["url"] !== undefined)) {
       const url = typeof args["url"] === "string" ? args["url"] : "";
       const site = siteOfUrl(url, opts.origins);
       if (site === null) return null;
@@ -133,7 +130,8 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
     const stop = stopped(site);
     if (stop) return `Refused by the autopilot: ${stop}`;
 
-    if (WRITING.has(tool) && LOGIN_URL.test(page.url)) {
+    const typing = WRITING.has(tool) || (tool === "browser_press_key" && !MOVING_KEYS.has(String(args["key"] ?? "")));
+    if (typing && LOGIN_URL.test(page.url)) {
       return `Refused by the autopilot: ${page.url} is a login or verification page, and logging in is never automated. Call report_site_warning with kind login (or checkpoint, verification) and leave ${site} for the night.`;
     }
     if (site !== "linkedin") return null;
@@ -151,7 +149,7 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
 }
 
 /** LinkedIn outside the held job's Easy Apply modal: open pages and read them, follow a company link. */
-function readOnlyRule(tool: string, args: Record<string, unknown>, page: PageState): string | null {
+function readOnlyRule(tool: string, args: Record<string, unknown>, page: Page): string | null {
   if (WRITING.has(tool) || tool === "browser_drag" || tool === "browser_mouse_drag_xy" || tool === "browser_handle_dialog") {
     return `Refused by the autopilot: ${tool} on LinkedIn. LinkedIn is read only outside the Easy Apply modal of the job being applied to: nothing is typed, uploaded or filled anywhere else there (not the search box, messaging or the profile).`;
   }
@@ -167,11 +165,14 @@ function readOnlyRule(tool: string, args: Record<string, unknown>, page: PageSta
     return ACTING_SCRIPT.test(fn) ? "Refused by the autopilot: a script that acts on a LinkedIn page. Scripts there may only read the page." : null;
   }
   if (tool === "browser_click") {
-    const label = labelOf(args, page);
-    if (SOCIAL_LABEL.test(label) && !COMPANY_LINK.test(label)) {
+    const element = elementOf(args, page);
+    if (!element || element.text === "") return UNKNOWN_ELEMENT;
+    const label = labelOf(args, element);
+    const company = isCompanyLink(element);
+    if (SOCIAL_LABEL.test(label) && !company) {
       return "Refused by the autopilot: connecting, messaging, following and profile edits are never done on LinkedIn.";
     }
-    if (APPLY_LABEL.test(label) && !COMPANY_LINK.test(label)) {
+    if (APPLY_LABEL.test(label) && !company) {
       return "Refused by the autopilot: an apply button on LinkedIn. Easy Apply is clicked only on the posting of the job you hold, after classify_landing classified it linkedin-easy-apply. If the posting links to the company's own page, follow that link instead (or, in discovery, give its URL to record_board_postings as company_apply_url).";
     }
   }
@@ -183,34 +184,47 @@ function readOnlyRule(tool: string, args: Record<string, unknown>, page: PageSta
  * button opens the modal; inside the modal the agent types, fills, selects and clicks,
  * and uploads only the job's staged files; Submit only after ready_to_submit.
  */
-function easyApplyRule(tool: string, args: Record<string, unknown>, page: PageState, hold: EasyApplyHold): string | null {
-  const inModal = (ref: unknown): boolean => typeof ref === "string" && EASY_APPLY_DIALOG.test(page.dialogs.get(ref) ?? "");
+function easyApplyRule(tool: string, args: Record<string, unknown>, page: Page, hold: EasyApplyHold): string | null {
+  const inModal = (element: PageElement | undefined): boolean => EASY_APPLY_DIALOG.test(element?.dialog ?? "");
+  const inModalField = (element: PageElement | undefined): boolean => inModal(element) && FIELD_ROLES.has(element?.role ?? "");
   const outside = `Refused by the autopilot: ${tool} outside the Easy Apply modal. On LinkedIn only the Easy Apply modal of the job you hold is filled in: take a browser_snapshot and use the refs inside the dialog "Apply to …".`;
   switch (tool) {
     case "browser_click": {
-      const label = labelOf(args, page);
-      if (inModal(targetOf(args))) {
+      const element = elementOf(args, page);
+      if (!element) return UNKNOWN_ELEMENT;
+      if (args["doubleClick"] === true) return "Refused by the autopilot: no double click in Easy Apply: the second click would land on the next step, Submit included.";
+      const label = labelOf(args, element);
+      // The dialog itself holds its Submit, so it counts as inside.
+      if (inModal(element) || (element.role === "dialog" && EASY_APPLY_DIALOG.test(element.name))) {
+        if (element.text === "" && !hold.submitCleared) return UNKNOWN_ELEMENT;
         if (SUBMIT_LABEL.test(label) && !hold.submitCleared) {
           return "Refused by the autopilot: the Easy Apply Submit button is clicked only after ready_to_submit cleared it. Check the review step, then call ready_to_submit.";
         }
         return null;
       }
-      if (EASY_APPLY_LABEL.test(label)) return null;
+      // What opens the modal is the page's own Easy Apply button, by the page's label alone.
+      if ((element.role === "button" || element.role === "link") && EASY_APPLY_LABEL.test(element.text) && !SOCIAL_LABEL.test(element.text)) return null;
       return readOnlyRule(tool, args, page);
     }
     case "browser_hover":
       return null;
     case "browser_type":
+      if (!inModalField(elementOf(args, page))) return outside;
+      // Enter in a modal field presses its primary button, which is Submit on the last step.
+      if (args["submit"] === true || (args["slowly"] === true && /[\r\n\t]/.test(String(args["text"] ?? "")))) {
+        return "Refused by the autopilot: Enter is never pressed in the Easy Apply modal (browser_type with submit, or a line break or tab typed slowly): it can send the application. Type the text, then click the button.";
+      }
+      return null;
     case "browser_select_option":
-      return inModal(targetOf(args)) ? null : outside;
+      return inModalField(elementOf(args, page)) ? null : outside;
     case "browser_fill_form": {
       const fields = Array.isArray(args["fields"]) ? (args["fields"] as unknown[]) : [];
-      const all = fields.length > 0 && fields.every((f) => typeof f === "object" && f !== null && inModal(targetOf(f as Record<string, unknown>)));
+      const all = fields.length > 0 && fields.every((f) => typeof f === "object" && f !== null && inModalField(elementOf(f as Record<string, unknown>, page)));
       return all ? null : outside;
     }
     case "browser_file_upload": {
       const paths = Array.isArray(args["paths"]) ? (args["paths"] as unknown[]) : [];
-      if (![...page.dialogs.values()].some((d) => EASY_APPLY_DIALOG.test(d))) return outside;
+      if (![...page.elements.values()].some(inModal)) return outside;
       const foreign = paths.filter((p) => typeof p !== "string" || !hold.uploads.includes(p));
       if (foreign.length > 0) {
         return "Refused by the autopilot: only the job's own staged files (staging.documents from next_application) are uploaded in Easy Apply, never another file and never a CV LinkedIn has stored.";
@@ -222,16 +236,26 @@ function easyApplyRule(tool: string, args: Record<string, unknown>, page: PageSt
   }
 }
 
-/** The element's label: its role and name in the snapshot, and the agent's description of it. */
-function labelOf(args: Record<string, unknown>, page: PageState): string {
-  const ref = targetOf(args) ?? "";
-  return `${page.refs.get(ref) ?? ""} ${typeof args["element"] === "string" ? args["element"] : ""}`;
+/** The element an action is on, as the page shows it now; none for a selector or a ref it does not show. */
+function elementOf(args: Record<string, unknown>, page: Page): PageElement | undefined {
+  const ref = targetOf(args);
+  return ref === undefined ? undefined : page.elements.get(ref);
+}
+
+/** What a refusal is judged on: the page's label, and the agent's description too. */
+function labelOf(args: Record<string, unknown>, element: PageElement): string {
+  return `${element.text} ${typeof args["element"] === "string" ? args["element"] : ""}`;
+}
+
+/** The one apply control that is followed on LinkedIn, by the page's own label alone. */
+function isCompanyLink(element: PageElement): boolean {
+  return (element.role === "link" || element.role === "button") && COMPANY_LINK.test(element.text) && !EASY_APPLY_LABEL.test(element.text);
 }
 
 /**
- * The snapshot ref an action is on. Playwright MCP 0.0.84 names it `target` (a ref, or a
- * selector, which matches no ref and so is never judged inside the modal); earlier
- * versions named it `ref`.
+ * The snapshot ref an action is on. Playwright MCP names it `target` (a ref, or a
+ * selector, which matches no element and so is refused on LinkedIn); versions before
+ * 0.0.84 named it `ref`. `target` wins, as it is the one Playwright acts on.
  */
 function targetOf(args: Record<string, unknown>): string | undefined {
   const target = args["target"] ?? args["ref"];
@@ -279,6 +303,54 @@ export function noLocalFiles(stagingDir: string, next: BrowserGuard): BrowserGua
     }
     return null;
   };
+}
+
+/**
+ * Keeps the agent's browser off the review UI (2026-11-24: its Vault page shows portal
+ * passwords on request). A page on a loopback host at one of the review UI's ports is
+ * never opened, and when the agent's tab shows it anyway (reached by a link, a redirect
+ * or a script), no call acts on it: no click on Show or Copy, no typing, no script.
+ * The proxy reads the page before every acting call, so `page.url` is where the tab is
+ * now. `next` decides first.
+ */
+export function notTheReviewUi(ports: number[], next: BrowserGuard): BrowserGuard {
+  const blocked = new Set(ports.filter((p) => Number.isInteger(p) && p > 0));
+  const isReviewUi = (raw: unknown): boolean => {
+    if (typeof raw !== "string" || blocked.size === 0) return false;
+    let u: URL;
+    try {
+      u = new URL(raw.trim());
+    } catch {
+      return false;
+    }
+    const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+    return blocked.has(port) && isLoopback(u.hostname);
+  };
+  return (tool, args, page) => {
+    const refusal = next(tool, args, page);
+    if (refusal !== null) return refusal;
+    if (isReviewUi(args["url"])) return `Refused by the autopilot: ${tool} to ${String(args["url"])}. The review UI is Harsh's, never opened in the agent's browser.`;
+    if (ACTING.has(tool) && isReviewUi(page.url)) {
+      return "Refused by the autopilot: this tab shows the review UI, which is Harsh's; nothing is done on it. Close the tab (browser_tabs close) and go on in the job's own tab.";
+    }
+    return null;
+  };
+}
+
+/** Whether a URL's host name is this machine: localhost, 127/8, ::1, ::, 0.0.0.0, or IPv4-mapped forms of them. */
+export function isLoopback(hostname: string): boolean {
+  let host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::" || host === "::1") return true;
+  if (/^127\./.test(host)) return true;
+  const mapped = /^(?:0*:)*:?ffff:(.+)$/.exec(host);
+  if (mapped?.[1]) {
+    host = mapped[1];
+    if (/^127\./.test(host) || host === "0.0.0.0") return true;
+    // ::ffff:7f00:1 is 127.0.0.1 written in hex.
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
+    if (hex?.[1] && (parseInt(hex[1], 16) >> 8 === 127 || parseInt(hex[1], 16) === 0)) return true;
+  }
+  return false;
 }
 
 /** The real path of `p`, or of its nearest existing parent with the rest appended. */

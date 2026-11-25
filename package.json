@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test --test-concurrency=2 \"test/**/*.test.ts\"",
+    "test:ci": "node --test \"test/**/*.test.ts\"",
     "pipeline": "node src/pipeline/main.ts",
     "collect": "node src/collect/main.ts",
     "mock-site": "node src/mock-site/main.ts",
@@ -17,7 +18,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@playwright/mcp": "0.0.84",
+    "@playwright/mcp": "0.0.86",
     "age-encryption": "^0.3.1",
     "pdf-lib": "^1.17.1",
     "yaml": "^2.9.1",
