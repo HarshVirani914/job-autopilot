@@ -2,8 +2,9 @@
 // browser agent writes into a form is recorded with its source and a confidence. For
 // the answer bank, the profile and the diversity rule the pipeline resolves the value
 // again itself, so the record names the entry or profile field it really came from and
-// an unknown question cannot be recorded as answered; for a story card or a generated
-// document the agent names the reference and its confidence.
+// an unknown question cannot be recorded as answered; for a story card, a generated
+// document or an answer the agent wrote itself (a question the bank has no wording for)
+// the agent names the reference and its confidence.
 
 import { StateError, type FormValue, type RunStore } from "../pipeline/store.ts";
 import {
@@ -19,7 +20,7 @@ import {
 } from "./bank.ts";
 import { loadApplicationDetails, personalField, type FormLang, type PersonalField, type RoleType } from "./personal.ts";
 
-export const VALUE_SOURCES = ["answers", "profile", "rule", "story", "document"] as const;
+export const VALUE_SOURCES = ["answers", "profile", "rule", "story", "document", "written"] as const;
 export type ValueSource = (typeof VALUE_SOURCES)[number];
 
 export interface AnswersConfig {
@@ -103,6 +104,20 @@ function resolve(config: AnswersConfig, w: WrittenValue): Resolved {
         throw new AnswersError(`"${w.field}": ${found.reason ?? "not answered"}`);
       }
       return { ref: found.ref, match: null, confidence: found.confidence, resolved: found.value };
+    }
+    case "written": {
+      const found = lookupAnswer(loadAnswers(config.answersPath), w.field, w.required);
+      if (found.status === "answered") {
+        throw new AnswersError(
+          found.source === "answers"
+            ? `"${w.field}" has Harsh's answer in answers.yml (${found.ref}); record it with source answers.`
+            : `"${w.field}" is answered by rule; record it with source rule.`,
+        );
+      }
+      if (w.ref === undefined || w.confidence === undefined) {
+        throw new AnswersError("A value from source written needs ref (what it rests on) and confidence.");
+      }
+      return { ref: w.ref, match: null, confidence: w.confidence, resolved: null };
     }
     case "story":
     case "document":

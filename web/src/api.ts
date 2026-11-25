@@ -123,6 +123,7 @@ export interface AnswersView {
 export interface HistoryView {
   tracker: Record<string, string>[]
   trackerError: string | null
+  statuses: string[]
   replies: { id: string; receivedAt: string; from: string; class: string; company: string | null; role: string | null; needsReview: boolean }[]
   provisional: { itemId: string; decision: string; edited: boolean; ok: boolean; at: string }[]
 }
@@ -131,6 +132,18 @@ export interface VaultView {
   command: string
   location: string
   note: string
+}
+
+export interface VaultAccounts {
+  location: string
+  fixed: { email: string; created: string } | null
+  sites: { site: string; email: string; created: string; confirmed: string | null }[]
+}
+
+export interface VaultLogin {
+  site: string
+  email: string
+  password: string
 }
 
 export interface DocumentFile {
@@ -172,7 +185,12 @@ export const morning = {
   answers: () => call<AnswersView>("/api/answers"),
   saveAnswer: (body: { question: string; answer: string; id?: string }) => post<{ id: string; created: boolean }>("/api/answers", body),
   history: () => call<HistoryView>("/api/history"),
+  setTrackerStatus: (folder: string, status: string) => post<HistoryView>("/api/history/status", { folder, status }),
   vault: () => call<VaultView>("/api/vault"),
+  vaultAccounts: () => call<VaultAccounts>("/api/vault/accounts"),
+  vaultLogin: (site: string) => post<VaultLogin>("/api/vault/login", { site }),
+  vaultUpdate: (body: { site: string; email: string; password?: string }) =>
+    post<{ site: string; email: string; passwordChanged: boolean }>("/api/vault/update", body),
 }
 
 export interface ApplyNowState {
@@ -196,6 +214,7 @@ export const api = {
   resolve: (id: string) => post<ResolveResult>(`/api/jobs/${encodeURIComponent(id)}/resolve`),
   done: (id: string, note?: string) =>
     post<{ state: string; url: string | null; waits: boolean; next: "this-run" | "next-run" | "none" }>(`/api/jobs/${encodeURIComponent(id)}/done`, note ? { note } : {}),
+  remove: (id: string) => post<{ state: "skipped" }>(`/api/jobs/${encodeURIComponent(id)}/remove`),
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
 }

@@ -35,6 +35,7 @@ import { RunStore } from "../pipeline/store.ts";
 import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
+import { keychainVaultKey } from "./vault-view.ts";
 import { IDLE_MS, watchAutoApply } from "./apply-now.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
@@ -82,6 +83,12 @@ const server = createReviewServer({
     timeoutMs: 60_000,
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
+  // The vault key is read from the Keychain each time Harsh opens the Vault page
+  // (AUTOPILOT_VAULT_KEYCHAIN=1, the launcher), or given directly (tests); never kept.
+  vault: {
+    path: env["AUTOPILOT_VAULT"] ?? "runs/vault.age",
+    key: () => env["AUTOPILOT_VAULT_KEY"] || (env["AUTOPILOT_VAULT_KEYCHAIN"] === "1" ? keychainVaultKey() : null),
+  },
 });
 await new Promise<void>((resolve, reject) => {
   server.once("error", reject);

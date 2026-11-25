@@ -26,6 +26,7 @@ export interface LisaRequest {
   model: string | null;
   authorization: string | null;
   hasImage: boolean;
+  messages: unknown;
 }
 
 export class FakeLisa {
@@ -76,6 +77,7 @@ export class FakeLisa {
       model: body.model ?? null,
       authorization: req.headers.authorization ?? null,
       hasImage,
+      messages: body.messages ?? null,
     });
     const json = (status: number, value: unknown, headers: Record<string, string> = {}): void => {
       res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));

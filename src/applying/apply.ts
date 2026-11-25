@@ -19,12 +19,13 @@ import { readStaging, stageDocuments, type Staging, type StagingConfig } from ".
 import { writeApplication, type AutopilotStatus, type TrackerScript } from "../gate/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
-import { StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
+import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type Route, type RunStore } from "../pipeline/store.ts";
 import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { bannerScript } from "../review/banner.ts";
 import { findJobTab } from "../review/handoff.ts";
 import type { Tab } from "../review/tabs.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
+import { agentSignsIn, namesPosting, type SignInContext } from "./portal.ts";
 import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
 
 export interface ApplyingConfig {
@@ -69,6 +70,11 @@ export interface ApplyingDeps {
    * run (#25), before a job is handed out; returns their ids.
    */
   releaseApproved?: () => string[];
+  /**
+   * The employer's confirmation mail for a job since its Submit click, read from the
+   * dedicated mailbox, for a portal whose page after Submit is no confirmation page.
+   */
+  confirmationMail?: (jobId: string, since: Date) => Promise<{ id: string; from: string; receivedAt: string; subject: string } | null>;
   /** Called once a submission is recorded (retention deletes the application's step artefacts). */
   onSubmitted?: (runId: string, jobId: string) => void;
   /**
@@ -76,6 +82,8 @@ export interface ApplyingDeps {
    * server posts a Hermes chat message from it when the run window is not open (#24).
    */
   needsYou?: (event: NeedsYouEvent) => void;
+  /** Whether the vault has an account for a host; null when no account can be made (no vault key). */
+  hasAccount?: (host: string) => Promise<boolean | null>;
   /** Calls a Playwright MCP tool in the agent's browser session (the browser proxy), for the your-turn banner. */
   browser?: {
     callTool(name: string, args: Record<string, unknown>, options?: { redact?: boolean }): Promise<{ isError: boolean; text: string; images: string[] }>;
@@ -150,6 +158,23 @@ export interface NextApplication {
   tab: { index: number; url: string; current: boolean } | null;
 }
 
+/**
+ * What keeps phase applying open (2026-11-24: a run finished with eight jobs never tried,
+ * behind one the agent left applying): jobs an agent still holds (applying), and released
+ * jobs next_application would hand out now, that is all but those waiting for a job
+ * board's next night (stopped, or at its cap).
+ */
+export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { applying: string[]; released: string[] } {
+  const run = store.latestRun();
+  if (!run) return { applying: [], released: [] };
+  const jobs = store.jobs(run.id);
+  const released = jobs
+    .filter((job) => job.state === "released")
+    .filter((job) => boardUnavailable(deps, target(deps, job, store.route(job.id)), store.application(job.id)?.landing ?? null) === null)
+    .map((job) => job.id);
+  return { applying: jobs.filter((job) => job.state === "applying").map((job) => job.id), released };
+}
+
 export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent: string): Promise<NextApplication> {
   store.runningRunIn("applying");
   // Read before a job is claimed, so a profile without application_details refuses the call
@@ -183,7 +208,10 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
   }
 
   const held = store.heldApplication(agent);
-  if (held) return { ...(await handOut(store, deps, details, held, true, setAside)), deferred: deferred() };
+  if (held) {
+    const app = held.handoff?.mode === "refill" ? await takeSignIn(store, deps, held) : held;
+    return { ...(await handOut(store, deps, details, app, true, setAside)), deferred: deferred() };
+  }
 
   for (;;) {
     const other = store.otherApplication(agent);
@@ -194,14 +222,15 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
         retryAfterSeconds: 60,
       });
     }
-    const app = store.claimApplication(agent, (job) => {
-      const t = target(deps, job);
+    const claimed = store.claimApplication(agent, (job) => {
+      const t = target(deps, job, store.route(job.id));
       const reason = boardUnavailable(deps, t, store.application(job.id)?.landing ?? null);
       if (reason === null) return t;
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
       return null;
     });
-    if (!app) return none(applyingUpstreamWait(store));
+    if (!claimed) return none(applyingUpstreamWait(store));
+    const app = await takeSignIn(store, deps, claimed);
 
     let runbook = awaitsLanding(app) ? undefined : loadRunbook(deps.applying.runbooksDir, app.system);
     if (!runbook && !awaitsLanding(app)) {
@@ -239,6 +268,40 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       setAside.push({ id: app.jobId, state: "failed", reason });
     }
   }
+}
+
+/**
+ * A job Harsh gave back (Resolve or Done) whose blocker was a company portal's sign-in is
+ * the agent's: a refill would only put the sign-in page in front of him again, so it is
+ * applied to afresh. When the page names the job the agent starts there with its runbook
+ * and account tools; otherwise it follows the job's own apply URL and classifies again.
+ */
+async function takeSignIn(store: RunStore, deps: ApplyingDeps, app: Application): Promise<Application> {
+  const { handoff } = app;
+  if (!handoff || handoff.flag?.["kind"] !== "login" || app.submitClickedAt) return app;
+  const blocked = handoff.flag["url"];
+  const page = handoff.url ?? (typeof blocked === "string" ? blocked : app.applyUrl);
+  if (!(await agentSignsIn(signInContext(deps), page, null))) return app;
+  return store.transaction(() => {
+    if (handoff.mode === "refill") store.setHandoff(app.jobId, null);
+    if (namesPosting(page)) {
+      const system = findRunbook(deps.applying.runbooksDir, "", page)?.system ?? GENERIC;
+      store.switchApplication(app.jobId, system, page);
+      store.setLanding(app.jobId, {
+        status: "classified",
+        from: app.applyUrl,
+        kind: "runbook",
+        url: page,
+        detail: `handed back at a company portal's sign-in (${page}): the agent signs in with the ${system} runbook`,
+        steps: 0,
+      });
+    }
+    return store.application(app.jobId) ?? app;
+  });
+}
+
+function signInContext(deps: ApplyingDeps): SignInContext {
+  return { runbooksDir: deps.applying.runbooksDir, origins: deps.sites?.origins, hasAccount: deps.hasAccount };
 }
 
 async function handOut(
@@ -310,8 +373,16 @@ async function openTab(deps: ApplyingDeps, app: Application): Promise<NextApplic
  * job has any other (the employer's channel, or another board, comes first); with none,
  * the job's system is linkedin, and its posting's landing is classified on screen (#71).
  */
-function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: string } {
+export function target(deps: ApplyingDeps, job: Job, route?: Route): { system: string; applyUrl: string } {
   const config = deps.applying;
+  // The application page selection found (#108) comes first: it is where the job's apply
+  // buttons led. Its landing is still classified on screen when no runbook covers it.
+  if (route?.status === "found" && route.url) {
+    const runbook = findRunbook(config.runbooksDir, "", route.url);
+    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, route.url) };
+    const site = siteOfUrl(route.url, deps.sites?.origins);
+    return { system: site ?? "unknown", applyUrl: route.url };
+  }
   const sources = job.sources.filter((s) => !s.removed);
   const live = sources.length > 0 ? sources : job.sources;
   const onLinkedIn = (url: string): boolean => isLinkedInUrl(url, deps.sites?.origins);
@@ -346,6 +417,15 @@ function target(deps: ApplyingDeps, job: Job): { system: string; applyUrl: strin
  */
 function awaitsLanding(app: Application): boolean {
   return app.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(app.system);
+}
+
+/**
+ * Whether a job has to be followed to its application page before it is tailored (#108):
+ * its target is a job-board posting whose apply button decides where it is applied to.
+ */
+export function needsRoute(deps: ApplyingDeps, job: Job): boolean {
+  const t = target(deps, job);
+  return t.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(t.system);
 }
 
 /** The systems target() gives a job-board posting whose apply button has to be followed. */
@@ -450,10 +530,20 @@ export interface QuestionAnswer {
   match: AnswerMatch | null;
 }
 
+export interface ResolvedQuestions {
+  answers: QuestionAnswer[];
+  /** The questions the bank has no wording for: the agent writes these itself. */
+  write: string[];
+  /** Harsh's approved answers, when any question is left to write: reuse one that asks the same. */
+  bank: { id: string; questions: string[]; answer: string }[];
+}
+
 /**
- * Looks up every screening question the form shows. When any has no approved answer the
- * job is flagged for Harsh with those questions (an optional diversity question is
- * answered by rule and does not flag). Fill nothing when flagged is true.
+ * Looks up every screening question the form shows in the answer bank (an optional
+ * diversity question it does not cover is answered by rule). A question the bank has no
+ * wording for no longer flags the job (Harsh, 2026-11-24): it comes back in write, with
+ * the bank, and the agent writes its answer from Harsh's facts (source written), flagging
+ * the job itself only when a required question has nothing behind it.
  */
 export function resolveQuestions(
   store: RunStore,
@@ -461,27 +551,15 @@ export function resolveQuestions(
   agent: string,
   jobId: string,
   questions: { question: string; required: boolean }[],
-  url: string | null,
-): { answers: QuestionAnswer[]; flagged: boolean; state: "applying" | "needs-you" } {
+): ResolvedQuestions {
   held(store, agent, jobId);
   const bank = loadAnswers(deps.answers.answersPath);
   const answers = questions.map(({ question, required }): QuestionAnswer => {
     const found = lookupAnswer(bank, question, required);
     return { question, required, status: found.status, answer: found.answer, source: found.source, ref: found.ref, match: found.match };
   });
-  const unknown = answers.filter((a) => a.status === "unknown");
-  if (unknown.length === 0) return { answers, flagged: false, state: "applying" };
-  return store.transaction(() => {
-    held(store, agent, jobId);
-    flagInStore(store, deps, jobId, {
-      kind: "unknown-question",
-      detail: `no approved answer for: ${unknown.map((a) => `"${a.question}"`).join("; ")}`,
-      url,
-      screenshot: null,
-      questions: unknown.map((a) => a.question),
-    });
-    return { answers, flagged: true, state: "needs-you" as const };
-  });
+  const write = answers.filter((a) => a.status === "unknown").map((a) => a.question);
+  return { answers, write, bank: write.length === 0 ? [] : bank.map(({ id, questions, answer }) => ({ id, questions, answer })) };
 }
 
 export interface SubmitClearance {
@@ -572,7 +650,7 @@ export interface SubmissionInput {
 
 export interface SubmissionResult {
   state: "submitted";
-  by: "url" | "page-state";
+  by: "url" | "page-state" | "mail";
   proof: { folder: string; screenshot: string; page: string };
   tracker: { status: "written" | "dry-run" | "failed"; error: string | null };
 }
@@ -607,15 +685,25 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
       );
     }
     const success = isSuccess(runbook, page.url, page.html);
-    if (!success.success || success.by === null) {
-      throw new ApplyingError(
-        `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}); a thank-you text alone is not proof. If the submission did not go through, flag the job.`,
-      );
+    let by: "url" | "page-state" | "mail";
+    let mail: Awaited<ReturnType<NonNullable<ApplyingDeps["confirmationMail"]>>> = null;
+    if (success.success && success.by !== null) {
+      by = success.by;
+    } else {
+      // No confirmation page (a portal that lands on its candidate profile): the
+      // employer's confirmation mail since the Submit click is proof instead.
+      mail = deps.confirmationMail ? await deps.confirmationMail(input.jobId, new Date(app.submitClickedAt)) : null;
+      if (!mail) {
+        throw new ApplyingError(
+          `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}), and no confirmation mail from the employer has arrived in the dedicated mailbox since the Submit click; a thank-you text alone is not proof. Confirmation mail can take a few minutes: wait about two minutes and call record_submission again, up to about ten minutes after Submit. If the submission did not go through, or no mail comes, flag the job with kind error and what the page shows.`,
+        );
+      }
+      by = "mail";
     }
     const shot = await browser.callTool("browser_take_screenshot", { type: "png", fullPage: true }, { redact: false });
     const data = shot.images[0];
     if (shot.isError || !data) throw new ApplyingError("The browser gave no screenshot of the page.");
-    return finishSubmission(store, deps, input, run.id, page, decodePng(data), success.by);
+    return finishSubmission(store, deps, input, run.id, page, decodePng(data), by, mail);
   } catch (error) {
     if (error instanceof AccountsError) throw new ApplyingError(error.message);
     throw error;
@@ -629,7 +717,8 @@ function finishSubmission(
   runId: string,
   page: { url: string; html: string },
   png: Buffer,
-  by: "url" | "page-state",
+  by: "url" | "page-state" | "mail",
+  mail: { id: string; from: string; receivedAt: string; subject: string } | null = null,
 ): SubmissionResult {
   const folder = proofFolder(deps, runId, input.jobId);
   const screenshot = join(folder, "final.png");
@@ -640,7 +729,7 @@ function finishSubmission(
   const done = store.transaction(() => {
     held(store, input.agent, input.jobId);
     const submittedAt = deps.now().toISOString();
-    store.setSubmission(input.jobId, { url: page.url, by, folder, screenshot, page: html, at: submittedAt });
+    store.setSubmission(input.jobId, { url: page.url, by, folder, screenshot, page: html, at: submittedAt, ...(mail ? { mail } : {}) });
     store.moveJob(input.jobId, "submitted");
     return true;
   });
@@ -685,16 +774,62 @@ export interface FlagInput {
   /** A PNG screenshot of the blocking page, base64. */
   screenshot: string | null;
   questions?: string[];
+  /** The employer's own careers page searched for the job, for a Bundesagentur posting the agent could not get past. */
+  searched?: string | null;
+}
+
+/** The Bundesagentur's job pages, whose way to apply can sit behind its security check (Sicherheitsabfrage). */
+function onBundesagentur(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "arbeitsagentur.de" || host.endsWith(".arbeitsagentur.de");
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Flags the job the agent holds for Harsh: needs-you with the reason and the saved
  * progress. A CAPTCHA or login wall on a job board also stops that board for the night,
- * as report_site_warning would (on LinkedIn at its first one, #71).
+ * as report_site_warning would (on LinkedIn at its first one, #71). A company portal's
+ * sign-in is refused until the agent made the account there: that is the agent's job.
  */
-export function flagJob(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, flag: FlagInput): Application {
+export async function flagJob(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, flag: FlagInput): Promise<Application> {
   const app = held(store, agent, jobId);
+  if (flag.kind === "login") {
+    const pending = app.landing?.status === "pending";
+    if (await agentSignsIn(signInContext(deps), flag.url ?? app.applyUrl, pending ? null : app.system)) {
+      throw new ApplyingError(
+        `A company portal's sign-in is yours to do, not Harsh's: ${pending ? "call classify_landing on the sign-in page, then " : ""}` +
+          "get_account for the email, register with it, fill_password in each password field and get_verification for the mail. " +
+          "Flag kind login only when that account exists and still cannot get in (no mail, a phone code). " +
+          "When the portal has no registration with email and password at all, flag kind apply-by-hand and say what it offers.",
+      );
+    }
+  }
   let detail = flag.detail;
+  // A Bundesagentur posting the agent cannot get past (its security check, or contact
+  // details only) is flagged only after the employer's own careers site was searched for
+  // the same job: there the job usually has a form the agent can fill.
+  if ((flag.kind === "captcha" || flag.kind === "unknown-page") && onBundesagentur(flag.url ?? app.applyUrl)) {
+    const searched = flag.searched?.trim() ?? "";
+    if (!searched) {
+      throw new ApplyingError(
+        "Before flagging a Bundesagentur posting, search the employer's own careers site for the same job title (the employer's website, its careers or jobs page, or its ATS). " +
+          "Apply there when you find it; flag only when it is not there, with searched set to the careers page you searched.",
+      );
+    }
+    let host = "";
+    try {
+      host = new URL(searched).hostname;
+    } catch {
+      // Not a URL: refused below.
+    }
+    if (!host || onBundesagentur(searched) || siteOfUrl(searched, deps.sites?.origins) !== null) {
+      throw new ApplyingError(`searched must be the employer's own careers site (a URL), not ${searched}: a job board or the Bundesagentur does not count.`);
+    }
+    detail += `; searched ${searched}, the job is not there`;
+  }
   const site = flag.kind === "captcha" || flag.kind === "login" ? siteOfUrl(flag.url ?? app.applyUrl, deps.sites?.origins) : null;
   if (site !== null && deps.sites) {
     // Outside the store's transaction: the counters keep their own connection.
@@ -739,8 +874,9 @@ export function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, 
 
 /**
  * After a refill Harsh asked for (Resolve with the tab gone): the form is filled up to
- * the blocking page, so the job goes back to needs-you with its old flag, the tab is
- * marked as Harsh's and shows the your-turn banner. The agent stops touching the browser.
+ * the blocking page, so the job goes back to needs-you with its old flag and the tab
+ * shows the your-turn banner. When Harsh asked within the hour the tab is marked as his
+ * and the agent stops touching the browser; an older request leaves the tab unheld.
  */
 export async function handOver(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, url: string): Promise<Application> {
   const app = held(store, agent, jobId);
@@ -764,7 +900,15 @@ export async function handOver(store: RunStore, deps: ApplyingDeps, agent: strin
     store.moveJob(jobId, "needs-you", reason);
     store.setFlag(jobId, { ...flag, url, refilled: { at: deps.now().toISOString(), banner } });
     store.setHandoff(jobId, null);
-    return store.holdTab(jobId);
+    // A refill asked for over an hour ago finds nobody waiting (Harsh pressed Resolve and
+    // left): the tab waits with the banner, unheld, so the night goes on; Resolve takes
+    // it over when he is back.
+    const asked = Date.parse(app.handoff?.at ?? "");
+    const waiting = Number.isFinite(asked) && deps.now().getTime() - asked < HOLD_LAPSE_MS;
+    if (waiting) return store.holdTab(jobId);
+    const left = store.application(jobId);
+    if (!left) throw new ApplyingError(`Job ${jobId} has no application.`);
+    return left;
   });
   const run = store.runningRunIn("applying");
   const job = store.jobs(run.id).find((j) => j.id === jobId);

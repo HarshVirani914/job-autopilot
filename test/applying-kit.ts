@@ -167,6 +167,10 @@ export async function applyingRun(
     failedDrafts?: number;
     /** The last this many drafts get fit verdict fix-first, so the gate queues them for Harsh. */
     fixFirst?: number;
+    /** false: every draft records that the form takes no cover letter (cover_letter false). */
+    coverLetter?: boolean;
+    /** Plays the browser agent in phase selection, after select_jobs (#108: following board jobs to their forms). */
+    route?: (browser: AgentBrowser) => Promise<void>;
   },
 ): Promise<Setup & { browser: AgentBrowser }> {
   const { env, setup } = applyingEnv(t);
@@ -191,8 +195,9 @@ export async function applyingRun(
   await kit.ok("complete_phase", { phase: "discovery" });
   const failedDrafts = opts.failedDrafts ?? 0;
   await kit.ok("select_jobs", { limit: opts.jobs + failedDrafts });
+  await opts.route?.(browser);
   await kit.ok("complete_phase", { phase: "selection" });
-  for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter", i >= opts.jobs - (opts.fixFirst ?? 0) ? "fix-first" : "apply");
+  for (let i = 0; i < opts.jobs; i++) await draft(kit, "drafter", i >= opts.jobs - (opts.fixFirst ?? 0) ? "fix-first" : "apply", opts.coverLetter ?? true);
   // Drafts that fail: their application folder exists, the job ends failed (issue #29 retention).
   for (let i = 0; i < failedDrafts; i++) {
     const handed = (await kit.ok("next_job", { agent: "drafter" }))["job"] as { id: string } | null;
@@ -208,13 +213,14 @@ export async function applyingRun(
 }
 
 /** Drafts the next selected job as `agent` through the cv commands, to drafted; returns its id. */
-export async function draft(kit: DiscoveryKit, agent: string, verdict: "apply" | "fix-first" = "apply"): Promise<string> {
+export async function draft(kit: DiscoveryKit, agent: string, verdict: "apply" | "fix-first" = "apply", coverLetter = true): Promise<string> {
   const handed = (await kit.ok("next_job", { agent }))["job"] as { id: string } | null;
   assert.ok(handed, "a job was handed out");
   const id = handed.id;
   await kit.ok("record_job_posting", {
     agent,
     job_id: id,
+    ...(coverLetter ? {} : { cover_letter: false }),
     front_matter: {
       city: "Nuremberg",
       work_mode: "hybrid",

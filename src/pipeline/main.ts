@@ -75,6 +75,7 @@
 //   AUTOPILOT_REVIEW_URL are the links the message carries (default: no noVNC link, since
 //   Chrome runs on the Mac, and http://127.0.0.1:6090/). While Harsh holds a tab
 //   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
+// AUTOPILOT_KEEP_AWAKE=1 keeps the Mac awake while a run runs (src/pipeline/awake.ts).
 // On-demand start (#105): AUTOPILOT_ACTIVITY_FILE is touched by every request the local
 //   servers answer; with AUTOPILOT_IDLE_DOWN_MINUTES (or _SECONDS, for tests) the pipeline
 //   runs AUTOPILOT_IDLE_DOWN_COMMAND (scripts/autopilot.sh down) once the file is that old,
@@ -93,7 +94,7 @@ import { MailflareSource } from "../accounts/mailflare.ts";
 import { Vault } from "../accounts/vault.ts";
 
 import { defaultAnswersConfig } from "../answers/provenance.ts";
-import { boardGuard, noLocalFiles } from "../boards/guard.ts";
+import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
@@ -104,6 +105,7 @@ import { lisaFromEnv } from "../lisa/run.ts";
 import { watchIdleDown } from "./activity.ts";
 import { focusKeeperFromEnv } from "../accounts/focus.ts";
 import { browserGuard } from "../review/handoff.ts";
+import { watchAwake } from "./awake.ts";
 import { announceRunEnd, defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultSummaryDir, summariseRunEnds } from "../review/summary.ts";
@@ -149,6 +151,8 @@ if (idleDown > 0 && env["AUTOPILOT_ACTIVITY_FILE"] && env["AUTOPILOT_IDLE_DOWN_C
     checkMs: Math.min(60_000, Math.max(200, idleDown / 4)),
   });
 }
+// The launcher has the Mac kept awake until the run completes, whatever the hour.
+if (env["AUTOPILOT_KEEP_AWAKE"] === "1") watchAwake(store, Number(env["AUTOPILOT_KEEP_AWAKE_CHECK_MS"]) || undefined);
 // Every run that ends (finished or stopped, for any reason) leaves its summary file (#25).
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => lisa?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
@@ -157,6 +161,22 @@ const mailflareKey = env["MAILFLARE_MCP_KEY"];
 delete env["AUTOPILOT_VAULT_KEY"];
 delete env["MAILFLARE_MCP_KEY"];
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
+
+/** The review UI's ports: the one AUTOPILOT_REVIEW_URL names and, on-demand, the port it is bound to behind it. */
+function reviewPorts(e: Record<string, string | undefined>): number[] {
+  let front = 0;
+  try {
+    front = Number(new URL(e["AUTOPILOT_REVIEW_URL"] ?? "http://127.0.0.1:6090/").port || 80);
+  } catch {
+    front = 6090;
+  }
+  const bound = (e["AUTOPILOT_FRONT_PORTS"] ?? "")
+    .split(",")
+    .map((pair) => pair.trim().split(":").map(Number))
+    .filter((pair) => pair[1] === front)
+    .map((pair) => pair[0] as number);
+  return [front, ...bound];
+}
 const pipelineConfig = env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml";
 const origins = applyOrigins(env);
 const stagingDir = env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir;
@@ -164,7 +184,10 @@ const browser = upstream
   ? new BrowserProxy(
       upstream,
       () => vault.secrets(),
-      noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) })),
+      notTheReviewUi(
+        reviewPorts(env),
+        noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) })),
+      ),
       browserGuard(store),
       focusKeeperFromEnv(env),
     )
