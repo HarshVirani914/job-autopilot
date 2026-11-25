@@ -100,11 +100,17 @@ export function checkAcceptance(site: SiteRecord, pipeline: PipelineRecord, opti
     jobs.length === 0 ? "not in the run" : jobs.map((j) => `${j.state}${j.reason ? ` (${j.reason})` : ""}`).join("; ");
 
   // The run itself.
+  // A live run holds open while a job waits for the next night's window (a board's nightly
+  // cap is reached): that job is released and deferred, everything else is over.
+  const open = pipeline.jobs.filter((j) => j.state === "released");
+  const deferred = run !== null && run.status === "running" && run.phase === "applying" && open.length > 0 && pipeline.jobs.every((j) => ["released", "submitted", "needs-you", "skipped", "failed"].includes(j.state));
   add(
     "run",
     "The run finished",
-    run !== null && run.status === "finished",
-    run === null ? "no run in the pipeline state" : `run ${run.id}, ${run.dryRun ? "dry" : "live"}, ${run.status}, phase ${run.phase}`,
+    run !== null && (run.status === "finished" || deferred),
+    run === null
+      ? "no run in the pipeline state"
+      : `run ${run.id}, ${run.dryRun ? "dry" : "live"}, ${run.status}, phase ${run.phase}${deferred ? `; ${open.length} job(s) wait for the next window` : ""}`,
   );
 
   // Workday account and email verification.
