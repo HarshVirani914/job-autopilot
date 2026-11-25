@@ -455,17 +455,18 @@ function boardUnavailable(
   t: { system: string; applyUrl: string },
   landing: Landing | null,
 ): { site: Site; reason: string } | null {
-  // A landing on a board earlier tonight names the board, also for a company page that led there.
-  const landed = landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply" ? siteOfUrl(landing.url ?? "", deps.sites?.origins) : null;
-  // A posting whose apply button led off the board (an ATS or the company's own page) is
-  // applied to there: the board's stop and cap no longer touch it.
-  if (landed === null && landing?.status === "classified" && landing.url && siteOfUrl(landing.url, deps.sites?.origins) === null) return null;
-  const site = landed ?? boardOf(deps, t);
+  // One rule for which board holds a job: where it is applied to. Once its apply button was
+  // followed, the page it led to says (a board's own form or login page, or off the board:
+  // an ATS, the company's page, which no board's stop or cap touches); until then, the posting.
+  const followed = landing?.status === "classified" && landing.url ? siteOfUrl(landing.url, deps.sites?.origins) : undefined;
+  const site = followed !== undefined ? followed : boardOf(deps, t);
   if (site === null) return null;
+  // A landing on a board's own form counts against its cap, also for a company page that led there.
+  const landed = site !== null && (landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply");
   if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
   const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
   if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
-  const onBoardItself = site === "linkedin" || landed !== null;
+  const onBoardItself = site === "linkedin" || landed;
   if (onBoardItself && view.applications.remaining !== null && view.applications.remaining <= 0) {
     return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
   }
