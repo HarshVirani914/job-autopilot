@@ -11,17 +11,16 @@ scripts/autopilot.sh acceptance-check      # the table again, while its processe
 scripts/autopilot.sh acceptance-down       # stop the acceptance processes
 ```
 
-`acceptance` needs what `up` needs (Node 26, Google Chrome, Hermes, the Resumes
-repository, the apply skill, the Keychain secrets for LISA and the vault; not
-Mailflare's). It:
+`acceptance` needs what `up` needs (Node 26, Google Chrome, Hermes, the apply skill, the Keychain
+secrets for LISA and the vault; not Mailflare's), but no user data of yours: its inputs
+are the fictional user in `examples/user-data`. It:
 
 1. Stops any earlier acceptance processes (their names start with `acceptance-`; the
    real ones are never touched) and deletes `runs/acceptance/`.
-2. Makes a scratch copy of the Resumes folders in `runs/acceptance/resumes/`: `profile`,
-   `stories`, `library`, `config` and `cv` (its `node_modules` linked, since the cv
-   scripts find the repository from their own path), and `applications/` with only the
-   real `tracker.yml` and `TRACKER.md`. Tailoring, the tracker script and the review UI
-   write there; the real Resumes repository is never written.
+2. Copies the fictional user (`examples/user-data`: profile, stories, library, config,
+   documents rules, answers) into `runs/acceptance/data/`, with an empty tracker. Your own
+   data directory is never read, so the verdict does not depend on who runs it. Tailoring,
+   the tracker script and the review UI write into that copy.
 3. Starts the mock site (4319), the fake Mailflare (4320), Playwright MCP with a Chrome
    profile of its own (8941), the pipeline (8940, browser proxy 8942, LISA proxy 4110)
    and the review UI (6091), so it can run next to the real processes, and writes a Hermes
@@ -45,31 +44,50 @@ Logs are in `runs/services/acceptance-*.log`.
 | Discovery | collected set, search.yml sources, registry | the mock site's Greenhouse, Workday and Personio APIs only (no collected set, no registry companies, no Bundesagentur) |
 | Apply URLs and boards | real hosts | `AUTOPILOT_{SYSTEM}_BOARDS` and `AUTOPILOT_{SITE}_BOARDS` on `http://127.0.0.1:4319` |
 | Mail | Mailflare, `jobs@example.com` | the fake Mailflare (`127.0.0.1:4320`) over the mock site's mailbox, `autopilot@mailflare.mock`, a fixed key that is not a secret |
-| Resumes writes | `applications/`, `library/provisional.yml` | the scratch copy in `runs/acceptance/resumes/` |
-| Review UI writes | tracker, library, answers.yml | the scratch copies |
+| User data | the user's data directory | a fresh copy of `examples/user-data` in `runs/acceptance/data/` |
+| Writes (tailoring, tracker, review UI) | `applications/`, `library/provisional.yml`, answers.yml | that copy |
 | Run window | 22:00 to 07:00 | off |
 
 The pipeline starts through [`src/acceptance/pipeline.ts`](../src/acceptance/pipeline.ts),
-which derives its configs from the repository's own ([`src/acceptance/config.ts`](../src/acceptance/config.ts))
-into `runs/acceptance/config/`:
+which derives its configs from fixed inputs ([`src/acceptance/config.ts`](../src/acceptance/config.ts)):
+a frozen copy of the repository's search.yml (`src/acceptance/fixtures/search.yml`) and
+`examples/user-data/pipeline.yml`, never yours, into `runs/acceptance/config/`:
 
-- `search.yml`: The user's titles, scoring and filters, with the sources replaced by the
+- `search.yml`: The fixed titles, scoring and filters, with the sources replaced by the
   three mock boards, no Bundesagentur searches, "Computer Vision" and "Robotics" added as
   topics and "Computer Vision" dropped from the exclusions (so Workday 2002 and Personio
   3001 are selected), `batch_size` raised to the number of mock postings (so Greenhouse 1003,
   Personio 3001 and Workday 2001 and 2002 are never cut by rank; `early_select_score` is
-  the real one), a ten-year freshness window (the board postings carry fixed
+  the fixture's), a ten-year freshness window (the board postings carry fixed
   dates), and one search per job board (the mock boards list everything).
-- `pipeline.yml`: the run window off, the same caps (LinkedIn Easy Apply 5), pacing of 5
-  to 15 seconds, and the ATS account address on the fake Mailflare's mailbox.
+- `pipeline.yml`: the run window off, the example's caps except LinkedIn Easy Apply (2, the
+  scenario's cap), pacing of 5 to 15 seconds, and the ATS account address on the fake Mailflare's mailbox.
 - `companies.yml`: empty.
 
 The mock site lists every job-board posting, unlisted ones too, so the night meets the
-redirects (#68), the unknown-question Easy Apply (4004) and enough Easy Apply postings to
-use up the cap (4002, 4010 to 4014). Its job-board links to Greenhouse stay on the mock
-site. Profile, stories, library, config and cv are copies of the user's real ones, and
-documents/ is the real one: the run uses their real CV. answers.yml is their real one plus
-answers for the mock site's questions.
+redirects (#68), the XING login wall (5008), a question nothing answers (5007) and enough
+Easy Apply postings to use up the cap (4002, 4004, 4010 to 4014). Its job-board links to Greenhouse stay on the mock
+site. answers.yml is the example's plus answers for the mock site's questions; the one question
+no answer covers (5007's) is left out on purpose.
+
+## The scenario
+
+[`src/acceptance/scenario.ts`](../src/acceptance/scenario.ts) is the run's contract: every
+mock posting, the feature it covers and the one outcome it must reach (`submitted`,
+`needs-you:<flag kind>`, `skipped:closed`). [`src/acceptance/check-scenario.ts`](../src/acceptance/check-scenario.ts)
+asserts it in a live run, one `posting-…` criterion per posting, and
+`test/scenario.test.ts` fails when a mock posting has no entry or two.
+
+Two combinations depend on the order the agent takes jobs in, so they are group rules
+instead of per-job guesses:
+
+- `linkedin-cap`: exactly 2 of the Easy Apply postings are submitted, whichever they are;
+  the others wait for the next window.
+- `xing-stop`: an XING job may wait only because the login wall (5008) stopped the board;
+  the wall job itself must be handed over as `login`.
+
+A posting listed with `notChecked` is shown as skipped with its reason (4003, today). The
+README feature sections are not yet mapped to criteria (#110, still to do).
 
 The mock site and the fake Mailflare listen on 127.0.0.1 only and contact no other host.
 Chrome can reach the internet as in a real run, but every posting the run hands out,

@@ -79,7 +79,7 @@ export function mockKey(url: string): string | null {
   return null;
 }
 
-function keysOf(job: PipelineJob): string[] {
+export function keysOf(job: PipelineJob): string[] {
   return [job.applyUrl, ...job.sourceUrls].flatMap((u) => (u === null ? [] : [mockKey(u)])).filter((k): k is string => k !== null);
 }
 

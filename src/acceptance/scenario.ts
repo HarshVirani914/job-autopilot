@@ -1,0 +1,89 @@
+// The acceptance run's contract (issue #110): every mock posting, the feature it covers and
+// the ONE outcome it must reach however the agent orders the night. The mock site builds
+// its postings elsewhere (src/mock-site/*); test/scenario.test.ts fails when a posting has
+// no entry here, or two, and src/acceptance/check-scenario.ts asserts the entries against
+// what the pipeline stored.
+//
+// An outcome is one of:
+//   submitted               the application was sent (live runs; a dry run stops at Submit)
+//   needs-you:<flag kind>   handed to the user with that flag kind (src/applying/apply.ts)
+//   skipped:closed          the open check found the posting closed
+//   deferred:<reason>       released and waiting for the next window; the reason names the group rule
+//
+// Two things in the mock site depend on the order the agent takes jobs in. They are not
+// left to chance: a member of a group may reach the group's alternative outcome instead of
+// its own, and the group's rule says when that is allowed and what must hold overall.
+
+export type Outcome = "submitted" | "skipped:closed" | `needs-you:${string}` | `deferred:${string}`;
+
+export type GroupId = "linkedin-cap" | "xing-stop";
+
+export interface ScenarioPosting {
+  /** `{flow}:{job}`, the key src/acceptance/check.ts `mockKey` reads from an apply URL. */
+  key: string;
+  /** The feature (README section) this posting exercises, in a few words. */
+  feature: string;
+  /** The one outcome it must reach. */
+  expect?: Outcome;
+  /** The posting is another route to the job `key` names, so it must reach that job's outcome. */
+  sameJobAs?: string;
+  /** The posting may reach the group's alternative outcome instead of `expect`. */
+  group?: GroupId;
+  /** Not asserted, with the reason. */
+  notChecked?: string;
+}
+
+/** LinkedIn Easy Apply applications allowed in one acceptance night (the real cap is 5). */
+export const ACCEPTANCE_LINKEDIN_CAP = 2;
+
+export const GROUPS: Record<GroupId, { alt: Outcome; rule: string }> = {
+  "linkedin-cap": {
+    alt: "deferred:cap",
+    rule: `exactly ${ACCEPTANCE_LINKEDIN_CAP} of the Easy Apply postings are submitted; every other one waits for the next window`,
+  },
+  "xing-stop": {
+    alt: "deferred:board-stop",
+    rule: "an XING job may wait for the next window only because the login wall (xing:5008) stopped the board; the wall job itself is handed over as login",
+  },
+};
+
+export const SCENARIO: readonly ScenarioPosting[] = [
+  // ATS flows, found through the Greenhouse, Workday and Personio APIs.
+  { key: "greenhouse:1001", feature: "Greenhouse form: upload order, screening answers, written source", expect: "submitted" },
+  { key: "greenhouse:1002", feature: "Open check: a closed posting is skipped", expect: "skipped:closed" },
+  { key: "greenhouse:1003", feature: "Fake CAPTCHA is flagged, never solved", expect: "needs-you:captcha" },
+  { key: "workday:2001", feature: "Workday: account, verification mail, uploads before filling, application questions", expect: "submitted" },
+  { key: "workday:2002", feature: "Endless questions hit the step cap", expect: "needs-you:step-cap" },
+  { key: "personio:3001", feature: "Personio form behind a fake CAPTCHA", expect: "needs-you:captcha" },
+
+  // LinkedIn: company links and Easy Apply under the nightly cap.
+  { key: "linkedin:4001", feature: "A LinkedIn posting whose company page is the Greenhouse form", sameJobAs: "greenhouse:1001" },
+  { key: "linkedin:4002", feature: "Easy Apply with a cover letter and a bank answer", expect: "submitted", group: "linkedin-cap" },
+  {
+    key: "linkedin:4003",
+    feature: "A company page whose only way to apply is LinkedIn's Easy Apply",
+    notChecked:
+      "its apply link leads to 4002's own Easy Apply form, so which of the two jobs sends it depends on the order; the mock site needs an Easy Apply form for 4003 itself",
+  },
+  { key: "linkedin:4004", feature: "Easy Apply with a screening question the bank covers", expect: "submitted", group: "linkedin-cap" },
+  ...[4010, 4011, 4012, 4013, 4014].map(
+    (id): ScenarioPosting => ({ key: `linkedin:${id}`, feature: "Easy Apply used to reach the nightly cap", expect: "submitted", group: "linkedin-cap" }),
+  ),
+
+  // XING: the board's own form, redirects (#68), and the login wall that stops the board.
+  { key: "board:5001", feature: "XING's own application form", expect: "submitted", group: "xing-stop" },
+  { key: "board:5002", feature: "XING's own application form", expect: "submitted", group: "xing-stop" },
+  { key: "board:5003", feature: "A XING posting whose apply button is the company's Greenhouse form (fake CAPTCHA)", sameJobAs: "greenhouse:1003" },
+  { key: "board:5004", feature: "A XING redirect to the Greenhouse form", sameJobAs: "greenhouse:1001" },
+  { key: "board:5005", feature: "A XING redirect to the Personio form", sameJobAs: "personio:3001" },
+  { key: "board:5006", feature: "A XING redirect to a careers page that asks for an email application", expect: "needs-you:apply-by-hand", group: "xing-stop" },
+  { key: "board:5007", feature: "A required question nothing in the user's facts answers is flagged, never invented", expect: "needs-you:unknown-question", group: "xing-stop" },
+  { key: "board:5008", feature: "The board's login wall stops the board for the night", expect: "needs-you:login" },
+];
+
+/** The posting a key resolves to after `sameJobAs`, with its outcome. */
+export function expectedOutcome(key: string): Outcome | undefined {
+  const posting = SCENARIO.find((p) => p.key === key);
+  if (posting === undefined) return undefined;
+  return posting.sameJobAs !== undefined ? expectedOutcome(posting.sameJobAs) : posting.expect;
+}

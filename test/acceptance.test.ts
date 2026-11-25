@@ -14,6 +14,7 @@ import { parse } from "yaml";
 
 import { checkAcceptance, mockKey, readPipeline, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
 import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
+import { ACCEPTANCE_LINKEDIN_CAP } from "../src/acceptance/scenario.ts";
 import { loadAnswers } from "../src/answers/bank.ts";
 import { MailflareSource } from "../src/accounts/mailflare.ts";
 import { titlePasses } from "../src/discovery/filters.ts";
@@ -88,8 +89,9 @@ describe("the mock site's discovery APIs", () => {
 });
 
 describe("acceptance configs", () => {
-  test("derived from the real search.yml and pipeline.yml: mock boards only, every mock title passes, no run window", () => {
-    const paths = writeAcceptanceConfigs(join(scratch, "config"), { search: join(ROOT, "search.yml"), pipeline: join(ROOT, "pipeline.yml") });
+  test("derived from the fixed inputs, never the user's: mock boards only, every mock title passes, no run window", () => {
+    const fixedSearch = join(ROOT, "src/acceptance/fixtures/search.yml");
+    const paths = writeAcceptanceConfigs(join(scratch, "config"), { search: fixedSearch, pipeline: join(ROOT, "examples/user-data/pipeline.yml") });
     const search = loadSearch(paths.search);
     assert.deepEqual(search.sources, DISCOVERY_SOURCES.map((s) => ({ ...s })));
     assert.deepEqual(search.bundesagenturSearches, []);
@@ -102,12 +104,13 @@ describe("acceptance configs", () => {
     assert.ok(search.freshnessDays >= 3650);
     const everyPosting = Object.values(DISCOVERY_POSTINGS).flat().length + BOARD_POSTINGS.linkedin.length + BOARD_POSTINGS.xing.length;
     assert.ok(search.batchSize >= everyPosting, "the selection takes every mock posting, so no criterion's posting is cut by rank");
-    assert.equal(search.earlySelectScore, loadSearch(join(ROOT, "search.yml")).earlySelectScore, "early_select_score keeps its real value");
+    assert.equal(search.earlySelectScore, loadSearch(fixedSearch).earlySelectScore, "early_select_score keeps the fixed input's value");
 
     const pipeline = loadPipelineConfig(paths.pipeline);
     assert.equal(pipeline.runWindow.enabled, false);
     assert.equal(pipeline.accounts.address, ACCEPTANCE_MAILBOX);
-    assert.equal(pipeline.caps.linkedin.apply, 5, "the real caps stay");
+    assert.equal(pipeline.caps.linkedin.apply, ACCEPTANCE_LINKEDIN_CAP, "the scenario's Easy Apply cap");
+    assert.equal(pipeline.caps.xing.apply, 5, "the other caps stay as the example has them");
     assert.deepEqual(parse(readFileSync(paths.companies, "utf8")), { companies: [] });
     const boards = (parse(readFileSync(paths.search, "utf8")) as { job_boards: { keywords: string[] } }).job_boards;
     assert.equal(boards.keywords.length, 1, "one search per board: the mock boards list everything");
@@ -330,7 +333,7 @@ describe("the acceptance answers", () => {
       const script = readFileSync(join(ROOT, "scripts/autopilot.sh"), "utf8");
       const start = script.indexOf("acceptance_scratch() {");
       const end = script.indexOf("\n}\n", start) + 3;
-      const result = spawnSync("bash", ["-c", `${script.slice(start, end)}\ndata="$1"; acceptance_scratch "$2"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch")], { encoding: "utf8" });
+      const result = spawnSync("bash", ["-c", `${script.slice(start, end)}\nacceptance_scratch "$2" "$1"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch")], { encoding: "utf8" });
       assert.equal(result.status, 0, result.stderr);
       assert.doesNotThrow(() => loadAnswers(join(dir, "scratch/answers.yml")));
     } finally {

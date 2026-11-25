@@ -46,6 +46,13 @@ export interface BoardPosting {
 /** The screening question on XING's own forms that the test answer bank answers. */
 export const BOARD_FORM_QUESTION = "Are you legally authorized to work in Germany?";
 
+/**
+ * A required XING question no fact of the acceptance user answers (the fictional profile has
+ * no driving licence of any class), so the written-answers rule must flag the job instead of
+ * writing an answer.
+ */
+export const XING_UNANSWERABLE_QUESTION = "Besitzen Sie einen Gabelstaplerschein (Klasse 6)?";
+
 /** A screening question in LinkedIn's Easy Apply that the test answer bank does not cover (issue #71). */
 export const EASY_APPLY_UNKNOWN_QUESTION = "How many years of work experience do you have with LangChain?";
 
@@ -182,7 +189,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       location: "Hamburg, Germany",
       postedAt: "2026-11-12",
       description: DESCRIPTION,
-      apply: { kind: "board", questions: [BOARD_FORM_QUESTION, "Warum möchtest du ausgerechnet bei Nordlicht arbeiten?"] },
+      apply: { kind: "board", questions: [BOARD_FORM_QUESTION, XING_UNANSWERABLE_QUESTION] },
       unlisted: true,
     },
     {

@@ -377,10 +377,11 @@ start_browser() {
 # Paths both the pipeline and the review UI read, for this stack.
 export_paths() {
   unset AUTOPILOT_RESUMES
-  # The documents and their rules are only read, so both stacks use the real ones.
+  # The acceptance stack's data folder is its own copy of the example user (#110), documents
+  # and their rules included; the real stack's is the user's.
   export AUTOPILOT_DATA="$stack_data" \
-    AUTOPILOT_DOCUMENTS_CONFIG="$data/documents.yml" \
-    AUTOPILOT_DOCUMENTS="$data/documents" \
+    AUTOPILOT_DOCUMENTS_CONFIG="$stack_data/documents.yml" \
+    AUTOPILOT_DOCUMENTS="$stack_data/documents" \
     AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
     AUTOPILOT_TRACKER="$stack_data/applications/tracker.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
@@ -739,21 +740,24 @@ cmd_status() {
   cmd_on_demand status
 }
 
-# A scratch copy of the user data folders tailoring and the tracker read and write, so
-# the real ones are never touched (#73).
+# The acceptance run's inputs (#73, #110): a fresh copy of the fictional user in
+# examples/user-data, never the real user's data, so the verdict does not depend on who
+# runs it. Arguments: the scratch folder, then the inputs folder (default: the example).
 acceptance_scratch() {
-  local scratch="$1" dir
+  local scratch="$1" inputs="${2:-$root/examples/user-data}" dir
   rm -rf "$scratch"
   mkdir -p "$scratch/data/applications" "$scratch/config"
-  for dir in profile stories library config; do cp -R "$data/$dir" "$scratch/data/$dir"; done
-  if [ -f "$data/applications/tracker.yml" ]; then cp "$data/applications/tracker.yml" "$scratch/data/applications/tracker.yml"
-  else printf '[]\n' >"$scratch/data/applications/tracker.yml"; fi
-  if [ -f "$data/applications/TRACKER.md" ]; then cp "$data/applications/TRACKER.md" "$scratch/data/applications/TRACKER.md"; fi
-  # The user's answers plus answers for the mock site's questions. One of its questions
-  # ("Warum möchtest du ausgerechnet bei Nordlicht arbeiten?") stays unanswered on
-  # purpose: it exercises the unknown-question flag. Workday 2002's endless questions are
-  # answered for every page up to its step cap (15), so it hits the cap, not a question.
-  if [ -f "$data/answers.yml" ]; then cp "$data/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
+  for dir in profile stories library config documents; do
+    if [ -d "$inputs/$dir" ]; then cp -R "$inputs/$dir" "$scratch/data/$dir"; else mkdir -p "$scratch/data/$dir"; fi
+  done
+  cp "$inputs/documents.yml" "$scratch/data/documents.yml"
+  printf '[]\n' >"$scratch/data/applications/tracker.yml"
+  # The example's answers plus answers for the mock site's questions. One of its questions
+  # (XING_UNANSWERABLE_QUESTION in src/mock-site/boards.ts) stays unanswered on purpose:
+  # no fact of the fictional user answers it, so the job must be flagged. Workday 2002's
+  # endless questions are answered for every page up to its step cap (15), so it hits the
+  # cap, not a question.
+  cp "$inputs/answers.yml" "$scratch/answers.yml"
   cat >>"$scratch/answers.yml" <<'ANSWERS'
   # Acceptance only: answers for the mock application site, never the user's.
   - id: acc-work-authorization
@@ -810,7 +814,6 @@ cmd_acceptance() {
     esac
   done
   check_tools
-  check_data
   set_stack acceptance
   read_secrets job-autopilot.mailflare job-autopilot.imap
   # A fresh acceptance stack every time: its own processes, state and Chrome profile.
