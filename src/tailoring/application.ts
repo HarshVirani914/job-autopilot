@@ -29,6 +29,7 @@ export const JD_ENUMS = {
   german: ["none", "A2", "B1", "B2", "C1", "C2", "fluent", "native", "unknown"],
   english: ["none", "B1", "B2", "C1", "C2", "fluent", "native", "unknown"],
   language: ["en", "de"],
+  internshipKind: ["mandatory", "voluntary", "either", "unknown"],
 } as const;
 
 /** What the agent reads from the posting (apply skill, Step 2). */
@@ -41,6 +42,7 @@ export interface ParsedPosting {
   city: string;
   work_mode: (typeof JD_ENUMS.workMode)[number];
   role_type: (typeof JD_ENUMS.roleType)[number];
+  internship_kind?: (typeof JD_ENUMS.internshipKind)[number] | undefined;
   hours_per_week: number | null;
   start: string | null;
   duration_months: number | null;
@@ -110,6 +112,7 @@ export function frontMatterFor(posting: Posting, parsed: ParsedPosting, intake: 
     city: parsed.city,
     work_mode: parsed.work_mode,
     role_type: parsed.role_type,
+    ...(parsed.internship_kind !== undefined && { internship_kind: parsed.internship_kind }),
     hours_per_week: parsed.hours_per_week,
     start: parsed.start,
     duration_months: parsed.duration_months,

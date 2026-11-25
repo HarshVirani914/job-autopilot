@@ -15,6 +15,7 @@ The file names `documents.yml` expects:
 | `enrollment-certificate.pdf` | The current enrollment certificate (Immatrikulationsbescheinigung), sent for Werkstudent and internship roles |
 | `deans-list-certificate.pdf` | The dean's list certificate |
 | `techstaunch-experience-letter.pdf` | The TechStaunch experience letter |
+| `school-leaving-certificate.pdf` | The Schulzeugnis: the GSEB Higher Secondary (12th) certificate and its marksheet, merged |
 
 Each is one file for every application, whatever the posting's language: it is either
 bilingual (German and English in the same document) or English only. Only the upload

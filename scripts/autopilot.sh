@@ -18,8 +18,8 @@
 #       or more hours old) and read the sources it skipped or could not read here; when it
 #       is missing or more than 12 hours old, read every public board here instead.
 #       --no-fetch skips both. Then start the pipeline, the browser and the review UI,
-#       write the Hermes profile, and keep the Mac awake until the end of the run window
-#       (07:00 unless --until says otherwise).
+#       write the Hermes profile, and keep the Mac awake until 07:00 (or --until) and,
+#       whatever the hour, for as long as a run runs.
 #   scripts/autopilot.sh run live|dry
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
 #       to runs/services/hermes.log. Or start it from Hermes.app in the job-autopilot profile.
@@ -27,8 +27,19 @@
 #       every agent tool and browser call is refused until the run is resumed.
 #   scripts/autopilot.sh vault     Print the vault's accounts (site, email, password),
 #       decrypted with the Keychain key; the review UI never shows passwords.
+#   scripts/autopilot.sh vault set-default [--email E] | set SITE [--email E] | list
+#       Your fixed password for every new portal account, or one site's own password (an
+#       account you made by hand), typed without echo; list names sites, never passwords.
 #   scripts/autopilot.sh down      Stop every process (state is kept) and let the Mac sleep.
 #   scripts/autopilot.sh status    Which processes run, and whether the Mac is kept awake.
+#   scripts/autopilot.sh on-demand install|uninstall|status
+#       On-demand start (#105): launchd holds the ports (8930, 8932, 4100, 6090) and the
+#       first connection to one, a Hermes.app chat in the job-autopilot profile or the
+#       review UI, starts the stack (`up --on-demand`); it stops itself after
+#       AUTOPILOT_IDLE_DOWN_MINUTES (default 60) with no request, no run running and no
+#       Hermes. Nothing of ours runs while it is down. The services then listen 10000
+#       ports higher, behind launchd. `down` stops them until the next connection;
+#       uninstall removes the launchd jobs.
 #   scripts/autopilot.sh acceptance [--live]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
@@ -61,7 +72,7 @@ MAILFLARE_URL="${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,45p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,52p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
@@ -85,7 +96,13 @@ read_secrets() {
   done
   unset value
   # Not a Keychain secret: a fresh random token for every `up`, so nothing real is reused.
-  AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  # With the on-demand start the token is kept in a file (0600) instead: Hermes.app reads
+  # the profile when a chat opens, before the stack it starts is up.
+  if [ -n "$prefix" ] || ! on_demand_installed; then
+    AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+  else
+    AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file" 2>/dev/null || true)"
+  fi
   [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
@@ -185,13 +202,126 @@ set_stack() {
     state="$runs"; stack_resumes="$resumes"
     p_pipeline=8930; p_browser=8931; p_proxy=8932; p_lisa=4100; p_review=6090
   fi
+  # The ports Hermes, the notifications and the browser use (f_*); with the on-demand
+  # start launchd holds them and the services listen 10000 higher (p_*).
+  f_pipeline=$p_pipeline; f_proxy=$p_proxy; f_lisa=$p_lisa; f_review=$p_review
+  front_ports=""
+  if [ -z "$prefix" ] && on_demand_installed; then
+    p_pipeline=$((f_pipeline + 10000)); p_proxy=$((f_proxy + 10000)); p_lisa=$((f_lisa + 10000)); p_review=$((f_review + 10000))
+    front_ports="$p_pipeline:$f_pipeline,$p_proxy:$f_proxy,$p_lisa:$f_lisa,$p_review:$f_review"
+  fi
 }
 
+# --- On-demand start (#105) ----------------------------------------------------------
+
+launch_agents="${AUTOPILOT_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
+launchctl_cmd="${AUTOPILOT_LAUNCHCTL:-launchctl}"
+token_file="$services/pipeline.token"
+# launchd job name and the port it holds.
+ON_DEMAND_JOBS=("pipeline:8930" "browser-proxy:8932" "lisa:4100" "review:6090")
+
+on_demand_installed() { [ -f "$launch_agents/dev.job-autopilot.pipeline.plist" ]; }
+
+# The PATH launchd gives the relay: the folders of the tools the stack runs, then the system's.
+on_demand_path() {
+  local tool dir path=""
+  for tool in node hermes terminal-notifier caffeinate; do
+    dir="$(dirname "$(command -v "$tool" 2>/dev/null || echo /usr/bin/true)")"
+    case ":$path:" in *":$dir:"*) ;; *) path="${path:+$path:}$dir" ;; esac
+  done
+  echo "$path:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+}
+
+on_demand_plist() {
+  local label="$1" front="$2" back="$3"
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$root/scripts/on-demand-relay.sh</string><string>$back</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$(on_demand_path)</string><key>HOME</key><string>$HOME</string></dict>
+  <key>inetdCompatibility</key><dict><key>Wait</key><false/></dict>
+  <key>Sockets</key>
+  <dict><key>Listener</key><dict>
+    <key>SockNodeName</key><string>127.0.0.1</string>
+    <key>SockServiceName</key><string>$front</string>
+  </dict></dict>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardErrorPath</key><string>$services/on-demand-relay.log</string>
+</dict>
+</plist>
+PLIST
+}
+
+cmd_on_demand() {
+  local action="${1:-}" entry name front label
+  case "$action" in
+    install)
+      check_tools
+      check_resumes
+      set_stack
+      for name in pipeline browser review; do
+        if svc_pid "$name" >/dev/null; then die "the stack is running: scripts/autopilot.sh down first"; fi
+      done
+      mkdir -p "$services" "$launch_agents"
+      if [ ! -s "$token_file" ]; then
+        (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$token_file")
+      fi
+      chmod 600 "$token_file"
+      for entry in "${ON_DEMAND_JOBS[@]}"; do
+        name="${entry%%:*}"; front="${entry#*:}"; label="dev.job-autopilot.$name"
+        "$launchctl_cmd" bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
+        on_demand_plist "$label" "$front" "$((front + 10000))" >"$launch_agents/$label.plist"
+        "$launchctl_cmd" bootstrap "gui/$(id -u)" "$launch_agents/$label.plist" || die "launchctl could not load $label"
+      done
+      set_stack
+      AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file")"
+      install_profile
+      unset AUTOPILOT_PIPELINE_TOKEN
+      echo "On-demand start installed. Open a chat in Hermes.app (profile job-autopilot), or the"
+      echo "review UI at http://127.0.0.1:$f_review/, and the stack starts by itself (a few seconds);"
+      echo "it stops itself after ${AUTOPILOT_IDLE_DOWN_MINUTES:-60} idle minutes."
+      ;;
+    uninstall)
+      set_stack
+      for entry in "${ON_DEMAND_JOBS[@]}"; do
+        label="dev.job-autopilot.${entry%%:*}"
+        "$launchctl_cmd" bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
+        rm -f "${launch_agents:?}/${label:?}.plist"
+      done
+      stop_stack
+      let_sleep
+      rm -f "${token_file:?}"
+      echo "On-demand start removed; start the stack with scripts/autopilot.sh up again."
+      ;;
+    status)
+      if on_demand_installed; then echo "On-demand start installed (launchd jobs dev.job-autopilot.*)."
+      else echo "On-demand start not installed."; fi
+      ;;
+    *) usage ;;
+  esac
+}
+
+# No page snapshot goes to disk (it would hold the vault's passwords): --snapshot-mode none,
+# and the browser proxy takes the snapshots, which then come back inline. Console messages
+# are logged to files, so only errors. No WebMCP: a page would add tools and text of its own
+# ahead of its snapshot. The config file makes selectors match visible elements only. An action gets 10 s and a second to settle, as portals are slow.
 start_browser() {
   start_svc "${prefix}browser" "$state/staging" node "$playwright_mcp" \
     --browser chrome \
     --user-data-dir "$state/browser-profile" \
     --output-dir "$state/browser-output" \
+    --config "$root/scripts/playwright-mcp.json" \
+    --snapshot-mode none \
+    --codegen none \
+    --console-level error \
+    --no-webmcp \
+    --timeout-action 10000 \
+    --timeout-settle 1000 \
     --shared-browser-context \
     --ignore-roots \
     --host 127.0.0.1 --port "$p_browser" \
@@ -224,12 +354,21 @@ start_pipeline() {
       AUTOPILOT_LISA_PROXY="127.0.0.1:$p_lisa" \
       AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
       AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
-      AUTOPILOT_REVIEW_URL="http://127.0.0.1:$p_review/" \
+      AUTOPILOT_REVIEW_URL="http://127.0.0.1:$f_review/" \
+      AUTOPILOT_FRONT_PORTS="$front_ports" \
       AUTOPILOT_LOGS="$state/logs" \
       AUTOPILOT_STAGING="$state/staging" \
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_NOTIFY=mac \
+      AUTOPILOT_KEEP_FOCUS=1 \
+      AUTOPILOT_KEEP_AWAKE=1 \
       MAILFLARE_MCP_URL="$MAILFLARE_URL"
+    if [ -n "$front_ports" ]; then
+      export AUTOPILOT_ACTIVITY_FILE="$services/activity" \
+        AUTOPILOT_IDLE_DOWN_MINUTES="${AUTOPILOT_IDLE_DOWN_MINUTES:-60}" \
+        AUTOPILOT_IDLE_DOWN_COMMAND="'$root/scripts/autopilot.sh' down >>'$services/on-demand.log' 2>&1" \
+        AUTOPILOT_HERMES_PID_FILES="$services/hermes.pid"
+    fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}pipeline" "$root" node "$entry"
   )
@@ -243,7 +382,11 @@ start_review() {
     export AUTOPILOT_REVIEW_LISTEN="127.0.0.1:$p_review" \
       AUTOPILOT_HERMES_PROFILE="$profile" \
       AUTOPILOT_HERMES_NAME="${prefix}hermes" \
-      AUTOPILOT_SERVICES_DIR="$services"
+      AUTOPILOT_SERVICES_DIR="$services" \
+      AUTOPILOT_AUTO_APPLY=1 \
+      AUTOPILOT_VAULT="$state/vault.age" \
+      AUTOPILOT_VAULT_KEYCHAIN=1
+    if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
   )
@@ -267,11 +410,11 @@ install_profile() {
   copy_skills
   (
     export AUTOPILOT_PIPELINE_TOKEN
-    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$p_pipeline/mcp" \
-      PLAYWRIGHT_MCP_URL="http://127.0.0.1:$p_proxy/mcp" \
-      AUTOPILOT_BROWSER_PROXY="127.0.0.1:$p_proxy" \
+    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
+      PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+      AUTOPILOT_BROWSER_PROXY="127.0.0.1:$f_proxy" \
       AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
-      AUTOPILOT_LISA_PROXY="127.0.0.1:$p_lisa" \
+      AUTOPILOT_LISA_PROXY="127.0.0.1:$f_lisa" \
       AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
       AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
       AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run" \
@@ -322,7 +465,7 @@ keep_awake() {
   mkdir -p "$runs"
   nohup caffeinate -i -m -s -t "$secs" >/dev/null 2>&1 &
   echo "$!" >"$runs/caffeinate.pid"
-  echo "Keeping the Mac awake until $1 ($((secs / 60)) minutes; plug it in, -s only holds on AC power)."
+  echo "Keeping the Mac awake until $1 ($((secs / 60)) minutes) and past it until the run completes; plug it in, -s only holds on AC power."
 }
 
 # The set GitHub Actions collected, or, when there is none fresh, one collected here with
@@ -355,11 +498,13 @@ refresh_collection() {
 # --- Commands --------------------------------------------------------------------------
 
 cmd_up() {
-  local until="07:00" fetch=1
+  local until="07:00" fetch=1 on_demand=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --until) until="${2:?--until needs HH:MM}"; shift 2 ;;
       --no-fetch) fetch=0; shift ;;
+      # The relay's start (#105): no fetch, and nothing to do when the stack already runs.
+      --on-demand) on_demand=1; fetch=0; shift ;;
       *) usage ;;
     esac
   done
@@ -367,11 +512,21 @@ cmd_up() {
   check_tools
   check_resumes
   set_stack
-  local name
+  local name running=0
   for name in pipeline browser review; do
-    if svc_pid "$name" >/dev/null; then die "$name is already running (scripts/autopilot.sh down first)"; fi
+    if svc_pid "$name" >/dev/null; then running=$((running + 1)); fi
   done
+  if [ "$on_demand" = 1 ]; then
+    on_demand_installed || die "--on-demand is for the launchd relay: scripts/autopilot.sh on-demand install"
+    [ "$running" = 3 ] && return 0
+    # Part of the stack died: start it whole.
+    if [ "$running" -gt 0 ]; then stop_stack; fi
+    echo "$(date '+%Y-%m-%d %H:%M:%S') on-demand start"
+  elif [ "$running" -gt 0 ]; then
+    die "the stack is already running (scripts/autopilot.sh down first)"
+  fi
   read_secrets
+  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in $token_file: scripts/autopilot.sh on-demand install again"
 
   if [ "$fetch" = 1 ]; then refresh_collection; fi
 
@@ -381,14 +536,16 @@ cmd_up() {
   wait_up pipeline "http://127.0.0.1:$p_pipeline/mcp"
   start_review
   wait_up review "http://127.0.0.1:$p_review/"
-  install_profile
+  # An on-demand start leaves the profile alone (a Hermes chat is already using it), but
+  # still refreshes the skill copies, so edits to the run skill arrive with the next run.
+  if [ "$on_demand" = 0 ]; then install_profile; else copy_skills; fi
   forget_secrets
 
   keep_awake "$until"
   cat <<EOF
 Running (logs in runs/services).
   Start the run: scripts/autopilot.sh run live   (or in Hermes.app, profile job-autopilot)
-  Review (needs-you queue, Stop): http://127.0.0.1:$p_review/
+  Review (needs-you queue, Stop): http://127.0.0.1:$f_review/
   Browser: the Chrome window Playwright opened on this Mac.
 EOF
 }
@@ -412,12 +569,33 @@ cmd_stop() {
 
 # The key goes to age through a file descriptor, never argv; the entries go to this terminal only.
 cmd_vault() {
+  case "${1:-}" in
+    set-default|set|list) cmd_vault_edit "$@"; return ;;
+    "") ;;
+    *) usage ;;
+  esac
   command -v age >/dev/null 2>&1 || die "age is not installed (brew install age)."
   [ -f "$runs/vault.age" ] || die "no vault at $runs/vault.age yet"
   local key
   key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
     die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
   age -d -i <(printf '%s\n' "$key") "$runs/vault.age"
+}
+
+# Harsh's passwords into the vault: read twice without echo, handed to node on stdin and
+# the key in its environment, never in argv.
+cmd_vault_edit() {
+  local key pw pw2
+  key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
+    die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
+  if [ "$1" != list ]; then
+    [ "$1" = set ] && { [ -n "${2:-}" ] || die "vault set needs the site, for example: vault set career55.sapsf.eu"; }
+    read -rs -p "Password: " pw; echo >&2
+    read -rs -p "Again: " pw2; echo >&2
+    [ "$pw" = "$pw2" ] || die "the passwords differ; nothing changed."
+  fi
+  (cd "$root" && printf '%s\n' "${pw:-}" | AUTOPILOT_VAULT="$runs/vault.age" AUTOPILOT_VAULT_KEY="$key" AUTOPILOT_PIPELINE="$root/pipeline.yml" \
+    node src/accounts/vault-cli.ts "$@")
 }
 
 cmd_down() {
@@ -433,7 +611,10 @@ cmd_status() {
     if pid="$(svc_pid "$name")"; then echo "  running  $name (pid $pid)"
     elif [ -f "$services/$name.pid" ]; then echo "  exited   $name (see runs/services/$name.log)"; fi
   done
-  if pid="$(caffeinate_pid)"; then echo "Mac kept awake (caffeinate pid $pid)."; else echo "Mac not kept awake."; fi
+  if pid="$(caffeinate_pid)"; then echo "Mac kept awake (caffeinate pid $pid)."
+  elif pid="$(svc_pid pipeline)" && pid="$(pgrep -P "$pid" -x caffeinate)"; then echo "Mac kept awake until the run completes (caffeinate pid $pid)."
+  else echo "Mac not kept awake."; fi
+  cmd_on_demand status
 }
 
 # A scratch copy of the Resumes folders tailoring and the tracker read and write, so the
@@ -583,9 +764,10 @@ case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   run) shift; cmd_run "$@" ;;
   stop) cmd_stop ;;
-  vault) cmd_vault ;;
+  vault) shift; cmd_vault "$@" ;;
   down) cmd_down ;;
   status) cmd_status ;;
+  on-demand) shift; cmd_on_demand "$@" ;;
   acceptance) shift; cmd_acceptance "$@" ;;
   acceptance-check) cmd_acceptance_check ;;
   acceptance-down) cmd_acceptance_down ;;

@@ -53,6 +53,7 @@ const searchesOutput = {
       applications: budgetShape,
       stopped: z.object({ kind: z.enum(WARNING_KINDS), detail: z.string(), at: z.string() }).nullable(),
       nextAt: z.string().nullable(),
+      lastAt: z.string().nullable(),
     }),
   ),
 };
@@ -87,7 +88,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
     {
       title: "Get job-board searches",
       description:
-        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site with action view before every page you open on a board (search pages and job pages) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full, #87): then there are no searches; stop reading the boards and go on with applying.",
+        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Sites come with the board read longest ago first (lastAt) and a stopped board last: take turns between the boards, one search on the first board listed, then ask again, so every board is read in a round; while use_site says one board is too soon, read another. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site with action view before every page you open on a board (search pages and job pages) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full, #87): then there are no searches; stop reading the boards and go on with applying.",
       outputSchema: searchesOutput,
       annotations: { readOnlyHint: true },
     },
@@ -96,10 +97,18 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
         const boards = loadBoards(opts.discovery.searchPath);
         const config = loadPipelineConfig(opts.pacing.configPath);
         const stop = readingStop(store);
+        // The board read longest ago first and a stopped one last, so the agent, taking the
+        // first board with a search left each time, takes turns between them: pacing is per
+        // board, and in their fixed order the first board took the whole round (2026-11-23).
+        const views = boards.sites.map((site) => opts.pacing.limits.view(config, site));
+        const order = views
+          .map((view, i) => ({ view, i }))
+          .sort((a, b) => Number(a.view.stopped !== null) - Number(b.view.stopped !== null) || (a.view.lastAt ?? "").localeCompare(b.view.lastAt ?? "") || a.i - b.i)
+          .map(({ view }) => view);
         return result({
           stop,
-          sites: boards.sites.map((site) => {
-            const view = opts.pacing.limits.view(config, site);
+          sites: order.map((view) => {
+            const { site } = view;
             return {
               site,
               searches:
@@ -110,6 +119,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
               applications: view.applications,
               stopped: view.stopped,
               nextAt: view.nextAt,
+              lastAt: view.lastAt,
             };
           }),
         });

@@ -9,16 +9,24 @@
 // opened by the review server.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { parse } from "yaml";
 
+import { generateX25519Identity } from "age-encryption";
+
+import { Vault } from "../src/accounts/vault.ts";
+import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
+
+/** A throwaway password made at run time, so no password-like literal sits in the repository (GitGuardian). */
+const testPassword = (): string => `test-${randomBytes(10).toString("hex")}`;
 
 const kit = new DiscoveryKit();
 let site: MockSite;
@@ -49,7 +57,7 @@ interface Night extends Setup {
 }
 
 /** A Greenhouse run in phase applying with `jobs` drafted jobs, the first `queued` of them queued, and the review UI on it. */
-async function night(t: TestContext, opts: { jobs?: number; queued?: number; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
+async function night(t: TestContext, opts: { jobs?: number; queued?: number; dryRun?: boolean; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
   const summaries = join(tempDir(t, "autopilot-summaries-"), "summaries");
   const queued = opts.queued ?? 1;
   const setup = await applyingRun(t, kit, {
@@ -58,6 +66,7 @@ async function night(t: TestContext, opts: { jobs?: number; queued?: number; rev
     jobs: opts.jobs ?? 3,
     fixFirst: queued,
     queued,
+    dryRun: opts.dryRun ?? false,
   });
   const review = await startReviewUi(t, {
     AUTOPILOT_STATE_DB: kit.h.dbPath,
@@ -94,8 +103,10 @@ async function submit1001(browser: AgentBrowser): Promise<string> {
 async function flagNextWithQuestion(question: string): Promise<string> {
   const handed = await next();
   assert.ok(handed.job);
+  // Nothing the agent was given answers the question, so it flags the job with it.
   const res = await kit.ok("resolve_questions", { agent: "browser", job_id: handed.job.id, questions: [{ question, required: true }] });
-  assert.equal(res["flagged"], true);
+  assert.deepEqual(res["write"], [question]);
+  await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "unknown-question", detail: `no fact for: ${question}`, questions: [question] });
   return handed.job.id;
 }
 
@@ -199,6 +210,15 @@ describe("queued jobs", () => {
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(skip.id)}/skip`)).status, 200);
     assert.equal(trackerStatus(skip.folder), "Skipped", "Skip sets the tracker row to Skipped");
     assert.equal(trackerStatus(approve.folder), "Queued", "approving leaves the row Queued");
+
+    // The Tracker page sets any row's status through the tracker script.
+    const set = await n.review.post("/api/history/status", { folder: skip.folder, status: "Applied" });
+    assert.equal(set.status, 200, JSON.stringify(set.data));
+    assert.equal(trackerStatus(skip.folder), "Applied");
+    assert.ok((set.data["statuses"] as string[]).includes("Rejected"), "the page is told which statuses it can set");
+    assert.equal((await n.review.post("/api/history/status", { folder: skip.folder, status: "Ghosted" })).status, 400);
+    assert.equal((await n.review.post("/api/history/status", { folder: "applications/Nobody_Role", status: "Applied" })).status, 404);
+    assert.equal(trackerStatus(skip.folder), "Applied", "a refused change leaves the row as it was");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/skip`)).status, 409, "a job is decided once");
     assert.equal((await n.review.post("/api/queued/nope/approve")).status, 404);
 
@@ -267,7 +287,9 @@ describe("apply now (#102)", () => {
       await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
     }
     assert.deepEqual([...handedOut.keys(), ...setAside].sort(), [flagged, queued.id].sort(), "only the approved and handed-back jobs");
-    assert.deepEqual([...(await kit.jobs()).keys()].sort(), [flagged, queued.id].sort(), "the run has no other job");
+    // Its other jobs are the last run's that still need Harsh, carried over, never handed out.
+    const others = [...(await kit.jobs()).values()].filter((j) => j.id !== flagged && j.id !== queued.id);
+    assert.ok(others.every((j) => j.state === "needs-you" && !handedOut.has(j.id)), JSON.stringify(others));
     const back = handedOut.get(flagged)?.handoff;
     assert.deepEqual(back && { mode: back.mode, note: back.note }, { mode: "continue", note: "Licence question answered; upload the CV next." });
 
@@ -285,6 +307,146 @@ describe("apply now (#102)", () => {
     const res = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "x".repeat(501) });
     assert.equal(res.status, 409, JSON.stringify(res.data));
     assert.equal(await stateOf(flagged), "needs-you");
+  });
+});
+
+describe("a resolved job always gets finished (#104)", () => {
+  /** Flags every job next_application still hands out, so the run can move on. */
+  async function flagTheRest(): Promise<void> {
+    for (let handed = await next(); handed.job; handed = await next()) {
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+  }
+
+  test("Done while the run reports is carried over, and the review UI starts Hermes for it once the run has ended", async (t) => {
+    // A stand-in for the hermes CLI records each start's arguments, one per line, then a separator.
+    const bin = tempDir(t, "autopilot-hermes-bin-");
+    const argv = join(bin, "argv.txt");
+    const stub = join(bin, "hermes");
+    writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${argv}'; done\necho --- >> '${argv}'\n`, { mode: 0o755 });
+    const n = await night(t, {
+      jobs: 2,
+      queued: 0,
+      reviewEnv: {
+        AUTOPILOT_AUTO_APPLY: "1",
+        AUTOPILOT_AUTO_APPLY_MS: "50",
+        AUTOPILOT_HERMES_COMMAND: stub,
+        AUTOPILOT_SERVICES_DIR: join(bin, "services"),
+      },
+    });
+    const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
+    await flagTheRest();
+    await kit.ok("complete_phase", { phase: "applying" });
+
+    // The run is reporting: it hands out nothing more, so the job is carried over.
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "Answered it." });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.deepEqual([done.data["waits"], done.data["next"]], [true, "next-run"]);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(existsSync(argv), false, "nothing is started while the run is still running");
+
+    await kit.ok("complete_phase", { phase: "reporting" });
+    for (let i = 0; i < 100 && !existsSync(argv); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(existsSync(argv), "Hermes was started");
+    await new Promise((r) => setTimeout(r, 400));
+    const starts = readFileSync(argv, "utf8").split("---\n").filter(Boolean);
+    assert.equal(starts.length, 1, "started once for the hand-back, not again on every check");
+    assert.match(starts[0] ?? "", /^-p\njob-autopilot\nchat\n-Q\n-s\njob-autopilot-run\n-q\nApply now: start an apply-only run/);
+
+    // The apply-only run Hermes starts takes it, with the note.
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    const handed = (await next()) as Handed & { handoff: { note: string | null } | null };
+    assert.equal(handed.job?.id, flagged);
+    assert.equal(handed.handoff?.note, "Answered it.");
+  });
+
+  test("a dry run's job is not carried into a live run, but one Harsh hands back after it is over is", async (t) => {
+    const n = await night(t, { jobs: 2, queued: 0, dryRun: true });
+    const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
+    await flagTheRest();
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    const before = await n.review.json<{ applyNow: { pending: { handedBack: number } } }>("/api/status");
+    assert.equal(before.applyNow.pending.handedBack, 0, "a flagged dry-run job waits for Harsh, not for a live run");
+
+    const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "Answered it." });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.deepEqual([done.data["waits"], done.data["next"]], [true, "next-run"]);
+    const status = await n.review.json<{ applyNow: { pending: { handedBack: number } } }>("/api/status");
+    assert.equal(status.applyNow.pending.handedBack, 1);
+
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    const handed = (await next()) as Handed & { handoff: { note: string | null } | null };
+    assert.equal(handed.job?.id, flagged, "the live apply-only run hands out the job handed back from the dry run");
+    assert.equal(handed.handoff?.note, "Answered it.");
+  });
+});
+
+describe("documents (#106)", () => {
+  test("each drafted job of a run lists its PDFs, and only those PDFs are served", async (t) => {
+    const n = await night(t, { jobs: 2, queued: 0 });
+    type View = { runId: string; runs: { id: string }[]; items: { id: string; state: string; folder: string | null; files: { name: string; label: string; bytes: number }[] }[] };
+    const view = await n.review.json<View>("/api/documents");
+    assert.equal(view.items.length, 2, "both drafted jobs");
+    const item = view.items[0];
+    assert.ok(item?.folder);
+    assert.equal(item.state, "released");
+    const cv = item.files.find((f) => f.name === "cv.pdf");
+    assert.ok(cv, JSON.stringify(item.files));
+    assert.equal(cv.label, "CV");
+    assert.equal(item.files.some((f) => !f.name.endsWith(".pdf")), false, "only PDFs are listed");
+
+    const folder = join(n.resumes, "applications", item.folder);
+    const doc = (jobId: string, file: string, run = view.runId) =>
+      fetch(new URL(`/api/documents/${encodeURIComponent(jobId)}/${encodeURIComponent(file)}?run=${encodeURIComponent(run)}`, n.review.url));
+    const res = await doc(item.id, "cv.pdf");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "application/pdf");
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), readFileSync(join(folder, "cv.pdf")));
+
+    // Nothing else: another file type, a path out of the folder, a link out of it, an unknown run or job.
+    const outside = join(tempDir(t, "autopilot-outside-"), "secret.pdf");
+    writeFileSync(outside, "%PDF secret");
+    symlinkSync(outside, join(folder, "linked.pdf"));
+    for (const [jobId, file, run] of [
+      [item.id, "job_posting.md", view.runId],
+      [item.id, "../cv.pdf", view.runId],
+      [item.id, "linked.pdf", view.runId],
+      [item.id, "cv.pdf", "run-nope"],
+      ["job-nope", "cv.pdf", view.runId],
+    ] as const) {
+      const refused = await doc(jobId, file, run);
+      assert.equal(refused.status, 404, `${jobId} ${file} ${run}`);
+    }
+    assert.equal((await n.review.get("/api/documents?run=run-nope")).status, 404);
+  });
+});
+
+describe("an approval for a job that is already over", () => {
+  test("never releases it into a run again, and stops waiting", async (t) => {
+    const n = await night(t, { jobs: 4, queued: 1 });
+    const run1 = ((await kit.ok("get_status"))["run"] as { id: string }).id;
+    for (let handed = await next(); handed.job; handed = await next()) {
+      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
+    }
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+    const [queued] = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;
+    assert.ok(queued);
+    assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(queued.id)}/approve`)).status, 200);
+    // Harsh applied to it himself and the employer's mail proved it (HUK, 2026-11-24). No tool
+    // submits a queued job, so the store records the proof as classify_replies would.
+    const store = new RunStore(kit.h.dbPath);
+    store.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });
+    store.close();
+
+    await kit.restartAt(LATER_MORNING);
+    await kit.ok("start_run", { apply_only: true });
+    assert.equal((await next()).job, null, "the submitted job is not applied to twice");
+    assert.equal(await stateOf(queued.id), undefined);
+    assert.deepEqual((await n.review.json<{ applyNow: { pending: unknown } }>("/api/status")).applyNow.pending, { approved: 0, handedBack: 0 });
   });
 });
 
@@ -417,6 +579,59 @@ describe("provisional text", () => {
 });
 
 describe("vault and local only", () => {
+  test("the Vault page lists the portal accounts without passwords and shows one site's login on request", async (t) => {
+    const root = tempDir(t, "autopilot-vault-");
+    const path = join(root, "vault.age");
+    const key = await generateX25519Identity();
+    // Seeded through the vault itself: making an account needs a portal in the agent's browser.
+    const vault = new Vault(path, key, () => new Date(NOW));
+    await vault.ensure("turck.wd3.myworkdayjobs.com", "jobs@autopilot.test");
+    const harshSet = testPassword();
+    const newPass = testPassword();
+    await vault.set("career55.sapsf.eu", "jobs@autopilot.test", harshSet);
+    const n = await night(t, { reviewEnv: { AUTOPILOT_VAULT: path, AUTOPILOT_VAULT_KEY: key } });
+
+    const list = await n.review.json<{ sites: { site: string; email: string; confirmed: string | null }[]; fixed: unknown }>("/api/vault/accounts");
+    assert.deepEqual(list.sites.map((s) => s.site).sort(), ["career55.sapsf.eu", "turck.wd3.myworkdayjobs.com"]);
+    assert.ok(list.sites.every((s) => s.email === "jobs@autopilot.test"));
+    assert.equal(list.fixed, null);
+    const generated = await vault.password("turck.wd3.myworkdayjobs.com");
+    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${generated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|${harshSet}`), "the list carries no password");
+
+    const login = await n.review.post("/api/vault/login", { site: "career55.sapsf.eu" });
+    assert.equal(login.status, 200, JSON.stringify(login.data));
+    assert.deepEqual(login.data, { site: "career55.sapsf.eu", email: "jobs@autopilot.test", password: harshSet });
+    assert.equal((await n.review.post("/api/vault/login", { site: "nowhere.example" })).status, 404);
+
+    // Harsh corrects a login: the account on the portal uses his own address, and he set a new password there.
+    const email = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test" });
+    assert.deepEqual(email.data, { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", passwordChanged: false });
+    assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), generated, "an empty password keeps the stored one");
+    const both = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: newPass });
+    assert.equal(both.data["passwordChanged"], true);
+    assert.deepEqual(await vault.entry("turck.wd3.myworkdayjobs.com").then((e) => e?.email), "harsh@example.test");
+    assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), newPass);
+    assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: "short" })).status, 400);
+    assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "not-an-email" })).status, 400);
+    assert.equal((await n.review.post("/api/vault/update", { site: "nowhere.example", email: "harsh@example.test" })).status, 404);
+
+    // A page on another site cannot ask for a password.
+    const evil = await fetch(new URL("/api/vault/login", n.review.url), {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ site: "career55.sapsf.eu" }),
+    });
+    assert.equal(evil.status, 403);
+    assert.ok(!(await evil.text()).includes(harshSet));
+  });
+
+  test("without a vault key the Vault page says how to add one", async (t) => {
+    const n = await night(t, { reviewEnv: { AUTOPILOT_VAULT: join(tempDir(t, "autopilot-vault-"), "vault.age") } });
+    const res = await fetch(new URL("/api/vault/accounts", n.review.url));
+    assert.equal(res.status, 503);
+    assert.match(await res.text(), /keychain-setup\.sh vault/);
+  });
+
   test("the vault view says how to open it on the Mac and carries no secret; actions from another site are refused", async (t) => {
     const n = await night(t);
     const vault = await n.review.json<{ command: string; note: string }>("/api/vault");

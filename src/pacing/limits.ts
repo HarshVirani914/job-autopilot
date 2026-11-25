@@ -34,6 +34,8 @@ export interface SiteView {
   stopped: SiteStop | null;
   /** The earliest time the next action on the site is allowed by pacing; null when it is now. */
   nextAt: string | null;
+  /** When the last action on the site was counted, any night, or null when never. */
+  lastAt: string | null;
 }
 
 const SCHEMA = `
@@ -150,6 +152,7 @@ export class SiteLimits {
       return { used, cap, remaining: cap === null ? null : Math.max(0, cap - used) };
     };
     const next = this.#nextAt(site);
+    const last = this.#db.prepare("SELECT last_at FROM site_activity WHERE site = ?").get(site) as { last_at: string } | undefined;
     return {
       site,
       night,
@@ -157,6 +160,7 @@ export class SiteLimits {
       applications: budget("apply"),
       stopped: this.#stop(night, site) ?? null,
       nextAt: next !== undefined && next > now ? next.toISOString() : null,
+      lastAt: last?.last_at ?? null,
     };
   }
 

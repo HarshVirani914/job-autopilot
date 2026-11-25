@@ -7,6 +7,8 @@
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
 //   GET  /api/jobs/:id/screenshot      the flag's screenshot (PNG)
+//   GET  /api/documents?run=           each drafted job of a run with its PDFs (#106), read only
+//   GET  /api/documents/:id/:file?run= one of those PDFs, shown inline
 //   POST /api/jobs/:id/resolve         take the job's tab over (see handoff.ts)
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
 //   POST /api/stop                     stop the run
@@ -20,6 +22,7 @@
 //   GET  /api/answers                  answers.yml and the flagged questions it lacks
 //   POST /api/answers                  {question, answer, id?}: saves into answers.yml
 //   GET  /api/history                  tracker rows, employer replies, provisional decisions
+//   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -27,12 +30,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
-import { done, queue, resolve, screenshotPath, stop } from "./handoff.ts";
+import { setStatus } from "../gate/tracker.ts";
+import { done, queue, remove, resolve, screenshotPath, stop } from "./handoff.ts";
 import {
   answersView,
   decideProvisional,
   decideQueued,
   history,
+  setTrackerStatus,
   provisionalItems,
   queuedJobs,
   ReviewError,
@@ -40,8 +45,11 @@ import {
   VAULT_VIEW,
   type MorningConfig,
 } from "./morning.ts";
+import { touchActivity } from "../pipeline/activity.ts";
 import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
+import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
+import { vaultAccounts, vaultLogin, vaultUpdate, type VaultAccess } from "./vault-view.ts";
 import type { TabControl } from "./tabs.ts";
 
 export interface ReviewOptions {
@@ -57,9 +65,13 @@ export interface ReviewOptions {
   hosts?: string[];
   /** The morning review's files and commands; without it those views answer 503. */
   morning?: MorningConfig;
+  /** The portal accounts' vault, opened only when Harsh asks; without it the Vault page answers 503. */
+  vault?: VaultAccess;
   /** How Apply now starts Hermes (#102); without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
   now?: () => Date;
+  /** How long a running run must show no movement before Apply now may carry it on (default 10 minutes). */
+  idleMs?: number;
 }
 
 const TYPES: Record<string, string> = {
@@ -103,6 +115,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
   const path = url.pathname;
 
   if (path.startsWith("/api/")) {
+    touchActivity();
     let body: Record<string, unknown> = {};
     if (method === "POST") {
       const refusal = crossSite(req);
@@ -111,22 +124,52 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     } else if (method !== "GET") {
       return send(res, 405, { error: "Method not allowed." });
     }
-    const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done)$/.exec(path);
+    const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done|remove)$/.exec(path);
     if (method === "GET" && path === "/api/queue") return send(res, 200, { ...queue(opts.store), novncUrl: opts.novncUrl });
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);
+    const doc = /^\/api\/documents\/([^/]+)\/([^/]+)$/.exec(path);
+    if (method === "GET" && doc) {
+      const data = documentFile(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run"), decodeURIComponent(doc[1] ?? ""), decodeURIComponent(doc[2] ?? ""));
+      res
+        .writeHead(200, {
+          // The app's CSP would keep the browser's PDF viewer from drawing the file.
+          "x-content-type-options": "nosniff",
+          "referrer-policy": "no-referrer",
+          "cache-control": "no-store",
+          "content-type": "application/pdf",
+          "content-disposition": "inline",
+          "content-length": String(data.length),
+        })
+        .end(data);
+      return;
+    }
+    if (method === "GET" && path === "/api/documents") {
+      return send(res, 200, documentsView(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run")));
+    }
     if (method === "POST" && job?.[2] === "resolve") {
       return send(res, 200, { ...(await resolve(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""))), novncUrl: opts.novncUrl });
+    }
+    if (method === "POST" && job?.[2] === "remove") {
+      const cfg = opts.morning;
+      const skip = cfg?.resumesDir
+        ? (folder: string) => setStatus({ resumesDir: cfg.resumesDir as string, node: cfg.node, timeoutMs: cfg.timeoutMs }, folder, "Skipped")
+        : null;
+      return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
     }
     if (method === "POST" && job?.[2] === "done") {
       const note = body["note"];
       if (note !== undefined && note !== null && typeof note !== "string") throw new ReviewError(400, "note is text.");
       return send(res, 200, await done(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""), note ?? null));
     }
+    if (method === "GET" && path === "/api/vault/accounts") return send(res, 200, await vaultAccounts(opts.vault ?? null));
+    if (method === "POST" && path === "/api/vault/login") return send(res, 200, await vaultLogin(opts.vault ?? null, body["site"]));
+    if (method === "POST" && path === "/api/vault/update") return send(res, 200, await vaultUpdate(opts.vault ?? null, body));
     if (method === "POST" && path === "/api/stop") return send(res, 200, { run: stop(opts.store) });
-    if (method === "GET" && path === "/api/status") return send(res, 200, liveStatus(opts.store, opts.applyNow ?? null));
+    const clock = opts.now ?? (() => new Date());
+    if (method === "GET" && path === "/api/status") return send(res, 200, liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs));
     if (method === "POST" && path === "/api/apply-now") {
-      const started = applyNow(opts.store, opts.applyNow ?? null);
-      return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null) });
+      const started = applyNow(opts.store, opts.applyNow ?? null, clock, opts.idleMs);
+      return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs) });
     }
     const morning = await morningRoute(opts, method, path, url, body);
     if (morning !== undefined) return send(res, 200, morning);
@@ -194,6 +237,7 @@ async function morningRoute(
     return saveAnswer(cfg, { question, answer, ...(typeof id === "string" && id.trim() ? { id } : {}) });
   }
   if (method === "GET" && path === "/api/history") return history(store, cfg);
+  if (method === "POST" && path === "/api/history/status") return setTrackerStatus(store, cfg, body);
   return undefined;
 }
 
@@ -273,7 +317,7 @@ export interface LiveStatus {
   applyNow: ApplyNowState;
 }
 
-export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null): LiveStatus {
+export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs?: number): LiveStatus {
   const run = store.latestRun() ?? null;
   const jobs = run ? store.jobs(run.id) : [];
   const counts: Record<string, number> = {};
@@ -297,6 +341,6 @@ export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null): LiveSta
     run: run && { id: run.id, phase: run.phase, status: run.status, dryRun: run.dryRun, applyOnly: run.applyOnly, stopReason: run.stopReason },
     counts,
     applying,
-    applyNow: applyNowState(store, cfg),
+    applyNow: applyNowState(store, cfg, now, idleMs),
   };
 }

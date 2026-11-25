@@ -3,6 +3,9 @@
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { TestContext } from "node:test";
 
 const REVIEW_ENTRY = new URL("../src/review/main.ts", import.meta.url).pathname;
@@ -19,7 +22,14 @@ export interface ReviewClient {
 
 export async function startReviewUi(t: TestContext, env: Record<string, string>): Promise<ReviewClient> {
   const child: ChildProcess = spawn(process.execPath, [REVIEW_ENTRY], {
-    env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_REVIEW_LISTEN: "127.0.0.1:0", AUTOPILOT_REVIEW_STATIC: STATIC, ...env },
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      AUTOPILOT_REVIEW_LISTEN: "127.0.0.1:0",
+      AUTOPILOT_REVIEW_STATIC: STATIC,
+      // Never the real runs/services: a Hermes running there must not change what a test sees.
+      AUTOPILOT_SERVICES_DIR: mkdtempSync(join(tmpdir(), "autopilot-services-")),
+      ...env,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
