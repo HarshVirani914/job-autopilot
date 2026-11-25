@@ -110,12 +110,13 @@ Residual points:
 | Setting | Value | Notes |
 | --- | --- | --- |
 | Model | `providers.lisa`: `http://127.0.0.1:4100/v1` (the pipeline's LISA proxy), `lisa-pro`; `fallback_providers`: `lisa-vision` (the first model of `AUTOPILOT_LISA_MODELS` and `AUTOPILOT_LISA_VISION_MODELS`) | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked). The proxy sends a call naming a vision-chain model to the vision chain's working model and any other name to the text chain's, so a model LISA renamed or retired never fails Hermes on its name (#83) |
+| Vision and long answers | `providers.lisa.models`: `supports_vision` for the first text and vision model (Hermes then passes MCP screenshots on as images); `tool_budget.mcp_result_size_chars` 100000 | checked 2026-11-22 with Hermes 0.23.3 on LISA: text drawn on a canvas was read back correctly |
 | Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `lisa` (checked) |
 | Terminal | `backend: docker`, no forwarded variables, no cwd mount | the toolset is off and every command denied; should one get through, it runs in a throwaway container with nothing of the Mac mounted, and Hermes holds no pipeline secret to leak |
 | Approvals | `mode: manual`, `timeout: 30`, `cron_mode`/`unattended_mode`/`single_query_mode: deny`, `deny: ["*"]` | nothing is approved by default and nothing waits long; `deny` blocks every terminal command before any mode is consulted (`website/docs/user-guide/security.md`) |
 | Delegation | 8 concurrent children, 20 for a headless `hermes chat -q` run (`oneshot_max_children`; Hermes defaults to 2, so a one-shot run would tailor jobs itself), depth 1, `orchestrator_enabled: false`, `subagent_auto_approve: true` (as the spec says) | a child never waits on an approval prompt nobody could answer; the `deny: ["*"]` rule and the disabled toolsets are unchanged and still bind it, so auto-approving has nothing dangerous to approve |
 | Pipeline server | `http://127.0.0.1:8930/mcp` with `Authorization: Bearer ${AUTOPILOT_PIPELINE_TOKEN}`, tool timeout 400 s | a cv command may take 300 s and a `wait` call at most 60 s (#81: a longer wait is several calls), so every answer comes well inside it and no timeout counts toward Hermes's circuit breaker (4 failures shut the server out for about 40 s); Hermes's own tool deadline is 420 s. The pipeline keeps up to 64 MCP sessions and never closes one with a call in flight: closing the oldest dropped running calls' answers, which Hermes then waited out for the full 400 s |
-| Playwright | `http://127.0.0.1:8932/mcp` (the browser proxy in the pipeline process), `browser_evaluate`, `browser_run_code`, `browser_run_code_unsafe` (the 0.0.84 name) and `browser_install` excluded; the proxy also lists and accepts only a fixed allowlist of tools for the agent (`AGENT_TOOLS` in `src/accounts/browser-proxy.ts`: no `browser_drop`, `browser_network_request(s)`, nothing unreviewed) | a page script could read a password field back past the redaction |
+| Playwright | `http://127.0.0.1:8932/mcp` (the browser proxy in the pipeline process), `browser_evaluate`, `browser_run_code`, `browser_run_code_unsafe` (the 0.0.84 name) and `browser_install` excluded; the proxy also lists and accepts only a fixed allowlist of tools for the agent (`AGENT_TOOLS` in `src/accounts/browser-proxy.ts`: no `browser_drop`, `browser_close`, `browser_network_request(s)`, nothing unreviewed) | a page script could read a password field back past the redaction |
 | Skills | `external_dirs`: `runs/hermes-skills/run`, `runs/hermes-skills/resumes` | read-only copies, made at every `up`, of this repository's `hermes/skills` and of `Resumes/.claude/skills/apply` (`AUTOPILOT_APPLY_SKILL`); Hermes sees the apply skill and none of the other Resumes skills, and cannot edit either |
 
 The launcher sets `AUTOPILOT_PIPELINE_MCP_URL`, `PLAYWRIGHT_MCP_URL` and
@@ -186,3 +187,16 @@ Hermes this way by itself when a job Harsh handed back waits and no agent will t
 an apply-only run after the run ended, a resume for a stopped run, or a message to carry
 on with a running run in phase applying that has not moved for 10 minutes. Once per
 hand-back at most.
+
+## On-demand start (#105)
+
+Hermes 0.23.3 gives an HTTP MCP server that does not answer when a chat opens three quick
+retries (about 7 seconds), then parks it and probes every 5 minutes
+(`tools/mcp_tool.py`, `_MAX_INITIAL_CONNECT_RETRIES`, `_PARKED_RETRY_INTERVAL`), and its
+model calls go to the LISA proxy in the pipeline. So the stack cannot be started from
+inside a chat; launchd holds the ports instead (README, On-demand start), and a connection
+waits while the stack starts, well inside Hermes's 60-second connect timeout. Checked on
+the Mac (2026-11-21): with no process running, one `hermes -p job-autopilot chat -Q -q`
+message started the stack and got its `get_status` answer in 21 seconds. The profile's
+token is the kept one in `runs/services/pipeline.token`, and an on-demand start leaves
+the profile alone.

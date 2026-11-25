@@ -209,6 +209,11 @@ const BOARD: Record<Exclude<System, "greenhouse" | "bundesagentur">, (name: stri
 };
 const FOUND = { lever: 3, ashby: 2, smartrecruiters: 3, workday: 3, personio: 3, recruitee: 3, join: 3, workable: 4, softgarden: 3, dvinci: 3 };
 
+// Every adapter reads through the run's limiter (ctx.limiter), so the limiter's retries,
+// last refusal and bot-wall stop are checked through one GET adapter (lever) and one POST
+// adapter (workday); how each adapter reports a missing board is checked for all of them.
+const LIMITER_SYSTEMS = new Set<System>(["lever", "workday"]);
+
 for (const system of SYSTEMS.filter((s) => s !== "greenhouse" && s !== "bundesagentur")) {
   const board = BOARD[system];
 
@@ -219,32 +224,34 @@ for (const system of SYSTEMS.filter((s) => s !== "greenhouse" && s !== "bundesag
       assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
     });
 
-    test("429 and 403 are retried with backoff", async () => {
-      kit.servers[system].script("acme", { status: 429 }, { status: 403 });
-      const [acme] = await discoverIn(system, board("acme"));
-      assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
-      const [first, second, third] = kit.servers[system].log;
-      assert.ok(first && second && third);
-      // Base delay 40 ms, doubled on each attempt.
-      assert.ok(second.at - first.at >= 35, `waited ${second.at - first.at} ms after the 429`);
-      assert.ok(third.at - second.at >= 75, `waited ${third.at - second.at} ms after the 403`);
-    });
+    if (LIMITER_SYSTEMS.has(system)) {
+      test("429 and 403 are retried with backoff", async () => {
+        kit.servers[system].script("acme", { status: 429 }, { status: 403 });
+        const [acme] = await discoverIn(system, board("acme"));
+        assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
+        const [first, second, third] = kit.servers[system].log;
+        assert.ok(first && second && third);
+        // Base delay 40 ms, doubled on each attempt.
+        assert.ok(second.at - first.at >= 35, `waited ${second.at - first.at} ms after the 429`);
+        assert.ok(third.at - second.at >= 75, `waited ${third.at - second.at} ms after the 403`);
+      });
 
-    test("a board still refused after the last attempt is reported, and the host stays open", async () => {
-      kit.servers[system].script("missing", { status: 429 }, { status: 429 }, { status: 429 });
-      const [refused, acme] = await discoverIn(system, board("missing"), board("acme"));
-      assert.deepEqual([refused?.found, refused?.error], [0, "HTTP 429 after 3 attempts"]);
-      assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
-    });
+      test("a board still refused after the last attempt is reported, and the host stays open", async () => {
+        kit.servers[system].script("missing", { status: 429 }, { status: 429 }, { status: 429 });
+        const [refused, acme] = await discoverIn(system, board("missing"), board("acme"));
+        assert.deepEqual([refused?.found, refused?.error], [0, "HTTP 429 after 3 attempts"]);
+        assert.deepEqual([acme?.found, acme?.error], [FOUND[system], null]);
+      });
 
-    test("a bot wall stops the host for the run", async () => {
-      const [wall, acme] = await discoverIn(system, board("wall"), board("acme"));
-      assert.equal(wall?.found, 0);
-      assert.match(wall?.error ?? "", /^bot wall at 127\.0\.0\.1:\d+: /);
-      assert.equal(acme?.found, 0);
-      assert.match(acme?.error ?? "", /^host 127\.0\.0\.1:\d+ stopped for this run after a bot wall$/);
-      assert.equal(kit.servers[system].requests.length, 1, "no request after the wall");
-    });
+      test("a bot wall stops the host for the run", async () => {
+        const [wall, acme] = await discoverIn(system, board("wall"), board("acme"));
+        assert.equal(wall?.found, 0);
+        assert.match(wall?.error ?? "", /^bot wall at 127\.0\.0\.1:\d+: /);
+        assert.equal(acme?.found, 0);
+        assert.match(acme?.error ?? "", /^host 127\.0\.0\.1:\d+ stopped for this run after a bot wall$/);
+        assert.equal(kit.servers[system].requests.length, 1, "no request after the wall");
+      });
+    }
   });
 }
 

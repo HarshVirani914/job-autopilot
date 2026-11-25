@@ -42,9 +42,13 @@ documents:
   - id: techstaunch-letter
     file: techstaunch-experience-letter.pdf
     name: { en: Harsh_Virani_TechStaunch_Experience_Letter.pdf, de: Harsh_Virani_Arbeitszeugnis_TechStaunch.pdf }
+  # Schulzeugnis: the GSEB Higher Secondary (12th) certificate and its marksheet, one PDF.
+  - id: school-leaving-certificate
+    file: school-leaving-certificate.pdf
+    name: { en: Harsh_Virani_School_Leaving_Certificate.pdf, de: Harsh_Virani_Schulzeugnis.pdf }
 
 # The merged PDF for a portal with one upload slot, work before academic records.
 # order must list every document; a document the job does not take is left out of the merge.
 anlagen:
   name: { en: Harsh_Virani_Attachments.pdf, de: Harsh_Virani_Anlagen.pdf }
-  order: [cover-letter, cv, techstaunch-letter, transcript, enrollment, deans-list]
+  order: [cover-letter, cv, techstaunch-letter, transcript, enrollment, deans-list, school-leaving-certificate]
