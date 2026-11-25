@@ -193,7 +193,7 @@ function tokenFile(env: Record<string, string | undefined>): string | null {
 }
 
 /** Whether `command` is an executable on `path` (or is itself a path that exists). */
-function onPath(command: string, path: string | undefined): boolean {
+export function onPath(command: string, path: string | undefined): boolean {
   if (command.includes("/")) return existsSync(command);
   return (path ?? "").split(":").some((dir) => dir !== "" && existsSync(join(dir, command)));
 }

@@ -1110,6 +1110,21 @@ same way:
   or any MCP client, then ask it to start tonight's dry run. Settings shows the commands.
   A token that lasts needs the on-demand stack (`runs/services/pipeline.token`); a plain
   `up` makes a new one each time.
+- **Or drive it from the dashboard's Chat page.** Ask about the nights or tell the
+  autopilot what to do; the answer shows the agent's reasoning, each tool call with its
+  input and result, then its reply. The picker under the message box chooses where a turn
+  runs. *On this Mac*: Claude Code, Gemini CLI, Codex or Hermes, started headless for each
+  message through the same adapters as a night (Claude Code `--output-format stream-json`
+  and `--resume` with its session; Codex `--json`; the others are given the conversation so
+  far), on your own login, with an optional model (Claude Code's `opus`, `sonnet`,
+  `haiku`; Gemini's 2.5 Pro and Flash). *With an API key*: the AI SDK calls Anthropic,
+  OpenAI or Google with the pipeline's and the browser's tools over MCP, or LISA through
+  the stack's proxy with no key. Settings > API keys for the chat sets or removes a key;
+  it goes into the Keychain (`job-autopilot.<provider>`, on `security -i`'s stdin), and
+  the page only ever learns whether one is set. A turn runs on in the review server when
+  the page closes; the conversation is kept in `runs/services/chat.json` (0600). Checked
+  with a stub Claude Code and a fake OpenAI-compatible model against the real pipeline
+  (`test/chat.test.ts`); not yet with each real CLI or provider.
 
 ## Mock application site
 
@@ -1240,6 +1255,21 @@ site's records and the pipeline state; `acceptance-down` stops its processes. Se
   `@vitejs/plugin-react` (MIT License) and TypeScript (Apache License 2.0). All are
   dependencies of `web/` only; the font is bundled, so the page loads nothing from
   elsewhere.
+
+- The Chat page's conversation, message, tool, reasoning, prompt input, model selector,
+  suggestion and shimmer components (`web/src/components/ai-elements/`) come from
+  [AI Elements](https://github.com/vercel/ai-elements) (Apache License 2.0, Copyright
+  Vercel, Inc.), added with the `shadcn` CLI and changed here: Base UI event types and data
+  attributes, theme colours, plain text instead of a syntax highlighter for tool input
+  and output, Markdown without the CJK, math and Mermaid plugins, and no logos loaded from
+  models.dev. They use [cmdk](https://github.com/pacocoursey/cmdk) (MIT License),
+  [Streamdown](https://github.com/vercel/streamdown) (Apache License 2.0),
+  [use-stick-to-bottom](https://github.com/stackblitz-labs/use-stick-to-bottom) (MIT
+  License), [Motion](https://github.com/motiondivision/motion) (MIT License) and
+  [nanoid](https://github.com/ai/nanoid) (MIT License). The chat itself runs on the
+  [AI SDK](https://github.com/vercel/ai) (`ai`, `@ai-sdk/react`, `@ai-sdk/anthropic`,
+  `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/openai-compatible`, `@ai-sdk/mcp`; Apache
+  License 2.0, Copyright Vercel, Inc.); used as dependencies, no code copied.
 
 - `job-autopilot init` asks its questions with [Clack](https://github.com/bombshell-dev/clack)
   (`@clack/prompts`, MIT License, Copyright (c) 2025-Present Bombshell contributors); used as a dependency, no code

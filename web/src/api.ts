@@ -1,6 +1,8 @@
 // The review server's JSON API (src/review/server.ts). Same origin only; every action
 // sends a JSON body, which the server requires so other sites cannot act for the user.
 
+import type { UIMessage } from "ai"
+
 export interface Flag {
   kind: string | null
   detail: string | null
@@ -320,4 +322,41 @@ export const control = {
   setSchedule: (s: Schedule | null) => post<{ schedule: Schedule | null; message: string }>("/api/schedule", s ?? { off: true }),
   settings: () => call<SettingsView>("/api/settings"),
   saveSettings: (change: SettingsChange) => post<SettingsView>("/api/settings", change),
+}
+
+// ---- the dashboard chat (v2): an agent on this Mac, or a model with an API key ----
+
+export type ApiProvider = "lisa" | "anthropic" | "openai" | "google"
+export type KeyProvider = Exclude<ApiProvider, "lisa">
+
+export type ChatTarget = { via: "local"; agent: AgentKind; model: string | null } | { via: "api"; provider: ApiProvider; model: string }
+
+export interface ChatView {
+  messages: UIMessage[]
+  target: ChatTarget
+  busy: boolean
+  /** The answer being written, while a turn runs. */
+  partial: UIMessage | null
+}
+
+export interface ChatChoice {
+  via: "local" | "api"
+  id: string
+  label: string
+  ready: boolean
+  note: string
+  models: { id: string; label: string }[]
+}
+
+export interface KeysView {
+  providers: { provider: KeyProvider; label: string; set: boolean }[]
+}
+
+export const chat = {
+  view: () => call<ChatView>("/api/chat"),
+  options: () => call<{ choices: ChatChoice[] }>("/api/chat/options"),
+  stop: () => post<{ stopped: boolean }>("/api/chat/stop"),
+  reset: () => post<ChatView>("/api/chat/new"),
+  keys: () => call<KeysView>("/api/keys"),
+  setKey: (provider: KeyProvider, key: string | null) => post<KeysView>("/api/keys", { provider, key }),
 }

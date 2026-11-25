@@ -53,7 +53,9 @@ import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
 import { keychainVaultKey } from "./vault-view.ts";
 import { IDLE_MS, watchAutoApply, type ApplyNowConfig } from "./apply-now.ts";
-import { chosenAgent } from "./control.ts";
+import { chosenAgent, onPath } from "./control.ts";
+import { DashboardChat } from "./chat.ts";
+import { keyStoreFromEnv } from "./keys.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
 
@@ -102,6 +104,28 @@ const applyNowConfig: ApplyNowConfig = {
     return pipelineUrl && browserUrl && token ? { pipelineUrl, browserUrl, token } : null;
   },
 };
+// The dashboard chat: the agents on this Mac through the same adapters, or a model with an
+// API key (keys in the Keychain, or AUTOPILOT_KEYS_DIR in tests), or LISA through the proxy.
+const lisaProxy = env["AUTOPILOT_LISA_PROXY"];
+const chat = new DashboardChat({
+  servicesDir: applyNowConfig.servicesDir,
+  repo: process.cwd(),
+  hermesProfile: applyNowConfig.profile,
+  command: (kind) => {
+    const chosen = chosenAgent(envFilePath, env);
+    if (kind === "hermes") return chosen.kind === "hermes" && chosen.command ? chosen.command : applyNowConfig.command;
+    return chosen.kind === kind ? chosen.command : "";
+  },
+  chosen: () => chosenAgent(envFilePath, env).kind,
+  connection: () => applyNowConfig.connection?.() ?? null,
+  keys: keyStoreFromEnv(env),
+  lisa: {
+    url: lisaProxy ? `http://${lisaProxy}/v1` : null,
+    models: (env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  },
+  path: env["PATH"],
+  onPath,
+});
 const idleMs = env["AUTOPILOT_IDLE_MINUTES"] ? Number(env["AUTOPILOT_IDLE_MINUTES"]) * 60_000 : IDLE_MS;
 if (env["AUTOPILOT_AUTO_APPLY"] === "1") {
   watchAutoApply(store, applyNowConfig, Number(env["AUTOPILOT_AUTO_APPLY_MS"] ?? 15_000), { now, idleMs });
@@ -111,6 +135,7 @@ const server = createReviewServer({
   store,
   tabs,
   applyNow: applyNowConfig,
+  chat,
   idleMs,
   novncUrl: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
   proofDir: env["AUTOPILOT_PROOF"] ?? "runs/proof",

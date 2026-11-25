@@ -5,9 +5,10 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { SaveIcon } from "lucide-react"
 
-import { control, type AgentKind, type SettingsChange, type SettingsView } from "@/api"
+import { chat, control, type AgentKind, type KeyProvider, type KeysView, type SettingsChange, type SettingsView } from "@/api"
 import { Frame, NoticeAlert, Well, errorText, type Notice } from "@/components/frame"
 import { VaultPage } from "@/morning"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -212,6 +213,7 @@ function Connections() {
         </Well>
       </Frame>
       <AgentFrame agent={s.agent} onSaved={settings.refresh} />
+      <KeysFrame />
     </div>
   )
 }
@@ -282,6 +284,95 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
               : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (scripts/autopilot.sh on-demand install) for a token that lasts."}
           </p>
         </div>
+      </Well>
+    </Frame>
+  )
+}
+
+/**
+ * API keys for the dashboard chat's models. Each goes into the Keychain; the page only ever
+ * learns whether one is set. Without a key the chat runs in an agent on this Mac instead.
+ */
+function KeysFrame() {
+  const [keys, setKeys] = useState<KeysView | null>(null)
+  const [drafts, setDrafts] = useState<Partial<Record<KeyProvider, string>>>({})
+  const [saving, setSaving] = useState<KeyProvider | null>(null)
+  const [notice, setNotice] = useState<Notice>(null)
+  useEffect(() => {
+    chat
+      .keys()
+      .then(setKeys)
+      .catch((e: unknown) => setNotice({ tone: "error", title: "Could not read the keys", text: errorText(e) }))
+  }, [])
+  const save = async (provider: KeyProvider, key: string | null, label: string) => {
+    setSaving(provider)
+    try {
+      setKeys(await chat.setKey(provider, key))
+      setDrafts((d) => ({ ...d, [provider]: "" }))
+      setNotice({
+        tone: "info",
+        title: key ? `${label} key saved` : `${label} key removed`,
+        text: key ? `It is in the Keychain. The chat can use ${label}'s models now.` : `The chat no longer offers ${label}'s models.`,
+      })
+    } catch (e) {
+      setNotice({ tone: "error", title: "The key did not change", text: errorText(e) })
+    } finally {
+      setSaving(null)
+    }
+  }
+  return (
+    <Frame title="API keys for the chat" className="md:col-span-2">
+      <Well className="flex flex-col gap-4 text-sm">
+        <p className="text-muted-foreground">
+          Optional. With a key, the chat can use that provider's models directly. Without one, it runs in Claude Code, Gemini CLI, Codex or Hermes on this Mac, on the login you
+          already have. Keys go into the Keychain; this page never shows them again.
+        </p>
+        <NoticeAlert notice={notice} />
+        {keys ? (
+          <FieldGroup className="gap-4">
+            {keys.providers.map((p) => {
+              const draft = drafts[p.provider] ?? ""
+              return (
+                <Field key={p.provider}>
+                  <FieldLabel htmlFor={`key-${p.provider}`} className="flex items-center gap-2">
+                    {p.label}
+                    <Badge variant={p.set ? "secondary" : "outline"}>{p.set ? "Key set" : "No key"}</Badge>
+                  </FieldLabel>
+                  <form
+                    className="flex flex-wrap gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (draft.trim()) void save(p.provider, draft.trim(), p.label)
+                    }}
+                  >
+                    <Input
+                      id={`key-${p.provider}`}
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={p.set ? "Paste a new key to replace it" : "Paste the key"}
+                      value={draft}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [p.provider]: e.target.value }))}
+                      className="min-w-0 flex-1 font-mono"
+                    />
+                    <Button type="submit" variant="outline" disabled={!draft.trim() || saving !== null}>
+                      {saving === p.provider ? <Spinner data-icon="inline-start" /> : null}
+                      Save
+                    </Button>
+                    {p.set ? (
+                      <Button type="button" variant="ghost" disabled={saving !== null} onClick={() => void save(p.provider, null, p.label)}>
+                        Remove
+                      </Button>
+                    ) : null}
+                  </form>
+                </Field>
+              )
+            })}
+          </FieldGroup>
+        ) : (
+          <Skeleton className="h-32" />
+        )}
+        <p className="text-muted-foreground">LISA needs no key here: the chat reaches it through the stack, as Hermes does.</p>
       </Well>
     </Frame>
   )
