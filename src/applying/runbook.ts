@@ -37,6 +37,12 @@ export interface Runbook {
   mailFrom: string[];
 }
 
+/**
+ * The runbook for a page no other runbook covers (#107): a careers form or an ATS the
+ * autopilot has not met yet, applied to with care instead of flagged at once.
+ */
+export const GENERIC = "generic";
+
 /** The runbook for `system`, or undefined when runbooks/ has none for it yet. */
 export function loadRunbook(dir: string, system: string): Runbook | undefined {
   const path = join(dir, `${system}.yml`);

@@ -11,11 +11,12 @@ import type { ChainView } from "./models.ts";
 export const LISA_POLICY = {
   /** Every request to LISA is given up after this long (LISA's cold start took 137 s). */
   callTimeoutMs: 300_000,
-  /** While LISA is down it is checked after 30 s, then twice as long each time, at most 10 min apart. */
+  /**
+   * While LISA is down it is checked after 30 s, then twice as long each time, at most
+   * 10 min apart, for as long as it takes: an outage pauses the run, never stops it.
+   */
   backoffBaseMs: 30_000,
   backoffMaxMs: 600_000,
-  /** An outage longer than this stops the running run. */
-  outageLimitMs: 3_600_000,
   /** A model call that finds LISA down waits this long for it to recover, then is answered 503. */
   holdMs: 240_000,
   parallelMax: 8,
@@ -64,7 +65,6 @@ export interface LisaSnapshot {
     checks: number;
     nextCheckInSeconds: number | null;
     lastError: string;
-    stoppedRun: boolean;
   } | null;
   calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
   /** The model chains (#83): which model text and image calls go to now. */
@@ -76,8 +76,6 @@ export interface ControllerOptions {
   /** Sends one small request to LISA (the warm-up and the checks while down). */
   probe: () => Promise<Outcome>;
   policy?: Partial<LisaPolicy>;
-  /** Called once per outage when it passes the outage limit. */
-  onOutageLimit?: (snapshot: LisaSnapshot) => void;
   /** The model chains' state, for the snapshot. */
   models?: () => { text: ChainView; vision: ChainView };
 }
@@ -88,14 +86,12 @@ interface Outage {
   attempt: number;
   nextCheckAt: number | null;
   lastError: string;
-  limitReached: boolean;
 }
 
 export class LisaController {
   readonly policy: LisaPolicy;
   readonly #clock: Clock;
   readonly #probe: () => Promise<Outcome>;
-  readonly #onOutageLimit: (snapshot: LisaSnapshot) => void;
   readonly #models: (() => { text: ChainView; vision: ChainView }) | null;
 
   #state: LisaState = "unknown";
@@ -114,7 +110,6 @@ export class LisaController {
     this.policy = { ...LISA_POLICY, ...options.policy };
     this.#clock = options.clock;
     this.#probe = options.probe;
-    this.#onOutageLimit = options.onOutageLimit ?? (() => undefined);
     this.#models = options.models ?? null;
     this.#limit = this.policy.parallelMax;
   }
@@ -140,7 +135,7 @@ export class LisaController {
   /**
    * The warm-up request at the start (or resume) of a run. Parallelism starts again at
    * its maximum. When LISA is already down, the outage counts from now, so a resumed run
-   * gets its full hour, and the warm-up is the first check.
+   * is checked from the first step again, and the warm-up is the first check.
    */
   warmUp(): Promise<void> {
     if (this.#warming) return this.#warming;
@@ -149,7 +144,7 @@ export class LisaController {
     this.#lastCut = null;
     if (this.#outage) {
       this.#generation++;
-      this.#outage = { ...this.#outage, since: this.#clock.now(), attempt: 0, nextCheckAt: null, limitReached: false };
+      this.#outage = { ...this.#outage, since: this.#clock.now(), attempt: 0, nextCheckAt: null };
     }
     this.#warmUp = { state: "pending", latencySeconds: null, error: null };
     const started = this.#clock.now();
@@ -230,7 +225,6 @@ export class LisaController {
         checks: outage.checks,
         nextCheckInSeconds: next === null ? null : seconds(next),
         lastError: outage.lastError,
-        stoppedRun: outage.limitReached,
       },
       calls: { ...this.#calls },
       models: this.#models ? this.#models() : null,
@@ -279,25 +273,20 @@ export class LisaController {
     }
     const now = this.#clock.now();
     this.#outage = this.#outage
-      ? { ...this.#outage, lastError: error, since: now, attempt: 0, nextCheckAt: null, limitReached: false }
-      : { since: now, checks: 0, attempt: 0, nextCheckAt: null, lastError: error, limitReached: false };
+      ? { ...this.#outage, lastError: error, since: now, attempt: 0, nextCheckAt: null }
+      : { since: now, checks: 0, attempt: 0, nextCheckAt: null, lastError: error };
     const generation = ++this.#generation;
     void this.#checkLoop(generation);
   }
 
-  /**
-   * Checks LISA after 30 s, 60 s, 120 s ... (at most 10 min apart) until it answers. The
-   * check that falls at the outage limit is made on time, and when it fails too the
-   * outage limit is reported once; checks go on at 10-minute steps after that.
-   */
+  /** Checks LISA after 30 s, 60 s, 120 s ... (at most 10 min apart) until it answers, however long that takes. */
   async #checkLoop(generation: number): Promise<void> {
     const p = this.policy;
     for (;;) {
       const outage = this.#outage;
       if (!outage || generation !== this.#generation) return;
       const now = this.#clock.now();
-      let delay = Math.min(p.backoffBaseMs * 2 ** outage.attempt, p.backoffMaxMs);
-      if (!outage.limitReached) delay = Math.min(delay, Math.max(0, outage.since + p.outageLimitMs - now));
+      const delay = Math.min(p.backoffBaseMs * 2 ** outage.attempt, p.backoffMaxMs);
       outage.nextCheckAt = now + delay;
       await this.#clock.sleep(delay);
       if (generation !== this.#generation) return;
@@ -310,10 +299,6 @@ export class LisaController {
         return;
       }
       outage.lastError = outcome.error;
-      if (!outage.limitReached && this.#clock.now() - outage.since >= p.outageLimitMs) {
-        outage.limitReached = true;
-        this.#onOutageLimit(this.snapshot());
-      }
     }
   }
 }

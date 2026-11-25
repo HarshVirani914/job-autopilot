@@ -113,6 +113,7 @@ const siteShape = z.object({
   applications: budgetShape,
   stopped: z.object({ kind: z.enum(WARNING_KINDS), detail: z.string(), at: z.string() }).nullable(),
   nextAt: z.string().nullable(),
+  lastAt: z.string().nullable(),
 });
 
 const windowShape = z.object({

@@ -123,6 +123,7 @@ export interface AnswersView {
 export interface HistoryView {
   tracker: Record<string, string>[]
   trackerError: string | null
+  statuses: string[]
   replies: { id: string; receivedAt: string; from: string; class: string; company: string | null; role: string | null; needsReview: boolean }[]
   provisional: { itemId: string; decision: string; edited: boolean; ok: boolean; at: string }[]
 }
@@ -133,8 +134,49 @@ export interface VaultView {
   note: string
 }
 
+export interface VaultAccounts {
+  location: string
+  fixed: { email: string; created: string } | null
+  sites: { site: string; email: string; created: string; confirmed: string | null }[]
+}
+
+export interface VaultLogin {
+  site: string
+  email: string
+  password: string
+}
+
+export interface DocumentFile {
+  name: string
+  label: string
+  bytes: number
+  modifiedAt: string
+}
+
+export interface DocumentItem {
+  id: string
+  company: string | null
+  title: string | null
+  state: string
+  reason: string | null
+  score: number | null
+  folder: string | null
+  files: DocumentFile[]
+}
+
+export interface DocumentsView {
+  runs: { id: string; startedAt: string; status: string; dryRun: boolean; applyOnly: boolean }[]
+  runId: string | null
+  items: DocumentItem[]
+}
+
+/** The address of one application PDF, opened in a new tab (read only, #106). */
+export const documentUrl = (runId: string, jobId: string, file: string) =>
+  `/api/documents/${encodeURIComponent(jobId)}/${encodeURIComponent(file)}?run=${encodeURIComponent(runId)}`
+
 export const morning = {
   summary: (run?: string) => call<SummaryView>(run ? `/api/summary?run=${encodeURIComponent(run)}` : "/api/summary"),
+  documents: (run?: string) => call<DocumentsView>(run ? `/api/documents?run=${encodeURIComponent(run)}` : "/api/documents"),
   provisional: () => call<{ items: ProvisionalItem[] }>("/api/provisional"),
   decideProvisional: (id: string, body: { action: "approve" | "reject"; en?: string; de?: string }) =>
     post<{ output: string }>(`/api/provisional/${encodeURIComponent(id)}`, body),
@@ -143,7 +185,12 @@ export const morning = {
   answers: () => call<AnswersView>("/api/answers"),
   saveAnswer: (body: { question: string; answer: string; id?: string }) => post<{ id: string; created: boolean }>("/api/answers", body),
   history: () => call<HistoryView>("/api/history"),
+  setTrackerStatus: (folder: string, status: string) => post<HistoryView>("/api/history/status", { folder, status }),
   vault: () => call<VaultView>("/api/vault"),
+  vaultAccounts: () => call<VaultAccounts>("/api/vault/accounts"),
+  vaultLogin: (site: string) => post<VaultLogin>("/api/vault/login", { site }),
+  vaultUpdate: (body: { site: string; email: string; password?: string }) =>
+    post<{ site: string; email: string; passwordChanged: boolean }>("/api/vault/update", body),
 }
 
 export interface ApplyNowState {
@@ -167,6 +214,7 @@ export const api = {
   resolve: (id: string) => post<ResolveResult>(`/api/jobs/${encodeURIComponent(id)}/resolve`),
   done: (id: string, note?: string) =>
     post<{ state: string; url: string | null; waits: boolean; next: "this-run" | "next-run" | "none" }>(`/api/jobs/${encodeURIComponent(id)}/done`, note ? { note } : {}),
+  remove: (id: string) => post<{ state: "skipped" }>(`/api/jobs/${encodeURIComponent(id)}/remove`),
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
 }

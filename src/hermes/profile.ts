@@ -22,10 +22,16 @@ export const DISABLED_TOOLSETS: readonly string[] = [
 /** How much the model thinks before it answers (Hermes agent.reasoning_effort); the apply steps judge fit and answers, so high. */
 export const REASONING_EFFORT = "high";
 
+/** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while LISA is down (see lockedDown). */
+export const AUTO_RECOVERY_CYCLES = 200;
+
 export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
 
 /** Playwright MCP tools left out (0.0.84 renamed browser_run_code to browser_run_code_unsafe): a page script could read a password back past the proxy's redaction. */
 export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"];
+
+/** Characters of one MCP answer the agent gets whole (Hermes's own ceiling); the browser proxy cuts pages to fit below it. */
+const MCP_RESULT_CHARS = 100_000;
 
 /** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s and a wait 60 s (#81), Hermes's own deadline is 420 s. */
 const PIPELINE_TIMEOUT = 400;
@@ -53,7 +59,17 @@ type Config = Record<string, unknown>;
 function lockedDown(toolsets: string[]): Config {
   return {
     platform_toolsets: { cli: toolsets, cron: toolsets },
-    agent: { disabled_toolsets: [...DISABLED_TOOLSETS], reasoning_effort: REASONING_EFFORT },
+    agent: {
+      disabled_toolsets: [...DISABLED_TOOLSETS],
+      reasoning_effort: REASONING_EFFORT,
+      // While LISA is down the pipeline's proxy holds each model call up to 240 s, then
+      // answers 503 with Retry-After. Hermes retries a call 3 times, then waits and tries
+      // again in recovery cycles (15, 30, then 60 s apart, or Retry-After up to 120 s). Each
+      // cycle with LISA down takes about 13 minutes, so 200 cycles keep an agent waiting for
+      // LISA well past a night instead of ending its turn (which stopped the browser agent).
+      api_max_retries: 3,
+      auto_recovery_cycles: AUTO_RECOVERY_CYCLES,
+    },
     terminal: {
       // The terminal toolset is off and every approval is denied; should a command ever get
       // through, this backend runs it in a throwaway container with nothing of the Mac mounted.
@@ -82,12 +98,17 @@ export function jobProfile(o: JobProfileOptions): Config {
         base_url: o.modelUrl,
         api_mode: "chat_completions",
         default_model: o.model,
+        // Hermes passes an MCP screenshot on as an image only to a model declared to see (else
+        // as a file path, which this profile cannot open). The LISA proxy makes it visible.
+        models: { [o.model]: { supports_vision: true }, [o.visionModel]: { supports_vision: true } },
         request_timeout_seconds: 300,
         stale_timeout_seconds: 300,
       },
     },
     fallback_providers: [{ provider: "lisa", model: o.visionModel }],
     ...base,
+    // The most Hermes passes on whole; a longer answer goes to a file this profile cannot read.
+    tool_budget: { mcp_result_size_chars: MCP_RESULT_CHARS },
     mcp_servers: {
       pipeline: pipelineServer(o.pipeline),
       playwright: {
