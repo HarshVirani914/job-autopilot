@@ -585,6 +585,32 @@ describe("classify_landing", () => {
     }
   });
 
+  test("a XING posting that landed on an ATS is still handed back after XING is stopped for the night", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5005"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    const landed = await follow(browser, handed.job.applyUrl);
+    assert.equal((await classify(jobId)).system, "personio");
+    await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "captcha", detail: "Turnstile above Submit", url: landed });
+    // Another XING posting hits a login wall: XING is stopped for the rest of the night.
+    await kit.ok("report_site_warning", { site: "xing", kind: "login", detail: "login wall when applying" });
+
+    // The user solves the check and presses Done (the review UI's own process does this).
+    const store = new RunStore(kit.h.dbPath);
+    try {
+      store.handBack(jobId, { mode: "continue", url: landed, flag: null, note: null }, "handed back by the user: continue from the current page");
+    } finally {
+      store.close();
+    }
+
+    // The application goes on at Personio, which XING's stop does not touch.
+    const back = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { deferred: { id: string; reason: string }[] };
+    assert.deepEqual(back.deferred, []);
+    assert.equal(back.job?.id, jobId);
+    assert.equal(back.job?.system, "personio");
+  });
+
   test("a landing on a page another job of the run applies on is skipped: one application per posting", async (t) => {
     const { browser } = await applyingRun(t, kit, {
       env: env(t),

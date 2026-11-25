@@ -457,6 +457,9 @@ function boardUnavailable(
 ): { site: Site; reason: string } | null {
   // A landing on a board earlier tonight names the board, also for a company page that led there.
   const landed = landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply" ? siteOfUrl(landing.url ?? "", deps.sites?.origins) : null;
+  // A posting whose apply button led off the board (an ATS or the company's own page) is
+  // applied to there: the board's stop and cap no longer touch it.
+  if (landed === null && landing?.status === "classified" && landing.url && siteOfUrl(landing.url, deps.sites?.origins) === null) return null;
   const site = landed ?? boardOf(deps, t);
   if (site === null) return null;
   if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
