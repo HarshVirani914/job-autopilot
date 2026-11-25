@@ -17,7 +17,8 @@ run_window:
   start: "22:00"
   end: "07:00"
 
-# Per-site caps for one night: views are job pages, searches are search results pages. (the night is named by the date its window opens).
+# Per-site caps for one night (the night is named by the date its window opens). views are
+# job pages, searches are search results pages, applications are applications.
 # null means no cap. Applications count on the board itself only: LinkedIn's Easy Apply
 # (used only when a posting has no company page) and the boards' own forms, counted at
 # ready_to_submit. An application on a company page or ATS a posting links to counts
