@@ -44,5 +44,4 @@ captcha:
 
 notes:
   - The cover letter slot may be a text field; paste staging.letter.text there.
-  - Tick the privacy consent needed to apply, and the talent-pool consent ("keep my data for future openings") too (the user, 2026-11-23).
   - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

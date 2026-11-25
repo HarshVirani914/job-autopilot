@@ -1,15 +1,17 @@
-# job_posting.md format
+# Reading a posting into its front matter
 
-The file is YAML front matter (read by the `fit` command and the `select` command) followed by the
-JD text verbatim. `src/cv/jd.ts` validates the front matter; its error message names any
-missing or invalid field.
+`record_job_posting` writes the job's `job_posting.md`: the front matter below, then the
+posting text verbatim. The `fit` and `select` commands read the front matter, and the
+tool's error names any missing or invalid field. You supply the fields that come from the
+posting (the tool's `front_matter` argument, plus `cover_letter` false only when the
+application form takes no letter); the fields marked "pipeline" are set by the tool, not by you.
 
 ```yaml
 ---
 company: "AdKochMarketing GmbH"          # legal name as in the JD
 role: "Werkstudent AI & Automation (m/w/d)"   # exact title
 url: "https://…"                         # optional
-company_website: "https://…"             # optional, from the user (Step 1); feeds company.md
+company_website: "https://…"             # optional, only when the posting gives it
 job_id: "193946"                         # optional (Kennziffer / Job-ID)
 city: "Hamburg"                          # where the work happens; "" if fully remote
 work_mode: on-site                       # on-site | hybrid | remote | unknown
@@ -20,10 +22,10 @@ start: asap                              # "YYYY-MM-DD", "asap", or null
 duration_months: 12                      # null if not stated / open-ended
 german_required: fluent                  # none | A2 | B1 | B2 | C1 | C2 | fluent | native | unknown
 english_required: B2                     # same scale
-cv_lang: de                              # the user's answer in Step 1
-cover_letter: true                       # the user's answer in Step 1
-send_date: "2026-09-22"                  # the user's answer in Step 1 (printed on the letter)
-start_date: "2026-11-01"                 # the user's answer in Step 1 (CV availability + letter)
+cv_lang: de                              # pipeline: the posting's language
+cover_letter: true                       # pipeline: true unless you passed cover_letter false
+send_date: "2026-09-22"                  # pipeline: the run's night (printed on the letter)
+start_date: "2026-11-01"                 # pipeline: from the profile's earliest-start rule
 posting_language: de                     # language the JD is written in: de | en
 address: "Spaldingstraße 218, 20097 Hamburg"   # optional: company address for the letter, only as given in the JD
 must_haves:                              # one requirement per item, JD's own words
