@@ -101,6 +101,20 @@ export function siteOfUrl(url: string, origins: SiteOrigins = {}): Site | null {
   return null;
 }
 
+/**
+ * Whether opening `url` on a board is a search results page or a job page: the two have
+ * budgets of their own (pipeline.yml caps), so a permit from use_site names which it is for.
+ */
+export function pageKind(site: Site, url: string): "search" | "view" {
+  if (!URL.canParse(url)) return "view";
+  const u = new URL(url);
+  const path = u.pathname;
+  if (/(^|\/)jobs\/search/i.test(path)) return "search";
+  if (site === "stepstone" && /\/jobs\/[^/]+\/in-/i.test(path)) return "search";
+  if (site === "indeed" && (/(^|\/)jobs\/?$/i.test(path) || (/\/jobs\/?$/i.test(path) && u.searchParams.has("q")))) return "search";
+  return "view";
+}
+
 /** Whether `url` is on LinkedIn, applied to only through Easy Apply when nothing else is offered (#71). */
 export function isLinkedInUrl(url: string, origins: SiteOrigins = {}): boolean {
   return siteOfUrl(url, origins) === "linkedin";

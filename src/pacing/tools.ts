@@ -112,6 +112,7 @@ const siteShape = z.object({
   site: z.enum(SITES),
   night: z.string(),
   views: budgetShape,
+  searchViews: budgetShape,
   applications: budgetShape,
   stopped: z.object({ kind: z.enum(WARNING_KINDS), detail: z.string(), at: z.string() }).nullable(),
   nextAt: z.string().nullable(),
@@ -137,7 +138,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Use a job board",
       description:
-        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action view: search pages and job pages) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
+        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action search for a search results page, action view for a job page; the browser proxy refuses to open a board page without the matching permit this gives, one page per call) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
       inputSchema: { site: z.enum(SITES), action: z.enum(SITE_ACTIONS) },
       outputSchema: { site: siteShape },
     },
@@ -169,7 +170,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Get site limits",
       description:
-        "Read the run window (whether it is open now, when it next opens or closes, the night now counts for) and, for each job board, tonight's views and applications used against the caps, whether it is stopped for the night and why, and when pacing allows its next action.",
+        "Read the run window (whether it is open now, when it next opens or closes, the night now counts for) and, for each job board, tonight's job-page views, search-page views and applications used against the caps, whether it is stopped for the night and why, and when pacing allows its next action.",
       outputSchema: { window: windowShape, sites: z.array(siteShape) },
       annotations: { readOnlyHint: true },
     },

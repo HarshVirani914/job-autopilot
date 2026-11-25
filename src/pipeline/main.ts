@@ -190,7 +190,7 @@ const browser = upstream
       () => vault.secrets(),
       notTheReviewUi(
         reviewPorts(env),
-        noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) })),
+        noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, requirePermits: env["AUTOPILOT_BOARD_PERMITS"] !== "off", easyApply: () => easyApplyHold(store, stagingDir) })),
       ),
       browserGuard(store),
       focusKeeperFromEnv(env),

@@ -145,7 +145,8 @@ time. In a run resumed in phase applying, delegate `browser-1` with its loop onl
 ### Job boards
 
 `get_board_searches`, then read the boards' search pages as it describes (`use_site`
-before every page), taking turns between the boards: one search (its results page and
+before every page: action `search` for a results page, `view` for a job page; the browser
+refuses a board page opened without it), taking turns between the boards: one search (its results page and
 the job pages it marks `open`) on the first board listed that is not stopped, then
 `get_board_searches` again and the next search on the board it now lists first. The
 list puts the board read longest ago first, so every board gets read in a round; never
