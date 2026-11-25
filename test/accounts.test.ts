@@ -10,6 +10,7 @@
 // Harsh's own address.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -29,6 +30,7 @@ import { FakeMailflare } from "./fake-mailflare.ts";
 import type { ToolResult } from "./harness.ts";
 import { Browser } from "./mock-browser.ts";
 
+const VAULT_CLI = new URL("../src/accounts/vault-cli.ts", import.meta.url).pathname;
 const ADDRESS = "jobs@autopilot.test";
 const RESERVE = "jobs2@autopilot.test";
 const HARSH = "harsh@harshvirani.dev";
@@ -154,7 +156,7 @@ describe("vault and ATS accounts", () => {
     // The agent opens the sign-in page; the site is its host, the job's own.
     const host = new URL(site.url).host;
     seen.push(await browser("browser_navigate", { url: `${site.url}${WORKDAY}/login` }));
-    assert.deepEqual(await ok("get_account"), { site: host, email: ADDRESS, exists: false, created: null, reserve: false, reserveAvailable: true });
+    assert.deepEqual(await ok("get_account"), { site: host, email: ADDRESS, exists: false, created: null, confirmed: false, reserve: false, reserveAvailable: true });
 
     // Password and confirm-password: the same new password, typed, never returned.
     fake.focus("password", "Password");
@@ -166,7 +168,7 @@ describe("vault and ATS accounts", () => {
     assert.ok(entry);
     assert.equal(entry.email, ADDRESS);
     assert.equal(entry.created, NOW);
-    assert.equal(entry.password.length, 24);
+    assert.equal(entry.password.length, 16);
     assert.match(entry.password, /[A-Z]/);
     assert.match(entry.password, /[a-z]/);
     assert.match(entry.password, /\d/);
@@ -178,7 +180,7 @@ describe("vault and ATS accounts", () => {
 
     // What the agent reads of the page through the proxy has <secret> in its place.
     const snapshot = await browser("browser_snapshot");
-    assert.match(snapshot, /textbox "Verify Password" \[active\] \[ref=e2\]: <secret>/);
+    assert.match(snapshot, /textbox "Verify Password" \[active\] \[ref=e2\]: "?<secret>/);
     seen.push(snapshot);
     assert.equal((await ok("get_account"))["exists"], true);
 
@@ -219,7 +221,7 @@ describe("vault and ATS accounts", () => {
     assert.equal(signedIn.status, 303);
 
     // The fake browser named every key it pressed; none of it reached the agent or the log.
-    assert.equal(fake.calls.filter((c) => c === "browser_press_key").length, 48);
+    assert.equal(fake.calls.filter((c) => c === "browser_press_key").length, 32);
     for (const text of [...seen, kit.h.stderr]) assert.ok(!text.includes(entry.password), `no password in: ${text.slice(0, 200)}`);
 
     // The CV and letter the build wrote keep Harsh's address: the account address is in
@@ -253,6 +255,7 @@ describe("vault and ATS accounts", () => {
       email: RESERVE,
       exists: true,
       created: NOW,
+      confirmed: false,
       reserve: true,
       reserveAvailable: false,
     });
@@ -265,6 +268,51 @@ describe("vault and ATS accounts", () => {
     fake.focus("password");
     assert.deepEqual(await ok("fill_password"), { site: "othercorp.wd3.myworkdayjobs.com", email: RESERVE, created: false });
     assert.equal(fake.focused?.value, moved.password);
+  });
+
+  test("Harsh's fixed password is used for every new site; a site keeps the password it signed up with, and his override for one site wins", async (t) => {
+    const run = await workdayJob(t);
+    const browser = await agentBrowser(t, run.proxy);
+    const ok = async (name: string): Promise<Record<string, unknown>> => kit.ok(name, { agent: "browser", job_id: run.job.id });
+    const cli = (args: string[], password: string): void => {
+      const r = spawnSync(process.execPath, [VAULT_CLI, ...args], {
+        input: `${password}\n`,
+        encoding: "utf8",
+        env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_VAULT: run.vault, AUTOPILOT_VAULT_KEY: key, AUTOPILOT_PIPELINE: join(run.root, "pipeline.yml") },
+      });
+      assert.equal(r.status, 0, r.stderr);
+      assert.ok(!r.stdout.includes(password) && !r.stderr.includes(password), "the CLI never prints the password");
+    };
+    const FIXED = "Fixed-Pass-2026!";
+    cli(["set-default"], FIXED);
+
+    // A site with no account yet signs up with the fixed password and the account address.
+    await browser("browser_navigate", { url: `${site.url}${WORKDAY}/login` });
+    fake.focus("password");
+    assert.deepEqual(await ok("fill_password"), { site: new URL(site.url).host, email: ADDRESS, created: true });
+    assert.equal(fake.focused?.value, FIXED);
+    assert.ok(!(await browser("browser_snapshot")).includes(FIXED), "the fixed password is hidden from the agent too");
+
+    // A new fixed password applies to new sites only: the first site keeps the one its account has.
+    cli(["set-default"], "Second-Pass-2026?");
+    fake.focus("password");
+    assert.equal((await ok("fill_password"))["created"], false);
+    assert.equal(fake.focused?.value, FIXED);
+    await browser("browser_navigate", { url: "https://othercorp.wd3.myworkdayjobs.com/External/login" });
+    assert.equal((await ok("get_account"))["exists"], false);
+    fake.focus("password");
+    assert.equal((await ok("fill_password"))["created"], true);
+    assert.equal(fake.focused?.value, "Second-Pass-2026?");
+
+    // Harsh's own password for one site (an account he made by hand) replaces what the vault had.
+    cli(["set", "othercorp.wd3.myworkdayjobs.com", "--email", RESERVE], "Hand-Made-2026#");
+    assert.deepEqual(
+      { email: (await ok("get_account"))["email"], exists: (await ok("get_account"))["exists"] },
+      { email: RESERVE, exists: true },
+    );
+    fake.focus("password");
+    assert.deepEqual(await ok("fill_password"), { site: "othercorp.wd3.myworkdayjobs.com", email: RESERVE, created: false });
+    assert.equal(fake.focused?.value, "Hand-Made-2026#");
   });
 
   test("the account tools refuse another site's page, a field that is not a password field, an old window and another agent", async (t) => {
@@ -295,5 +343,94 @@ describe("vault and ATS accounts", () => {
     assert.deepEqual((await kit.ok("get_verification", { agent: "browser", job_id: run.job.id, since: at(-30) }))["mails"], []);
     refused(await call("use_reserve_address"), /No reserve address is set/);
     refused(await kit.h.call("fill_password", { agent: "other", job_id: run.job.id }), /held by agent browser, not other/);
+  });
+
+  test("fill_password clears the field before typing, and two calls at once never mix their keys", async (t) => {
+    // Siemens, 2026-11-23: two agent sessions typed into one password field at once and
+    // a retry typed after what was left, so the field held 48 characters and the site
+    // kept a password the vault did not have.
+    const run = await workdayJob(t);
+    const browser = await agentBrowser(t, run.proxy);
+    const args = { agent: "browser", job_id: run.job.id };
+    await browser("browser_navigate", { url: `${site.url}${WORKDAY}/login` });
+
+    const field = fake.focus("password");
+    field.value = "half-typed";
+    await kit.ok("fill_password", args);
+    const password = (await vaultSites(run.vault))[new URL(site.url).host]?.password;
+    assert.ok(password);
+    assert.equal(field.value, password, "what was in the field is gone");
+
+    const confirm = fake.focus("password", "Verify Password");
+    const both = await Promise.all([kit.h.call("fill_password", args), kit.h.call("fill_password", args)]);
+    for (const res of both) assert.equal(res.isError, false, res.text);
+    assert.equal(confirm.value, password, "one password, not two interleaved");
+  });
+
+  test("a sign-in the site rejects: a never-confirmed account is forgotten and made again, a confirmed one gets a new password through the site's reset mail", async (t) => {
+    // Siemens and Mercedes, 2026-11-23: the vault kept a password for a registration
+    // that never finished, so every later sign-in failed and only Harsh could get in.
+    const run = await workdayJob(t);
+    const browser = await agentBrowser(t, run.proxy);
+    const host = new URL(site.url).host;
+    const ok = async (name: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
+      kit.ok(name, { agent: "browser", job_id: run.job.id, ...extra });
+    await browser("browser_navigate", { url: `${site.url}${WORKDAY}/login` });
+
+    // Registration typed, never confirmed; the sign-in is rejected: the vault forgets it.
+    fake.focus("password");
+    await ok("fill_password");
+    const first = (await vaultSites(run.vault))[host]?.password;
+    assert.equal((await ok("get_account"))["confirmed"], false);
+    const forgotten = await ok("account_outcome", { outcome: "rejected" });
+    assert.equal(forgotten["exists"], false);
+    assert.match(String(forgotten["next"]), /register again/i);
+    assert.equal((await vaultSites(run.vault))[host], undefined);
+
+    // Registered again, and this time the site took it.
+    fake.focus("password");
+    assert.equal((await ok("fill_password"))["created"], true);
+    const second = (await vaultSites(run.vault))[host]?.password;
+    assert.ok(second && second !== first);
+    assert.equal((await ok("account_outcome", { outcome: "signed-up" }))["confirmed"], true);
+    assert.equal((await ok("get_account"))["confirmed"], true);
+
+    // A confirmed account is never forgotten: a rejected sign-in goes to the reset.
+    const reset = await ok("account_outcome", { outcome: "rejected" });
+    assert.equal(reset["exists"], true);
+    assert.match(String(reset["next"]), /new_password/);
+
+    // The new-password field and its confirmation get one new password; sign-in then uses it.
+    const fresh = fake.focus("password", "New Password");
+    assert.equal((await ok("fill_password", { new_password: true }))["created"], true);
+    const third = (await vaultSites(run.vault))[host]?.password;
+    assert.ok(third && third !== second);
+    assert.equal(fresh.value, third);
+    const again = fake.focus("password", "Confirm New Password");
+    assert.equal((await ok("fill_password", { new_password: true }))["created"], false);
+    assert.equal(again.value, third);
+    assert.equal((await ok("account_outcome", { outcome: "signed-in" }))["confirmed"], true);
+    const signIn = fake.focus("password");
+    await ok("fill_password");
+    assert.equal(signIn.value, third);
+
+    // A reset that is rejected too goes to Harsh.
+    fake.focus("password", "New Password");
+    await ok("fill_password", { new_password: true });
+    const stuck = await ok("account_outcome", { outcome: "rejected" });
+    assert.match(String(stuck["next"]), /flag the job with kind login/);
+  });
+
+  test("an account Harsh set by hand counts as confirmed", async (t) => {
+    const run = await workdayJob(t);
+    const browser = await agentBrowser(t, run.proxy);
+    const r = spawnSync(process.execPath, [VAULT_CLI, "set", new URL(site.url).host], {
+      input: "Hand-Made-2026#\n",
+      encoding: "utf8",
+      env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_VAULT: run.vault, AUTOPILOT_VAULT_KEY: key, AUTOPILOT_PIPELINE: join(run.root, "pipeline.yml") },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    await browser("browser_navigate", { url: `${site.url}${WORKDAY}/login` });
+    assert.equal((await kit.ok("get_account", { agent: "browser", job_id: run.job.id }))["confirmed"], true);
   });
 });

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { findRunbook, isSuccess, loadRunbook, type Runbook } from "../src/applying/runbook.ts";
+import { findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "../src/applying/runbook.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
@@ -119,7 +119,22 @@ async function decoys(): Promise<{ name: string; url: string; page: string }[]> 
 describe("runbook files", () => {
   test("there is one runbook per application system the spec names, and no other", () => {
     const files = readdirSync(RUNBOOKS).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
-    assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM, EASY_APPLY].sort());
+    assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM, EASY_APPLY, GENERIC].sort());
+  });
+
+  test("generic (#107): covers no host, never solves a bot check, and counts only a whole confirmation segment or flag as success", () => {
+    const rb = runbook(GENERIC);
+    assert.deepEqual(rb.hosts, []);
+    // A portal's account and verification, then a five-step wizard, need Workday's room.
+    assert.ok(rb.stepCap >= 15 && rb.stepCap <= 20);
+    assert.ok(rb.submitButton.some((r) => /ready_to_submit/.test(r) && /once/.test(r)));
+    assert.ok(rb.captcha.some((r) => /never solved/i.test(r) && /captcha/i.test(r)));
+    for (const url of ["https://x.example/jobs/1/thank-you", "https://x.example/karriere/bewerbung/danke.html", "https://x.example/apply?submitted=true", "https://k1.coveto.example/public/bewerbung/?id=1190&source=stepstone&danke=1"]) {
+      assert.equal(isSuccess(rb, url, "").success, true, url);
+    }
+    for (const url of ["https://x.example/jobs/applied-scientist/apply", "https://x.example/jobs/success-manager-1", "https://x.example/jobs/1/apply", "https://x.example/apply?danke=0"]) {
+      assert.equal(isSuccess(rb, url, "").success, false, url);
+    }
   });
 
   test("board-form: covers no host, so no posting is matched to it by its URL, and keeps the spec's rules", () => {
@@ -130,12 +145,12 @@ describe("runbook files", () => {
     assert.equal(rb.uploadOrder[0], "resume");
     assert.ok(rb.submitButton.some((r) => /hidden/i.test(r)) && rb.submitButton.some((r) => /ready_to_submit/.test(r) && /once/.test(r)));
     assert.ok(rb.captcha.some((r) => /never solve/i.test(r) && /captcha/i.test(r)));
-    assert.ok(rb.notes.some((r) => /resolve_questions/.test(r) && /unknown question flags/.test(r)), "flags every unknown question");
+    assert.ok(rb.notes.some((r) => /resolve_questions/.test(r) && /questions it leaves to you are written/.test(r)), "writes the questions the bank does not cover");
     assert.equal(findRunbook(RUNBOOKS, "xing", "https://www.xing.com/jobs/hamburg-werkstudent-5001"), undefined);
     assert.equal(isSuccess(rb, "https://www.xing.com/jobs/hamburg-x-5001/apply/confirmation?application=1", "").success, true);
   });
 
-  test("linkedin-easy-apply: covers no host, uploads the staged CV, flags unknown questions and stops LinkedIn at a warning", () => {
+  test("linkedin-easy-apply: covers no host, uploads the staged CV, writes the questions the bank does not cover and stops LinkedIn at a warning", () => {
     const rb = runbook(EASY_APPLY);
     assert.equal(rb.system, EASY_APPLY);
     assert.deepEqual(rb.hosts, []);
@@ -146,7 +161,7 @@ describe("runbook files", () => {
     assert.ok(rb.captcha.some((r) => /never solve/i.test(r) && /captcha/i.test(r) && /stops LinkedIn/i.test(r)));
     assert.ok(rb.captcha.some((r) => /never log in/i.test(r)));
     assert.ok(rb.notes.some((r) => /staged CV/.test(r) && /never pick a CV LinkedIn has stored/.test(r)));
-    assert.ok(rb.notes.some((r) => /resolve_questions/.test(r) && /unknown question flags/.test(r)));
+    assert.ok(rb.notes.some((r) => /resolve_questions/.test(r) && /questions it leaves to you are written/.test(r)));
     assert.equal(isSuccess(rb, "https://www.linkedin.com/jobs/view/4002/post-apply/default/?x=1", "").success, true);
     for (const url of ["https://www.linkedin.com/jobs/view/4002/", "https://www.linkedin.com/jobs/view/4002/apply/?openSDUIApplyFlow=true"]) {
       assert.equal(isSuccess(rb, url, "<p>Your application was sent</p>").success, false, url);

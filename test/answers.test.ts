@@ -1,5 +1,6 @@
 // Issue #15: the answer bank, personal fields and answer provenance. Screening questions
-// are answered only from answers.yml (exact or normalised match), personal form fields
+// are answered from answers.yml (exact or normalised match) or written by the agent from
+// Harsh's facts (source written), personal form fields
 // only from the profile's application_details, optional diversity and disability
 // questions with "prefer not to say"; every value written into a form is recorded with
 // its source and confidence.
@@ -137,7 +138,13 @@ describe("lookup_answer", () => {
     }
   });
 
-  test("anything else is unknown, never a near guess", async () => {
+  test("a word split or joined by a hyphen or a space is still a normalised match", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const res = await lookup("What is your notice-period", true);
+    assert.deepEqual([res.status, res.ref, res.match], ["answered", "notice-period", "normalised"]);
+  });
+
+  test("anything else is unknown to the bank, never a near guess", async () => {
     await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
     for (const question of [
       "Do you require visa sponsorship now or in the future?",
@@ -153,7 +160,8 @@ describe("lookup_answer", () => {
           ref: null,
           match: null,
           confidence: null,
-          reason: "No approved answer in answers.yml; leave the question for Harsh.",
+          reason:
+            "No entry in answers.yml has this wording. Write the answer yourself from Harsh's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.",
         },
         question,
       );
@@ -288,6 +296,72 @@ describe("get_personal_field", () => {
       ["answered", "M.Sc. AI and Robotics", "education.degree_de"],
       ["answered", "2027-05", "education.expected_graduation"],
       ["unknown", null, "education.field_of_study"],
+    ]);
+  });
+
+  test("the current degree's start date and grade come from its education entry", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const got = await Promise.all(["study_start_date", "current_grade"].map((field) => personal({ field, required: true })));
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "2025-03", "education.start_date"],
+      ["answered", "1.8", "education.grading.current_gpa"],
+    ]);
+  });
+
+  test("the previous degree is the completed one that ended last, with its grade on both scales", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const asks = [
+      { field: "previous_school" },
+      { field: "previous_degree" },
+      { field: "previous_degree", lang: "de" },
+      { field: "previous_start_date" },
+      { field: "previous_end_date" },
+      { field: "previous_grade" },
+      { field: "previous_grade_de" },
+    ];
+    const got = await Promise.all(asks.map((a) => personal({ ...a, required: true })));
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "Example University", "education.bsc.institution"],
+      ["answered", "Bachelor of Engineering", "education.bsc.degree"],
+      ["answered", "B.Eng.", "education.bsc.degree_de"],
+      ["answered", "2019-08", "education.bsc.start_date"],
+      ["answered", "2023-06", "education.bsc.end_date"],
+      ["answered", "9.01", "education.bsc.grading.final_cgpa"],
+      ["answered", "1.2", "education.bsc.grading.german_equivalent"],
+    ]);
+  });
+
+  test("the main job is the first experience entry", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const fields = ["employer", "job_title", "job_start_date", "job_end_date"];
+    const got = await Promise.all(fields.map((field) => personal({ field, required: true })));
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "Example GmbH", "experience.examplejob.company"],
+      ["answered", "Software Engineer", "experience.examplejob.title"],
+      ["answered", "2024-07", "experience.examplejob.start_date"],
+      ["answered", "2025-03", "experience.examplejob.end_date"],
+    ]);
+  });
+
+  test("language levels come from the languages list, the notice period from logistics", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const got = await Promise.all(["german_level", "english_level", "notice_period_days"].map((field) => personal({ field, required: true })));
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "B2", "languages.German.cefr"],
+      ["answered", "C1", "languages.English.cefr"],
+      ["answered", "14", "logistics.earliest_start.notice_days"],
+    ]);
+  });
+
+  test("weekly hours and how long he can work as a student come from logistics", async () => {
+    await kit.startServer({ AUTOPILOT_ANSWERS: ANSWERS });
+    const got = await Promise.all(
+      ["weekly_hours_semester", "weekly_hours_breaks", "available_until"].map((field) => personal({ field, required: true })),
+    );
+    assert.deepEqual(got.map((g) => [g.status, g.value, g.ref]), [
+      ["answered", "20", "logistics.weekly_hours.semester"],
+      ["answered", "40", "logistics.weekly_hours.breaks"],
+      ["answered", "about 2027-05 (end of enrolment)", "logistics.study_end.available_as_student_until"],
     ]);
   });
 
@@ -502,6 +576,16 @@ describe("record_form_value and get_form_values", () => {
       confidence: 0.7,
     });
     await record({ job_id: jobId, field: "Resume", value: "cv.pdf", required: true, source: "document", ref: "applications/Acme/cv.pdf", confidence: 1 });
+    // A question the bank has no wording for, answered by the agent from Harsh's facts.
+    await record({
+      job_id: jobId,
+      field: "Wie wurden Sie auf uns aufmerksam?",
+      value: "Jobbörse",
+      required: true,
+      source: "written",
+      ref: "answers.yml#heard-about-us",
+      confidence: 0.9,
+    });
 
     await kit.h.restart();
     const values = await formValues(jobId);
@@ -514,19 +598,20 @@ describe("record_form_value and get_form_values", () => {
         ["Veteran status", "rule", "optional-diversity", null, 1, "Prefer not to say", false],
         ["Describe a project you are proud of", "story", "stories/techstaunch.yml#what_i_did", null, 0.7, null, null],
         ["Resume", "document", "applications/Acme/cv.pdf", null, 1, null, null],
+        ["Wie wurden Sie auf uns aufmerksam?", "written", "answers.yml#heard-about-us", null, 0.9, null, null],
       ],
     );
     assert.ok(values.every((v) => v.jobId === jobId && typeof v.at === "string"));
     assert.deepEqual(await formValues("job-nothing-recorded"), []);
   });
 
-  test("an unknown question or unfilled profile field cannot be recorded: it is left for Harsh", async (t) => {
+  test("an unknown question cannot be recorded as the bank's, nor an unfilled profile field as the profile's", async (t) => {
     const jobId = await released(t);
     await startApplying(jobId);
 
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "Will you require sponsorship?", value: "No", required: true, source: "answers" }),
-      /No approved answer in answers\.yml; leave the question for Harsh/,
+      /No entry in answers\.yml has this wording/,
     );
     refused(
       await kit.h.call("record_form_value", {
@@ -567,6 +652,27 @@ describe("record_form_value and get_form_values", () => {
     refused(
       await kit.h.call("record_form_value", { job_id: jobId, field: "Why us?", value: "Because.", required: true, source: "story" }),
       /source story needs ref and confidence/,
+    );
+    // A written answer says what it rests on, and never stands in for one the bank or the rule gives.
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "Will you require sponsorship?", value: "No", required: true, source: "written" }),
+      /source written needs ref \(what it rests on\) and confidence/,
+    );
+    refused(
+      await kit.h.call("record_form_value", {
+        job_id: jobId,
+        field: "What is your notice period?",
+        value: "2 weeks",
+        required: true,
+        source: "written",
+        ref: "profile:notice_period_days",
+        confidence: 0.8,
+      }),
+      /has Harsh's answer in answers\.yml \(notice-period\); record it with source answers/,
+    );
+    refused(
+      await kit.h.call("record_form_value", { job_id: jobId, field: "Veteran status", value: "No", required: false, source: "written", ref: "judgement", confidence: 0.5 }),
+      /answered by rule; record it with source rule/,
     );
     assert.deepEqual(await formValues(jobId), []);
   });

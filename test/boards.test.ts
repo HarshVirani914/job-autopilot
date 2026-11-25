@@ -56,6 +56,7 @@ interface SiteSearches {
   views: { used: number; cap: number | null; remaining: number | null };
   applications: { used: number; cap: number | null; remaining: number | null };
   stopped: { kind: string; detail: string } | null;
+  lastAt: string | null;
 }
 
 interface Recorded {
@@ -169,6 +170,24 @@ describe("job-board discovery", () => {
     assert.equal(s.get("xing")?.views.cap, null, "views are not capped on XING");
     assert.equal(s.get("stepstone")?.searches[0]?.url, `${site.url}/boards/stepstone/jobs/werkstudent-machine-learning/in-deutschland?ag=age_7`);
     assert.equal(s.get("indeed")?.searches[0]?.url, `${site.url}/boards/indeed/jobs?q=Werkstudent+Machine+Learning&l=Deutschland&fromage=7`);
+  });
+
+  test("get_board_searches lists the board read longest ago first and a stopped board last, so the agent takes turns between them", async (t) => {
+    // 2026-11-23: the boards were read in their fixed order at 20 to 60 s a page, and
+    // every round ended while XING was still being read: StepStone and Indeed never were.
+    await kit.startServer(boardEnv(t));
+    await kit.startInDiscovery();
+    await kit.ok("use_site", { site: "linkedin", action: "view" });
+    await kit.ok("use_site", { site: "xing", action: "view" });
+    let s = await searches();
+    assert.deepEqual([...s.keys()], ["stepstone", "indeed", "linkedin", "xing"], "boards not read yet come first");
+    assert.equal(s.get("stepstone")?.lastAt, null);
+    assert.ok(s.get("xing")?.lastAt);
+
+    await kit.ok("use_site", { site: "stepstone", action: "view" });
+    await kit.ok("report_site_warning", { site: "linkedin", kind: "login", detail: "authwall" });
+    s = await searches();
+    assert.deepEqual([...s.keys()], ["indeed", "xing", "stepstone", "linkedin"], "a board stopped for the night goes last");
   });
 
   test("postings read on the boards become jobs: company pages resolve, LinkedIn-only ones apply on LinkedIn, and warnings stop a board", async (t) => {
@@ -484,6 +503,42 @@ describe("browser proxy job-board rules", () => {
       assert.match(res.text, /Only http and https pages are opened/, url);
     }
     assert.equal((await browser("browser_navigate", { url: "about:blank" })).isError, false);
+  });
+
+  test("the agent's browser never opens the review UI, whose Vault page shows passwords", async (t) => {
+    const browser = await proxied(t, { AUTOPILOT_REVIEW_URL: "http://127.0.0.1:6090/", AUTOPILOT_FRONT_PORTS: "18930:8930,16090:6090" });
+    for (const url of [
+      "http://127.0.0.1:6090/",
+      "http://localhost:6090/#vault",
+      "http://127.0.0.1:16090/api/vault/accounts",
+      "http://[::1]:6090/",
+      "http://[::ffff:127.0.0.1]:6090/",
+      "http://127.1.2.3:6090/",
+      "http://0.0.0.0:6090/",
+    ]) {
+      const res = await browser("browser_navigate", { url });
+      assert.equal(res.isError, true, url);
+      assert.match(res.text, /The review UI is Harsh's/, url);
+    }
+    const tab = await browser("browser_tabs", { action: "new", url: "http://127.0.0.1:6090/" });
+    assert.equal(tab.isError, true);
+    // Reached anyway (a link or a redirect on some page): nothing acts on it.
+    fake.html = "<html><body><button>Show password</button></body></html>";
+    fake.url = "http://127.0.0.1:6090/#vault";
+    fake.elements = [{ role: "button", name: "Show password" }];
+    await browser("browser_snapshot");
+    for (const [tool, args] of [
+      ["browser_click", { element: "Show password", ref: "e2" }],
+      ["browser_type", { element: "Search", ref: "e3", text: "x" }],
+      ["browser_press_key", { key: "Meta+c" }],
+    ] as const) {
+      const res = await browser(tool, args);
+      assert.equal(res.isError, true, tool);
+      assert.match(res.text, /this tab shows the review UI/, tool);
+    }
+    // Other local pages (the mock site in tests) and the web stay open.
+    assert.equal((await browser("browser_navigate", { url: "http://127.0.0.1:6091/" })).isError, false);
+    assert.equal((await browser("browser_navigate", { url: "https://job-boards.greenhouse.io/mockco/jobs/1001" })).isError, false);
   });
 
   test("the browser proxy refuses requests from web pages, so no site open on the Mac can drive the agent's Chrome", async (t) => {

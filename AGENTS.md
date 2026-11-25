@@ -27,7 +27,11 @@ Every ticket implementation follows the setup from issue #2:
 - TypeScript in strict mode (`tsconfig.json`), run directly by Node 26 type stripping. Use
   only erasable syntax (no `enum`, `namespace` or parameter properties) and import local
   files with their `.ts` extension.
-- `npm run typecheck` (`tsc --noEmit`) and `npm test` must pass; CI runs both on every push.
+- `npm run typecheck` (`tsc --noEmit`) and the tests must pass; CI runs both on every push
+  (`npm run test:ci`, every file in parallel). On the Mac, run only the test files a change
+  touches (`node --test test/accounts.test.ts`): each file starts its own pipeline server, so
+  the whole suite loads the machine. `npm test` runs it all two files at a time, for when a
+  change reaches everywhere.
 - Tests use `node --test` and drive a public seam. For the pipeline server that means
   `test/harness.ts`, which starts the real server and calls its tools as an MCP client.
   Assert only on tool results and resulting state. Seed state through the store only when
