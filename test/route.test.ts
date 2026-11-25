@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { BOARD_POSTINGS, canonicalUrl } from "../src/mock-site/boards.ts";
+import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { applyingRun, refused, tempDir, type AgentBrowser, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, NOW, SEARCH } from "./discovery-kit.ts";
@@ -173,6 +174,48 @@ describe("routes (#108)", () => {
     const first = (await kit.ok("get_status", { states: ["skipped"] }))["jobs"] as { id: string; reason: string | null }[];
     const skipped = first.find((j) => j.id === routed[0]);
     assert.match(skipped?.reason ?? "", /no application found: the careers page lists only an e-mail address/);
+  });
+
+  test("an approved queued job keeps the application page selection found when a later night releases it", async (t) => {
+    let formUrl = "";
+    const { browser } = await applyingRun(t, kit, {
+      env: env(t),
+      discover: () => record(["5006"]),
+      jobs: 1,
+      queued: 1,
+      fixFirst: 1,
+      route: async (b) => {
+        const next = await nextRoute(1);
+        assert.ok(next.job, JSON.stringify(next));
+        const careers = await follow(b, next.job.postingUrl);
+        formUrl = `${careers}/apply`;
+        await b.show(formUrl, FORM);
+        await route(next.job.id, "found");
+      },
+    });
+    const first = ((await kit.ok("get_status"))["run"] as { id: string }).id;
+    const [jobId] = [...(await kit.jobs()).keys()];
+    assert.ok(jobId);
+    await kit.ok("complete_phase", { phase: "applying" });
+    await kit.ok("complete_phase", { phase: "reporting" });
+
+    // The user approves it in the morning review (its own process; the review tests drive that API).
+    const store = new RunStore(kit.h.dbPath);
+    try {
+      store.decideQueued(first, jobId, "approved");
+    } finally {
+      store.close();
+    }
+
+    // Tonight's run releases it: the form found for it before is where applying starts, with no second trip through the board.
+    await kit.restartAt(new Date(Date.parse(NOW) + 12 * 3_600_000).toISOString());
+    await kit.ok("start_run");
+    for (const phase of ["warm-up", "discovery", "selection", "tailoring"]) await kit.ok("complete_phase", { phase });
+    const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { job: { id: string; applyUrl: string; system: string } | null };
+    assert.equal(handed.job?.id, jobId);
+    assert.equal(handed.job?.applyUrl, formUrl);
+    assert.notEqual(handed.job?.system, "xing");
+    await browser.show(formUrl, FORM);
   });
 
   test("a job whose application page is already known is selected at once, without a route", async (t) => {
