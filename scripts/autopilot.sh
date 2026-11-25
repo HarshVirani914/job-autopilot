@@ -444,9 +444,6 @@ start_review() {
     export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
       PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
       AUTOPILOT_PIPELINE_TOKEN_FILE="$services/${prefix}agent.token"
-    # The dashboard chat's "LISA" models go through the same proxy Hermes uses.
-    export AUTOPILOT_LISA_PROXY="127.0.0.1:$f_lisa" \
-      AUTOPILOT_LISA_MODELS="$LISA_MODELS"
     if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts

@@ -1,8 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import {
   BookOpenTextIcon,
-  MessagesSquareIcon,
   CircleCheckIcon,
   ExternalLinkIcon,
   HandIcon,
@@ -38,9 +37,6 @@ import { Textarea } from "@/components/ui/textarea"
 
 const POLL_MS = 5000
 
-// The chat brings the AI SDK and a Markdown renderer: loaded only when its page opens.
-const ChatPage = lazy(() => import("@/pages/chat").then((m) => ({ default: m.ChatPage })))
-
 // The dashboard's pages. The address's hash names the page, so a link or reload keeps it;
 // the review UI's older page names still lead to the page that now holds them.
 const VIEWS: { id: string; label: string; icon: LucideIcon }[] = [
@@ -49,7 +45,6 @@ const VIEWS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "pipeline", label: "Pipeline", icon: KanbanSquareIcon },
   { id: "library", label: "Library and answers", icon: BookOpenTextIcon },
   { id: "history", label: "History", icon: HistoryIcon },
-  { id: "chat", label: "Chat", icon: MessagesSquareIcon },
   { id: "settings", label: "Settings", icon: SlidersHorizontalIcon },
 ]
 const OLD_VIEWS: Record<string, string> = {
@@ -242,11 +237,6 @@ export function App() {
       <main className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
         {view === "tonight" ? <TonightPage /> : null}
         {view === "pipeline" ? <PipelinePage /> : null}
-        {view === "chat" ? (
-          <Suspense fallback={<Skeleton className="h-96" />}>
-            <ChatPage />
-          </Suspense>
-        ) : null}
         {view === "library" ? <LibraryPage key={tab} tab={tab} /> : null}
         {view === "history" ? <HistoryNightsPage key={tab} tab={tab} /> : null}
         {view === "settings" ? <SettingsPage key={tab} tab={tab} /> : null}
