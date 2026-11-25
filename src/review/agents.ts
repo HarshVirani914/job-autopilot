@@ -63,8 +63,29 @@ export const PIPELINE_SERVER = "job_autopilot";
 export const BROWSER_SERVER = "browser";
 const TOKEN_ENV = "AUTOPILOT_PIPELINE_TOKEN";
 
-/** The headless command that starts `message` in the chosen agent. */
-export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
+/** How the dashboard chat runs an agent: its output as events to show live, a session to go on with, a model. */
+export interface ChatLaunchOptions {
+  /** Machine-readable output where the CLI has it (Claude stream-json, Codex JSON lines); plain text otherwise. */
+  stream: boolean;
+  /** Claude Code's session to resume, for the next message of a conversation. */
+  resume?: string | null;
+  /** A model other than the agent's own default. */
+  model?: string | null;
+}
+
+/** How the chat reads a CLI's stdout. */
+export type OutputFormat = "claude-stream" | "codex-json" | "text";
+
+export function outputFormat(kind: AgentKind): OutputFormat {
+  return kind === "claude" ? "claude-stream" : kind === "codex" ? "codex-json" : "text";
+}
+
+/**
+ * The headless command that starts `message` in the chosen agent; with `chat`, for one turn of
+ * the dashboard chat (the message is the user's own, and the runbook note is added only to
+ * the night-starting messages the dashboard sends).
+ */
+export function agentLaunch(s: LaunchSettings, message: string, chat: ChatLaunchOptions | null = null): AgentLaunch {
   const command = s.command || AGENT_INFO[s.kind].command;
   if (s.kind === "hermes") {
     return { command, args: ["-p", s.hermesProfile, "chat", "-Q", "-s", "job-autopilot-run", "-q", message], env: {}, cwd: s.repo };
@@ -72,7 +93,8 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
   const c = s.connection;
   if (!c) throw new AgentSetupError(`${AGENT_INFO[s.kind].label} needs the pipeline's address and token; start the stack with scripts/autopilot.sh up first.`);
   mkdirSync(s.dir, { recursive: true, mode: 0o700 });
-  const prompt = `${message} Read the runbook first: call get_runbook (skill run) on the ${PIPELINE_SERVER} server and follow it.`;
+  const prompt = chat ? message : `${message} Read the runbook first: call get_runbook (skill run) on the ${PIPELINE_SERVER} server and follow it.`;
+  const model = chat?.model ? chat.model : null;
   switch (s.kind) {
     case "claude": {
       const file = join(s.dir, "mcp.json");
@@ -103,6 +125,9 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
           `mcp__${PIPELINE_SERVER},mcp__${BROWSER_SERVER},Task,TodoWrite`,
           "--disallowedTools",
           "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch",
+          ...(chat?.stream ? ["--output-format", "stream-json", "--verbose"] : []),
+          ...(chat?.resume ? ["--resume", chat.resume] : []),
+          ...(model ? ["--model", model] : []),
         ],
         env: {},
         cwd: s.dir,
@@ -125,7 +150,7 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
           2,
         ),
       );
-      return { command, args: ["-p", prompt, "--allowed-mcp-server-names", PIPELINE_SERVER, BROWSER_SERVER], env: {}, cwd: s.dir };
+      return { command, args: ["-p", prompt, "--allowed-mcp-server-names", PIPELINE_SERVER, BROWSER_SERVER, ...(model ? ["-m", model] : [])], env: {}, cwd: s.dir };
     }
     case "codex": {
       const toml = (v: string) => JSON.stringify(v);
@@ -133,6 +158,8 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
         command,
         args: [
           "exec",
+          ...(chat?.stream ? ["--json"] : []),
+          ...(model ? ["-m", model] : []),
           "--skip-git-repo-check",
           "--sandbox",
           "read-only",
@@ -167,6 +194,7 @@ export class AgentSetupError extends Error {
 /** A friendlier name for an MCP client name the pipeline noted (hermes, claude-code, gemini-cli-mcp-client, ...). */
 export function agentLabel(clientName: string): string {
   const n = clientName.toLowerCase();
+  if (n === "job-autopilot-dashboard") return "Dashboard chat";
   if (n.includes("hermes")) return "Hermes";
   if (n.includes("claude")) return n.includes("desktop") || n === "claude-ai" ? "Claude" : "Claude Code";
   if (n.includes("gemini")) return "Gemini CLI";

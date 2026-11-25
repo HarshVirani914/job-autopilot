@@ -2,8 +2,9 @@
 // built web app (web/dist) as static files. Local only: it listens on loopback or the
 // internal Docker network, answers only to the host names it is reached by, and takes
 // actions only from its own page (JSON bodies, same origin), so a website open in
-// The user's browser cannot press Stop or Done for them. It never reads the vault and holds
-// no secret.
+// The user's browser cannot press Stop or Done for them. It never reads the vault. The one
+// secret it touches is the chat's API keys (keys.ts): set into the Keychain from Settings,
+// read only to call that provider, never sent back to the page.
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
 //   GET  /api/jobs/:id/screenshot      the flag's screenshot (PNG)
@@ -24,6 +25,14 @@
 //   GET  /api/history                  tracker rows, employer replies, provisional decisions
 //   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
+//
+// The dashboard chat (v2, chat.ts):
+//   GET  /api/chat                     the conversation, its agent or model, and the answer being written
+//   GET  /api/chat/options             the agents on this Mac and the API models to choose from
+//   POST /api/chat                     {message, target}: one turn, streamed as a UI message stream
+//   POST /api/chat/stop | /api/chat/new
+//   GET  /api/keys                     whether each provider's API key is set (never the key)
+//   POST /api/keys                     {provider, key | null}: set or remove one, in the Keychain
 
 import { readSchedule, runsView, saveSettings, setSchedule, settingsView, startRun, tonightView, type ControlConfig } from "./control.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -52,6 +61,8 @@ import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
 import { vaultAccounts, vaultLogin, vaultUpdate, type VaultAccess } from "./vault-view.ts";
 import type { TabControl } from "./tabs.ts";
+import type { DashboardChat } from "./chat.ts";
+import { KeyError } from "./keys.ts";
 
 export interface ReviewOptions {
   store: RunStore;
@@ -72,6 +83,8 @@ export interface ReviewOptions {
   applyNow?: ApplyNowConfig;
   /** The dashboard's run control, schedule and settings (v2); without it those routes answer 503. */
   control?: ControlConfig;
+  /** The dashboard chat and the API keys it uses; without it those routes answer 503. */
+  chat?: DashboardChat;
   now?: () => Date;
   /** How long a running run must show no movement before Apply now may carry it on (default 10 minutes). */
   idleMs?: number;
@@ -126,6 +139,25 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       body = await readJson(req);
     } else if (method !== "GET") {
       return send(res, 405, { error: "Method not allowed." });
+    }
+    if (path === "/api/chat" || path.startsWith("/api/chat/") || path === "/api/keys") {
+      const chat = opts.chat;
+      if (!chat) throw new ReviewError(503, "The chat is not configured on this server.");
+      if (method === "GET" && path === "/api/chat") return send(res, 200, chat.view());
+      if (method === "GET" && path === "/api/chat/options") return send(res, 200, await chat.options());
+      if (method === "POST" && path === "/api/chat") return chat.send(body, res);
+      if (method === "POST" && path === "/api/chat/stop") return send(res, 200, chat.stop());
+      if (method === "POST" && path === "/api/chat/new") return send(res, 200, chat.reset());
+      if (method === "GET" && path === "/api/keys") return send(res, 200, chat.keys());
+      if (method === "POST" && path === "/api/keys") {
+        try {
+          return send(res, 200, chat.setKey(body["provider"], body["key"]));
+        } catch (error) {
+          if (error instanceof KeyError) throw new ReviewError(400, error.message);
+          throw error;
+        }
+      }
+      return send(res, 404, { error: "Not found." });
     }
     const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done|remove)$/.exec(path);
     if (method === "GET" && path === "/api/queue") return send(res, 200, { ...queue(opts.store), novncUrl: opts.novncUrl });

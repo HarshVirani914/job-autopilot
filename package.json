@@ -20,10 +20,16 @@
     "doctor": "node src/cli/main.ts doctor"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.107",
+    "@ai-sdk/google": "^4.0.125",
+    "@ai-sdk/mcp": "^2.0.104",
+    "@ai-sdk/openai": "^4.0.122",
+    "@ai-sdk/openai-compatible": "^3.0.94",
     "@clack/prompts": "^1.9.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/mcp": "0.0.86",
     "age-encryption": "^0.3.1",
+    "ai": "^7.0.181",
     "imapflow": "^2.12.2",
     "nunjucks": "^3.2.4",
     "pdf-lib": "^1.17.1",
