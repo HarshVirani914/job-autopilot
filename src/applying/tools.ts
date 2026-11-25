@@ -45,6 +45,7 @@ const runbookShape = z.object({
   success: z.object({
     urlPattern: z.string().nullable(),
     pageStates: z.array(z.object({ attribute: z.string(), value: z.string() })),
+    pageText: z.boolean(),
   }),
   stepCap: z.number().int(),
   uploadOrder: z.array(z.string()),
@@ -261,14 +262,14 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
     {
       title: "Record submission",
       description:
-        "After the Submit click, with the confirmation page open in the browser tab you work in: give only the job id. The pipeline reads the page's URL and HTML and takes a full-page screenshot itself, through your own browser session; you send neither. The page must be on the job's own site (refused otherwise). Success is decided by the runbook's rule, the URL or the page-state attribute, never by wording. When the page is not the confirmation (a portal that lands on its candidate profile after Submit), the employer's confirmation mail in the dedicated mailbox since the Submit click is proof instead (by mail): it is refused while none has arrived, so wait about two minutes and call it again, up to about ten minutes after Submit; then flag the job. A thank-you text alone is never proof. On success the screenshot and the page's HTML (with any password replaced by <secret>) are saved as proof, the job is submitted and the tracker row becomes Submitted (channel autopilot); a tracker failure is reported but the job stays submitted. Refused in a dry run and before ready_to_submit.",
+        "After the Submit click, with the confirmation page open in the browser tab you work in: give only the job id. The pipeline reads the page's URL and HTML and takes a full-page screenshot itself, through your own browser session; you send neither. The page must be on the job's own site (refused otherwise). Success is decided by the runbook's rule: the URL, the page-state attribute, or, only where the runbook allows it (page_text, for portals whose confirmation keeps the URL), confirmation wording on a page that no longer holds the form (by page-text). When the page is not the confirmation (a portal that lands on its candidate profile after Submit), the employer's confirmation mail in the dedicated mailbox since the Submit click is proof instead (by mail): it is refused while none has arrived, so wait about two minutes and call it again, up to about ten minutes after Submit; then flag the job. Elsewhere a thank-you text alone is never proof. On success the screenshot and the page's HTML (with any password replaced by <secret>) are saved as proof, the job is submitted and the tracker row becomes Submitted (channel autopilot); a tracker failure is reported but the job stays submitted. Refused in a dry run and before ready_to_submit.",
       inputSchema: {
         agent,
         job_id: jobId,
       },
       outputSchema: {
         state: z.literal("submitted"),
-        by: z.enum(["url", "page-state", "mail"]),
+        by: z.enum(["url", "page-state", "page-text", "mail"]),
         proof: z.object({ folder: z.string(), screenshot: z.string(), page: z.string() }),
         tracker: trackerShape,
       },

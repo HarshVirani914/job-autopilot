@@ -766,7 +766,7 @@ acceptance_scratch() {
     questions: ["What are your salary expectations (EUR per year)?", "What is your expected hourly rate (EUR)?"]
     answer: "Negotiable"
   - id: acc-how-heard
-    questions: ["How did you hear about this job?", "Wie sind Sie auf uns aufmerksam geworden? / How did you find us?"]
+    questions: ["Wie sind Sie auf uns aufmerksam geworden? / How did you find us?"]
     answer: "Job board"
   - id: acc-relocate
     questions: ["Are you willing to relocate to Munich?"]

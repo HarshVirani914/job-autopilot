@@ -26,7 +26,7 @@ import { findJobTab } from "../review/handoff.ts";
 import type { Tab } from "../review/tabs.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { agentSignsIn, namesPosting, type SignInContext } from "./portal.ts";
-import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "./runbook.ts";
+import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook, type SuccessBy } from "./runbook.ts";
 
 export interface ApplyingConfig {
   /** The runbooks folder, one {system}.yml per application system. */
@@ -170,7 +170,7 @@ export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { apply
   const jobs = store.jobs(run.id);
   const released = jobs
     .filter((job) => job.state === "released")
-    .filter((job) => boardUnavailable(deps, target(deps, job, store.route(job.id)), store.application(job.id)?.landing ?? null) === null)
+    .filter((job) => deferral(store, deps, job).reason === null)
     .map((job) => job.id);
   return { applying: jobs.filter((job) => job.state === "applying").map((job) => job.id), released };
 }
@@ -223,8 +223,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       });
     }
     const claimed = store.claimApplication(agent, (job) => {
-      const t = target(deps, job, store.route(job.id));
-      const reason = boardUnavailable(deps, t, store.application(job.id)?.landing ?? null);
+      const { target: t, reason } = deferral(store, deps, job);
       if (reason === null) return t;
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
       return null;
@@ -438,6 +437,16 @@ function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): S
 }
 
 /**
+ * Where a released job would be applied to and whether it can start tonight. The one place
+ * both questions are asked together: next_application claims by it, and what keeps phase
+ * applying open counts by it, so the two cannot disagree on what is waiting.
+ */
+function deferral(store: RunStore, deps: ApplyingDeps, job: Job): { target: { system: string; applyUrl: string }; reason: { site: Site; reason: string } | null } {
+  const t = target(deps, job, store.route(job.id));
+  return { target: t, reason: boardUnavailable(deps, t, store.application(job.id)?.landing ?? null) };
+}
+
+/**
  * Why an application on a job board cannot start tonight: the board is stopped after a
  * warning, or its application cap is used up. Null for a target that is not on a board.
  *
@@ -455,14 +464,18 @@ function boardUnavailable(
   t: { system: string; applyUrl: string },
   landing: Landing | null,
 ): { site: Site; reason: string } | null {
-  // A landing on a board earlier tonight names the board, also for a company page that led there.
-  const landed = landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply" ? siteOfUrl(landing.url ?? "", deps.sites?.origins) : null;
-  const site = landed ?? boardOf(deps, t);
+  // One rule for which board holds a job: where it is applied to. Once its apply button was
+  // followed, the page it led to says (a board's own form or login page, or off the board:
+  // an ATS, the company's page, which no board's stop or cap touches); until then, the posting.
+  const followed = landing?.status === "classified" && landing.url ? siteOfUrl(landing.url, deps.sites?.origins) : undefined;
+  const site = followed !== undefined ? followed : boardOf(deps, t);
   if (site === null) return null;
+  // A landing on a board's own form counts against its cap, also for a company page that led there.
+  const landed = site !== null && (landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply");
   if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
   const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
   if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
-  const onBoardItself = site === "linkedin" || landed !== null;
+  const onBoardItself = site === "linkedin" || landed;
   if (onBoardItself && view.applications.remaining !== null && view.applications.remaining <= 0) {
     return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
   }
@@ -650,14 +663,16 @@ export interface SubmissionInput {
 
 export interface SubmissionResult {
   state: "submitted";
-  by: "url" | "page-state" | "mail";
+  by: SuccessBy | "mail";
   proof: { folder: string; screenshot: string; page: string };
   tracker: { status: "written" | "dry-run" | "failed"; error: string | null };
 }
 
 /**
- * Records a submission once the final page shows success by the runbook's rule (URL or
- * page state, never wording). The pipeline takes the proof itself: the page's URL and
+ * Records a submission once the final page shows success by the runbook's rule: its URL, its
+ * page-state attribute, or, only where the runbook allows it (page_text), confirmation
+ * wording on a page without the form; failing those, the employer's confirmation mail
+ * since the Submit click. The pipeline takes the proof itself: the page's URL and
  * HTML and a full-page PNG, read through the agent's own browser session in the proxy
  * (a model cannot reproduce either byte for byte). The page must be on the job's own
  * site, and the stored HTML has the vault's passwords replaced by <secret>. Then the job
@@ -685,7 +700,7 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
       );
     }
     const success = isSuccess(runbook, page.url, page.html);
-    let by: "url" | "page-state" | "mail";
+    let by: SuccessBy | "mail";
     let mail: Awaited<ReturnType<NonNullable<ApplyingDeps["confirmationMail"]>>> = null;
     if (success.success && success.by !== null) {
       by = success.by;
@@ -695,7 +710,7 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
       mail = deps.confirmationMail ? await deps.confirmationMail(input.jobId, new Date(app.submitClickedAt)) : null;
       if (!mail) {
         throw new ApplyingError(
-          `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}), and no confirmation mail from the employer has arrived in the dedicated mailbox since the Submit click; a thank-you text alone is not proof. Confirmation mail can take a few minutes: wait about two minutes and call record_submission again, up to about ten minutes after Submit. If the submission did not go through, or no mail comes, flag the job with kind error and what the page shows.`,
+          `${page.url} is not ${runbook.system}'s confirmation (${describeSuccess(runbook)}), and no confirmation mail from the employer has arrived in the dedicated mailbox since the Submit click; ${runbook.success.pageText ? "the page does not read as a confirmation (or still holds the form)" : `a thank-you text alone is not proof on ${runbook.system}`}. Confirmation mail can take a few minutes: wait about two minutes and call record_submission again, up to about ten minutes after Submit. If the submission did not go through, or no mail comes, flag the job with kind error and what the page shows.`,
         );
       }
       by = "mail";
@@ -717,7 +732,7 @@ function finishSubmission(
   runId: string,
   page: { url: string; html: string },
   png: Buffer,
-  by: "url" | "page-state" | "mail",
+  by: SuccessBy | "mail",
   mail: { id: string; from: string; receivedAt: string; subject: string } | null = null,
 ): SubmissionResult {
   const folder = proofFolder(deps, runId, input.jobId);
@@ -735,7 +750,9 @@ function finishSubmission(
   });
   if (!done) throw new StateError(`Job ${input.jobId} could not be recorded.`);
   // After the move: a submitted job stays submitted even when the tracker cannot be written.
-  const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (proof: ${folder})`);
+  // A page recognised by its wording alone is worth a look; the employer's mail confirms it later.
+  const how = by === "page-text" ? "confirmation page wording, the employer's mail not yet in; " : "";
+  const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (${how}proof: ${folder})`);
   deps.onSubmitted?.(runId, input.jobId);
   return { state: "submitted", by, proof: { folder, screenshot, page: html }, tracker };
 }

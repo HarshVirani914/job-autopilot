@@ -17,9 +17,11 @@ closed:
   statuses: [404, 410]
 
 # "I'm interested" opens the one-click application (/oneclick-ui/...), a single-page app
-# whose confirmation has no rule here yet beyond the page state, so a live submission is
-# flagged as unknown-page (see notes) until one is checked.
+# whose confirmation is /success under the publication (checked live 2026-11-24); its
+# wording counts too (page_text) for a confirmation that keeps the URL.
 success:
+  page_text: true
+  url_pattern: "/oneclick-ui/company/[^/]+/publication/[^/]+/success(\\?|$)"
   page_state:
     attribute: data-application-state
     value: submitted

@@ -5,7 +5,7 @@
 import type { Page } from "./page.ts";
 
 export const HAND_OVER =
-  "A CAPTCHA or other human check is the user's to solve. While applying, call flag_job with kind captcha, leave the tab open and go on with the next job; while following a job to its form, look for the same job on the employer's own careers site instead.";
+  "A CAPTCHA or other human check is the user's to solve. On the application form itself, call flag_job with kind captcha, leave the tab open and go on with the next job. In the way to the form (a posting's apply route, as on Bundesagentur), look for the same job on the employer's own careers site instead. The skill's Human checks section says which.";
 
 /** Keys that only move around a page. */
 const MOVING_KEYS = new Set(["PageDown", "PageUp", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End", "Escape", "Tab"]);

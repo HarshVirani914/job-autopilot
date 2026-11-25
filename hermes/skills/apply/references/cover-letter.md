@@ -1,14 +1,14 @@
 # Cover letters
 
-the `select` command assembles the letter from `library/cover-letter-blocks.yml`. These rules
+The `select` command assembles the letter from the library's cover-letter blocks. These rules
 explain the shape; the `check-truth` command enforces the checkable ones.
 
 ## Shape
 
 - **250–400 words, one A4 page, flat prose** in both languages: no headings, no bold lead-ins.
 - **Opening (company layer, when approved):** their problem or goal in their own words →
-  what this role changes → the user's through-line. Without website material, the role's
-  purpose from the JD plus honest curiosity to understand it and contribute. See
+  what this role changes → the user's through-line. From the posting alone: the role's
+  purpose plus honest curiosity to understand it and contribute. See
   [company.md](company.md).
 - **Story paragraphs:** the story that best matches the main must-have, then one
   supporting story (two when there is no opening). Each states the experience plainly,
@@ -37,14 +37,12 @@ explain the shape; the `check-truth` command enforces the checkable ones.
   fails on these). A missing must-have is left out; the adaptability sentence gives the
   reader a sense of how the user learns. `learn-once` only when the user asks. Never an analogy
   ("similar to n8n", "dieselbe Logik wie …").
-- Company facts come only from `company.md` (pages read, with URLs), the JD, or sources
-  the user provides. Company lines are library additions under `company:` with `for_app`,
-  `sources`, approved before use; check-truth rejects a line used in another application.
+- Company facts come only from the posting. A company line is a provisional library item
+  (`letter-company`, see [company.md](company.md)) for this application only; check-truth
+  rejects a line used in another application.
 - Thesis-seeking intent appears only for thesis positions (which the fit gate normally skips).
 
-## DIN 5008 notes (German letters)
+## German letter layout
 
-The template owns the sender block, recipient block, "Ort, Datum" line, and bold subject
-line, in DIN 5008 order. Supply `recipient.org`, optional `recipient.team` / `address`,
-the confirmed `date`, and `subject` with the Kennziffer when the JD gives one.
-`meta.signature_block: true` only for a conservative Mittelstand or public-sector employer.
+The template owns the DIN 5008 layout: sender and recipient blocks, the "Ort, Datum" line and
+the bold subject line. Nothing in it is yours to supply.

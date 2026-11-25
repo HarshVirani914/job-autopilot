@@ -32,7 +32,7 @@ test("the pipeline tells any MCP client to read its runbook, hands it out, and n
   assert.doesNotMatch(run.text, /References of this skill/, "the run skill has no references");
 
   const apply = await pipeline.call("get_runbook", { skill: "apply" });
-  assert.match(apply.text, /References of this skill \(get_runbook with skill apply and reference\): company, cover-letter, job-posting, library, review\./);
+  assert.match(apply.text, /References of this skill \(get_runbook with skill apply and reference\): company, cover-letter, job-posting, library\./);
   const ref = await pipeline.call("get_runbook", { skill: "apply", reference: "job-posting" });
   assert.equal(ref.isError, false);
   assert.ok(ref.text.length > 100);

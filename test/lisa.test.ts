@@ -579,4 +579,13 @@ describe("LISA model chains (#83)", () => {
     assert.equal(view.models?.vision.active, null);
     assert.equal((await chat(proxy)).status, 200, "text calls go on");
   });
+
+  test("a call without images that names the vision model goes to the text model when LISA has no vision model", async () => {
+    // Hermes falls back to the vision model after a slow lisa-pro answer, for text calls too.
+    const proxy = await startWithLisa();
+    lisa.missing.add("lisa-vision");
+    const res = await chat(proxy, { model: "lisa-vision" });
+    assert.equal(res.status, 200);
+    assert.equal((res.body as { model: string }).model, "lisa-pro");
+  });
 });

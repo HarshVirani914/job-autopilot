@@ -15,10 +15,10 @@ hosts:
 closed:
   statuses: [404, 410]
 
-# The form (/o/{slug}/c/new) is a single-page app; its confirmation has no rule here yet
-# beyond the page state, so a live submission is flagged as unknown-page (see notes)
-# until one is checked.
+# The form (/o/{slug}/c/new) is a single-page app; its confirmation has no known URL or marker,
+# so its wording counts (page_text) on a page without the form.
 success:
+  page_text: true
   page_state:
     attribute: data-application-state
     value: submitted
@@ -44,5 +44,4 @@ captcha:
 
 notes:
   - The cover letter slot may be a text field; paste staging.letter.text there.
-  - Tick the privacy consent needed to apply, and the talent-pool consent ("keep my data for future openings") too (Harsh, 2026-11-23).
   - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.

@@ -47,6 +47,7 @@ describe("run control tools", () => {
     assert.deepEqual(await h.listTools(), [
       "account_outcome",
       "add_cover_letter",
+      "build_application",
       "check_board_listings",
       "classify_landing",
       "classify_replies",
@@ -267,10 +268,24 @@ describe("persistence across restarts", () => {
 
     await h.start();
     const s = await status();
+    // A bare read lists every job but the discovered and filtered ones, which it only counts.
     assert.deepEqual(
       s.jobs.map((j) => [j.id, j.state]),
-      JOB_STATES.map((state) => [`job-${state}`, state]),
+      JOB_STATES.filter((state) => state !== "discovered" && state !== "filtered").map((state) => [`job-${state}`, state]),
     );
     for (const state of JOB_STATES) assert.equal(s.jobCounts[state], 1, state);
+    const all = (await h.call("get_status", { states: [...JOB_STATES] })).data as unknown as StatusView;
+    assert.deepEqual(
+      all.jobs.map((j) => [j.id, j.state]),
+      JOB_STATES.map((state) => [`job-${state}`, state]),
+    );
+  });
+
+  test("get_status gives short job lines; detail adds the whole record", async () => {
+    await runOf("start_run");
+    const s = (await h.call("get_status", { states: [...JOB_STATES] })).data as unknown as { jobs: Record<string, unknown>[] };
+    for (const job of s.jobs) assert.deepEqual(Object.keys(job).sort(), ["company", "id", "reason", "score", "state", "title"]);
+    const d = (await h.call("get_status", { states: [...JOB_STATES], detail: true })).data as unknown as { jobs: Record<string, unknown>[] };
+    for (const job of d.jobs) assert.ok("scoreBreakdown" in job && "sources" in job && "updatedAt" in job);
   });
 });
