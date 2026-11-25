@@ -676,7 +676,7 @@ export function createPipelineServer(
     {
       title: "Record job posting",
       description:
-        "Write the job's job_posting.md (apply skill Step 2): the front matter read from the posting, then the posting text verbatim. company, role and url default to the posting's. The intake answers are set by the pipeline, not asked: cv_lang = posting_language, cover_letter = true unless the application form takes no cover letter, send_date = the run's night, start_date from the profile's rule, contact = the contact person named in the posting or null for a generic greeting. Writing it again replaces the file. Returns the front matter as written.",
+        "Write the job's job_posting.md (the rules are the apply skill's job-posting reference): the front matter read from the posting, then the posting text verbatim. company, role and url default to the posting's. The intake answers are set by the pipeline, not asked: cv_lang = posting_language, cover_letter = true unless the application form takes no cover letter, send_date = the run's night, start_date from the profile's rule, contact = the contact person named in the posting or null for a generic greeting. Writing it again replaces the file. Returns the front matter as written.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -753,7 +753,7 @@ export function createPipelineServer(
     {
       title: "Record fit rows",
       description:
-        "Complete fit.md after run_cv fit passed (apply skill Step 3): decide every must-have row fit marked \"needs judgement\" (and any \"partially\" row you can settle) as have, partially or missing, citing the story card field as evidence, and give the verdict (apply, fix-first or skip) with a one-line reason. The pipeline writes the agent sections of fit.md, which fit keeps when run again, and records every must-have's final status; must-haves left missing are listed under missing.",
+        "Complete fit.md after run_cv fit passed (the rules are the apply skill's fit verdict): decide every must-have row fit marked \"needs judgement\" (and any \"partially\" row you can settle) as have, partially or missing, citing the story card field as evidence, and give the verdict (apply, fix-first or skip) with a one-line reason. The pipeline writes the agent sections of fit.md, which fit keeps when run again, and records every must-have's final status; must-haves left missing are listed under missing.",
       inputSchema: {
         agent,
         job_id: jobId,

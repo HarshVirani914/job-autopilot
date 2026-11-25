@@ -47,5 +47,4 @@ captcha:
 
 notes:
   - The cover letter is often a text field ("Anschreiben" or "Message"); paste staging.letter.text there.
-  - The privacy consent checkbox (Datenschutzerklärung) needed to send the application may be ticked, and the talent-pool consent too (the user, 2026-11-23). Leave marketing consents unticked.
   - The form language follows the posting; German labels are normal on an English posting.
