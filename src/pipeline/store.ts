@@ -2193,6 +2193,13 @@ export class RunStore {
                SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals WHERE run_id = ? AND job_id = ?`,
             )
             .run(run.id, d.run_id, d.job_id);
+          // The application page selection found for it: without it applying starts again on the board's posting.
+          this.#db
+            .prepare(
+              `INSERT OR REPLACE INTO routes (run_id, job_id, status, url, kind, description, detail, at)
+               SELECT ?, job_id, status, url, kind, description, detail, at FROM routes WHERE run_id = ? AND job_id = ?`,
+            )
+            .run(run.id, d.run_id, d.job_id);
         }
         this.#db
           .prepare("UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?")
@@ -2223,6 +2230,7 @@ export class RunStore {
         for (const table of [
           "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
           "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
+          "routes (run_id, job_id, status, url, kind, description, detail, at) SELECT ?, job_id, status, url, kind, description, detail, at FROM routes",
           `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
            SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
         ]) {
