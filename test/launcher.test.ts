@@ -23,8 +23,6 @@ const SECRETS: Record<string, string> = {
 const fakeSecret = (service: string): string => `s3cret-${service.replace(/\W/g, "-")}-value`;
 
 const STUBS: Record<string, string> = {
-  // No Hermes gateway runs in these tests: the acceptance launcher looks for one to stop.
-  pgrep: "#!/bin/sh\nexit 1\n",
   // Prints a fake value for `-s <service> -w`, or fails for services in KEYCHAIN_MISSING.
   security: `#!/bin/bash
 svc=""; while [ $# -gt 0 ]; do [ "$1" = -s ] && svc="$2"; shift; done

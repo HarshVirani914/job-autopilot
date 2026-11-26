@@ -814,24 +814,6 @@ ANSWERS
 MOCK_SITE="http://127.0.0.1:4319"
 MOCK_MAILFLARE_KEY="acceptance-mailflare-key"
 
-# Hermes starts one shared gateway daemon per Hermes home when a chat starts, and it keeps
-# the connections it opened. One whose connections are the acceptance stack's ports (and
-# none of the real stack's) was started by an acceptance run: it is stopped, so the next
-# run starts clean. A gateway that also reaches the real stack's ports is the user's and
-# is left alone.
-stop_acceptance_gateway() {
-  local pid ports
-  for pid in $(pgrep -f 'hermes_cli.main .*gateway run' 2>/dev/null || true); do
-    ports="$(lsof -nP -p "$pid" -a -i 2>/dev/null | grep -o '127.0.0.1:[0-9]*$' | grep -o '[0-9]*$' | sort -u | tr '\n' ' ')"
-    case " $ports " in
-      *" 8930 "*|*" 8931 "*|*" 8932 "*|*" 4100 "*|*" 6090 "*) continue ;;
-    esac
-    case " $ports " in
-      *" 8940 "*|*" 8941 "*|*" 8942 "*|*" 4110 "*|*" 6091 "*) kill "$pid" 2>/dev/null && echo "Stopped the Hermes gateway (pid $pid) an acceptance run started." ;;
-    esac
-  done
-}
-
 cmd_acceptance() {
   local live=0 message log
   while [ $# -gt 0 ]; do
@@ -895,9 +877,7 @@ EOF
   (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &)
   log="$state/hermes-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
-  stop_acceptance_gateway
   (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
-  stop_acceptance_gateway
   cmd_acceptance_check
 }
 
@@ -909,7 +889,6 @@ cmd_acceptance_check() {
 cmd_acceptance_down() {
   set_stack acceptance
   stop_stack
-  stop_acceptance_gateway
   echo "Acceptance processes stopped; the real ones are untouched."
 }
 
