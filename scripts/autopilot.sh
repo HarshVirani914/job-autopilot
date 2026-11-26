@@ -145,7 +145,13 @@ read_secrets() {
   # Not a Keychain secret: a fresh random token for every `up`, so nothing real is reused.
   # With the on-demand start the token is kept in a file (0600) instead: Hermes.app reads
   # the profile when a chat opens, before the stack it starts is up.
-  if [ -n "$prefix" ] || ! on_demand_installed; then
+  if [ -n "$prefix" ]; then
+    # The acceptance stack (#110) listens on 127.0.0.1 only and holds no real data, so its
+    # token is a constant. Hermes keeps one gateway daemon per home that outlives a run and
+    # keeps the token of the pipeline it first met: a fresh token per run left the next run's
+    # agent refused ("a valid token is required").
+    AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN"
+  elif ! on_demand_installed; then
     AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
   else
     AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file" 2>/dev/null || true)"
@@ -263,6 +269,8 @@ set_stack() {
 launch_agents="${AUTOPILOT_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
 launchctl_cmd="${AUTOPILOT_LAUNCHCTL:-launchctl}"
 token_file="$services/pipeline.token"
+# The acceptance stack's pipeline token: a constant, 64 characters (see read_secrets).
+ACCEPTANCE_TOKEN="acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac"
 # launchd job name and the port it holds.
 ON_DEMAND_JOBS=("pipeline:8930" "browser-proxy:8932" "lisa:4100" "review:6090")
 
@@ -806,6 +814,24 @@ ANSWERS
 MOCK_SITE="http://127.0.0.1:4319"
 MOCK_MAILFLARE_KEY="acceptance-mailflare-key"
 
+# Hermes starts one shared gateway daemon per Hermes home when a chat starts, and it keeps
+# the connections it opened. One whose connections are the acceptance stack's ports (and
+# none of the real stack's) was started by an acceptance run: it is stopped, so the next
+# run starts clean. A gateway that also reaches the real stack's ports is the user's and
+# is left alone.
+stop_acceptance_gateway() {
+  local pid ports
+  for pid in $(pgrep -f 'hermes_cli.main .*gateway run' 2>/dev/null || true); do
+    ports="$(lsof -nP -p "$pid" -a -i 2>/dev/null | grep -o '127.0.0.1:[0-9]*$' | grep -o '[0-9]*$' | sort -u | tr '\n' ' ')"
+    case " $ports " in
+      *" 8930 "*|*" 8931 "*|*" 8932 "*|*" 4100 "*|*" 6090 "*) continue ;;
+    esac
+    case " $ports " in
+      *" 8940 "*|*" 8941 "*|*" 8942 "*|*" 4110 "*|*" 6091 "*) kill "$pid" 2>/dev/null && echo "Stopped the Hermes gateway (pid $pid) an acceptance run started." ;;
+    esac
+  done
+}
+
 cmd_acceptance() {
   local live=0 message log
   while [ $# -gt 0 ]; do
@@ -869,7 +895,9 @@ EOF
   (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &)
   log="$state/hermes-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
+  stop_acceptance_gateway
   (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
+  stop_acceptance_gateway
   cmd_acceptance_check
 }
 
@@ -881,6 +909,7 @@ cmd_acceptance_check() {
 cmd_acceptance_down() {
   set_stack acceptance
   stop_stack
+  stop_acceptance_gateway
   echo "Acceptance processes stopped; the real ones are untouched."
 }
 

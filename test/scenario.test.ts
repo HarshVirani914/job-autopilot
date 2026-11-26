@@ -103,6 +103,8 @@ function pipeline(over: Record<string, Partial<PipelineJob>> = {}, dryRun = fals
     const expected = p.expect as string;
     const base: Partial<PipelineJob> = expected.startsWith("needs-you:")
       ? { state: "needs-you", flagKind: expected.slice("needs-you:".length) }
+      : expected === "skipped:duplicate"
+        ? { state: "skipped", reason: "the apply button led to the application page of another job; one application per posting", openCheck: "open" }
       : expected === "skipped:no-application"
         ? { state: "skipped", reason: "no application found: the button led to a login wall", openCheck: "open" }
         : expected === "skipped:closed"
@@ -113,8 +115,9 @@ function pipeline(over: Record<string, Partial<PipelineJob>> = {}, dryRun = fals
       state: "released",
       reason: null,
       title: p.key,
-      applyUrl: urlOf(p.key),
-      sourceUrls: SCENARIO.filter((o) => o.sameJobAs === p.key).map((o) => urlOf(o.key)),
+      // A duplicate's apply button led to the form another job stands for.
+      applyUrl: urlOf(p.key === "board:5004" ? "greenhouse:1001" : p.key),
+      sourceUrls: p.key === "board:5004" ? [urlOf("board:5004")] : SCENARIO.filter((o) => o.sameJobAs === p.key).map((o) => urlOf(o.key)),
       flagKind: null,
       openCheck: "open",
       ...base,
@@ -170,8 +173,8 @@ describe("the scenario checker", () => {
   test("a posting missing from the run fails, and a merged route follows its job", () => {
     const record = pipeline({ ...capOrder(["linkedin:4002", "linkedin:4010"]) });
     record.jobs = record.jobs.filter((j) => j.jobId !== "greenhouse:1001");
-    // 1001 and its XING route (5004) fail with it.
-    assert.deepEqual(failing(record), ["posting-greenhouse:1001", "posting-board:5004"]);
+    // The duplicate (5004) points at 1001's form and stays skipped, so only 1001 fails.
+    assert.deepEqual(failing(record), ["posting-greenhouse:1001"]);
   });
 
   test("a dry run asserts nothing: it stops at every Submit", () => {

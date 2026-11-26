@@ -10,13 +10,15 @@
 //   skipped:closed          the open check found the posting closed
 //   skipped:no-application  routing found no application form (an email-only page, a login
 //                           wall), so the job was skipped before tailoring (#108)
+//   skipped:duplicate       its application page is one another job of the run already stands
+//                           for: one application per posting
 //   deferred:<reason>       released and waiting for the next window; the reason names the group rule
 //
 // Two things in the mock site depend on the order the agent takes jobs in. They are not
 // left to chance: a member of a group may reach the group's alternative outcome instead of
 // its own, and the group's rule says when that is allowed and what must hold overall.
 
-export type Outcome = "submitted" | "skipped:closed" | "skipped:no-application" | `needs-you:${string}` | `deferred:${string}`;
+export type Outcome = "submitted" | "skipped:closed" | "skipped:no-application" | "skipped:duplicate" | `needs-you:${string}` | `deferred:${string}`;
 
 export type GroupId = "linkedin-cap" | "xing-stop";
 
@@ -140,7 +142,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     run: false,
     coveredBy: "test/route.test.ts",
   },
-  { key: "board:5004", feature: "A XING redirect to the Greenhouse form", sameJobAs: "greenhouse:1001" },
+  { key: "board:5004", feature: "A XING redirect to a Greenhouse form already applied to: one application per posting", expect: "skipped:duplicate" },
   {
     key: "board:5005",
     feature: "A XING redirect to the Personio form",

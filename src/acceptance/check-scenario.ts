@@ -23,6 +23,7 @@ export function actualOutcome(jobs: PipelineJob[]): string {
       return `needs-you:${job.flagKind ?? "unflagged"}`;
     case "skipped":
       if (/no application found/i.test(job.reason ?? "")) return "skipped:no-application";
+      if (/one application per posting/i.test(job.reason ?? "")) return "skipped:duplicate";
       return job.openCheck === "closed" || /closed/i.test(job.reason ?? "") ? "skipped:closed" : `skipped:${job.reason ?? "no reason"}`;
     case "released":
       return "deferred";
