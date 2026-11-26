@@ -114,15 +114,14 @@ the run corrected: XING 5004's apply button leads to Greenhouse 1001's form, whi
 already stands for, so it is skipped as a duplicate (one application per posting), not
 submitted a second time.
 
-Two things the live runs showed about the launcher:
+What the live runs showed about the launcher:
 
 - The acceptance stack's pipeline token is a constant (the stack listens on 127.0.0.1 only
   and holds no real data). Hermes keeps one gateway daemon per Hermes home that outlives a
   run and keeps the token it first met; a fresh token per run left the next run's agent
   refused.
-- `acceptance` and `acceptance-down` stop a Hermes gateway whose connections are the
-  acceptance ports and none of the real stack's. A gateway that also reaches the real stack
-  is yours and is left alone.
+  A Hermes gateway also holds connections to the real stack's ports (the default profile's),
+  so it cannot be told apart from yours by its ports; the launcher leaves every gateway alone.
 
 The mock site and the fake Mailflare listen on 127.0.0.1 only and contact no other host.
 Chrome can reach the internet as in a real run, but every posting the run hands out,
