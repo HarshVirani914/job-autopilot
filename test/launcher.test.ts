@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -37,6 +37,7 @@ case "$1" in */collect/main.ts|src/collect/main.ts) exec "$REAL_NODE" "$@" ;; es
 "$REAL_NODE" -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), cwd:process.cwd(), env:Object.fromEntries(Object.entries(e).filter(([k])=>/^(AUTOPILOT_|MAILFLARE_|MOCK_|PLAYWRIGHT_)/.test(k)))}))' -- "$@" >> "$NODE_LOG"
 case "$1" in
   */pipeline/main.ts|*/acceptance/pipeline.ts|*/review/main.ts|*/cli.js|*/mock-site/main.ts|*/mailflare-main.ts) exec sleep 30 ;;
+  */acceptance/check-main.ts) [ -n "$FAIL_CHECK" ] && exit 1 ;;
 esac
 exit 0
 `,
@@ -488,7 +489,7 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     writeFileSync(join(s.data, "applications/tracker.yml"), "- company: Real\n");
     writeFileSync(join(s.data, "library/provisional.yml"), "items: [real]\n");
     // The acceptance run never needs the real Mailflare key.
-    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "job-autopilot.mailflare" });
+    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "job-autopilot.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1" });
     assert.equal(run.status, 0, run.output);
     const scratch = join(s.repo, "runs/acceptance");
 
@@ -497,6 +498,9 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8942");
     assert.equal(pipeline.env["AUTOPILOT_LISA_KEY"], fakeSecret("job-autopilot.lisa"));
     assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], "acceptance-mailflare-key");
+    // No notification reaches the user's Mac during the run, from either process.
+    assert.equal(pipeline.env["AUTOPILOT_NOTIFY"], "off");
+    assert.equal(started(run.node, "src/review/main.ts").env["AUTOPILOT_NOTIFY"], "off");
     assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "http://127.0.0.1:4320/mcp");
     assert.equal(pipeline.env["AUTOPILOT_GREENHOUSE_BOARDS"], "http://127.0.0.1:4319/greenhouse");
     assert.equal(pipeline.env["AUTOPILOT_DATA"], join(scratch, "data"));
@@ -512,14 +516,17 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(profile.argv.at(-1), "job-autopilot-acceptance");
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8940/mcp");
 
-    const hermes = run.hermes.at(-1) ?? [];
+    const hermes = run.hermes.find((h) => h.includes("chat")) ?? [];
     assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "job-autopilot-acceptance", "chat", "-Q", "-s", "job-autopilot-run"]);
     assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
     const check = started(run.node, "src/acceptance/check-main.ts");
     assert.deepEqual(check.argv.slice(1), [
       "--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml"),
-      "--review", "http://127.0.0.1:6091/", "--morning", join(scratch, "morning.json"),
+      "--review", "http://127.0.0.1:6091/", "--morning", join(scratch, "morning.json"), "--result", join(scratch, "result.json"),
+      "--agent", "hermes", "--started", check.argv[check.argv.indexOf("--started") + 1] ?? "", "--model", "lisa-pro",
+      "--keep-dir", join(s.repo, "runs/acceptance-results"), "--answer", check.argv[check.argv.indexOf("--answer") + 1] ?? "",
     ]);
+    assert.match(check.argv[check.argv.indexOf("--started") + 1] ?? "", /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
     assert.ok(!run.node.some((c) => script(c).endsWith("src/acceptance/morning.ts")), "a dry run flags nothing, so it has no morning");
 
     // The run reads the fictional example user, never the real data, which is left alone.
@@ -532,18 +539,81 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(readFileSync(join(s.data, "applications/tracker.yml"), "utf8"), "- company: Real\n");
     assert.equal(readFileSync(join(s.data, "library/provisional.yml"), "utf8"), "items: [real]\n");
 
-    const live = launch(s, ["acceptance", "--live"]);
+    const live = launch(s, ["acceptance", "--live"], { AUTOPILOT_ACCEPTANCE_KEEP: "1" });
     assert.equal(live.status, 0, live.output);
     // The acceptance token is a constant, so a Hermes gateway that outlived the first run and
     // kept its token is still accepted by the next run's pipeline.
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));
     assert.equal(started(live.node, "src/acceptance/pipeline.ts").env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));
-    assert.match(live.hermes.at(-1)?.at(-1) ?? "", /^Start a live run now\./);
+    assert.match(live.hermes.find((h) => h.includes("chat"))?.at(-1) ?? "", /^Start a live run now\./);
     // A live run goes on with the user's morning, then checks again for that stage.
     const morning = started(live.node, "src/acceptance/morning.ts");
     assert.deepEqual(morning.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--review", "http://127.0.0.1:6091/", "--state", join(scratch, "state.db"), "--out", join(scratch, "morning.json")]);
     const checks = live.node.filter((c) => script(c).endsWith("src/acceptance/check-main.ts"));
     assert.deepEqual(checks.map((c) => c.argv.includes("--stage") ? c.argv[c.argv.indexOf("--stage") + 1] : "night"), ["night", "morning"]);
+  } finally {
+    cleanup(s);
+  }
+});
+
+/** Files under the real user data and the real state that must not change, as name and content. */
+function snapshot(s: Setup): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, name.name);
+      if (name.isDirectory()) walk(path);
+      else out[path] = readFileSync(path, "utf8");
+    }
+  };
+  walk(s.data);
+  return out;
+}
+
+test("a passed acceptance run keeps only its result: the scratch state, the services' logs and the Hermes sessions are removed, the user's data is untouched", () => {
+  const s = setup();
+  try {
+    mkdirSync(join(s.repo, "runs/acceptance-results"), { recursive: true });
+    writeFileSync(join(s.repo, "runs/acceptance-results/2026-11-20-hermes-lisa-pro.json"), "{}\n");
+    const before = snapshot(s);
+    const run = launch(s, ["acceptance", "--live"]);
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /Acceptance passed\. Only the result stays/);
+    assert.deepEqual(snapshot(s), before, "the user's data is unchanged");
+    const left = readdirSync(join(s.repo, "runs"));
+    assert.deepEqual(left.filter((f) => f.includes("acceptance")), ["acceptance-results"], "nothing named acceptance but the results is left");
+    assert.ok(readdirSync(join(s.repo, "runs/services")).every((f) => !f.startsWith("acceptance-")), "the services' acceptance logs are removed");
+    assert.deepEqual(readdirSync(join(s.repo, "runs/acceptance-results")), ["2026-11-20-hermes-lisa-pro.json"]);
+    const prune = run.hermes.find((h) => h.includes("prune")) ?? [];
+    assert.deepEqual(prune.slice(0, 4), ["-p", "job-autopilot-acceptance", "sessions", "prune"], "only the acceptance profile's sessions");
+  } finally {
+    cleanup(s);
+  }
+});
+
+test("a failed acceptance run keeps its files for finding out why, and says how to remove them", () => {
+  const s = setup();
+  try {
+    const run = launch(s, ["acceptance", "--live"], { FAIL_CHECK: "1" });
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /a criterion failed/);
+    assert.ok(existsSync(join(s.repo, "runs/acceptance")), "the scratch state stays");
+    assert.ok(!run.hermes.some((h) => h.includes("prune")), "the Hermes sessions stay too");
+  } finally {
+    cleanup(s);
+  }
+});
+
+test("acceptance clean removes the files, the kept results and the Hermes acceptance profile", () => {
+  const s = setup();
+  try {
+    assert.equal(launch(s, ["acceptance", "--live"], { AUTOPILOT_ACCEPTANCE_KEEP: "1" }).status, 0);
+    mkdirSync(join(s.repo, "runs/acceptance-results"), { recursive: true });
+    writeFileSync(join(s.repo, "runs/acceptance-results/r.json"), "{}\n");
+    const clean = launch(s, ["acceptance", "clean"]);
+    assert.equal(clean.status, 0, clean.output);
+    assert.deepEqual(readdirSync(join(s.repo, "runs")).filter((f) => f.includes("acceptance")), []);
+    assert.deepEqual(clean.hermes.find((h) => h.includes("delete")), ["profile", "delete", "-y", "job-autopilot-acceptance"]);
   } finally {
     cleanup(s);
   }

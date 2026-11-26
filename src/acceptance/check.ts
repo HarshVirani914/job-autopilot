@@ -48,6 +48,8 @@ export interface PipelineRecord {
   jobs: PipelineJob[];
   /** Absent in a record built by hand: the night criteria then skip. */
   night?: NightRecord;
+  /** The tokens the run used as LISA's proxy counted them; null when it counted none. */
+  usage?: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
 }
 
 export interface Criterion {
@@ -296,7 +298,9 @@ export function readPipeline(statePath: string): PipelineRecord {
       })),
       formValues: jobs.flatMap((j) => store.formValues(j.jobId).map((v) => ({ jobId: j.jobId, field: v.field, source: v.source, ref: v.ref }))),
     };
-    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs, night };
+    const u = store.usage(run.id);
+    const usage = u.calls > 0 ? { promptTokens: u.promptTokens, completionTokens: u.completionTokens, totalTokens: u.totalTokens } : null;
+    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs, night, usage };
   } finally {
     store.close();
   }

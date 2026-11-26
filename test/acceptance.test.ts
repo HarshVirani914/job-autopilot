@@ -338,6 +338,7 @@ describe("the acceptance checker", () => {
       run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" },
       jobs: [],
       night: { discovery: [], drafts: [], formValues: [] },
+      usage: null,
     });
   });
 });
