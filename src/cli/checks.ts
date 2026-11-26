@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { loadBoards } from "../boards/config.ts";
 import { ago, readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
+import { agentChecks } from "./agent-check.ts";
 import { type Context, mailProvider } from "./context.ts";
 import { listModels, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import { SERVICES } from "./system.ts";
@@ -246,6 +247,9 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
       else add({ section: B, label: site, status: "warn", detail: `${record.status === "checkpoint" ? "a security check" : "signed out"} ${when}: the run leaves it alone`, fix });
     }
   }
+
+  // The agent: wired to the stack, asked nothing (src/cli/agent-check.ts).
+  out.push(...(await agentChecks(ctx, options)));
 
   return out;
 }

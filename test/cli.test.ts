@@ -87,7 +87,11 @@ function fakeMac(home: string, o: FakeOptions = {}) {
   const system: System = {
     which: (c) => (missing.has(c) || c === "job-autopilot" ? null : `/usr/local/bin/${c}`),
     run: async (c, args) => {
-      ran.push([c, ...args].join(" "));
+      const line = [c, ...args].join(" ");
+      ran.push(line);
+      // The agent's own listings, which the free check reads: Hermes's profile is wired.
+      if (line === "hermes -p job-autopilot mcp list") return { code: 0, stdout: "  pipeline    http://127.0.0.1:8930/mcp   all   ✓ enabled\n  playwright  http://127.0.0.1:8932/mcp   -4 excluded  ✓ enabled\n", stderr: "" };
+      if (line === "hermes -p job-autopilot skills list") return { code: 0, stdout: "│ job-autopilot-run │ external │ local │ enabled │\n", stderr: "" };
       return { code: 0, stdout: "", stderr: "" };
     },
     interactive: async (c, args) => {
@@ -237,6 +241,9 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
     "bash scripts/keychain-setup.sh vault",
     "bash scripts/autopilot.sh vault set-default --email mira.b+jobs@gmail.com",
     "bash scripts/autopilot.sh schedule 22:30 dry",
+    // The free check at the end of init reads the agent's own listings, and asks it nothing.
+    "hermes -p job-autopilot mcp list",
+    "hermes -p job-autopilot skills list",
   ]);
   assert.ok(mac.ran.some((c) => c.startsWith("terminal-notifier -title Job Autopilot")), "a test notification was sent");
   assert.ok(p.logs.includes("outro: Setup done."), p.logs.join("\n"));
