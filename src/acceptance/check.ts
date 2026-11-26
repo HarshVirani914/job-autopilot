@@ -33,9 +33,21 @@ export interface PipelineJob {
   openCheck: string | null;
 }
 
+/** What discovery, tailoring and applying recorded beyond each job's state (#110 section 4). */
+export interface NightRecord {
+  /** The discovery sessions of the run: sources read and left unread, and how each ended. */
+  discovery: { sources: number; read: number; unread: number; outcome: string | null }[];
+  /** Every job a CV was drafted for: its fit verdict, and the exit code of the latest run of each CV command. */
+  drafts: { jobId: string; verdict: string | null; commands: Record<string, number>; criticalProposals: number }[];
+  /** Every value written into a form: its field and where the pipeline says it came from. */
+  formValues: { jobId: string; field: string; source: string; ref: string }[];
+}
+
 export interface PipelineRecord {
   run: { id: string; dryRun: boolean; status: string; phase: string } | null;
   jobs: PipelineJob[];
+  /** Absent in a record built by hand: the night criteria then skip. */
+  night?: NightRecord;
 }
 
 export interface Criterion {
@@ -261,7 +273,17 @@ export function readPipeline(statePath: string): PipelineRecord {
         openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
       };
     });
-    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs };
+    const night: NightRecord = {
+      discovery: store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome })),
+      drafts: store.drafts(run.id).map((d) => ({
+        jobId: d.jobId,
+        verdict: typeof d.fit?.["verdict"] === "string" ? d.fit["verdict"] : null,
+        commands: Object.fromEntries(d.commands.map((c) => [c.command, c.exitCode])),
+        criticalProposals: d.proposals.filter((p) => p.critical).length,
+      })),
+      formValues: jobs.flatMap((j) => store.formValues(j.jobId).map((v) => ({ jobId: j.jobId, field: v.field, source: v.source, ref: v.ref }))),
+    };
+    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs, night };
   } finally {
     store.close();
   }

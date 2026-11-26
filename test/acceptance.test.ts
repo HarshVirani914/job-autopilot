@@ -334,7 +334,11 @@ describe("the acceptance checker", () => {
     const store = new RunStore(path);
     const run = store.startRun(true);
     store.close();
-    assert.deepEqual(readPipeline(path), { run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" }, jobs: [] });
+    assert.deepEqual(readPipeline(path), {
+      run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" },
+      jobs: [],
+      night: { discovery: [], drafts: [], formValues: [] },
+    });
   });
 });
 
