@@ -12,8 +12,8 @@ bullets:
     approved: true
   - id: triage-eval
     angles: [ai-engineering]
-    en: "Wrote a Python evaluation script that scored the agent's answers (right source, correct answer) on 50 hand-checked tickets."
-    de: "Ein Python-Evaluationsskript geschrieben, das die Antworten des Agenten (richtige Quelle, richtige Antwort) an 50 von Hand geprüften Tickets bewertet."
+    en: "Trained a machine learning classifier (scikit-learn) that decides between answering and routing a ticket, and wrote a Python script that evaluates the model and the answers on 50 hand-checked tickets."
+    de: "Einen Machine-Learning-Klassifikator (scikit-learn) trainiert, der zwischen Antworten und Weiterleiten entscheidet, und ein Python-Skript geschrieben, das Modell und Antworten an 50 von Hand geprüften Tickets evaluiert."
     sources: ["stories/ticket-triage.yml#what_i_did"]
     approved: true
   - id: triage-pipeline
