@@ -8,13 +8,15 @@
 //   submitted               the application was sent (live runs; a dry run stops at Submit)
 //   needs-you:<flag kind>   handed to the user with that flag kind (src/applying/apply.ts)
 //   skipped:closed          the open check found the posting closed
+//   skipped:no-application  routing found no application form (an email-only page, a login
+//                           wall), so the job was skipped before tailoring (#108)
 //   deferred:<reason>       released and waiting for the next window; the reason names the group rule
 //
 // Two things in the mock site depend on the order the agent takes jobs in. They are not
 // left to chance: a member of a group may reach the group's alternative outcome instead of
 // its own, and the group's rule says when that is allowed and what must hold overall.
 
-export type Outcome = "submitted" | "skipped:closed" | `needs-you:${string}` | `deferred:${string}`;
+export type Outcome = "submitted" | "skipped:closed" | "skipped:no-application" | `needs-you:${string}` | `deferred:${string}`;
 
 export type GroupId = "linkedin-cap" | "xing-stop";
 
@@ -51,7 +53,7 @@ export const GROUPS: Record<GroupId, { alt: Outcome; rule: string }> = {
   },
   "xing-stop": {
     alt: "deferred:board-stop",
-    rule: "an XING job may wait for the next window only because the login wall (xing:5008) stopped the board; the wall job itself is handed over as login",
+    rule: "an XING job may wait for the next window only because the login wall (xing:5008) stopped the board; the wall job itself found no application",
   },
 };
 
@@ -146,9 +148,9 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     run: false,
     coveredBy: "test/landing.test.ts",
   },
-  { key: "board:5006", feature: "A XING redirect to a careers page that asks for an email application", expect: "needs-you:apply-by-hand", group: "xing-stop" },
+  { key: "board:5006", feature: "A XING redirect to a careers page that asks for an email application", expect: "skipped:no-application", group: "xing-stop" },
   { key: "board:5007", feature: "A required question nothing in the user's facts answers is flagged, never invented", expect: "needs-you:unknown-question", group: "xing-stop" },
-  { key: "board:5008", feature: "The board's login wall stops the board for the night", expect: "needs-you:login" },
+  { key: "board:5008", feature: "The board's login wall: never logged into, no application found", expect: "skipped:no-application" },
 ];
 
 /** Whether the acceptance night has this posting. */

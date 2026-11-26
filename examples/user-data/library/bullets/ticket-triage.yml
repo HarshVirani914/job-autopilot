@@ -12,7 +12,13 @@ bullets:
     approved: true
   - id: triage-eval
     angles: [ai-engineering]
-    en: "Measured answer quality on 50 hand-checked tickets."
-    de: "Die Antwortqualität an 50 von Hand geprüften Tickets gemessen."
+    en: "Wrote a Python evaluation script that scored the agent's answers (right source, correct answer) on 50 hand-checked tickets."
+    de: "Ein Python-Evaluationsskript geschrieben, das die Antworten des Agenten (richtige Quelle, richtige Antwort) an 50 von Hand geprüften Tickets bewertet."
+    sources: ["stories/ticket-triage.yml#what_i_did"]
+    approved: true
+  - id: triage-pipeline
+    angles: [ai-engineering]
+    en: "Built the Python pipeline that chunks, embeds and indexes 200 help-centre articles in PostgreSQL with pgvector."
+    de: "Die Python-Pipeline gebaut, die 200 Hilfeartikel zerlegt, einbettet und in PostgreSQL mit pgvector indexiert."
     sources: ["stories/ticket-triage.yml#what_i_did"]
     approved: true

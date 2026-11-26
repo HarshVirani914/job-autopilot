@@ -77,7 +77,7 @@ describe("the scenario covers the mock site", () => {
 
   test("the unanswerable question and the login wall are in the scenario", () => {
     assert.equal(expectedOutcome("board:5007"), "needs-you:unknown-question");
-    assert.equal(expectedOutcome("board:5008"), "needs-you:login");
+    assert.equal(expectedOutcome("board:5008"), "skipped:no-application");
   });
 });
 
@@ -103,7 +103,9 @@ function pipeline(over: Record<string, Partial<PipelineJob>> = {}, dryRun = fals
     const expected = p.expect as string;
     const base: Partial<PipelineJob> = expected.startsWith("needs-you:")
       ? { state: "needs-you", flagKind: expected.slice("needs-you:".length) }
-      : expected === "skipped:closed"
+      : expected === "skipped:no-application"
+        ? { state: "skipped", reason: "no application found: the button led to a login wall", openCheck: "open" }
+        : expected === "skipped:closed"
         ? { state: "skipped", reason: "posting closed", openCheck: "closed" }
         : { state: "submitted" };
     return {
