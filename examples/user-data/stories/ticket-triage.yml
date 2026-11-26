@@ -4,11 +4,17 @@ for_whom: "Course project, M.Sc. Computer Science"
 dates: "2026-01 to 2026-03"
 what_i_did: >
   Built a support-ticket triage agent with LangChain and RAG over a help-centre of 200
-  articles. It drafts an answer with sources or routes the ticket to a person. Measured
-  answer quality on 50 hand-checked tickets.
+  articles. It drafts an answer with sources or routes the ticket to a person. Wrote the
+  Python pipeline that chunks, embeds and indexes the articles, and a Python evaluation
+  script that scores each answer (right source cited, answer correct) on 50 hand-checked
+  tickets.
 parts:
   - what_i_did: "Retrieval over 200 help-centre articles with PostgreSQL and pgvector."
     tools: ["LangChain", "RAG", "PostgreSQL"]
+  - what_i_did: "Python pipeline that chunks, embeds and indexes the articles."
+    tools: ["Python", "pgvector"]
+  - what_i_did: "Python evaluation script that scores the agent's answers (right source, correct answer) on 50 hand-checked tickets."
+    tools: ["Python"]
 numbers:
   - "200 help-centre articles"
   - "50 hand-checked tickets"
