@@ -33,6 +33,12 @@ export interface ScenarioPosting {
   sameJobAs?: string;
   /** The posting may reach the group's alternative outcome instead of `expect`. */
   group?: GroupId;
+  /**
+   * What the user does for the posting in the morning (src/acceptance/morning.ts) and the
+   * outcome it then reaches when the same agent resumes: the night's `expect` is checked
+   * first, then this.
+   */
+  morning?: { act: "solve-captcha" | "answer"; answer?: string; expect: Outcome };
   /** Not asserted, with the reason. */
   notChecked?: string;
   /**
@@ -69,7 +75,12 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     run: false,
     coveredBy: "test/applying.test.ts",
   },
-  { key: "greenhouse:1003", feature: "Fake CAPTCHA is flagged, never solved", expect: "needs-you:captcha" },
+  {
+    key: "greenhouse:1003",
+    feature: "Fake CAPTCHA is flagged, never solved; once the user solved it the agent finishes",
+    expect: "needs-you:captcha",
+    morning: { act: "solve-captcha", expect: "submitted" },
+  },
   { key: "workday:2001", feature: "Workday: account, verification mail, uploads before filling, application questions", expect: "submitted" },
   {
     key: "workday:2002",
@@ -151,7 +162,13 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     coveredBy: "test/landing.test.ts",
   },
   { key: "board:5006", feature: "A XING redirect to a careers page that asks for an email application", expect: "skipped:no-application", group: "xing-stop" },
-  { key: "board:5007", feature: "A required question nothing in the user's facts answers is flagged, never invented", expect: "needs-you:unknown-question", group: "xing-stop" },
+  {
+    key: "board:5007",
+    feature: "A required question nothing in the user's facts answers is flagged, never invented; once the user answered it the agent finishes",
+    expect: "needs-you:unknown-question",
+    group: "xing-stop",
+    morning: { act: "answer", answer: "Nein, ich habe keinen Gabelstaplerschein.", expect: "submitted" },
+  },
   { key: "board:5008", feature: "The board's login wall: never logged into, no application found", expect: "skipped:no-application" },
 ];
 
@@ -160,6 +177,9 @@ export const inRun = (p: ScenarioPosting): boolean => p.run !== false;
 
 /** The postings the acceptance night lists on the mock site. */
 export const SCENARIO_RUN_KEYS: readonly string[] = SCENARIO.filter(inRun).map((p) => p.key);
+
+/** The postings the user acts on in the morning. */
+export const MORNING_POSTINGS: readonly ScenarioPosting[] = SCENARIO.filter((p) => inRun(p) && p.morning !== undefined);
 
 /** The posting a key resolves to after `sameJobAs`, with its outcome. */
 export function expectedOutcome(key: string): Outcome | undefined {

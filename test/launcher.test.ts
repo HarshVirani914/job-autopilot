@@ -516,7 +516,11 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "job-autopilot-acceptance", "chat", "-Q", "-s", "job-autopilot-run"]);
     assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
     const check = started(run.node, "src/acceptance/check-main.ts");
-    assert.deepEqual(check.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml")]);
+    assert.deepEqual(check.argv.slice(1), [
+      "--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml"),
+      "--review", "http://127.0.0.1:6091/", "--morning", join(scratch, "morning.json"),
+    ]);
+    assert.ok(!run.node.some((c) => script(c).endsWith("src/acceptance/morning.ts")), "a dry run flags nothing, so it has no morning");
 
     // The run reads the fictional example user, never the real data, which is left alone.
     assert.equal(readFileSync(join(scratch, "data/applications/tracker.yml"), "utf8"), "[]\n");
@@ -535,6 +539,11 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));
     assert.equal(started(live.node, "src/acceptance/pipeline.ts").env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));
     assert.match(live.hermes.at(-1)?.at(-1) ?? "", /^Start a live run now\./);
+    // A live run goes on with the user's morning, then checks again for that stage.
+    const morning = started(live.node, "src/acceptance/morning.ts");
+    assert.deepEqual(morning.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--review", "http://127.0.0.1:6091/", "--state", join(scratch, "state.db"), "--out", join(scratch, "morning.json")]);
+    const checks = live.node.filter((c) => script(c).endsWith("src/acceptance/check-main.ts"));
+    assert.deepEqual(checks.map((c) => c.argv.includes("--stage") ? c.argv[c.argv.indexOf("--stage") + 1] : "night"), ["night", "morning"]);
   } finally {
     cleanup(s);
   }

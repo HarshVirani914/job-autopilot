@@ -6,6 +6,7 @@
 import {
   errorBox,
   esc,
+  captchaPassed,
   fakeCaptcha,
   field,
   html,
@@ -89,7 +90,7 @@ export async function personio(req: Request, site: Site, rest: string[]): Promis
   if (files.filter((f) => f.field === "documents").length > 1) {
     problems.push("Only one file can be uploaded");
   }
-  if (form.get("fake_captcha") !== site.captchaToken) {
+  if (!captchaPassed(site, "personio", jobId, form.get("fake_captcha"))) {
     site.recorder.event("personio", jobId, "captcha-missing");
     problems.push("Please confirm that you are human");
   }

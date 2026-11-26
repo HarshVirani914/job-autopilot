@@ -30,8 +30,8 @@ export const FEATURES: Feature[] = [
   { section: "Document staging", criteria: ["uploads-in-order"] },
   { section: "Answers and provenance", criteria: ["screening-questions", "answers-sourced"] },
   { section: "Applying", criteria: ["posting-*", "hidden-submit", "no-duplicate", "pipeline-agrees", "dry-run-sent-nothing"] },
-  { section: "Needs-you handoff and the review UI", criteria: ["captcha-flagged", "dashboard-agrees"] },
-  { section: "Morning review", criteria: ["dashboard-agrees"] },
+  { section: "Needs-you handoff and the review UI", criteria: ["captcha-flagged", "dashboard-agrees", "morning-act"] },
+  { section: "Morning review", criteria: ["dashboard-agrees", "morning-act"] },
   { section: "Accounts and verification mail", criteria: ["workday-account"] },
   {
     section: "Replies",

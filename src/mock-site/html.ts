@@ -27,6 +27,12 @@ export interface Site {
   now: () => Date;
   /** The value a ticked fake CAPTCHA sends; changes on every start. */
   captchaToken: string;
+  /**
+   * The fake CAPTCHAs a person solved (`{flow}:{job}`, see POST /__mock/captcha-solved): the
+   * acceptance run's morning, where the user solves one in their own tab, which the checker
+   * cannot click. A form accepts a submit for a solved posting without the ticked box.
+   */
+  captchaSolved: Set<string>;
   /** Job boards list their unlisted postings too (the acceptance run, issue #73). */
   listUnlisted: boolean;
   /**
@@ -41,6 +47,11 @@ export interface Site {
    * posting not listed is still served at its own address.
    */
   only: ReadonlySet<string> | null;
+}
+
+/** Whether a submitted fake CAPTCHA is accepted: the site's token, or the posting solved by a person. */
+export function captchaPassed(site: Site, flow: string, job: string, sent: unknown): boolean {
+  return sent === site.captchaToken || site.captchaSolved.has(`${flow}:${job}`);
 }
 
 /** Whether a posting is listed on this site. */

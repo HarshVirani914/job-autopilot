@@ -120,6 +120,7 @@ export async function startMockSite(options: MockSiteOptions = {}): Promise<Mock
     mailbox: new Mailbox(now),
     now,
     captchaToken: randomUUID(),
+    captchaSolved: new Set(),
     listUnlisted: options.listUnlisted ?? false,
     localLinks: options.localLinks ?? false,
     only: options.only ?? null,
@@ -149,6 +150,7 @@ export async function startMockSite(options: MockSiteOptions = {}): Promise<Mock
     reset() {
       site.recorder.clear();
       site.mailbox.clear();
+      site.captchaSolved.clear();
       workdayState.clear();
       linkedinState.clear();
     },
@@ -326,9 +328,19 @@ async function inspect(
     }
   }
 
+  if (resource === "captcha-solved" && id === undefined && req.method === "POST") {
+    const flow = params.get("flow");
+    const job = params.get("job");
+    if (flow === null || job === null || !["greenhouse", "personio"].includes(flow)) return json({ error: "flow (greenhouse or personio) and job are required" }, 400);
+    site.captchaSolved.add(`${flow}:${job}`);
+    site.recorder.event(flow as "greenhouse" | "personio", job, "captcha-solved", "by the user");
+    return json({ solved: [...site.captchaSolved] });
+  }
+
   if (resource === "reset" && id === undefined && req.method === "POST") {
     site.recorder.clear();
     site.mailbox.clear();
+    site.captchaSolved.clear();
     workdayState.clear();
     linkedinState.clear();
     return { status: 204 };
