@@ -1235,14 +1235,16 @@ allowlist for the pipeline and a Chrome that cannot see the Mac's files.
 
 ## Acceptance run
 
-`scripts/autopilot.sh acceptance [--live]` runs real Hermes on real LISA against the mock
-application site instead of real postings: processes of their own on other ports (review
-on 6091), the mock site and a fake Mailflare, its own Chrome profile and state, discovery
-reading the mock site's APIs, a Hermes profile of its own (`job-autopilot-acceptance`),
-and a scratch copy of the user data directory under `runs/acceptance`. When Hermes is done,
-`scripts/autopilot.sh acceptance-check` prints pass or fail per criterion from the mock
-site's records and the pipeline state; `acceptance-down` stops its processes. See
-[`docs/acceptance.md`](docs/acceptance.md).
+`scripts/autopilot.sh acceptance [--live]` runs Hermes against the mock application site
+instead of real postings, on the same inputs every time: processes of their own on other
+ports (review on 6091), the mock site and a fake Mailflare, its own Chrome profile and
+state, discovery reading the mock site's APIs, a Hermes profile of its own
+(`job-autopilot-acceptance`), and a scratch copy of the fictional user in
+`examples/user-data` under `runs/acceptance`. Your own data is never read and no notification
+is sent. A live run is a night, then the user's morning (solve, answer, hand back) with the
+same agent resuming. It prints pass or fail per criterion, writes a result record, and when
+it passes keeps only that record in `runs/acceptance-results/`; `acceptance clean` removes
+that too. See [`docs/acceptance.md`](docs/acceptance.md).
 
 ## Credits
 

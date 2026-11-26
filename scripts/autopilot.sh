@@ -819,15 +819,24 @@ ANSWERS
 MOCK_SITE="http://127.0.0.1:4319"
 MOCK_MAILFLARE_KEY="acceptance-mailflare-key"
 
+# Where a run's result is kept; the rest of a passed run is removed (#110, section 8).
+RESULTS="$runs/acceptance-results"
+
+# What the result record says ran the night (result.ts); set by cmd_acceptance, empty values left out.
+ACCEPT_META=()
+
 cmd_acceptance() {
   local live=0 message log
   while [ $# -gt 0 ]; do
     case "$1" in
       --live) live=1; shift ;;
+      clean) cmd_acceptance_clean; return ;;
       *) usage ;;
     esac
   done
   check_tools
+  local started
+  started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   set_stack acceptance
   read_secrets job-autopilot.mailflare job-autopilot.imap
   # A fresh acceptance stack every time: its own processes, state and Chrome profile.
@@ -861,9 +870,12 @@ cmd_acceptance() {
     AUTOPILOT_INDEED_BOARDS="$MOCK_SITE/boards/indeed" \
     AUTOPILOT_WORKDAY_MAIL_FROM=no-reply@mockcorp.myworkday.mock \
     AUTOPILOT_MAIL=mailflare \
-    AUTOPILOT_CHAT_TARGET=
+    AUTOPILOT_CHAT_TARGET= \
+    AUTOPILOT_CHAT_COMMAND= \
+    AUTOPILOT_NOTIFY=off
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
-  start_review AUTOPILOT_ANSWERS="$state/answers.yml"
+  # No notification reaches the user's Mac during the run, from either process (#110).
+  start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET=
   wait_up acceptance-review "http://127.0.0.1:$p_review/"
   install_profile
   forget_secrets
@@ -883,6 +895,14 @@ EOF
   log="$state/hermes-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
   (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
+  ACCEPT_META=(--agent hermes --started "$started")
+  local version commit
+  version="$(hermes --version 2>/dev/null | head -n 1 || true)"
+  commit="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || true)"
+  [ -n "$version" ] && ACCEPT_META+=(--agent-version "$version")
+  [ -n "$commit" ] && ACCEPT_META+=(--commit "$commit")
+  [ -n "${LISA_MODELS%%,*}" ] && ACCEPT_META+=(--model "${LISA_MODELS%%,*}")
+  ACCEPT_META+=(--keep-dir "$RESULTS" --answer "$log")
   # The night's verdict first, then (live only: a dry run flags nothing) the user's morning
   # and the verdict after the same agent resumed.
   local rc=0
@@ -893,12 +913,42 @@ EOF
     cmd_acceptance_morning || rc=1
     cmd_acceptance_check --stage morning || rc=1
   fi
+  acceptance_finish "$rc"
   return "$rc"
+}
+
+# After a run only the result stays: the stack is stopped and the scratch state, the Chrome
+# profile, the services' logs and the Hermes profile's sessions are removed. A run that
+# failed keeps them for finding out why; so does AUTOPILOT_ACCEPTANCE_KEEP=1.
+acceptance_finish() {
+  if [ "$1" != 0 ] || [ "${AUTOPILOT_ACCEPTANCE_KEEP:-}" = 1 ]; then
+    echo "The acceptance files stay in $state ($([ "$1" != 0 ] && echo "a criterion failed" || echo "AUTOPILOT_ACCEPTANCE_KEEP=1")); '$0 acceptance clean' removes them."
+    return 0
+  fi
+  stop_stack
+  acceptance_remove_files
+  hermes -p "$profile" sessions prune --after 2000-01-01 --yes >/dev/null 2>&1 || true
+  echo "Acceptance passed. Only the result stays, in $RESULTS."
+}
+
+acceptance_remove_files() {
+  [ -n "$state" ] && [ "$state" != "$runs" ] || die "refusing to remove '$state'"
+  rm -rf "$state" "$services"/acceptance-*
+}
+
+# Removes everything an acceptance run leaves, the kept results and the Hermes acceptance profile too.
+cmd_acceptance_clean() {
+  set_stack acceptance
+  stop_stack
+  acceptance_remove_files
+  rm -rf "$RESULTS"
+  if command -v hermes >/dev/null 2>&1; then hermes profile delete -y "$profile" >/dev/null 2>&1 || true; fi
+  echo "Acceptance files, results and the Hermes profile $profile are removed."
 }
 
 cmd_acceptance_check() {
   set_stack acceptance
-  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml" --review "http://127.0.0.1:$p_review/" --morning "$state/morning.json" "$@")
+  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml" --review "http://127.0.0.1:$p_review/" --morning "$state/morning.json" --result "$state/result.json" ${ACCEPT_META[@]+"${ACCEPT_META[@]}"} "$@")
 }
 
 # The user's morning through the review UI's API; the review UI starts the same agent again

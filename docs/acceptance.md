@@ -9,6 +9,7 @@ scripts/autopilot.sh acceptance            # dry run: stops at every Submit
 scripts/autopilot.sh acceptance --live     # live: submits, to the mock site only
 scripts/autopilot.sh acceptance-check      # the table again, while its processes run
 scripts/autopilot.sh acceptance-down       # stop the acceptance processes
+scripts/autopilot.sh acceptance clean      # remove everything an acceptance run leaves, results included
 ```
 
 `acceptance` needs what `up` needs (Node 26, Google Chrome, Hermes, the apply skill, the Keychain
@@ -30,7 +31,9 @@ are the fictional user in `examples/user-data`. It:
    with `--live`, "Start a live run now ..."), which runs the whole night with the
    `job-autopilot-run` skill and returns when it is done. Its answer is saved to
    `runs/acceptance/hermes-{time}.log`. The Mac is kept awake meanwhile.
-5. Runs `acceptance-check`.
+5. Runs `acceptance-check`; a live run goes on with the user's morning (see "The morning") and
+   checks again.
+6. Writes the result record and cleans up (see "The result and what is left").
 
 Watch it in the Chrome window it opens and the review UI (`http://127.0.0.1:6091/`).
 Logs are in `runs/services/acceptance-*.log`.
@@ -172,6 +175,27 @@ resume works on the same run.
 Not in the morning yet: approving a job the overnight gate queued. No posting of the night is
 held by the gate (the fixed inputs are made so the gate releases them), and a posting
 made to be held would add a tailoring pass to every night.
+
+### The result and what is left
+
+[`src/acceptance/result.ts`](../src/acceptance/result.ts) makes `runs/acceptance/result.json`:
+the agent and its version, the model, the effort, the commit, start, end and duration, the
+tokens LISA's proxy counted, and every criterion with its stage (night or morning) and detail.
+The table is printed from it, and a pass is what #109's verified list is built from.
+
+The run keeps your Mac out of it:
+
+- no notification is sent (`AUTOPILOT_NOTIFY=off` for the pipeline and the review UI, asserted by
+  the launcher test);
+- your data directory, the tracker and `runs/state.db` are never written (asserted by comparing
+  the user data's files before and after a run);
+- after a **pass**, the stack is stopped and only the result stays: `runs/acceptance-results/{date}-{agent}-{model}.json`
+  with the agent's final answer beside it as `.answer.txt`. `runs/acceptance/`, the Chrome profile,
+  `runs/services/acceptance-*.log` and the acceptance Hermes profile's sessions are removed;
+- after a **failure** nothing is removed, so you can find out why (the criterion's detail, the
+  state, the logs); the launcher says so. `AUTOPILOT_ACCEPTANCE_KEEP=1` keeps a pass too;
+- `scripts/autopilot.sh acceptance clean` removes all of it, the kept results and the Hermes
+  profile `job-autopilot-acceptance` as well.
 
 ### The README guard
 
