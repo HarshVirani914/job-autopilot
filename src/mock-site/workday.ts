@@ -86,7 +86,7 @@ const STEP_FIELDS: Record<Exclude<Step, "review">, FieldSpec[]> = {
   ],
   "voluntary-disclosures": [
     { name: "gender", label: "Gender", type: "select", options: ["Female", "Male", "Diverse", "I do not wish to answer"] },
-    { name: "terms", label: "I have read and consent to the terms and conditions", type: "checkbox", required: true },
+    { name: "terms", label: "I consent to the processing of my personal data for this application (privacy notice)", type: "checkbox", required: true },
   ],
 };
 
