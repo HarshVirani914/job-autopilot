@@ -23,6 +23,8 @@ const SECRETS: Record<string, string> = {
 const fakeSecret = (service: string): string => `s3cret-${service.replace(/\W/g, "-")}-value`;
 
 const STUBS: Record<string, string> = {
+  // No Hermes gateway runs in these tests: the acceptance launcher looks for one to stop.
+  pgrep: "#!/bin/sh\nexit 1\n",
   // Prints a fake value for `-s <service> -w`, or fails for services in KEYCHAIN_MISSING.
   security: `#!/bin/bash
 svc=""; while [ $# -gt 0 ]; do [ "$1" = -s ] && svc="$2"; shift; done
@@ -530,6 +532,10 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
 
     const live = launch(s, ["acceptance", "--live"]);
     assert.equal(live.status, 0, live.output);
+    // The acceptance token is a constant, so a Hermes gateway that outlived the first run and
+    // kept its token is still accepted by the next run's pipeline.
+    assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));
+    assert.equal(started(live.node, "src/acceptance/pipeline.ts").env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));
     assert.match(live.hermes.at(-1)?.at(-1) ?? "", /^Start a live run now\./);
   } finally {
     cleanup(s);

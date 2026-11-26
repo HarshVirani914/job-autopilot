@@ -108,8 +108,21 @@ checks that the file exists and that nothing in the night names one.
 
 Out of the night, with the test that covers each rule: Greenhouse 1002 (closed) and
 Workday 2002 (step cap), Personio 3001, LinkedIn 4001, 4003, 4004 and 4012 to 4014, and
-XING 5002, 5003 and 5005. That is 11 postings instead of 25. The time of a run with them
-is not measured yet; the first live run on this scenario gives the number.
+XING 5002, 5003 and 5005. That is 11 postings instead of 25. A live run on this scenario
+took 27 minutes (the 25-posting night took 57) and passed every criterion but one, which
+the run corrected: XING 5004's apply button leads to Greenhouse 1001's form, which job 1001
+already stands for, so it is skipped as a duplicate (one application per posting), not
+submitted a second time.
+
+Two things the live runs showed about the launcher:
+
+- The acceptance stack's pipeline token is a constant (the stack listens on 127.0.0.1 only
+  and holds no real data). Hermes keeps one gateway daemon per Hermes home that outlives a
+  run and keeps the token it first met; a fresh token per run left the next run's agent
+  refused.
+- `acceptance` and `acceptance-down` stop a Hermes gateway whose connections are the
+  acceptance ports and none of the real stack's. A gateway that also reaches the real stack
+  is yours and is left alone.
 
 The mock site and the fake Mailflare listen on 127.0.0.1 only and contact no other host.
 Chrome can reach the internet as in a real run, but every posting the run hands out,
