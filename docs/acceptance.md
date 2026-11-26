@@ -197,6 +197,24 @@ The run keeps your Mac out of it:
 - `scripts/autopilot.sh acceptance clean` removes all of it, the kept results and the Hermes
   profile `job-autopilot-acceptance` as well.
 
+### The free check
+
+`job-autopilot doctor` and the end of `init` check the chosen agent without asking it anything
+([`src/cli/agent-check.ts`](../src/cli/agent-check.ts)): no model call, no tokens. It reads:
+
+- the pipeline answers and accepts the stack's token, and the browser proxy answers (a stack
+  that is not running is a warning);
+- the agent's own listing of MCP servers (`hermes -p job-autopilot mcp list`; `<agent> mcp list` for
+  the others, which also get the servers at each start from the dashboard) and, for Hermes, its
+  skills;
+- the model is one the endpoint lists (`GET /models`, Hermes on LISA);
+- whether the agent and model are in [`verified.json`](../verified.json) ([`docs/verified.md`](verified.md)),
+  as a note and never a block.
+
+`test/agent-check.test.ts` runs it against a stub agent that fails the test on anything but a
+listing, and `test/cli.test.ts` asserts the only commands `init` runs for it are the two listings.
+The full run is never offered by `init`: it is the opt-in `scripts/autopilot.sh acceptance`.
+
 ### The README guard
 
 [`src/acceptance/features.ts`](../src/acceptance/features.ts) maps each feature section of the
