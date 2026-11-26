@@ -541,6 +541,7 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
 
     const live = launch(s, ["acceptance", "--live"], { AUTOPILOT_ACCEPTANCE_KEEP: "1" });
     assert.equal(live.status, 0, live.output);
+    assert.match(live.output, /about 30 to 60 minutes and uses your agent's quota or paid tokens/, "the command states time and cost before it starts");
     // The acceptance token is a constant, so a Hermes gateway that outlived the first run and
     // kept its token is still accepted by the next run's pipeline.
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], "ac".repeat(32));

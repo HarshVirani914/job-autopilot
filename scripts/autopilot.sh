@@ -46,12 +46,13 @@
 #       Hermes. Nothing of ours runs while it is down. The services then listen 10000
 #       ports higher, behind launchd. `down` stops them until the next connection;
 #       uninstall removes the launchd jobs.
-#   scripts/autopilot.sh acceptance [--live]
+#   scripts/autopilot.sh acceptance [--live] [--yes]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
 #       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
 #       (dry unless --live; live submits to the mock site only), waits for it, then runs
-#       acceptance-check; a live run then goes on with the user's morning (acceptance-morning)
+#       acceptance-check; it states the time and cost first and asks to continue on a terminal
+#       (--yes skips the question); a live run then goes on with the user's morning (acceptance-morning)
 #       and checks again. Review on 6091.
 #   scripts/autopilot.sh acceptance-check [--stage morning]
 #       Prints pass or fail per acceptance criterion from the mock site's records and the
@@ -826,14 +827,27 @@ RESULTS="$runs/acceptance-results"
 ACCEPT_META=()
 
 cmd_acceptance() {
-  local live=0 message log
+  local live=0 message log yes=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --live) live=1; shift ;;
+      --yes|-y) yes=1; shift ;;
       clean) cmd_acceptance_clean; return ;;
       *) usage ;;
     esac
   done
+  # Never prompted by init: a full run costs time and the agent's quota or paid tokens.
+  if [ "$live" = 1 ]; then
+    echo "A live acceptance run takes about 30 to 60 minutes and uses your agent's quota or paid tokens"
+    echo "(Hermes on LISA, about an hour of model calls). Nothing real is applied to: every posting is on the mock site."
+  else
+    echo "A dry acceptance run takes about 20 minutes and uses your agent's quota or paid tokens."
+  fi
+  if [ "$yes" != 1 ] && [ -t 0 ]; then
+    local answer
+    read -r -p "Continue? [y/N] " answer
+    case "$answer" in y|Y|yes) ;; *) echo "Not started."; return 0 ;; esac
+  fi
   check_tools
   local started
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
