@@ -8,6 +8,7 @@
 import {
   errorBox,
   esc,
+  captchaPassed,
   fakeCaptcha,
   field,
   html,
@@ -159,7 +160,7 @@ async function submit(req: Request, site: Site, jobId: string, job: Job): Promis
   const fields = fieldsOf(form, ["fake_captcha"]);
   const files = await filesOf(form);
   const problems = missing(FIELDS, fields, files.map((f) => f.field));
-  if (job.captcha && form.get("fake_captcha") !== site.captchaToken) {
+  if (job.captcha && !captchaPassed(site, "greenhouse", jobId, form.get("fake_captcha"))) {
     site.recorder.event("greenhouse", jobId, "captcha-missing");
     problems.push("Please complete the CAPTCHA");
   }

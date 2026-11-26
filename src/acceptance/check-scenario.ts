@@ -3,7 +3,7 @@
 // the jobs, and each group's rule must hold. Pure, so test/scenario.test.ts runs it
 // against hand-built pipeline records in both orders.
 
-import { keysOf, type Criterion, type PipelineJob, type PipelineRecord } from "./check.ts";
+import { keysOf, type Criterion, type PipelineJob, type PipelineRecord, type Stage } from "./check.ts";
 import { ACCEPTANCE_LINKEDIN_CAP, expectedOutcome, GROUPS, inRun, SCENARIO as ALL, type GroupId, type Outcome } from "./scenario.ts";
 
 /** The postings of the night: the ones a unit test already covers are not in it. */
@@ -35,7 +35,7 @@ export function actualOutcome(jobs: PipelineJob[]): string {
 const matches = (actual: string, expected: Outcome): boolean => (expected.startsWith("deferred:") ? actual === "deferred" : actual === expected);
 
 /** One criterion per posting, then one per group rule. A dry run stops at Submit, so nothing is asserted there. */
-export function checkScenario(pipeline: PipelineRecord): Criterion[] {
+export function checkScenario(pipeline: PipelineRecord, stage: Stage = "night"): Criterion[] {
   const out: Criterion[] = [];
   const run = pipeline.run;
   if (run === null || run.dryRun) {
@@ -51,9 +51,10 @@ export function checkScenario(pipeline: PipelineRecord): Criterion[] {
       out.push({ id: `posting-${p.key}`, name, status: "skip", detail: `not checked: ${p.notChecked}` });
       continue;
     }
-    const expected = expectedOutcome(p.key) as Outcome;
+    // In the morning a posting the user acted on has the outcome the agent reaches after resuming.
+    const expected = (stage === "morning" && p.morning !== undefined ? p.morning.expect : expectedOutcome(p.key)) as Outcome;
     const actual = outcomes.get(p.key) as string;
-    const alt = p.group === undefined ? undefined : GROUPS[p.group].alt;
+    const alt = p.group === undefined || (stage === "morning" && p.morning !== undefined) ? undefined : GROUPS[p.group].alt;
     const ok = matches(actual, expected) || (alt !== undefined && matches(actual, alt));
     out.push({
       id: `posting-${p.key}`,

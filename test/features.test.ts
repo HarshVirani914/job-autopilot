@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 
 import { checkAcceptance, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
 import { checkDashboard } from "../src/acceptance/check-dashboard.ts";
+import { checkMorningAct } from "../src/acceptance/check-morning.ts";
 import { checkNight } from "../src/acceptance/check-night.ts";
 import { checkScenario } from "../src/acceptance/check-scenario.ts";
 import { FEATURES } from "../src/acceptance/features.ts";
@@ -30,7 +31,7 @@ function reportedIds(): string[] {
   const ids = new Set<string>();
   for (const dryRun of [true, false]) {
     const pipeline: PipelineRecord = { run: { id: "r", dryRun, status: "finished", phase: "reporting" }, jobs: [], night };
-    for (const c of [...checkAcceptance(site, pipeline, { linkedinCap: 2 }), ...checkScenario(pipeline), ...checkNight(pipeline), ...checkDashboard(pipeline, null)]) {
+    for (const c of [...checkAcceptance(site, pipeline, { linkedinCap: 2 }), ...checkScenario(pipeline), ...checkNight(pipeline), ...checkDashboard(pipeline, null), checkMorningAct("/nonexistent/morning.json")]) {
       ids.add(c.id.startsWith("posting-") ? "posting-*" : c.id);
     }
   }

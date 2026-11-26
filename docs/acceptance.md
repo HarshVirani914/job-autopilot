@@ -141,12 +141,44 @@ and exits 1 when a criterion fails.
 | `workday-account` | a Workday account was created and verified, and its verification mail sent |
 | `uploads-in-order` | on Workday 2001 the CV was uploaded (before the letter) and nothing was filled before an upload (`filled-fields-lost`); live, Workday 2001's and Greenhouse 1001's submissions start with the CV |
 | `screening-questions` | Workday 2001's Application Questions step was completed; live, Greenhouse 1001 was sent with its work-authorisation and notice-period answers |
-| `captcha-flagged` | Greenhouse 1003 is flagged `captcha`, not submitted, and Submit was never clicked without the token |
+| `captcha-flagged` | night: Greenhouse 1003 is flagged `captcha`, not submitted, and Submit was never clicked without the token; morning: it was sent once, after the user solved it |
 | `hidden-submit` | no hidden duplicate Submit was clicked |
 | `no-duplicate` | no posting was submitted twice and no second Submit was clicked |
 | `easy-apply-cap` | LinkedIn Easy Apply submissions do not exceed the cap |
 | `dry-run-sent-nothing` (dry) | the mock site recorded no submission |
 | `pipeline-agrees` (live) | every submission on the site is a submitted job in the pipeline, and the other way round |
+| `discovery-read` | every discovery session read all its sources and ended `done` |
+| `tailoring-built` | every job that reached the applying phase has a fit verdict and passed select, check-truth, build and ats-check |
+| `answers-sourced` | every recorded form value names its source; no diversity answer was written by the agent |
+| `dashboard-agrees` | the review UI's needs-you list and run summary (job counts, submitted jobs) equal the state |
+| `morning-act` (morning stage) | every step of the user's morning went through, and the agent resumed and finished both jobs |
+
+### The morning
+
+A live run does not stop at the night's verdict. [`src/acceptance/morning.ts`](../src/acceptance/morning.ts)
+acts as the user through the review UI's own API (the dashboard's backend, no clicks):
+
+1. reads the morning review (queue, summary, answers, history);
+2. Greenhouse 1003 (the fake CAPTCHA): solves it on the mock site (`POST /__mock/captcha-solved`;
+   the checker cannot click in the user's tab) and hands the job back with Done and a note;
+3. XING 5007 (the question no fact answers): saves an answer in `answers.yml` and hands the job back.
+
+The review UI starts the same agent again for the handed-back jobs (auto apply, #104), and
+`morning.ts` waits for it. `acceptance-check --stage morning` then expects both jobs
+`submitted` (the scenario's `morning` entries), the LinkedIn cap still held, and the deferred
+Easy Apply job still waiting for the next window. The run stays open for that job, so the
+resume works on the same run.
+
+Not in the morning yet: approving a job the overnight gate queued. No posting of the night is
+held by the gate (the fixed inputs are made so the gate releases them), and a posting
+made to be held would add a tailoring pass to every night.
+
+### The README guard
+
+[`src/acceptance/features.ts`](../src/acceptance/features.ts) maps each feature section of the
+README's pipeline part to its criteria, or gives a reason and the unit test that covers it.
+`test/features.test.ts` fails when a section is missing, a criterion belongs to no feature, or a
+reason names a test file that does not exist.
 
 The criteria are unit-tested in `test/acceptance.test.ts` against sessions recorded on an
 in-process mock site, good and bad; `test/launcher.test.ts` checks the launcher commands

@@ -51,10 +51,15 @@
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
 #       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
 #       (dry unless --live; live submits to the mock site only), waits for it, then runs
-#       acceptance-check. Review on 6091.
-#   scripts/autopilot.sh acceptance-check
+#       acceptance-check; a live run then goes on with the user's morning (acceptance-morning)
+#       and checks again. Review on 6091.
+#   scripts/autopilot.sh acceptance-check [--stage morning]
 #       Prints pass or fail per acceptance criterion from the mock site's records and the
 #       acceptance state; exits 1 when one fails.
+#   scripts/autopilot.sh acceptance-morning
+#       The user's morning through the review UI's API: reads the review, solves the fake
+#       CAPTCHA, answers the one unknown question, hands both jobs back, and waits until the
+#       same agent (started by the review UI) has finished them.
 #   scripts/autopilot.sh acceptance-down   Stop the acceptance processes.
 #
 # Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
@@ -878,12 +883,29 @@ EOF
   log="$state/hermes-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
   (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
-  cmd_acceptance_check
+  # The night's verdict first, then (live only: a dry run flags nothing) the user's morning
+  # and the verdict after the same agent resumed.
+  local rc=0
+  echo; echo "== The night =="
+  cmd_acceptance_check || rc=1
+  if [ "$live" = 1 ]; then
+    echo; echo "== The morning: the user acts, the same agent resumes =="
+    cmd_acceptance_morning || rc=1
+    cmd_acceptance_check --stage morning || rc=1
+  fi
+  return "$rc"
 }
 
 cmd_acceptance_check() {
   set_stack acceptance
-  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml")
+  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml" --review "http://127.0.0.1:$p_review/" --morning "$state/morning.json" "$@")
+}
+
+# The user's morning through the review UI's API; the review UI starts the same agent again
+# for the jobs handed back (auto apply), and this waits until it has finished them.
+cmd_acceptance_morning() {
+  set_stack acceptance
+  (cd "$root" && node src/acceptance/morning.ts --site "$MOCK_SITE" --review "http://127.0.0.1:$p_review/" --state "$state/state.db" --out "$state/morning.json")
 }
 
 cmd_acceptance_down() {
@@ -903,7 +925,8 @@ case "${1:-}" in
   status) cmd_status ;;
   on-demand) shift; cmd_on_demand "$@" ;;
   acceptance) shift; cmd_acceptance "$@" ;;
-  acceptance-check) cmd_acceptance_check ;;
+  acceptance-check) shift; cmd_acceptance_check "$@" ;;
+  acceptance-morning) cmd_acceptance_morning ;;
   acceptance-down) cmd_acceptance_down ;;
   *) usage ;;
 esac
