@@ -104,6 +104,12 @@ async function recorded(path: string): Promise<string[]> {
   return readFileSync(path, "utf8").trim().split("\n");
 }
 
+/** What the fake agent recorded, or nothing if it never started. */
+async function recordedOrNone(path: string): Promise<string[]> {
+  await new Promise((r) => setTimeout(r, 500));
+  return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n") : [];
+}
+
 const argsOf = (lines: string[]) => lines.filter((l) => l.startsWith("arg ")).map((l) => l.slice(4));
 
 test("Settings picks the agent; Start runs Claude Code headless with only the pipeline and the browser, the token never in argv", async (t) => {
@@ -147,20 +153,14 @@ test("Settings picks the agent; Start runs Claude Code headless with only the pi
   assert.equal(again.data["error"], "Claude Code is already working on a run.");
 });
 
-test("Antigravity CLI starts with its servers in its own .agents/mcp_config.json; Codex gets them as -c settings and the token in its environment", async (t) => {
+test("Antigravity CLI is not started headless from the dashboard (it would approve every tool); Codex gets them as -c settings and the token in its environment", async (t) => {
   const g = agentWorkspace();
   writeFileSync(g.envFile, "AUTOPILOT_AGENT=antigravity\n");
   const agy = await startReviewUi(t, g.env);
-  assert.equal((await agy.post("/api/run/start", { mode: "live" })).status, 200);
-  const gl = await recorded(g.record);
-  const gArgs = argsOf(gl);
-  assert.deepEqual(gArgs.slice(2), ["--dangerously-skip-permissions", "--sandbox", "--print-timeout", "12h"]);
-  assert.equal(gArgs[0], "--print");
-  assert.match(gArgs[1] ?? "", /^Start a live run now\./);
-  const cwd = gl.find((l) => l.startsWith("cwd "))?.slice(4) ?? "";
-  const settings = JSON.parse(readFileSync(join(cwd, ".agents", "mcp_config.json"), "utf8")) as { mcpServers: Record<string, { serverUrl: string }> };
-  assert.equal(settings.mcpServers["job_autopilot"]?.serverUrl, "http://127.0.0.1:18930/mcp");
-  assert.ok(gl.includes("token none"));
+  const refused = await agy.post("/api/run/start", { mode: "live" });
+  assert.notEqual(refused.status, 200);
+  assert.match(String(refused.data["error"]), /cannot start a night from the dashboard/);
+  assert.deepEqual(await recordedOrNone(g.record), [], "no process was started");
 
   const c = agentWorkspace();
   writeFileSync(c.envFile, "AUTOPILOT_AGENT=codex\n");

@@ -1117,11 +1117,12 @@ same way:
   per night, and a call from any agent counts as activity, so Apply now never starts a
   second agent next to one that is at work.
 - **Start from the dashboard in another agent.** Settings > Agent, mail and model picks
-  Hermes, Claude Code, Antigravity CLI (`agy`) or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
+  Hermes, Claude Code or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
   `AUTOPILOT_AGENT_COMMAND` for another command). Start, Resume and Apply now then run that
   CLI headless with only the two MCP servers connected: Claude Code with `--strict-mcp-config`,
-  `--permission-mode dontAsk` and only the MCP tools allowed; Antigravity CLI with
-  `--sandbox` (it cannot leave its own tools out); Codex in a read-only sandbox. The pipeline token reaches
+  `--permission-mode dontAsk` and only the MCP tools allowed; Antigravity CLI is not started
+  headless (it would approve every tool and cannot leave its own file and web tools out;
+  install the plugin and start the night from `agy` itself); Codex in a read-only sandbox. The pipeline token reaches
   Claude and Antigravity through a 0600 config file and Codex through its environment, never
   argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
   These use your own Claude, Google or OpenAI account, not LISA. The commands were checked
