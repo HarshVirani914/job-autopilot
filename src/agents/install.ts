@@ -125,6 +125,52 @@ export async function uninstallAntigravity(t: Pick<InstallTarget, "command" | "r
   return r.code === 0 ? { ok: true, steps, todo: [] } : fail(steps, `plugin uninstall failed: ${firstLine(r)}`);
 }
 
+/**
+ * OpenCode reads skills from ~/.agents/skills (and .agents/skills in a project), the same
+ * folders Codex uses, so the skills are copied there. Its MCP entry is shown for the user's
+ * opencode.json instead of written: the file's schema differs between OpenCode versions
+ * and this module only reads agent configs. The token goes by `{env:...}`, never literally.
+ */
+export async function installOpenCode(t: InstallTarget): Promise<InstallResult> {
+  const steps: string[] = [];
+  const missing = needsProject(t);
+  if (missing) return fail(steps, missing);
+  const pkg = buildCodexPackage(t.work, t.options);
+  try {
+    const target = skillsTarget(t);
+    for (const name of readdirSync(pkg.skillsDir)) {
+      cpSync(join(pkg.skillsDir, name), join(target, name), { recursive: true });
+      steps.push(`copied skill ${name} to ${target}`);
+    }
+  } finally {
+    rmSync(t.work, { recursive: true, force: true });
+  }
+  const entry = {
+    mcp: {
+      [PIPELINE_SERVER]: { type: "remote", url: t.options.pipelineUrl, headers: { Authorization: `Bearer {env:${pkg.tokenEnv}}` } },
+      [BROWSER_SERVER]: { type: "remote", url: t.options.browserUrl },
+    },
+  };
+  return {
+    ok: true,
+    steps,
+    todo: [`Add this to your opencode.json (~/.config/opencode/opencode.json for all projects) and export ${pkg.tokenEnv} (the contents of runs/services/pipeline.token) where OpenCode starts. OpenCode versions differ in this file's layout; \`opencode mcp add\` writes the right one if this does not load:\n${JSON.stringify(entry, null, 2)}`],
+  };
+}
+
+export async function uninstallOpenCode(t: Pick<InstallTarget, "scope" | "project" | "home">): Promise<InstallResult> {
+  const steps: string[] = [];
+  const target = skillsTarget(t);
+  for (const name of ["job-autopilot-run", "apply"]) {
+    const dir = join(target, name);
+    if (existsSync(dir)) {
+      rmSync(dir, { recursive: true, force: true });
+      steps.push(`removed skill ${name} from ${target}`);
+    }
+  }
+  return { ok: true, steps, todo: [`Remove the ${PIPELINE_SERVER} and ${BROWSER_SERVER} entries from your opencode.json yourself; this tool does not edit it.`] };
+}
+
 function skillsTarget(t: Pick<InstallTarget, "scope" | "project" | "home">): string {
   return t.scope === "user" ? join(t.home, ".agents", "skills") : join(t.project ?? t.home, ".agents", "skills");
 }
