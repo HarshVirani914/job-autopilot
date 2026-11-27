@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 
 import { parseDocument, type Document } from "yaml";
 
+import { findCommand, realPlatform } from "../agents/platform.ts";
 import { loadBoards } from "../boards/config.ts";
 import { readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
 import { EnvFile } from "../cli/envfile.ts";
@@ -220,10 +221,9 @@ function tokenFile(env: Record<string, string | undefined>): string | null {
   return existsSync(file) ? file : null;
 }
 
-/** Whether `command` is an executable on `path` (or is itself a path that exists). */
-function onPath(command: string, path: string | undefined): boolean {
-  if (command.includes("/")) return existsSync(command);
-  return (path ?? "").split(":").some((dir) => dir !== "" && existsSync(join(dir, command)));
+/** Whether `command` is found on the service's PATH or in the folders a login shell adds (src/agents/platform.ts). */
+function onPath(command: string, env: Record<string, string | undefined>): boolean {
+  return findCommand(realPlatform(env), command) !== null;
 }
 
 function chosen(cfg: ControlConfig): ChosenAgent {
@@ -360,7 +360,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     model: { api: env["AUTOPILOT_LISA_API"] || null, models: list(env["AUTOPILOT_LISA_MODELS"]), visionModels: list(env["AUTOPILOT_LISA_VISION_MODELS"]) },
     agent: {
       ...chosen(cfg),
-      choices: AGENT_KINDS.map((kind) => ({ kind, label: AGENT_INFO[kind].label, note: AGENT_INFO[kind].note, installed: onPath(AGENT_INFO[kind].command, env["PATH"]) })),
+      choices: AGENT_KINDS.map((kind) => ({ kind, label: AGENT_INFO[kind].label, note: AGENT_INFO[kind].note, installed: onPath(AGENT_INFO[kind].command, env) })),
       connected: Boolean(env["AUTOPILOT_PIPELINE_MCP_URL"] && env["PLAYWRIGHT_MCP_URL"]),
       pipelineUrl: env["AUTOPILOT_PIPELINE_MCP_URL"] || null,
       browserUrl: env["PLAYWRIGHT_MCP_URL"] || null,
