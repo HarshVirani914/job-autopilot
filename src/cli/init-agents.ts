@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { detectAgents, type DetectedKind } from "../agents/detect.ts";
-import { installAntigravity, installClaude, installCodex, type InstallResult, type Scope } from "../agents/install.ts";
+import { installAntigravity, installClaude, installCodex, installOpenCode, type InstallResult, type Scope } from "../agents/install.ts";
 import { realPlatform, type Platform } from "../agents/platform.ts";
 import { AGENT_INFO } from "../review/agents.ts";
 import { DEFAULT_BROWSER, DEFAULT_PIPELINE } from "./agent-check.ts";
@@ -27,8 +27,8 @@ export interface AgentsStepEnv {
 
 type Night = "hermes" | "claude" | "codex" | "own";
 
-const INSTALLABLE: DetectedKind[] = ["claude", "codex", "antigravity"];
-const SCOPES: Record<string, Scope[]> = { claude: ["user", "project"], codex: ["user", "project"], antigravity: ["user"] };
+const INSTALLABLE: DetectedKind[] = ["claude", "codex", "antigravity", "opencode"];
+const SCOPES: Record<string, Scope[]> = { claude: ["user", "project"], codex: ["user", "project"], opencode: ["user", "project"], antigravity: ["user"] };
 
 export function platformOf(ctx: Context, processEnv: Record<string, string | undefined>): Platform {
   const real = realPlatform(processEnv, ctx.system.home);
@@ -68,7 +68,7 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
   // 2. Which agents get Job Autopilot.
   const candidates = INSTALLABLE.filter(installed);
   if (candidates.length === 0) {
-    p.log("info", "No Claude Code, Codex or Antigravity CLI found, so there is nothing to install into. Connect an agent by hand with the commands in Settings > Agent.");
+    p.log("info", "No Claude Code, Codex, Antigravity CLI or OpenCode found, so there is nothing to install into. Connect an agent by hand with the commands in Settings > Agent.");
   } else {
     const options: Choice<DetectedKind>[] = candidates.map((k) => ({
       value: k,
@@ -127,6 +127,7 @@ async function installInto(w: AgentsStepEnv, kind: DetectedKind): Promise<void> 
 async function run(ctx: Context, kind: DetectedKind, base: Parameters<typeof installClaude>[0]): Promise<InstallResult> {
   if (kind === "claude") return installClaude(base);
   if (kind === "codex") return installCodex(base);
+  if (kind === "opencode") return installOpenCode(base);
   const token = await pipelineToken(ctx);
   if (!token) return { ok: false, steps: [], todo: [], error: "the pipeline's token is not there yet: run `job-autopilot start` (or install the on-demand start), then `job-autopilot init agents`" };
   return installAntigravity({ ...base, token });
@@ -149,5 +150,5 @@ function version(ctx: Context): string {
 }
 
 function displayName(kind: DetectedKind): string {
-  return kind === "antigravity" ? "Antigravity CLI" : kind === "claude" ? "Claude Code" : kind === "codex" ? "Codex" : kind;
+  return kind === "antigravity" ? "Antigravity CLI" : kind === "claude" ? "Claude Code" : kind === "codex" ? "Codex" : kind === "opencode" ? "OpenCode" : kind;
 }

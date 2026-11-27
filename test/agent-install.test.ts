@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { installAntigravity, installClaude, installCodex, uninstallAntigravity, uninstallClaude, uninstallCodex, type InstallTarget, type Run } from "../src/agents/install.ts";
+import { installAntigravity, installClaude, installCodex, installOpenCode, uninstallAntigravity, uninstallOpenCode, uninstallClaude, uninstallCodex, type InstallTarget, type Run } from "../src/agents/install.ts";
 
 function recorder(failOn: RegExp | null = null, stderr = "boom") {
   const calls: string[] = [];
@@ -120,6 +120,25 @@ describe("Antigravity", () => {
       assert.match(res.error ?? "", /plugin validate failed: bad plugin/);
       assert.equal(r.calls.length, 1);
       assert.ok(!existsSync(t.work));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("OpenCode", () => {
+  test("copies the skills to ~/.agents/skills, runs no command, and shows an MCP entry that names the token variable, not the token", async () => {
+    const r = recorder();
+    const { t, root } = target(r.run, { command: "opencode" });
+    try {
+      const res = await installOpenCode(t);
+      assert.equal(res.ok, true, res.error ?? "");
+      assert.deepEqual(r.calls, []);
+      assert.ok(existsSync(join(root, "home", ".agents", "skills", "job-autopilot-run", "SKILL.md")));
+      assert.match(res.todo[0] ?? "", /"type": "remote"[\s\S]*\{env:AUTOPILOT_PIPELINE_TOKEN\}/);
+      const gone = await uninstallOpenCode(t);
+      assert.ok(!existsSync(join(root, "home", ".agents", "skills", "job-autopilot-run")));
+      assert.match(gone.todo[0] ?? "", /Remove the job_autopilot/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

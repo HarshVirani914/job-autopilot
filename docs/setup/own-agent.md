@@ -26,6 +26,9 @@ as it does for any work.
      for `config.toml` (the token's environment variable) because the command has none.
    - Antigravity: `agy plugin install` of a plugin built just for you; its MCP config holds
      the token because `agy` expands no variables, and the build folder is deleted after.
+   - OpenCode: the skills in `~/.agents/skills` (it reads that folder too); init shows the
+     `mcp` entry for your `opencode.json` with the token as `{env:AUTOPILOT_PIPELINE_TOKEN}`,
+     because OpenCode versions lay that file out differently.
    - Any other agent: connect the pipeline (`http://127.0.0.1:8930/mcp`, header
      `Authorization: Bearer <token>`) and the browser proxy (`http://127.0.0.1:8932/mcp`)
      with its own MCP settings. The token is in `runs/services/pipeline.token` with the
