@@ -2103,7 +2103,7 @@ export class RunStore {
 
   /**
    * Notes one pipeline tool call by the agent `name` (the MCP client's own name: hermes,
-   * claude-code, gemini-cli and so on) on the latest run, so the dashboard can say which
+   * claude-code, antigravity and so on) on the latest run, so the dashboard can say which
    * agent drives a night and whether it is still at work, whatever harness it is.
    */
   noteAgent(name: string): void {

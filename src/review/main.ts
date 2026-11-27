@@ -33,7 +33,7 @@
 //   schedule is written by AUTOPILOT_LAUNCHER (default scripts/autopilot.sh) into
 //   AUTOPILOT_LAUNCH_AGENTS (default ~/Library/LaunchAgents).
 // The agent a start from here runs in (v2): AUTOPILOT_AGENT in autopilot.env or the
-//   environment, hermes (default), claude, gemini or codex, with AUTOPILOT_AGENT_COMMAND for a
+//   environment, hermes (default), claude, antigravity or codex, with AUTOPILOT_AGENT_COMMAND for a
 //   command other than the usual one; Settings changes it. An agent other than Hermes reaches
 //   the stack at AUTOPILOT_PIPELINE_MCP_URL with the token in AUTOPILOT_PIPELINE_TOKEN_FILE and at
 //   PLAYWRIGHT_MCP_URL (the launcher sets all three).

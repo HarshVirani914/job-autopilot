@@ -1,6 +1,6 @@
 // Any agent harness can run a night (v2): the pipeline server hands every MCP client its
 // runbook and notes which client calls its tools, the dashboard shows that agent on the
-// night, and Start runs in the agent chosen on Settings: Hermes, Claude Code, Gemini CLI or
+// night, and Start runs in the agent chosen on Settings: Hermes, Claude Code, Antigravity CLI or
 // Codex, each headless with only the pipeline and the browser connected. The agent CLIs are
 // stubs that record their arguments, environment and working directory.
 
@@ -112,7 +112,7 @@ test("Settings picks the agent; Start runs Claude Code headless with only the pi
 
   const settings = await review.json<{ agent: { kind: string; choices: { kind: string }[]; connected: boolean } }>("/api/settings");
   assert.equal(settings.agent.kind, "hermes", "Hermes unless chosen");
-  assert.deepEqual(settings.agent.choices.map((c) => c.kind), ["hermes", "claude", "gemini", "codex"]);
+  assert.deepEqual(settings.agent.choices.map((c) => c.kind), ["hermes", "claude", "antigravity", "codex"]);
   assert.equal(settings.agent.connected, true);
 
   const bad = await review.post("/api/settings", { agent: "someone" });
@@ -147,19 +147,19 @@ test("Settings picks the agent; Start runs Claude Code headless with only the pi
   assert.equal(again.data["error"], "Claude Code is already working on a run.");
 });
 
-test("Gemini CLI starts with its servers in its own .gemini/settings.json; Codex gets them as -c settings and the token in its environment", async (t) => {
+test("Antigravity CLI starts with its servers in its own .agents/mcp_config.json; Codex gets them as -c settings and the token in its environment", async (t) => {
   const g = agentWorkspace();
-  writeFileSync(g.envFile, "AUTOPILOT_AGENT=gemini\n");
-  const gemini = await startReviewUi(t, g.env);
-  assert.equal((await gemini.post("/api/run/start", { mode: "live" })).status, 200);
+  writeFileSync(g.envFile, "AUTOPILOT_AGENT=antigravity\n");
+  const agy = await startReviewUi(t, g.env);
+  assert.equal((await agy.post("/api/run/start", { mode: "live" })).status, 200);
   const gl = await recorded(g.record);
   const gArgs = argsOf(gl);
-  assert.deepEqual(gArgs.slice(2), ["--allowed-mcp-server-names", "job_autopilot", "browser"]);
+  assert.deepEqual(gArgs.slice(2), ["--dangerously-skip-permissions", "--sandbox", "--print-timeout", "12h"]);
+  assert.equal(gArgs[0], "--print");
   assert.match(gArgs[1] ?? "", /^Start a live run now\./);
   const cwd = gl.find((l) => l.startsWith("cwd "))?.slice(4) ?? "";
-  const settings = JSON.parse(readFileSync(join(cwd, ".gemini", "settings.json"), "utf8")) as { mcpServers: Record<string, { httpUrl: string; trust: boolean }>; excludeTools: string[] };
-  assert.equal(settings.mcpServers["job_autopilot"]?.httpUrl, "http://127.0.0.1:18930/mcp");
-  assert.ok(settings.excludeTools.includes("run_shell_command"));
+  const settings = JSON.parse(readFileSync(join(cwd, ".agents", "mcp_config.json"), "utf8")) as { mcpServers: Record<string, { serverUrl: string }> };
+  assert.equal(settings.mcpServers["job_autopilot"]?.serverUrl, "http://127.0.0.1:18930/mcp");
   assert.ok(gl.includes("token none"));
 
   const c = agentWorkspace();

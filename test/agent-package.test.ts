@@ -2,12 +2,12 @@
 // on the real hermes/skills is the one CI runs: a skill that breaks the standard fails here.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { buildClaudePlugin, buildCodexPackage } from "../src/agents/package.ts";
+import { AGY_SKILL_BODY_LIMIT, buildAntigravityPlugin, buildClaudePlugin, buildCodexPackage } from "../src/agents/package.ts";
 import { checkSkills, parseSkill, readSkills } from "../src/agents/skills.ts";
 
 const opts = { version: "1.2.3", pipelineUrl: "http://127.0.0.1:8930/mcp", browserUrl: "http://127.0.0.1:8932/mcp" };
@@ -86,6 +86,26 @@ describe("the Codex package", () => {
       assert.deepEqual(p.mcpAdd[0], ["mcp", "add", "job_autopilot", "--url", opts.pipelineUrl]);
       assert.match(p.tokenConfig, /bearer_token_env_var = "AUTOPILOT_PIPELINE_TOKEN"/);
       assert.deepEqual(checkSkills(p.skillsDir), []);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the Antigravity package", () => {
+  test("serverUrl with the literal token in a 0600 file, and the over-long skill points at get_runbook", () => {
+    const out = scratch();
+    try {
+      const { plugin } = buildAntigravityPlugin(out, opts, "TOKEN123");
+      const mcp = JSON.parse(readFileSync(join(plugin, "mcp_config.json"), "utf8"));
+      assert.equal(mcp.mcpServers.job_autopilot.serverUrl, opts.pipelineUrl);
+      assert.equal(mcp.mcpServers.job_autopilot.headers.Authorization, "Bearer TOKEN123");
+      assert.equal(statSync(join(plugin, "mcp_config.json")).mode & 0o777, 0o600);
+      const run = readFileSync(join(plugin, "skills", "job-autopilot-run", "SKILL.md"), "utf8");
+      assert.ok(Buffer.byteLength(run) < AGY_SKILL_BODY_LIMIT, "within what agy loads");
+      assert.match(run, /get_runbook[\s\S]*skill run/);
+      assert.match(readFileSync(join(plugin, "skills", "apply", "SKILL.md"), "utf8"), /Reading a posting|fit verdict|Apply/i);
+      assert.deepEqual(checkSkills(join(plugin, "skills")), []);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

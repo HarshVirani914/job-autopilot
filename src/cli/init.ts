@@ -318,7 +318,7 @@ function email(v: string): string | undefined {
 const AGENTS: { command: string; label: string; args: (prompt: string) => string[] | null }[] = [
   { command: "claude", label: "Claude Code", args: (prompt) => [prompt] },
   { command: "codex", label: "Codex", args: (prompt) => [prompt] },
-  { command: "gemini", label: "Gemini CLI", args: (prompt) => ["-i", prompt] },
+  { command: "agy", label: "Antigravity CLI", args: (prompt) => ["-i", prompt] },
   { command: "hermes", label: "Hermes Agent", args: () => null },
   { command: "opencode", label: "OpenCode", args: () => null },
 ];
