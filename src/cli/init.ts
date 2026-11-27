@@ -10,6 +10,7 @@ import { readSchedule } from "../review/control.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
+import { stepAgents } from "./init-agents.ts";
 import { formatChecks, HERMES_INSTALL, runChecks, TOOLS } from "./checks.ts";
 import { type Context, mailProvider, type MailProviderName, refresh } from "./context.ts";
 import { expandHome, homePath } from "./envfile.ts";
@@ -18,11 +19,12 @@ import type { Choice, Prompter } from "./prompter.ts";
 import { SERVICES } from "./system.ts";
 import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
 
-export const STEPS = ["tools", "data", "you", "cv", "search", "mail", "model", "passwords", "nights", "finish"] as const;
+export const STEPS = ["tools", "agents", "data", "you", "cv", "search", "mail", "model", "passwords", "nights", "finish"] as const;
 export type StepId = (typeof STEPS)[number];
 
 const TITLES: Record<StepId, string> = {
   tools: "Tools",
+  agents: "Your agents",
   data: "Your data folder",
   you: "About you",
   cv: "Your CV, experience and stories",
@@ -66,6 +68,7 @@ export async function runInit(ctx: Context, p: Prompter, processEnv: Record<stri
 
 const STEP: Record<StepId, (w: Wizard) => Promise<void>> = {
   tools: stepTools,
+  agents: (w) => stepAgents({ ...w, save: (v) => saveEnv(w, v) }),
   data: stepData,
   you: stepYou,
   cv: stepCv,
@@ -109,7 +112,7 @@ async function stepTools(w: Wizard): Promise<void> {
     await install(w, "npx", ["playwright", "install", "chromium"]);
   }
   if (missing.some((t) => t.id === "hermes")) {
-    p.note(`Hermes Agent runs the nights. Its installer:\n${HERMES_INSTALL}\nSee https://github.com/NousResearch/hermes-agent`, "Hermes Agent");
+    p.note(`Hermes Agent runs unattended nights (recommended; Claude Code, Codex or your own agent also work, see the next step). Its installer:\n${HERMES_INSTALL}\nSee https://github.com/NousResearch/hermes-agent`, "Hermes Agent");
     if (await p.confirm({ message: "Run the Hermes installer now?" })) await install(w, "bash", ["-c", HERMES_INSTALL]);
   }
   const still = TOOLS.filter((t) => !t.present(ctx));
@@ -630,6 +633,11 @@ async function mailNone(w: Wizard): Promise<boolean> {
 
 async function stepModel(w: Wizard): Promise<void> {
   const { ctx, p } = w;
+  const agent = ctx.env["AUTOPILOT_AGENT"];
+  if (agent && agent !== "hermes") {
+    p.log("info", `Not needed: ${agent === "claude" ? "Claude Code" : agent === "codex" ? "Codex" : agent} uses the model of your own account. Run \`job-autopilot init model\` if you also use Hermes.`);
+    return;
+  }
   p.note(
     [
       "The agent's model calls go to an OpenAI-compatible endpoint: your own server, OpenRouter,",

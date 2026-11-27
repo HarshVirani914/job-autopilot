@@ -147,6 +147,9 @@ function scratchRepo() {
 }
 
 const FIRST_RUN: Answer[] = [
+  // Your agents
+  [/Which agent runs your nights/, "hermes"],
+  [/Which of your agents should get Job Autopilot/, []],
   // Your data folder
   [/Where should your profile/, "new"],
   [/Folder for your data/, "~/jobs-data"],
@@ -289,6 +292,8 @@ test("a second run keeps every answer when the user keeps them", async () => {
   await runInit(loadContext(root, mac.system, {}), scripted([...FIRST_RUN]).prompter, {});
   const envBefore = readFileSync(join(root, "autopilot.env"), "utf8");
   const p = scripted([
+    [/Which agent runs your nights/, "hermes"],
+    [/Which of your agents should get Job Autopilot/, []],
     [/Your data is in ~\/jobs-data/, "keep"],
     [/Your details are set \(Mira Beispiel, Berlin, Germany/, "keep"],
     [/How do you want to fill them/, "later"],
@@ -406,4 +411,37 @@ test("doctor lists each job board with what the login preflight last found", asy
   const old = (await runChecks(loadContext(root, mac.system, {}), { online: false })).find((c) => c.section === "Job boards" && c.label === "linkedin");
   assert.equal(old?.status, "warn");
   assert.match(old?.detail ?? "", /check again before a night/);
+});
+
+test("the agents step saves the night agent, skips the model step for a non-Hermes agent, and installs into the agents the user picks with their own commands", async () => {
+  const { root, home } = scratchRepo();
+  const mac = fakeMac(home);
+  const p = scripted([
+    [/Which agent runs your nights/, "claude"],
+    [/Which of your agents should get Job Autopilot/, ["claude", "codex"]],
+    [/Where should Claude Code get it/, "project"],
+    [/Project folder for Claude Code/, "/work/proj"],
+    [/Where should Codex get it/, "user"],
+  ]);
+  const ctx = loadContext(root, mac.system, {});
+  await runInit(ctx, p.prompter, {}, "agents");
+  assert.equal(p.left(), 0);
+  assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT=claude$/m);
+  assert.ok(mac.ran.some((l) => l === "claude plugin install job-autopilot@job-autopilot --scope project"), mac.ran.join("\n"));
+  assert.ok(mac.ran.includes("codex mcp add job_autopilot --url http://127.0.0.1:8930/mcp"));
+  assert.ok(p.notes.some((n) => /Using your own agent[\s\S]*Start tonight's dry run/.test(n)));
+  assert.ok(existsSync(join(home, ".agents", "skills", "job-autopilot-run", "SKILL.md")));
+  // The model step is not needed for Claude Code.
+  const model = scripted([]);
+  await runInit(loadContext(root, mac.system, {}), model.prompter, {}, "model");
+  assert.ok(model.logs.some((l) => /Not needed: Claude Code uses the model of your own account/.test(l)));
+});
+
+test("choosing my own agent changes nothing in the settings and still explains how to start a night from it", async () => {
+  const { root, home } = scratchRepo();
+  const mac = fakeMac(home);
+  const p = scripted([[/Which agent runs your nights/, "own"], [/Which of your agents should get Job Autopilot/, []]]);
+  await runInit(loadContext(root, mac.system, {}), p.prompter, {}, "agents");
+  assert.doesNotMatch(existsSync(join(root, "autopilot.env")) ? readFileSync(join(root, "autopilot.env"), "utf8") : "", /AUTOPILOT_AGENT/);
+  assert.ok(p.notes.some((n) => /Using your own agent/.test(n)));
 });
