@@ -75,6 +75,11 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
     const step = `${p.key}: ${morning.act}`;
     const job = options.pipeline.jobs.find((j) => j.state === "needs-you" && keysOf(j).includes(p.key));
     const item = queue.items.find((i) => i.id === job?.jobId);
+    if (job === undefined && options.pipeline.jobs.some((j) => j.state === "released" && keysOf(j).includes(p.key))) {
+      // The agent never reached it (its board stopped for the night), so there was nothing to flag.
+      did(step, true, "never flagged: it waits for the next window, so there is nothing to act on");
+      return;
+    }
     if (job === undefined || item === undefined) {
       did(step, false, "the job is not waiting for the user, so there is nothing to act on");
       return;

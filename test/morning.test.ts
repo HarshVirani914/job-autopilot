@@ -117,6 +117,14 @@ describe("the morning act", () => {
     assert.ok(c.filter((s) => s.ok === false).length >= 2);
   });
 
+  test("a job its board's stop left for the next window needs no act, and is no failure", async () => {
+    const waited: PipelineRecord = { ...night(), jobs: [night().jobs[0] as PipelineJob, job("j-ask", "released", "http://x/boards/xing/jobs/forklift-5007")] };
+    const steps = await actMorning({ review: REVIEW, site: site.url, pipeline: waited, fetch: stubReview().fetchStub });
+    const ask = steps.find((s) => s.step.startsWith("board:5007"));
+    assert.equal(ask?.ok, true);
+    assert.match(ask?.detail ?? "", /waits for the next window/);
+  });
+
   test("the scenario names a morning act for the CAPTCHA and the question, and each ends submitted", () => {
     assert.deepEqual(MORNING_POSTINGS.map((p) => [p.key, p.morning?.act, p.morning?.expect]), [
       ["greenhouse:1003", "solve-captcha", "submitted"],
