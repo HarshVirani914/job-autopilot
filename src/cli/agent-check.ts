@@ -19,8 +19,8 @@ const S = "Agent";
 const TIMEOUT_MS = 8_000;
 
 /** The pipeline and the browser proxy as the launcher starts them (scripts/autopilot.sh). */
-const DEFAULT_PIPELINE = "http://127.0.0.1:8930/mcp";
-const DEFAULT_BROWSER = "http://127.0.0.1:8932/mcp";
+export const DEFAULT_PIPELINE = "http://127.0.0.1:8930/mcp";
+export const DEFAULT_BROWSER = "http://127.0.0.1:8932/mcp";
 
 /** Hermes's profile names its servers `pipeline` and `playwright` (src/hermes/profile.ts). */
 const HERMES_SERVERS = ["pipeline", "playwright"] as const;
