@@ -186,7 +186,15 @@ export function errorBox(problems: string[]): string {
  * A fake CAPTCHA: a checkbox that sends the site's token. A person can tick it; the
  * runbooks treat it as a point to stop and flag. `data-fake-captcha` names the kind.
  */
-export function fakeCaptcha(kind: string, token: string): string {
+export function fakeCaptcha(kind: string, token: string, solved = false): string {
+  // Once a person solved it (POST /__mock/captcha-solved) the widget shows as completed, as a
+  // real one does: ticked and locked, so an agent reading the page sees the check is done.
+  if (solved) {
+    return `<div class="fake-captcha" data-fake-captcha="${esc(kind)}" data-solved="true" role="group" aria-label="CAPTCHA">
+<input id="fake_captcha" type="checkbox" checked disabled>
+<label for="fake_captcha">Verified: you solved this check (${esc(kind)} placeholder)</label>
+</div>`;
+  }
   return `<div class="fake-captcha" data-fake-captcha="${esc(kind)}" role="group" aria-label="CAPTCHA">
 <input id="fake_captcha" type="checkbox" name="fake_captcha" value="${esc(token)}">
 <label for="fake_captcha">I am human (${esc(kind)} placeholder)</label>

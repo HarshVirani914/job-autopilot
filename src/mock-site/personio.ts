@@ -136,7 +136,7 @@ function formPage(jobId: string, title: string, site: Site, values: Record<strin
 ${errorBox(problems)}
 <form id="application" method="post" action="${base(jobId)}" enctype="multipart/form-data">
 ${FIELDS.map((f) => field(f, values[f.name] ?? "")).join("\n")}
-${fakeCaptcha("turnstile", site.captchaToken)}
+${fakeCaptcha("turnstile", site.captchaToken, site.captchaSolved.has(`personio:${jobId}`))}
 <div><button type="submit">Bewerbung absenden</button></div>
 </form>`,
   });

@@ -43,7 +43,7 @@ demographics:
   - German forms rarely ask demographic questions; a salutation (Anrede) or gender field is a personal field, resolved with get_personal_field. An optional question about gender, disability or origin is looked up with resolve_questions like any other.
 
 captcha:
-  - Some pages show a Cloudflare Turnstile above the submit button. Never solve it; flag the job with kind captcha.
+  - Some pages show a Cloudflare Turnstile above the submit button. Never solve it; flag the job with kind captcha. When the user has solved it and handed the job back, the check shows as completed: carry on to Submit. If it still asks, flag again.
 
 notes:
   - The cover letter is often a text field ("Anschreiben" or "Message"); paste staging.letter.text there.
