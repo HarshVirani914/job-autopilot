@@ -99,7 +99,9 @@ describe("the morning act", () => {
     const solved = await page();
     assert.match(solved, /data-solved="true"/);
     assert.match(solved, /checked disabled/);
-    assert.match(solved, /Verified: you solved this check/);
+    assert.match(solved, /Verified: you completed the check/);
+    // The browser proxy blocks a page that still shows a check (accounts/page.ts): the completed one names none.
+    assert.doesNotMatch(solved, /data-fake-captcha|fake_captcha|recaptcha/i);
   });
 
   test("the solve endpoint refuses a flow that has no CAPTCHA", async () => {
