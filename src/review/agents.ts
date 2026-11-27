@@ -11,6 +11,8 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { hasModelChoice, modelProblem } from "../agents/models.ts";
+
 export const AGENT_KINDS = ["hermes", "claude", "antigravity", "codex"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
@@ -56,6 +58,9 @@ export interface LaunchSettings {
   dir: string;
   /** Needed by every agent but Hermes, whose profile already has it. */
   connection: AgentConnection | null;
+  /** The user's model and reasoning effort for Claude Code or Codex; empty or absent keeps the agent's own default. */
+  model?: string;
+  effort?: string;
 }
 
 /** MCP server names every adapter uses, so the tools read mcp__job_autopilot__start_run and so on. */
@@ -72,6 +77,12 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
   const c = s.connection;
   if (!c) throw new AgentSetupError(`${AGENT_INFO[s.kind].label} needs the pipeline's address and token; start the stack with scripts/autopilot.sh up first.`);
   mkdirSync(s.dir, { recursive: true, mode: 0o700 });
+  const model = s.model ?? "";
+  const effort = s.effort ?? "";
+  if (hasModelChoice(s.kind)) {
+    const problem = modelProblem(s.kind, model, effort);
+    if (problem) throw new AgentSetupError(problem);
+  }
   const prompt = `${message} Read the runbook first: call get_runbook (skill run) on the ${PIPELINE_SERVER} server and follow it.`;
   switch (s.kind) {
     case "claude": {
@@ -103,6 +114,8 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
           `mcp__${PIPELINE_SERVER},mcp__${BROWSER_SERVER},Task,TodoWrite`,
           "--disallowedTools",
           "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch",
+          ...(model ? ["--model", model] : []),
+          ...(effort ? ["--effort", effort] : []),
         ],
         env: {},
         cwd: s.dir,
@@ -136,6 +149,8 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
           `mcp_servers.${PIPELINE_SERVER}.tool_timeout_sec=420`,
           "-c",
           `mcp_servers.${BROWSER_SERVER}.url=${toml(c.browserUrl)}`,
+          ...(model ? ["-m", model] : []),
+          ...(effort ? ["-c", `model_reasoning_effort=${toml(effort)}`] : []),
           prompt,
         ],
         env: { [TOKEN_ENV]: c.token },

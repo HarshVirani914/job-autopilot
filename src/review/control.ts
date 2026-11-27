@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 
 import { parseDocument, type Document } from "yaml";
 
+import { hasModelChoice, MODEL_OPTIONS, modelProblem } from "../agents/models.ts";
 import { findCommand, realPlatform } from "../agents/platform.ts";
 import { loadBoards } from "../boards/config.ts";
 import { readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
@@ -115,10 +116,11 @@ export interface BoardSessionLine {
 }
 
 /** AUTOPILOT_AGENT and AUTOPILOT_AGENT_COMMAND: the environment wins over autopilot.env; Hermes unless set. */
-export function chosenAgent(envFile: string, env: Record<string, string | undefined>): { kind: AgentKind; command: string } {
+export function chosenAgent(envFile: string, env: Record<string, string | undefined>): { kind: AgentKind; command: string; model: string; effort: string } {
   const file = new EnvFile(envFile).values();
-  const kind = env["AUTOPILOT_AGENT"] || file["AUTOPILOT_AGENT"] || "hermes";
-  return { kind: isAgentKind(kind) ? kind : "hermes", command: env["AUTOPILOT_AGENT_COMMAND"] || file["AUTOPILOT_AGENT_COMMAND"] || "" };
+  const pick = (key: string): string => env[key] || file[key] || "";
+  const kind = pick("AUTOPILOT_AGENT") || "hermes";
+  return { kind: isAgentKind(kind) ? kind : "hermes", command: pick("AUTOPILOT_AGENT_COMMAND"), model: pick("AUTOPILOT_AGENT_MODEL"), effort: pick("AUTOPILOT_AGENT_EFFORT") };
 }
 
 function agentsSeen(store: RunStore, runId: string): AgentSeen[] {
@@ -314,6 +316,11 @@ export interface SettingsView {
     pipelineUrl: string | null;
     browserUrl: string | null;
     tokenFile: string | null;
+    /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
+    model: string;
+    effort: string;
+    /** What that agent offers; null for the others, whose model comes from elsewhere. */
+    options: { models: string[]; efforts: string[] } | null;
   };
 }
 
@@ -360,6 +367,10 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     model: { api: env["AUTOPILOT_LISA_API"] || null, models: list(env["AUTOPILOT_LISA_MODELS"]), visionModels: list(env["AUTOPILOT_LISA_VISION_MODELS"]) },
     agent: {
       ...chosen(cfg),
+      // The user's model and effort for Claude Code or Codex (empty: the agent's own default), and what that agent offers; options is null for the others.
+      model: chosenAgent(cfg.envFile, cfg.env).model,
+      effort: chosenAgent(cfg.envFile, cfg.env).effort,
+      options: hasModelChoice(chosen(cfg).kind) ? MODEL_OPTIONS[chosen(cfg).kind as "claude" | "codex"] : null,
       choices: AGENT_KINDS.map((kind) => ({ kind, label: AGENT_INFO[kind].label, note: AGENT_INFO[kind].note, installed: onPath(AGENT_INFO[kind].command, env) })),
       connected: Boolean(env["AUTOPILOT_PIPELINE_MCP_URL"] && env["PLAYWRIGHT_MCP_URL"]),
       pipelineUrl: env["AUTOPILOT_PIPELINE_MCP_URL"] || null,
@@ -379,6 +390,18 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
     if (!isAgentKind(body["agent"])) throw new ReviewError(400, `agent is one of ${AGENT_KINDS.join(", ")}.`);
     const file = new EnvFile(cfg.envFile);
     file.set("AUTOPILOT_AGENT", body["agent"]);
+    file.save();
+  }
+  if (body["agentModel"] !== undefined || body["agentEffort"] !== undefined) {
+    const kind = chosenAgent(cfg.envFile, cfg.env).kind;
+    if (!hasModelChoice(kind)) throw new ReviewError(400, `${AGENT_INFO[kind].label} takes its model from its own settings.`);
+    const now = chosenAgent(cfg.envFile, cfg.env);
+    const model = body["agentModel"] === undefined ? now.model : String(body["agentModel"]).trim();
+    const effort = body["agentEffort"] === undefined ? now.effort : String(body["agentEffort"]).trim();
+    const problem = modelProblem(kind, model, effort);
+    if (problem) throw new ReviewError(400, problem);
+    const file = new EnvFile(cfg.envFile);
+    for (const [key, value] of [["AUTOPILOT_AGENT_MODEL", model], ["AUTOPILOT_AGENT_EFFORT", effort]] as const) value ? file.set(key, value) : file.unset(key);
     file.save();
   }
   const search = body["search"] as Record<string, unknown> | undefined;

@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { detectAgents, type DetectedKind } from "../agents/detect.ts";
 import { installAntigravity, installClaude, installCodex, installOpenCode, type InstallResult, type Scope } from "../agents/install.ts";
+import { MODEL_OPTIONS, modelProblem, type ModelAgent } from "../agents/models.ts";
 import { realPlatform, type Platform } from "../agents/platform.ts";
 import { AGENT_INFO } from "../review/agents.ts";
 import { DEFAULT_BROWSER, DEFAULT_PIPELINE } from "./agent-check.ts";
@@ -65,6 +66,9 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
   if (night === "hermes" && !installed("hermes")) p.log("warn", "Hermes is not installed: the Tools step offers its installer (`job-autopilot init tools`).");
   if ((night === "claude" || night === "codex") && !installed(night)) p.log("warn", `${AGENT_INFO[night].label} is not installed yet; install it before the first run.`);
 
+  // The night agent's model and effort (flags on each start; the agent's own defaults stay).
+  if (night === "claude" || night === "codex") await askModel(w, night);
+
   // 2. Which agents get Job Autopilot.
   const candidates = INSTALLABLE.filter(installed);
   if (candidates.length === 0) {
@@ -93,6 +97,32 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
     ].join("\n"),
     "Using your own agent",
   );
+}
+
+async function askModel(w: AgentsStepEnv, kind: ModelAgent): Promise<void> {
+  const { ctx, p } = w;
+  const name = AGENT_INFO[kind].label;
+  const options = MODEL_OPTIONS[kind];
+  const nowModel = ctx.env["AUTOPILOT_AGENT_MODEL"] ?? "";
+  const nowEffort = ctx.env["AUTOPILOT_AGENT_EFFORT"] ?? "";
+  let model = "";
+  if (options.models.length > 0) {
+    const pick = await p.select<string>({
+      message: `Model for ${name}`,
+      initial: options.models.includes(nowModel) ? nowModel : nowModel ? "other" : "",
+      options: [{ value: "", label: "Its own default", hint: "the model you set in the agent" }, ...options.models.map((m) => ({ value: m, label: m })), { value: "other", label: "Another model id" }],
+    });
+    model = pick === "other" ? await p.text({ message: `Model id for ${name}`, initial: nowModel || undefined, validate: (v) => modelProblem(kind, v, "") ?? undefined }) : pick;
+  } else {
+    model = await p.text({ message: `Model for ${name} (empty: its own default)`, initial: nowModel || undefined, optional: true, validate: (v) => (v ? modelProblem(kind, v, "") ?? undefined : undefined) });
+  }
+  const effort = await p.select<string>({
+    message: `Reasoning effort for ${name}`,
+    initial: options.efforts.includes(nowEffort) ? nowEffort : "",
+    options: [{ value: "", label: "Its own default" }, ...options.efforts.map((e) => ({ value: e, label: e }))],
+  });
+  w.save({ AUTOPILOT_AGENT_MODEL: model.trim() || null, AUTOPILOT_AGENT_EFFORT: effort || null });
+  if (effort === "max" || effort === "xhigh") p.log("info", "A high effort thinks longer: a night uses more of your quota.");
 }
 
 const AGENT_INFO_COMMAND: Record<DetectedKind, string> = { hermes: "hermes", claude: "claude", codex: "codex", antigravity: "agy", opencode: "opencode" };

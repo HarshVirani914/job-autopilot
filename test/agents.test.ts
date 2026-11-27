@@ -183,3 +183,32 @@ test("Hermes stays the default: Start runs it with the run skill, as before", as
   assert.deepEqual(argsOf(lines), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q", "Start a dry run now."]);
   assert.ok(lines.includes("token none"), "the review server keeps the token out of Hermes's environment too");
 });
+
+test("model and effort: Settings saves them for Claude Code and Codex only, refuses bad ones, and a start passes them as flags", async (t) => {
+  const w = agentWorkspace();
+  writeFileSync(w.envFile, "AUTOPILOT_AGENT=claude\n");
+  const review = await startReviewUi(t, w.env);
+  const view = await review.json<{ agent: { model: string; effort: string; options: { models: string[]; efforts: string[] } | null } }>("/api/settings");
+  assert.deepEqual([view.agent.model, view.agent.effort], ["", ""]);
+  assert.deepEqual(view.agent.options?.efforts, ["low", "medium", "high", "xhigh", "max"]);
+  assert.equal((await review.post("/api/settings", { agentEffort: "ludicrous" })).status, 400);
+  assert.equal((await review.post("/api/settings", { agentModel: "opus; rm -rf" })).status, 400);
+  assert.equal((await review.post("/api/settings", { agentModel: "sonnet", agentEffort: "high" })).status, 200);
+  assert.match(readFileSync(w.envFile, "utf8"), /^AUTOPILOT_AGENT_MODEL=sonnet$/m);
+  assert.equal((await review.post("/api/run/start", { mode: "dry" })).status, 200);
+  const args = argsOf(await recorded(w.record));
+  assert.equal(args[args.indexOf("--model") + 1], "sonnet");
+  assert.equal(args[args.indexOf("--effort") + 1], "high");
+
+  const c = agentWorkspace();
+  writeFileSync(c.envFile, "AUTOPILOT_AGENT=codex\nAUTOPILOT_AGENT_MODEL=gpt-5-codex\nAUTOPILOT_AGENT_EFFORT=xhigh\n");
+  const codex = await startReviewUi(t, c.env);
+  assert.equal((await codex.post("/api/run/start", { mode: "dry" })).status, 200);
+  const cArgs = argsOf(await recorded(c.record));
+  assert.equal(cArgs[cArgs.indexOf("-m") + 1], "gpt-5-codex");
+  assert.ok(cArgs.includes('model_reasoning_effort="xhigh"'));
+
+  const h = agentWorkspace();
+  const hermes = await startReviewUi(t, h.env);
+  assert.equal((await hermes.post("/api/settings", { agentModel: "opus" })).status, 400, "Hermes takes its model from the endpoint");
+});

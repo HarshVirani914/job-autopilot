@@ -36,7 +36,7 @@ export interface ApplyNowConfig {
    * The agent harness to start, read at each start so a change on Settings applies at once:
    * hermes (the default), claude, antigravity or codex, and its command ("" for the usual one).
    */
-  agent?: () => { kind: AgentKind; command: string };
+  agent?: () => { kind: AgentKind; command: string; model?: string; effort?: string };
   /** Where an agent other than Hermes reaches the pipeline and the browser proxy; null when the stack did not say. */
   connection?: () => AgentConnection | null;
 }
@@ -121,6 +121,8 @@ export function startHermes(cfg: ApplyNowConfig, message: string): number {
       repo: cfg.cwd,
       dir: join(cfg.servicesDir, "agents", chosen.kind),
       connection: cfg.connection?.() ?? null,
+      model: chosen.model ?? "",
+      effort: chosen.effort ?? "",
     },
     message,
   );
