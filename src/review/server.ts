@@ -31,6 +31,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
+import { AgentSetupError } from "./agents.ts";
 import { setStatus } from "../gate/tracker.ts";
 import { done, queue, remove, resolve, screenshotPath, stop } from "./handoff.ts";
 import {
@@ -102,6 +103,7 @@ export function createReviewServer(opts: ReviewOptions): Server {
   return createServer((req, res) => {
     handle(opts, hosts, req, res).catch((error: unknown) => {
       if (error instanceof StateError) return send(res, 409, { error: error.message });
+      if (error instanceof AgentSetupError) return send(res, 409, { error: error.message });
       if (error instanceof ReviewError) return send(res, error.status, { error: error.message });
       process.stderr.write(`review: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
       if (!res.headersSent) send(res, 500, { error: "The review server failed; see its log." });

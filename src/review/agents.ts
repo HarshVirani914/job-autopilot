@@ -109,25 +109,13 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
       };
     }
     case "antigravity": {
-      // agy reads a workspace's MCP servers from .agents/mcp_config.json in its working directory;
-      // remote servers use serverUrl, and headers are literal (no environment expansion), so the file is 0600.
-      mkdirSync(join(s.dir, ".agents"), { recursive: true, mode: 0o700 });
-      secretFile(
-        join(s.dir, ".agents", "mcp_config.json"),
-        JSON.stringify(
-          {
-            mcpServers: {
-              [PIPELINE_SERVER]: { serverUrl: c.pipelineUrl, headers: { Authorization: `Bearer ${c.token}` } },
-              [BROWSER_SERVER]: { serverUrl: c.browserUrl },
-            },
-          },
-          null,
-          2,
-        ),
-      );
-      // Headless means no one approves tool calls, and agy cannot leave its own tools out, so its
-      // sandbox restricts the terminal. A night outlasts print mode's 5 minute default wait.
-      return { command, args: ["--print", prompt, "--dangerously-skip-permissions", "--sandbox", "--print-timeout", "12h"], env: {}, cwd: s.dir };
+      // Not offered headless. A night nobody watches needs `--dangerously-skip-permissions` (agy
+      // asks before every tool call otherwise), and agy 1.0.3 has no way to leave out its own
+      // file-write, shell and web tools (its `--sandbox` restricts only the terminal), so an
+      // approved-everything agy could write files or browse outside our two MCP servers. The
+      // user starts a night from agy itself, with its own approvals, once the Antigravity
+      // plugin is installed (src/agents/install.ts).
+      throw new AgentSetupError("Antigravity CLI cannot start a night from the dashboard: headless it would approve every tool, and agy cannot leave its own file and web tools out. Install the Job Autopilot plugin into agy and start the night from agy itself.");
     }
     case "codex": {
       const toml = (v: string) => JSON.stringify(v);
