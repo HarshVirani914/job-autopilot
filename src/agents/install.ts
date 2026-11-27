@@ -7,7 +7,7 @@
 import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { buildClaudePlugin, buildCodexPackage, MARKETPLACE_NAME, PLUGIN_NAME, type PackageOptions } from "./package.ts";
+import { buildAntigravityPlugin, buildClaudePlugin, buildCodexPackage, MARKETPLACE_NAME, PLUGIN_NAME, type PackageOptions } from "./package.ts";
 import { PIPELINE_SERVER, BROWSER_SERVER } from "../review/agents.ts";
 
 export type Run = (command: string, args: string[], options?: { cwd?: string }) => Promise<{ code: number; stdout: string; stderr: string }>;
@@ -100,6 +100,29 @@ export async function uninstallCodex(t: Pick<InstallTarget, "command" | "scope" 
     }
   }
   return { ok: true, steps, todo: [] };
+}
+
+/** Antigravity: `agy plugin install <folder>` with a folder built just now and removed after, since its MCP config holds the token (agy does not expand variables). */
+export async function installAntigravity(t: InstallTarget & { token: string }): Promise<InstallResult> {
+  const steps: string[] = [];
+  const { plugin } = buildAntigravityPlugin(t.work, t.options, t.token);
+  try {
+    const check = await t.run(t.command, ["plugin", "validate", plugin]);
+    steps.push(`${t.command} plugin validate ${plugin}`);
+    if (check.code !== 0) return fail(steps, `plugin validate failed: ${firstLine(check)}`);
+    const r = await t.run(t.command, ["plugin", "install", plugin]);
+    steps.push(`${t.command} plugin install ${plugin}`);
+    if (r.code !== 0) return fail(steps, `plugin install failed: ${firstLine(r)}`);
+    return { ok: true, steps, todo: [] };
+  } finally {
+    rmSync(t.work, { recursive: true, force: true });
+  }
+}
+
+export async function uninstallAntigravity(t: Pick<InstallTarget, "command" | "run">): Promise<InstallResult> {
+  const r = await t.run(t.command, ["plugin", "uninstall", PLUGIN_NAME]);
+  const steps = [`${t.command} plugin uninstall ${PLUGIN_NAME}`];
+  return r.code === 0 ? { ok: true, steps, todo: [] } : fail(steps, `plugin uninstall failed: ${firstLine(r)}`);
 }
 
 function skillsTarget(t: Pick<InstallTarget, "scope" | "project" | "home">): string {

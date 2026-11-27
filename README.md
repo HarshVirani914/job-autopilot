@@ -1117,18 +1117,18 @@ same way:
   per night, and a call from any agent counts as activity, so Apply now never starts a
   second agent next to one that is at work.
 - **Start from the dashboard in another agent.** Settings > Agent, mail and model picks
-  Hermes, Claude Code, Gemini CLI or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
+  Hermes, Claude Code, Antigravity CLI (`agy`) or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
   `AUTOPILOT_AGENT_COMMAND` for another command). Start, Resume and Apply now then run that
   CLI headless with only the two MCP servers connected: Claude Code with `--strict-mcp-config`,
-  `--permission-mode dontAsk` and only the MCP tools allowed; Gemini CLI with its shell,
-  file and web tools excluded; Codex in a read-only sandbox. The pipeline token reaches
-  Claude and Gemini through a 0600 config file and Codex through its environment, never
+  `--permission-mode dontAsk` and only the MCP tools allowed; Antigravity CLI with
+  `--sandbox` (it cannot leave its own tools out); Codex in a read-only sandbox. The pipeline token reaches
+  Claude and Antigravity through a 0600 config file and Codex through its environment, never
   argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
-  These use your own Claude, Gemini or OpenAI account, not LISA. The commands were checked
+  These use your own Claude, Google or OpenAI account, not LISA. The commands were checked
   with stubs (`test/agents.test.ts`); a full night in each CLI has not been run yet.
 - **Or from the agent's own app.** Connect the pipeline (`http://127.0.0.1:8930/mcp`,
   header `Authorization: Bearer <token>`) and the browser proxy
-  (`http://127.0.0.1:8932/mcp`) to Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor
+  (`http://127.0.0.1:8932/mcp`) to Claude Code, Claude Desktop, Antigravity CLI, Codex, Cursor
   or any MCP client, then ask it to start tonight's dry run. Settings shows the commands.
   A token that lasts needs the on-demand stack (`runs/services/pipeline.token`); a plain
   `up` makes a new one each time.

@@ -251,7 +251,7 @@ export interface RunLine {
   agents: AgentSeen[]
 }
 
-export type AgentKind = "hermes" | "claude" | "gemini" | "codex"
+export type AgentKind = "hermes" | "claude" | "antigravity" | "codex"
 
 export interface AgentSeen {
   name: string

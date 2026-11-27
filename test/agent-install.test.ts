@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { installClaude, installCodex, uninstallClaude, uninstallCodex, type InstallTarget, type Run } from "../src/agents/install.ts";
+import { installAntigravity, installClaude, installCodex, uninstallAntigravity, uninstallClaude, uninstallCodex, type InstallTarget, type Run } from "../src/agents/install.ts";
 
 function recorder(failOn: RegExp | null = null, stderr = "boom") {
   const calls: string[] = [];
@@ -89,6 +89,37 @@ describe("Codex", () => {
       const res = await installCodex({ ...t, project: proj });
       assert.ok(existsSync(join(proj, ".agents", "skills", "apply", "SKILL.md")));
       assert.match(res.todo.join(" "), /user config/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Antigravity", () => {
+  test("validates, installs the folder it just built, deletes it afterwards, and removal is agy's own uninstall", async () => {
+    const r = recorder();
+    const { t, root } = target(r.run, { command: "agy" });
+    try {
+      const res = await installAntigravity({ ...t, token: "TOK" });
+      assert.equal(res.ok, true, res.error ?? "");
+      assert.match(r.calls[0] ?? "", /^agy plugin validate .*job-autopilot$/);
+      assert.match(r.calls[1] ?? "", /^agy plugin install .*job-autopilot$/);
+      assert.ok(!existsSync(t.work), "the folder with the token is gone");
+      assert.equal((await uninstallAntigravity({ command: "agy", run: r.run })).ok, true);
+      assert.equal(r.calls[2], "agy plugin uninstall job-autopilot");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a failed validation stops before install and still deletes the folder", async () => {
+    const r = recorder(/validate/, "bad plugin");
+    const { t, root } = target(r.run, { command: "agy" });
+    try {
+      const res = await installAntigravity({ ...t, token: "TOK" });
+      assert.match(res.error ?? "", /plugin validate failed: bad plugin/);
+      assert.equal(r.calls.length, 1);
+      assert.ok(!existsSync(t.work));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

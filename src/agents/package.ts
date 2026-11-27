@@ -95,3 +95,32 @@ export function buildCodexPackage(out: string, o: PackageOptions): { skillsDir: 
   };
 }
 
+
+/** agy loads only the first 24000 bytes of a skill's body (`agy plugin validate` says so). */
+export const AGY_SKILL_BODY_LIMIT = 24_000;
+
+/**
+ * Antigravity CLI: a plugin folder for `agy plugin install <path>` (skills plus an MCP config).
+ * Remote servers use `serverUrl`; agy's MCP config does not expand variables and its plugins
+ * ignore a `variables` block (both from `agy plugin validate`), so the header holds the token
+ * literally: the install step builds this folder in a 0600 place, passes it to agy, and
+ * deletes it; agy keeps its own copy. A skill whose body is over agy's limit is replaced by a
+ * short pointer to the pipeline's get_runbook, which serves the same text whole and current.
+ */
+export function buildAntigravityPlugin(out: string, o: PackageOptions, token: string): { plugin: string } {
+  const plugin = join(out, PLUGIN_NAME);
+  mkdirSync(plugin, { recursive: true, mode: 0o700 });
+  writeFileSync(join(plugin, "plugin.json"), json({ name: PLUGIN_NAME, version: o.version, description: "Runs Job Autopilot's overnight job-application pipeline through its MCP tools." }));
+  writeFileSync(
+    join(plugin, "mcp_config.json"),
+    json({ mcpServers: { [PIPELINE_SERVER]: { serverUrl: o.pipelineUrl, headers: { Authorization: `Bearer ${token}` } }, [BROWSER_SERVER]: { serverUrl: o.browserUrl } } }),
+    { mode: 0o600 },
+  );
+  const skills = readSkills(o.skillsDir).map((s): Skill => {
+    if (Buffer.byteLength(s.body) <= AGY_SKILL_BODY_LIMIT) return s;
+    const which = s.name === "apply" ? "apply" : "run";
+    return { ...s, body: `\nThis skill is too long for Antigravity to load whole. Call get_runbook on the ${PIPELINE_SERVER} server with skill ${which}, and follow what it returns step by step; it is the same text, kept current.\n`, references: [] };
+  });
+  writeSkills(join(plugin, "skills"), skills);
+  return { plugin };
+}

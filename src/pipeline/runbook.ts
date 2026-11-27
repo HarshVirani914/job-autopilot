@@ -1,5 +1,5 @@
 // The run's instructions for any agent harness. Hermes loads them as skills from
-// hermes/skills; every other MCP client (Claude Code, Gemini CLI, Codex, a desktop app) gets
+// hermes/skills; every other MCP client (Claude Code, Antigravity CLI, Codex, a desktop app) gets
 // the same text from the pipeline server itself: the server's MCP instructions point at
 // get_runbook, and get_runbook hands out the skill files with a short note on what the
 // Hermes-only words mean elsewhere. So a night run by any agent is the same night, and the

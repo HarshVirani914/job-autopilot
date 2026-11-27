@@ -127,7 +127,7 @@ async function hermesServers(ctx: Context, command: string): Promise<Line> {
   return { label, status: "ok", detail: `${HERMES_SERVERS.join(" and ")} enabled in the job-autopilot profile` };
 }
 
-/** Claude Code, Gemini CLI and Codex are given the servers at each start from the dashboard; if the user also connected them by hand, they must be healthy. */
+/** Claude Code, Antigravity CLI and Codex are given the servers at each start from the dashboard; if the user also connected them by hand, they must be healthy. */
 async function otherServers(ctx: Context, kind: AgentKind, command: string): Promise<Line> {
   const label = "MCP servers";
   const r = await ctx.system.run(command, ["mcp", "list"]);

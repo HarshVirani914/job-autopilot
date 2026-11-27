@@ -1,7 +1,7 @@
 // The agent harness a night runs in. The pipeline server owns the run, so any agent that
 // has its tools (and the browser tools through the pipeline's proxy) runs the same night,
 // and the dashboard shows it the same way: Hermes (the default, on LISA), or Claude Code,
-// Gemini CLI or Codex on the user's own subscription. Each adapter turns "start Hermes with
+// Antigravity CLI or Codex on the user's own subscription. Each adapter turns "start Hermes with
 // this message" into that CLI's headless command, with only the two MCP servers connected
 // and the harness's own shell, file and web tools left out where the CLI allows it.
 //
@@ -11,14 +11,14 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const AGENT_KINDS = ["hermes", "claude", "gemini", "codex"] as const;
+export const AGENT_KINDS = ["hermes", "claude", "antigravity", "codex"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
 
 /** What each agent is called on screen, and whether its headless start was checked against a real night. */
 export const AGENT_INFO: Record<AgentKind, { label: string; command: string; note: string }> = {
   hermes: { label: "Hermes", command: "hermes", note: "Runs on LISA with the job-autopilot profile." },
   claude: { label: "Claude Code", command: "claude", note: "Runs on your Claude subscription; only the pipeline and browser tools are allowed." },
-  gemini: { label: "Gemini CLI", command: "gemini", note: "Runs on your Gemini account; shell, file and web tools are left out." },
+  antigravity: { label: "Antigravity CLI", command: "agy", note: "Runs on your Google account in agy's sandbox; it cannot leave out its own tools, so the sandbox restricts the terminal." },
   codex: { label: "Codex", command: "codex", note: "Runs on your OpenAI account, read-only sandbox, no approval prompts." },
 };
 
@@ -108,24 +108,26 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
         cwd: s.dir,
       };
     }
-    case "gemini": {
-      // Gemini CLI reads MCP servers from .gemini/settings.json in its working directory.
-      mkdirSync(join(s.dir, ".gemini"), { recursive: true, mode: 0o700 });
+    case "antigravity": {
+      // agy reads a workspace's MCP servers from .agents/mcp_config.json in its working directory;
+      // remote servers use serverUrl, and headers are literal (no environment expansion), so the file is 0600.
+      mkdirSync(join(s.dir, ".agents"), { recursive: true, mode: 0o700 });
       secretFile(
-        join(s.dir, ".gemini", "settings.json"),
+        join(s.dir, ".agents", "mcp_config.json"),
         JSON.stringify(
           {
             mcpServers: {
-              [PIPELINE_SERVER]: { httpUrl: c.pipelineUrl, headers: { Authorization: `Bearer ${c.token}` }, trust: true, timeout: 420_000 },
-              [BROWSER_SERVER]: { httpUrl: c.browserUrl, trust: true, timeout: 120_000 },
+              [PIPELINE_SERVER]: { serverUrl: c.pipelineUrl, headers: { Authorization: `Bearer ${c.token}` } },
+              [BROWSER_SERVER]: { serverUrl: c.browserUrl },
             },
-            excludeTools: ["run_shell_command", "write_file", "replace", "web_fetch", "google_web_search", "save_memory"],
           },
           null,
           2,
         ),
       );
-      return { command, args: ["-p", prompt, "--allowed-mcp-server-names", PIPELINE_SERVER, BROWSER_SERVER], env: {}, cwd: s.dir };
+      // Headless means no one approves tool calls, and agy cannot leave its own tools out, so its
+      // sandbox restricts the terminal. A night outlasts print mode's 5 minute default wait.
+      return { command, args: ["--print", prompt, "--dangerously-skip-permissions", "--sandbox", "--print-timeout", "12h"], env: {}, cwd: s.dir };
     }
     case "codex": {
       const toml = (v: string) => JSON.stringify(v);
@@ -164,12 +166,12 @@ export class AgentSetupError extends Error {
   override name = "AgentSetupError";
 }
 
-/** A friendlier name for an MCP client name the pipeline noted (hermes, claude-code, gemini-cli-mcp-client, ...). */
+/** A friendlier name for an MCP client name the pipeline noted (hermes, claude-code, antigravity, ...). */
 export function agentLabel(clientName: string): string {
   const n = clientName.toLowerCase();
   if (n.includes("hermes")) return "Hermes";
   if (n.includes("claude")) return n.includes("desktop") || n === "claude-ai" ? "Claude" : "Claude Code";
-  if (n.includes("gemini")) return "Gemini CLI";
+  if (n.includes("antigravity") || n.includes("agy")) return "Antigravity CLI";
   if (n.includes("codex")) return "Codex";
   if (n.includes("cursor")) return "Cursor";
   return clientName;

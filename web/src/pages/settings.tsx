@@ -207,7 +207,7 @@ function Connections() {
           <Row label="Endpoint">{s.model.api ?? "not set"}</Row>
           <Row label="Models">{s.model.models.join(", ") || "not set"}</Row>
           <Row label="Screenshots">{s.model.visionModels.join(", ") || "none"}</Row>
-          <p className="text-muted-foreground">Hermes uses this model. Claude Code, Gemini CLI and Codex use your own account with them.</p>
+          <p className="text-muted-foreground">Hermes uses this model. Claude Code, Antigravity CLI and Codex use your own account with them.</p>
           <ChangeWith command="job-autopilot init model" />
         </Well>
       </Frame>
@@ -264,7 +264,7 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
         <div className="flex flex-col gap-2">
           <h3 className="font-medium">Or run a night from an agent's own app</h3>
           <p className="text-muted-foreground">
-            Connect two MCP servers to the agent (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor or any other), then ask it to start tonight's dry run. It reads how from the pipeline itself, and the night shows here like any other, with the agent's name on it.
+            Connect two MCP servers to the agent (Claude Code, Claude Desktop, Antigravity CLI, Codex, Cursor or any other), then ask it to start tonight's dry run. It reads how from the pipeline itself, and the night shows here like any other, with the agent's name on it.
           </p>
           <Row label="Pipeline">
             <code className="font-mono text-xs">{pipe}</code>, header <code className="font-mono text-xs">Authorization: Bearer</code> and the token

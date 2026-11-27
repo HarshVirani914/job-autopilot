@@ -34,7 +34,7 @@ export interface ApplyNowConfig {
   cwd: string;
   /**
    * The agent harness to start, read at each start so a change on Settings applies at once:
-   * hermes (the default), claude, gemini or codex, and its command ("" for the usual one).
+   * hermes (the default), claude, antigravity or codex, and its command ("" for the usual one).
    */
   agent?: () => { kind: AgentKind; command: string };
   /** Where an agent other than Hermes reaches the pipeline and the browser proxy; null when the stack did not say. */
@@ -107,7 +107,7 @@ export function agentName(cfg: ApplyNowConfig): string {
 
 /**
  * Starts the chosen agent detached with `message` (Hermes on its run skill, as
- * `scripts/autopilot.sh run` does, or Claude Code, Gemini CLI or Codex headless); returns its
+ * `scripts/autopilot.sh run` does, or Claude Code, Antigravity CLI or Codex headless); returns its
  * pid. Its pid and output go where Hermes's go, so the launcher's status and down and the
  * on-demand stack's idle watch see any agent the same way.
  */
@@ -146,7 +146,7 @@ export function startHermes(cfg: ApplyNowConfig, message: string): number {
 /** The latest moment anything moved in the run: a job's state, an application step, or the run itself. */
 function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): number {
   let latest = Date.parse(runUpdatedAt);
-  // Any agent's tool call counts: a night driven by Claude Code or Gemini from its own app is at work too.
+  // Any agent's tool call counts: a night driven by Claude Code or Antigravity from its own app is at work too.
   for (const agent of store.agents(runId)) latest = Math.max(latest, Date.parse(agent.lastSeen));
   for (const job of store.jobs(runId)) {
     latest = Math.max(latest, Date.parse(job.updatedAt));
