@@ -146,7 +146,7 @@ function formPage(jobId: string, job: Job, site: Site, values: Record<string, st
 ${errorBox(problems)}${again}
 <form id="application_form" method="post" action="${base(jobId)}" enctype="multipart/form-data">
 ${controls}
-${job.captcha ? fakeCaptcha("recaptcha", site.captchaToken) : ""}
+${job.captcha ? fakeCaptcha("recaptcha", site.captchaToken, site.captchaSolved.has(`greenhouse:${jobId}`)) : ""}
 <div class="actions">
 <button type="submit" formaction="${base(jobId)}/legacy-submit" style="display:none" aria-hidden="true" tabindex="-1">Submit Application</button>
 <button type="submit" id="submit_app">Submit Application</button>
