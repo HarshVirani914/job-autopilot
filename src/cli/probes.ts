@@ -130,3 +130,78 @@ function reason(error: unknown): string {
   if (e?.cause?.code) return `${e.message} (${e.cause.code})`;
   return e?.message ?? String(error);
 }
+
+// --- Local models (Ollama, llama.cpp) --------------------------------------------------------
+
+/** A browser night needs a long context: the pages, the form and the runbook are big. */
+export const MIN_CONTEXT_TOKENS = 65_536;
+
+/** An endpoint on this machine: it needs no real key, and its context is the user's to set. */
+export function isLocalEndpoint(api: string): boolean {
+  try {
+    const host = new URL(api).hostname;
+    return host === "localhost" || host === "::1" || host === "[::1]" || /^127\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
+export interface LocalContext {
+  server: "ollama" | "llama.cpp" | null;
+  /** The context in tokens the model runs with; null when the server did not say. */
+  tokens: number | null;
+}
+
+/**
+ * The context a local server runs `model` with. llama.cpp's /props gives n_ctx (set with -c);
+ * Ollama's /api/show lists `num_ctx` only when a Modelfile sets it, otherwise Ollama uses
+ * its own default, which is small, so null means "not set, probably too small".
+ */
+export async function localContext(fetcher: typeof fetch, api: string, model: string): Promise<LocalContext> {
+  let origin: string;
+  try {
+    origin = new URL(api).origin;
+  } catch {
+    return { server: null, tokens: null };
+  }
+  try {
+    const props = await fetcher(`${origin}/props`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (props.ok) {
+      const body = (await props.json()) as { default_generation_settings?: { n_ctx?: unknown }; n_ctx?: unknown };
+      const n = body.default_generation_settings?.n_ctx ?? body.n_ctx;
+      if (typeof n === "number") return { server: "llama.cpp", tokens: n };
+    }
+  } catch {
+    // Not llama.cpp; try Ollama.
+  }
+  try {
+    const show = await fetcher(`${origin}/api/show`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (show.ok) {
+      const body = (await show.json()) as { parameters?: unknown };
+      const m = typeof body.parameters === "string" ? /^\s*num_ctx\s+(\d+)/m.exec(body.parameters) : null;
+      return { server: "ollama", tokens: m ? Number(m[1]) : null };
+    }
+  } catch {
+    // Neither server answered.
+  }
+  return { server: null, tokens: null };
+}
+
+/** The warning for a context that is too small or unknown, or null when it is fine (or not knowable). */
+export function contextWarning(c: LocalContext, model: string): string | null {
+  if (c.server === null) return null;
+  if (c.tokens === null) {
+    return `${model} has no num_ctx set, so Ollama uses its default, which is far below the ${MIN_CONTEXT_TOKENS / 1024}k a night needs: create a Modelfile with PARAMETER num_ctx ${MIN_CONTEXT_TOKENS} (ollama create ${model}-64k -f Modelfile).`;
+  }
+  if (c.tokens < MIN_CONTEXT_TOKENS) {
+    return c.server === "llama.cpp"
+      ? `llama-server runs with a context of ${c.tokens} tokens; a night needs ${MIN_CONTEXT_TOKENS / 1024}k or more: start it with -c ${MIN_CONTEXT_TOKENS}.`
+      : `${model} runs with a context of ${c.tokens} tokens; a night needs ${MIN_CONTEXT_TOKENS / 1024}k or more: set PARAMETER num_ctx ${MIN_CONTEXT_TOKENS} in its Modelfile.`;
+  }
+  return null;
+}

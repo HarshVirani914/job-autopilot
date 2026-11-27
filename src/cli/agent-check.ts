@@ -12,7 +12,7 @@ import { AGENT_INFO, isAgentKind, PIPELINE_SERVER, type AgentKind } from "../rev
 import { readVerified, verifiedFor } from "../acceptance/verified.ts";
 import type { Check } from "./checks.ts";
 import type { Context } from "./context.ts";
-import { listModels } from "./probes.ts";
+import { contextWarning, isLocalEndpoint, listModels, localContext } from "./probes.ts";
 import { SERVICES } from "./system.ts";
 
 const S = "Agent";
@@ -153,14 +153,17 @@ async function modelKnown(ctx: Context, kind: AgentKind): Promise<Line> {
   const models = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((m) => m.trim()).filter(Boolean);
   const api = ctx.env["AUTOPILOT_LISA_API"];
   if (models.length === 0 || !api) return { label, status: "warn", detail: "no model is set", fix: "job-autopilot init" };
-  const key = await ctx.system.keychain.get(SERVICES.lisa);
+  const key = (await ctx.system.keychain.get(SERVICES.lisa)) ?? (isLocalEndpoint(api) ? "local" : null);
   if (!key) return { label, status: "warn", detail: `${SERVICES.lisa} is not in the Keychain, so the model list cannot be read`, fix: "job-autopilot init" };
   const listed = await listModels(ctx.system.fetch, api, key);
   if (!listed.ok) return { label, status: "warn", detail: listed.error };
   const unknown = models.filter((m) => !listed.models.includes(m));
-  return unknown.length > 0
-    ? { label, status: "warn", detail: `the endpoint does not list ${unknown.join(", ")}` }
-    : { label, status: "ok", detail: `${models[0]} is listed by the endpoint` };
+  if (unknown.length > 0) return { label, status: "warn", detail: `the endpoint does not list ${unknown.join(", ")}` };
+  if (isLocalEndpoint(api)) {
+    const warning = contextWarning(await localContext(ctx.system.fetch, api, models[0]!), models[0]!);
+    if (warning) return { label, status: "warn", detail: warning };
+  }
+  return { label, status: "ok", detail: `${models[0]} is listed by the endpoint` };
 }
 
 function verifiedNote(ctx: Context, kind: AgentKind): Line {

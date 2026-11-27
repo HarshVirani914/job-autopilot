@@ -14,7 +14,7 @@ import { stepAgents } from "./init-agents.ts";
 import { formatChecks, HERMES_INSTALL, runChecks, TOOLS } from "./checks.ts";
 import { type Context, mailProvider, type MailProviderName, refresh } from "./context.ts";
 import { expandHome, homePath } from "./envfile.ts";
-import { listModels, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
+import { contextWarning, isLocalEndpoint, listModels, localContext, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import type { Choice, Prompter } from "./prompter.ts";
 import { SERVICES } from "./system.ts";
 import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
@@ -531,6 +531,12 @@ async function accountAddress(w: Wizard, suggestion: string): Promise<string> {
   return address;
 }
 
+async function localKey(w: Wizard): Promise<string> {
+  await w.ctx.system.keychain.set(SERVICES.lisa, "job-autopilot model API key (local server, no real key)", "local");
+  w.p.log("info", "A local server needs no key: stored the placeholder \"local\" in the Keychain.");
+  return "local";
+}
+
 async function storedSecret(w: Wizard, service: string, what: string, note?: string, fresh = false): Promise<string> {
   const { ctx, p } = w;
   const stored = fresh ? null : await ctx.system.keychain.get(service);
@@ -650,10 +656,12 @@ async function stepModel(w: Wizard): Promise<void> {
     const api = (await p.text({
       message: "Endpoint base URL (the part before /chat/completions)",
       initial: ctx.env["AUTOPILOT_LISA_API"],
-      placeholder: "https://openrouter.ai/api/v1",
+      placeholder: "https://openrouter.ai/api/v1, or a local one: http://localhost:11434/v1 (Ollama), http://localhost:8080/v1 (llama.cpp)",
       validate: (v) => (/^https?:\/\//.test(v) ? undefined : "An http:// or https:// URL."),
     })).replace(/\/+$/, "");
-    const key = await storedSecret(w, SERVICES.lisa, "model API key");
+    // A server on this machine needs no real key; a placeholder keeps the proxy's header filled.
+    const local = isLocalEndpoint(api);
+    const key = local ? (await ctx.system.keychain.get(SERVICES.lisa)) ?? (await localKey(w)) : await storedSecret(w, SERVICES.lisa, "model API key");
     const listed = await p.spin("Asking the endpoint for its models", () => listModels(ctx.system.fetch, api, key), (r) => (r.ok ? `${r.models.length} models listed.` : "No model list."));
     let models: string[];
     let vision: string[];
@@ -679,6 +687,12 @@ async function stepModel(w: Wizard): Promise<void> {
       const list = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
       models = list(await p.text({ message: "Model names, best first, comma-separated", initial: nowText.join(",") || undefined }));
       vision = list(await p.text({ message: "Model for screenshots (accepts images)", optional: true, initial: nowVision.join(",") || undefined }));
+    }
+    if (local) {
+      const context = await localContext(ctx.system.fetch, api, models[0]!);
+      const warning = contextWarning(context, models[0]!);
+      if (warning) p.log("warn", warning);
+      else if (context.tokens !== null) p.log("success", `${models[0]} runs with a context of ${context.tokens} tokens.`);
     }
     const ping = await p.spin(`Calling ${models[0]}`, () => pingModel(ctx.system.fetch, api, key, models[0]!), (r) => (r.ok ? `${models[0]} answered in ${(r.ms / 1000).toFixed(1)} s.` : `${models[0]} did not answer.`));
     if (!ping.ok) {
