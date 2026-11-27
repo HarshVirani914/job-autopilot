@@ -418,6 +418,8 @@ test("the agents step saves the night agent, skips the model step for a non-Herm
   const mac = fakeMac(home);
   const p = scripted([
     [/Which agent runs your nights/, "claude"],
+    [/Model for Claude Code/, "sonnet"],
+    [/Reasoning effort for Claude Code/, "high"],
     [/Which of your agents should get Job Autopilot/, ["claude", "codex"]],
     [/Where should Claude Code get it/, "project"],
     [/Project folder for Claude Code/, "/work/proj"],
@@ -427,6 +429,8 @@ test("the agents step saves the night agent, skips the model step for a non-Herm
   await runInit(ctx, p.prompter, {}, "agents");
   assert.equal(p.left(), 0);
   assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT=claude$/m);
+  assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT_MODEL=sonnet$/m);
+  assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT_EFFORT=high$/m);
   assert.ok(mac.ran.some((l) => l === "claude plugin install job-autopilot@job-autopilot --scope project"), mac.ran.join("\n"));
   assert.ok(mac.ran.includes("codex mcp add job_autopilot --url http://127.0.0.1:8930/mcp"));
   assert.ok(p.notes.some((n) => /Using your own agent[\s\S]*Start tonight's dry run/.test(n)));

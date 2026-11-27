@@ -236,6 +236,20 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
       await onSaved()
     }
   }
+  const [model, setModel] = useState(agent.model)
+  useEffect(() => setModel(agent.model), [agent.model])
+  const saveModel = async (change: { agentModel?: string; agentEffort?: string }) => {
+    setSaving(true)
+    try {
+      await control.saveSettings(change)
+      setNotice({ tone: "info", title: "Saved", text: "The next start from the dashboard passes this to the agent." })
+    } catch (e) {
+      setNotice({ tone: "error", title: "Not saved", text: errorText(e) })
+    } finally {
+      setSaving(false)
+      await onSaved()
+    }
+  }
   const current = agent.choices.find((c) => c.kind === agent.kind)
   const token = agent.tokenFile ? `$(cat '${agent.tokenFile}')` : "<the pipeline token>"
   const pipe = agent.pipelineUrl ?? "http://127.0.0.1:8930/mcp"
@@ -259,6 +273,29 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
               {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with scripts/autopilot.sh up." : ""}
             </FieldDescription>
           </Field>
+          {agent.options ? (
+            <>
+              <Field>
+                <FieldLabel htmlFor="agent-model">Model</FieldLabel>
+                <div className="flex gap-2">
+                  <Input id="agent-model" list="agent-models" value={model} placeholder="the agent's own default" onChange={(e) => setModel(e.target.value)} disabled={saving} />
+                  <datalist id="agent-models">{agent.options.models.map((m) => <option key={m} value={m} />)}</datalist>
+                  <Button variant="outline" disabled={saving || model === agent.model} onClick={() => void saveModel({ agentModel: model })}>Save</Button>
+                </div>
+                <FieldDescription>Leave empty to keep the model you set in {current?.label}. Type a full model id if it is not in the list.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel>Reasoning effort</FieldLabel>
+                <ToggleGroup value={[agent.effort]} onValueChange={(v: string[]) => void saveModel({ agentEffort: v[0] ?? "" })} variant="outline" aria-label="Reasoning effort" disabled={saving} className="flex-wrap">
+                  <ToggleGroupItem value="">Default</ToggleGroupItem>
+                  {agent.options.efforts.map((e) => <ToggleGroupItem key={e} value={e}>{e}</ToggleGroupItem>)}
+                </ToggleGroup>
+                <FieldDescription>Only the values {current?.label} documents. A higher effort thinks longer and uses more of your quota.</FieldDescription>
+              </Field>
+            </>
+          ) : agent.kind === "hermes" ? (
+            <FieldDescription>Hermes uses the model set under Model on this page (the endpoint's own list).</FieldDescription>
+          ) : null}
         </FieldGroup>
         <Separator />
         <div className="flex flex-col gap-2">

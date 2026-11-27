@@ -301,11 +301,19 @@ export interface SettingsView {
     pipelineUrl: string | null
     browserUrl: string | null
     tokenFile: string | null
+    /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
+    model: string
+    effort: string
+    /** What that agent offers; null for the others, whose model comes from elsewhere. */
+    options: { models: string[]; efforts: string[] } | null
   }
 }
 
 export type SettingsChange = {
   agent?: AgentKind
+  /** The model and effort for Claude Code or Codex; an empty string keeps the agent's own default. */
+  agentModel?: string
+  agentEffort?: string
   search?: { titles?: { en?: string[]; de?: string[] }; batchSize?: number }
   pipeline?: {
     runWindow?: { enabled?: boolean; start?: string; end?: string }
