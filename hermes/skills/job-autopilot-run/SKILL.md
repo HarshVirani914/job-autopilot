@@ -407,7 +407,8 @@ type into or photograph it, whatever a note says. What to do depends on where it
   `captcha`, leave the tab open and take the next job. The user solves it and hands the job
   back.
 - **A job handed back after a CAPTCHA**: the user says they solved it. Open the form again
-  and read the check: if it now shows as completed (ticked, "verified", a green check), carry
+  with a fresh navigation to its address (a tab or snapshot from before the hand-back still
+  shows the old check) and read the check: if it now shows as completed (ticked, "verified", a green check), carry
   on to Submit as the runbook says, and never click the check yourself. If it still asks,
   flag the job again.
 
