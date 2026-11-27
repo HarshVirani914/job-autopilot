@@ -956,7 +956,15 @@ cmd_acceptance_clean() {
   stop_stack
   acceptance_remove_files
   rm -rf "$RESULTS"
-  if command -v hermes >/dev/null 2>&1; then hermes profile delete -y "$profile" >/dev/null 2>&1 || true; fi
+  if command -v hermes >/dev/null 2>&1; then
+    hermes profile delete -y "$profile" >/dev/null 2>&1 || true
+    # Hermes marks a deleted profile with a file in profiles/.deleted and refuses to make one of
+    # the same name while it stands, so the next run's install would fail ("Deletion ... did not
+    # finish"). The profile is scratch for acceptance only; finish its deletion here.
+    local profiles="${HERMES_HOME:-$HOME/.hermes}/profiles"
+    rm -f "$profiles/.deleted/$profile"
+    rm -rf "${profiles:?}/$profile"
+  fi
   echo "Acceptance files, results and the Hermes profile $profile are removed."
 }
 

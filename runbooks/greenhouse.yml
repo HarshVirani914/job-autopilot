@@ -47,7 +47,7 @@ demographics:
   - Voluntary self-identification questions (gender, race, veteran, disability) are optional; look each up with resolve_questions, which answers an uncovered optional one "Prefer not to say" by rule. Pick the form's equivalent, such as "Decline to self-identify".
 
 captcha:
-  - Some boards show a reCAPTCHA above the Submit button. Never solve it; flag the job with kind captcha. When the user has solved it and handed the job back, the check shows as completed: carry on to Submit. If it still asks, flag again.
+  - Some boards show a reCAPTCHA above the Submit button. Never solve it; flag the job with kind captcha. When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, flag again.
 
 notes:
   - The cover letter slot takes a file; when a board has a text field instead, paste the letter text from staging.letter.text.
