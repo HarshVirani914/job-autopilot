@@ -46,6 +46,8 @@ export interface NightRecord {
 export interface PipelineRecord {
   run: { id: string; dryRun: boolean; status: string; phase: string } | null;
   jobs: PipelineJob[];
+  /** The jobs of the latest run alone (what the review UI's summary of that run lists); `jobs` when absent. */
+  latestJobs?: PipelineJob[];
   /** Absent in a record built by hand: the night criteria then skip. */
   night?: NightRecord;
   /** The tokens the run used as LISA's proxy counted them; null when it counted none. */
@@ -298,6 +300,8 @@ export function readPipeline(statePath: string): PipelineRecord {
       }
     }
     const jobs = [...byJob.values()];
+    const latestIds = new Set(store.jobs(latest.id).map((j) => j.id));
+    const latestJobs = jobs.filter((j) => latestIds.has(j.jobId));
     const night: NightRecord = {
       discovery: runs.flatMap((run) => store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome }))),
       drafts: runs.flatMap((run) =>
@@ -312,7 +316,7 @@ export function readPipeline(statePath: string): PipelineRecord {
     };
     const total = runs.map((run) => store.usage(run.id)).reduce((t, u) => ({ calls: t.calls + u.calls, promptTokens: t.promptTokens + u.promptTokens, completionTokens: t.completionTokens + u.completionTokens, totalTokens: t.totalTokens + u.totalTokens }), { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 });
     const usage = total.calls > 0 ? { promptTokens: total.promptTokens, completionTokens: total.completionTokens, totalTokens: total.totalTokens } : null;
-    return { run: { id: latest.id, dryRun: latest.dryRun, status: latest.status, phase: latest.phase }, jobs, night, usage };
+    return { run: { id: latest.id, dryRun: latest.dryRun, status: latest.status, phase: latest.phase }, jobs, latestJobs, night, usage };
   } finally {
     store.close();
   }
