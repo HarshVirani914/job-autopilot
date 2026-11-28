@@ -191,6 +191,8 @@ function SearchAndNights() {
 
 function Connections() {
   const settings = usePoll(control.settings, 0)
+  // Asked of the model server itself, so it is separate: a slow or silent server does not hold the page.
+  const context = usePoll(control.modelContext, 0)
   const s = settings.data
   if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-48" />
   return (
@@ -207,6 +209,7 @@ function Connections() {
           <Row label="Endpoint">{s.model.api ?? "not set"}</Row>
           <Row label="Models">{s.model.models.join(", ") || "not set"}</Row>
           <Row label="Screenshots">{s.model.visionModels.join(", ") || "none"}</Row>
+          {context.data?.warning ? <NoticeAlert notice={{ tone: "error", title: "The model's context is too small for a night", text: context.data.warning }} /> : null}
           <p className="text-muted-foreground">Hermes uses this model. Claude Code, Antigravity CLI and Codex use your own account with them.</p>
           <ChangeWith command="job-autopilot init model" />
         </Well>
