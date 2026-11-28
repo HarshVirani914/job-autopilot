@@ -199,7 +199,7 @@ describe("pruning", () => {
   });
 });
 
-describe("companies Harsh adds by hand", () => {
+describe("companies the user adds by hand", () => {
   test("are kept with source manual and validated like the others", async (t) => {
     const path = companies(
       t,

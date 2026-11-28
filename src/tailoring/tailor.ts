@@ -1,8 +1,9 @@
 // Tailoring (spec, "Pipeline MCP server"): hand each selected job to one agent, write
-// its job_posting.md with the intake answers defaulted, run the Resumes/cv commands
+// its job_posting.md with the intake answers defaulted, run the CV commands (src/cv)
 // for it, record its fit rows and provisional proposals, and close the draft as
 // drafted or failed.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,25 +12,28 @@ import { loadSkills } from "../discovery/scoring.ts";
 import { StateError, type Draft, type Job, type RunStore } from "../pipeline/store.ts";
 import type { Posting } from "../discovery/posting.ts";
 import { folderName, frontMatterFor, writeJobPosting, type ParsedPosting } from "./application.ts";
-import { runCv, type CvCommand, type CvResult } from "./cv.ts";
+import { CV_SCRIPT, runCv, type CvCommand, type CvResult } from "./cv.ts";
 import { recordFit, type FitRecord, type Judgement, type Verdict } from "./fit.ts";
 import { intakeFor, type Intake } from "./intake.ts";
 import { appendItem, classify, loadLibrary, validate, type Classification, type ProposedItem } from "./provisional.ts";
 
 export interface TailoringConfig {
-  /** The Resumes repository: cv/ scripts, library/ and applications/. */
-  resumesDir: string;
-  /** Harsh's profile, read for the start-date rule and his skills. */
+  /** The user data directory: library/ and applications/. */
+  dataDir: string;
+  /** The user's profile, read for the start-date rule and their skills. */
   profilePath: string;
-  /** The Node binary that runs the cv scripts. */
+  /** The Node binary that runs the CV commands. */
   node: string;
+  /** The CV program (src/cv/main.ts; AUTOPILOT_CV_SCRIPT points tests at a fake). */
+  cvScript: string;
   /** How long one cv command may run (build starts a browser). */
   timeoutMs: number;
 }
 
 export const defaultTailoringConfig: Omit<TailoringConfig, "profilePath"> = {
-  resumesDir: "../Resumes",
+  dataDir: dataPaths({}).dataDir,
   node: process.execPath,
+  cvScript: CV_SCRIPT,
   timeoutMs: 300_000,
 };
 
@@ -42,7 +46,7 @@ export interface HandedJob {
   applyUrl: string | null;
   score: number | null;
   description: string;
-  /** The application folder, relative to the Resumes root. */
+  /** The application folder, relative to the user data directory. */
   folder: string;
   /** The intake answers known before the posting is read; cv_lang follows posting_language. */
   sendDate: string;
@@ -50,7 +54,7 @@ export interface HandedJob {
 }
 
 export function nextJob(store: RunStore, config: TailoringConfig, agent: string): { job: HandedJob | null; resumed: boolean } {
-  const applications = join(config.resumesDir, "applications");
+  const applications = join(config.dataDir, "applications");
   const claim = store.claimJob(agent, (job, taken) => {
     const posting = store.posting(job.id);
     const name = folderName(posting?.company ?? job.company ?? "Company", posting?.title ?? job.title ?? "Role", applications, taken);
@@ -112,7 +116,7 @@ export function recordJobPosting(
     contact: input.posting.contact,
   });
   const frontMatter = frontMatterFor(posting, input.posting, intake);
-  writeJobPosting(join(config.resumesDir, "applications", draft.app), frontMatter, posting);
+  writeJobPosting(join(config.dataDir, "applications", draft.app), frontMatter, posting);
   store.setDraftPosting(job.id, frontMatter, intake);
   return { path: join("applications", draft.app, "job_posting.md"), frontMatter, intake };
 }
@@ -130,6 +134,48 @@ export async function runCommand(
   return result;
 }
 
+/** The commands build_application runs, in order, after record_fit. */
+export const BUILD_CHAIN = ["select", "check-truth", "build", "ats-check"] as const satisfies readonly CvCommand[];
+
+/** One command of the chain: its output only when it failed, so a passing chain stays short. */
+export interface ChainStep {
+  command: CvCommand;
+  exitCode: number;
+  ok: boolean;
+  /** What the command printed; empty when it passed. */
+  output: string;
+}
+
+export interface ChainResult {
+  ok: boolean;
+  /** The command that failed, or null when all passed. */
+  failed: CvCommand | null;
+  steps: ChainStep[];
+  /** check-truth's report, when it ran. */
+  truth: CvResult["truth"];
+  /** The files this chain wrote in the application folder. */
+  written: string[];
+}
+
+/**
+ * Runs select, check-truth, build and ats-check on the job's folder, in order, stopping at
+ * the first that fails: one call instead of four, with the output of the failed command
+ * only. Each command is still its own process and recorded like run_cv.
+ */
+export async function buildApplication(store: RunStore, config: TailoringConfig, input: { agent: string; jobId: string }): Promise<ChainResult> {
+  const steps: ChainStep[] = [];
+  const written = new Set<string>();
+  let truth: CvResult["truth"] = null;
+  for (const command of BUILD_CHAIN) {
+    const r = await runCommand(store, config, { agent: input.agent, jobId: input.jobId, command });
+    for (const f of r.files) if (f.written) written.add(f.path);
+    if (command === "check-truth") truth = r.truth;
+    steps.push({ command, exitCode: r.exitCode, ok: r.ok, output: r.ok ? "" : [r.stdout, r.stderr].filter((s) => s.trim()).join("\n").trim() });
+    if (!r.ok) return { ok: false, failed: command, steps, truth, written: [...written].sort() };
+  }
+  return { ok: true, failed: null, steps, truth, written: [...written].sort() };
+}
+
 export function recordFitRows(
   store: RunStore,
   config: TailoringConfig,
@@ -138,7 +184,7 @@ export function recordFitRows(
   const { draft } = store.heldDraft(input.jobId, input.agent);
   const fit = draft.commands.find((c) => c.command === "fit");
   if (!fit || fit.exitCode !== 0) throw new StateError(`Run fit for job ${input.jobId} until it passes before recording fit rows.`);
-  const record = recordFit(join(config.resumesDir, "applications", draft.app, "fit.md"), input);
+  const record = recordFit(join(config.dataDir, "applications", draft.app, "fit.md"), input);
   store.setDraftFit(input.jobId, record);
   return record;
 }
@@ -149,7 +195,7 @@ export function proposeItem(
   input: { agent: string; jobId: string; item: ProposedItem; critical: boolean; today: string },
 ): Classification & { id: string; forApp: string; file: string } {
   const { job, draft } = store.heldDraft(input.jobId, input.agent);
-  const libraryDir = join(config.resumesDir, "library");
+  const libraryDir = join(config.dataDir, "library");
   // The store's write lock keeps two agents from writing provisional.yml at once.
   return store.transaction(() => {
     const library = loadLibrary(libraryDir);
@@ -212,7 +258,7 @@ function runStartedAt(store: RunStore): string {
 }
 
 export interface AddedLetter {
-  /** false when a cv command failed or the letter needs text Harsh has not approved: flag the job with `reasons`. */
+  /** false when a cv command failed or the letter needs text the user has not approved: flag the job with `reasons`. */
   ok: boolean;
   reasons: string[];
   /** The command runs, in order, with their exit codes. */
@@ -223,8 +269,8 @@ export interface AddedLetter {
  * The applying agent found that the job's form wants a cover letter although tailoring
  * recorded none (the posting said none was needed). For the job the agent applies to, the
  * front matter is set to cover_letter true and select, check-truth, build and ats-check
- * run again: the letter comes from Harsh's library, as at tailoring. It is used only when
- * the checks pass and it needs no critical text Harsh has not approved (the gate's rule);
+ * run again: the letter comes from the user's library, as at tailoring. It is used only when
+ * the checks pass and it needs no critical text the user has not approved (the gate's rule);
  * otherwise `ok` is false with the reasons.
  */
 export async function addCoverLetter(
@@ -240,7 +286,7 @@ export async function addCoverLetter(
   const posting = postingOf(store, jobId);
   if (!posting) throw new StateError(`Job ${jobId} has no stored posting.`);
   const frontMatter = { ...fm, cover_letter: true };
-  writeJobPosting(join(config.resumesDir, "applications", draft.app), frontMatter, posting);
+  writeJobPosting(join(config.dataDir, "applications", draft.app), frontMatter, posting);
   store.setDraftPosting(jobId, frontMatter, draft.intake ?? {});
   const commands: AddedLetter["commands"] = [];
   for (const command of ["select", "check-truth", "build", "ats-check"] as const) {

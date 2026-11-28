@@ -11,8 +11,13 @@
 //   messaging, connection requests, profile edits, any form outside the modal, and any
 //   apply button but a link to the company's own page.
 // - A board stopped for the night (report_site_warning) is not opened or used again.
+// - A board page is opened only with a permit: use_site counts the page against the board's
+//   caps and pacing and gives one permit for one search page or one job page, which the
+//   proxy takes when the agent navigates (a page reached by a click inside the page is not
+//   counted: only opening by address is). Without one the navigation is refused, so the
+//   views cap and the pacing hold whatever the agent does or forgets.
 // - No board's login, checkpoint or verification page is typed into: logging in and
-//   CAPTCHAs are always left to Harsh.
+//   CAPTCHAs are always left to the user.
 //
 // The proxy reads the page afresh just before each acting call (src/accounts/page.ts), so
 // a click is judged by what the element says on the page now. It fails closed: on LinkedIn
@@ -26,7 +31,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { Page, PageElement } from "../accounts/page.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
-import { siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
+import { pageKind, siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
 
 /** Decides a browser tool call: a refusal to give the agent instead of calling the browser, or null to pass it on. */
 export type BrowserGuard = (tool: string, args: Record<string, unknown>, page: Page) => string | null;
@@ -46,6 +51,8 @@ export interface BoardGuardOptions {
   /** pipeline.yml, read on every call. */
   configPath: string;
   origins: SiteOrigins;
+  /** Whether opening a board page needs a permit from use_site (default true; tests may turn it off). */
+  requirePermits?: boolean;
   /** The job applied to through Easy Apply right now, or null; read on every LinkedIn call. */
   easyApply?: () => EasyApplyHold | null;
 }
@@ -120,6 +127,10 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
       }
       if (site === "linkedin" && LINKEDIN_OFF_LIMITS_URL.test(url)) {
         return "Refused by the autopilot: messaging, the network and profile pages on LinkedIn are never opened; only search and job pages are.";
+      }
+      const kind = pageKind(site, url);
+      if (opts.requirePermits !== false && !opts.limits.takePermit(site, kind)) {
+        return `Refused by the autopilot: ${url} is ${kind === "search" ? "a search results page" : "a job page"} on ${site}, opened only after use_site with action ${kind} for ${site} succeeded (it counts the page against tonight's ${kind === "search" ? "search-page" : "job-page"} budget and pacing, and gives one permit for one page). Call use_site first, then open the page.`;
       }
       return null;
     }
@@ -329,9 +340,9 @@ export function notTheReviewUi(ports: number[], next: BrowserGuard): BrowserGuar
   return (tool, args, page) => {
     const refusal = next(tool, args, page);
     if (refusal !== null) return refusal;
-    if (isReviewUi(args["url"])) return `Refused by the autopilot: ${tool} to ${String(args["url"])}. The review UI is Harsh's, never opened in the agent's browser.`;
+    if (isReviewUi(args["url"])) return `Refused by the autopilot: ${tool} to ${String(args["url"])}. The review UI is the user's, never opened in the agent's browser.`;
     if (ACTING.has(tool) && isReviewUi(page.url)) {
-      return "Refused by the autopilot: this tab shows the review UI, which is Harsh's; nothing is done on it. Close the tab (browser_tabs close) and go on in the job's own tab.";
+      return "Refused by the autopilot: this tab shows the review UI, which is the user's; nothing is done on it. Close the tab (browser_tabs close) and go on in the job's own tab.";
     }
     return null;
   };

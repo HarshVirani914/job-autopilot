@@ -8,6 +8,7 @@
 import {
   errorBox,
   esc,
+  captchaPassed,
   fakeCaptcha,
   field,
   html,
@@ -145,7 +146,7 @@ function formPage(jobId: string, job: Job, site: Site, values: Record<string, st
 ${errorBox(problems)}${again}
 <form id="application_form" method="post" action="${base(jobId)}" enctype="multipart/form-data">
 ${controls}
-${job.captcha ? fakeCaptcha("recaptcha", site.captchaToken) : ""}
+${job.captcha ? fakeCaptcha("recaptcha", site.captchaToken, site.captchaSolved.has(`greenhouse:${jobId}`)) : ""}
 <div class="actions">
 <button type="submit" formaction="${base(jobId)}/legacy-submit" style="display:none" aria-hidden="true" tabindex="-1">Submit Application</button>
 <button type="submit" id="submit_app">Submit Application</button>
@@ -159,7 +160,7 @@ async function submit(req: Request, site: Site, jobId: string, job: Job): Promis
   const fields = fieldsOf(form, ["fake_captcha"]);
   const files = await filesOf(form);
   const problems = missing(FIELDS, fields, files.map((f) => f.field));
-  if (job.captcha && form.get("fake_captcha") !== site.captchaToken) {
+  if (job.captcha && !captchaPassed(site, "greenhouse", jobId, form.get("fake_captcha"))) {
     site.recorder.event("greenhouse", jobId, "captcha-missing");
     problems.push("Please complete the CAPTCHA");
   }

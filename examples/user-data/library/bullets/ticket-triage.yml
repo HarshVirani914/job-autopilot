@@ -1,0 +1,24 @@
+display:
+  name: { en: "Support-ticket triage agent", de: "Agent zur Ticket-Triage" }
+  subtitle: { en: "Course project · 2026", de: "Studienprojekt · 2026" }
+  tech: "LangChain, RAG, PostgreSQL"
+
+bullets:
+  - id: triage-agent
+    angles: [ai-engineering]
+    en: "Built a support-ticket agent with LangChain and RAG over 200 help-centre articles that drafts an answer with sources or routes the ticket to a person."
+    de: "Einen Support-Agenten mit LangChain und RAG über 200 Hilfeartikel gebaut, der eine Antwort mit Quellen entwirft oder das Ticket an einen Menschen weiterleitet."
+    sources: ["stories/ticket-triage.yml#what_i_did"]
+    approved: true
+  - id: triage-eval
+    angles: [ai-engineering]
+    en: "Trained a machine learning classifier (scikit-learn) that decides between answering and routing a ticket, and wrote a Python script that evaluates the model and the answers on 50 hand-checked tickets."
+    de: "Einen Machine-Learning-Klassifikator (scikit-learn) trainiert, der zwischen Antworten und Weiterleiten entscheidet, und ein Python-Skript geschrieben, das Modell und Antworten an 50 von Hand geprüften Tickets evaluiert."
+    sources: ["stories/ticket-triage.yml#what_i_did"]
+    approved: true
+  - id: triage-pipeline
+    angles: [ai-engineering]
+    en: "Built the Python pipeline that chunks, embeds and indexes 200 help-centre articles in PostgreSQL with pgvector."
+    de: "Die Python-Pipeline gebaut, die 200 Hilfeartikel zerlegt, einbettet und in PostgreSQL mit pgvector indexiert."
+    sources: ["stories/ticket-triage.yml#what_i_did"]
+    approved: true

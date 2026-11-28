@@ -57,7 +57,7 @@ test("the Mac is kept awake while a run runs: taken at start and resume, let go 
   assert.equal(started().length, 1, "held once, not once per check");
   assert.ok(alive(first.pid));
 
-  assert.notEqual((await h.call("stop_run", { reason: "Harsh stops it" })).isError, true);
+  assert.notEqual((await h.call("stop_run", { reason: "The user stops it" })).isError, true);
   await until("let go when the run ends", () => !alive(first.pid));
 
   assert.notEqual((await h.call("resume_run")).isError, true);

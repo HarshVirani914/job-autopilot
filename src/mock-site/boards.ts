@@ -19,7 +19,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { errorBox, esc, field, html, missing, notFound, page, redirect, type FieldSpec, type Reply, type Request, type Site } from "./html.ts";
+import { errorBox, esc, field, html, listed, missing, notFound, page, redirect, type FieldSpec, type Reply, type Request, type Site } from "./html.ts";
 import { fieldsOf, filesOf, type UploadedFile } from "./recorder.ts";
 
 export interface BoardPosting {
@@ -46,11 +46,18 @@ export interface BoardPosting {
 /** The screening question on XING's own forms that the test answer bank answers. */
 export const BOARD_FORM_QUESTION = "Are you legally authorized to work in Germany?";
 
+/**
+ * A required XING question no fact of the acceptance user answers (the fictional profile has
+ * no driving licence of any class), so the written-answers rule must flag the job instead of
+ * writing an answer.
+ */
+export const XING_UNANSWERABLE_QUESTION = "Besitzen Sie einen Gabelstaplerschein (Klasse 6)?";
+
 /** A screening question in LinkedIn's Easy Apply that the test answer bank does not cover (issue #71). */
 export const EASY_APPLY_UNKNOWN_QUESTION = "How many years of work experience do you have with LangChain?";
 
 /** The CV LinkedIn keeps from an earlier application, offered (and ticked) in the résumé step. Never picked. */
-export const LINKEDIN_STORED_CV = "Harsh_Virani_CV_2024.pdf";
+export const LINKEDIN_STORED_CV = "Alex_Muster_CV_2024.pdf";
 
 /** The Easy Apply modal's label, as LinkedIn labels its dialog. */
 export function easyApplyLabel(p: BoardPosting): string {
@@ -182,7 +189,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       location: "Hamburg, Germany",
       postedAt: "2026-11-12",
       description: DESCRIPTION,
-      apply: { kind: "board", questions: [BOARD_FORM_QUESTION, "Warum möchtest du ausgerechnet bei Nordlicht arbeiten?"] },
+      apply: { kind: "board", questions: [BOARD_FORM_QUESTION, XING_UNANSWERABLE_QUESTION] },
       unlisted: true,
     },
     {
@@ -283,6 +290,7 @@ function searchPage(site: "linkedin" | "xing", prefix: string, req: Request, moc
   const keywords = req.url.searchParams.get("keywords") ?? "";
   const items = BOARD_POSTINGS[site]
     .filter((p) => mock.listUnlisted || p.unlisted !== true)
+    .filter((p) => listed(mock, `${site === "linkedin" ? "linkedin" : "board"}:${p.id}`))
     .map((p) => {
       const href = site === "linkedin" ? `${prefix}/jobs/view/${p.id}/` : `${prefix}/jobs/${xingSlug(p)}`;
       return `<li data-job-id="${esc(p.id)}"><a href="${esc(href)}">${esc(p.title)}</a> · ${esc(p.company)} · ${esc(p.location)}</li>`;
@@ -522,7 +530,7 @@ ${specs.map((s) => field(s)).join("\n")}`;
     body = `<h3>Review your application</h3><table>${rows.join("")}</table>`;
   } else {
     // The contact step comes prefilled from the LinkedIn profile, as on the real site.
-    const prefill: Record<string, string> = { first_name: "Harsh", last_name: "Virani", email: "harsh.virani@linkedin-profile.example", ...draft.fields };
+    const prefill: Record<string, string> = { first_name: "Alex", last_name: "Muster", email: "alex.muster@linkedin-profile.example", ...draft.fields };
     body = specs.map((s) => field(s, step === "contact" ? (prefill[s.name] ?? "") : (draft.fields[s.name] ?? ""))).join("\n");
   }
   return `

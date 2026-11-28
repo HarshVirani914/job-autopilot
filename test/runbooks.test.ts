@@ -71,7 +71,7 @@ async function workdaySignIn(browser: Browser, apply: string): Promise<string[]>
   return pages;
 }
 
-const INFORMATION = { first_name: "Harsh", last_name: "Virani", email: EMAIL, phone: "+49 000 000000", country: "Germany", city: "Nuremberg" };
+const INFORMATION = { first_name: "Alex", last_name: "Muster", email: EMAIL, phone: "+49 000 000000", country: "Germany", city: "Nuremberg" };
 
 /** Walks job 2001 from My Information to the review page, uploads first; returns the step URLs. */
 async function workdayToReview(browser: Browser, apply: string): Promise<string[]> {
@@ -96,7 +96,7 @@ async function workdayToReview(browser: Browser, apply: string): Promise<string[
 /** The pages a submission must never be recognised on, from the mock site's flows. */
 async function decoys(): Promise<{ name: string; url: string; page: string }[]> {
   const legacy = `/greenhouse/mockco/jobs/1001/legacy-submit`;
-  const hidden = await new Browser(site.url).post(legacy, { first_name: "Harsh" });
+  const hidden = await new Browser(site.url).post(legacy, { first_name: "Alex" });
   assert.equal(pageKind(hidden.body), "hidden-submit");
   assert.match(hidden.body, /Thank you for applying/);
 
@@ -200,10 +200,54 @@ describe("runbook files", () => {
 describe("runbooks against the mock site", () => {
   test("no runbook takes the Workday review page, the hidden Submit's page or a form for a submission", async () => {
     for (const decoy of await decoys()) {
-      for (const system of [...SYSTEMS, BOARD_FORM, EASY_APPLY]) {
-        assert.equal(isSuccess(runbook(system), decoy.url, decoy.page).success, false, `${system} on ${decoy.name}`);
+      for (const system of [...SYSTEMS, BOARD_FORM, EASY_APPLY, GENERIC]) {
+        const rb = runbook(system);
+        // The hidden Submit's page reads like a real confirmation and holds no form: on a
+        // system that counts wording (page_text) it would be one. That decoy is Greenhouse's,
+        // whose runbook counts only its URL.
+        if (rb.success.pageText && decoy.name === "the hidden duplicate Submit's page") continue;
+        assert.equal(isSuccess(rb, decoy.url, decoy.page).success, false, `${system} on ${decoy.name}`);
       }
     }
+  });
+
+  test("wording counts only where the runbook allows it, and only once the form and its Submit are gone", async () => {
+    const counting = [...SYSTEMS, BOARD_FORM, EASY_APPLY, GENERIC].filter((s) => runbook(s).success.pageText).sort();
+    assert.deepEqual(counting, ["generic", "join", "personio", "recruitee", "smartrecruiters", "successfactors"]);
+    for (const system of ["greenhouse", "lever", "workday", "ashby", BOARD_FORM, EASY_APPLY]) {
+      assert.equal(runbook(system).success.pageText, false, `${system} has a known confirmation and never counts wording`);
+    }
+    const personio = runbook("personio");
+    const url = "https://acme.jobs.personio.de/job/1/apply";
+    // The pages of the run of 2026-11-24 that were flagged though they were sent.
+    const sent = [
+      "<main><h1>Vielen Dank für Ihre Bewerbung</h1><p>Wir haben Ihre Bewerbung erhalten und werden uns in Kürze bei Ihnen melden!</p></main>",
+      "<div><h2>Bewerbung abgeschlossen</h2><p>Vielen Dank für deine Bewerbung! Dein Segmüller Recruiting Team</p></div>",
+      "<section><h1>Bewerbung eingereicht!</h1><p>Die Bewerbung wurde erfolgreich eingereicht. Eine Bestätigungs-E-Mail wird in Kürze versendet.</p></section>",
+      "<div class=x><h1>Thank you for applying!</h1><p>Your application has been received.</p><button>Back to jobs</button></div>",
+    ];
+    for (const page of sent) assert.deepEqual(isSuccess(personio, url, page), { success: true, by: "page-text" }, page);
+    const notSent = [
+      // The form itself, its review step and a page that thanks before Submit.
+      `<form><h1>Vielen Dank für Ihr Interesse</h1><input type="file" name="cv"><button type="submit">Bewerbung absenden</button></form>`,
+      `<h2>Thank you! Your application is almost complete.</h2><p>It is not submitted until you select Submit.</p>`,
+      `<h1>Bewerbung überprüfen</h1><p>Vielen Dank für deine Bewerbung</p><button>Absenden</button>`,
+      `<h1>Thank you for applying</h1><input type="submit" value="Submit application">`,
+      `<h1>Überprüfen Sie Ihre Angaben</h1><p>Ihre Bewerbung wurde noch nicht abgeschickt.</p>`,
+      // A job page with a thanks somewhere in a script, and one that only welcomes the visitor.
+      `<h1>Werkstudent KI</h1><script>var t = "Vielen Dank für Ihre Bewerbung";</script><a href="/apply">Jetzt bewerben</a>`,
+      `<h1>Willkommen</h1><p>Wir freuen uns auf Ihre Bewerbung.</p>`,
+    ];
+    for (const page of notSent) assert.equal(isSuccess(personio, url, page).success, false, page);
+    // Greenhouse never counts wording, however clear.
+    assert.equal(isSuccess(runbook("greenhouse"), "https://boards.greenhouse.io/acme/jobs/1", sent[3] ?? "").success, false);
+  });
+
+  test("the SmartRecruiters runbook recognises its live confirmation URL", () => {
+    const rb = runbook("smartrecruiters");
+    const base = "https://jobs.smartrecruiters.com/oneclick-ui/company/AcmeAG/publication/067f650a-4920-4d61-9b69-1b3d0467523e";
+    assert.deepEqual(isSuccess(rb, `${base}/success?dcr_ci=AcmeAG`, "<div></div>"), { success: true, by: "url" });
+    assert.equal(isSuccess(rb, `${base}?dcr_ci=AcmeAG`, "<form><input type=file></form>").success, false);
   });
 
   test("the Workday runbook recognises the page after the review page's Submit", async () => {
@@ -224,8 +268,8 @@ describe("runbooks against the mock site", () => {
     const token = /name="fake_captcha" value="([^"]+)"/.exec(form.body)?.[1] ?? "";
     const data = new FormData();
     for (const [k, v] of Object.entries({
-      first_name: "Harsh",
-      last_name: "Virani",
+      first_name: "Alex",
+      last_name: "Muster",
       email: EMAIL,
       message: "Sehr geehrte Damen und Herren, ...",
       available_from: "2027-01-01",
@@ -338,4 +382,10 @@ describe("a Workday job through the pipeline", () => {
     assert.match(job?.reason ?? "", new RegExp(`^step-cap: step cap ${handed.runbook.stepCap} exceeded`));
     assert.equal(site.recorder.submissions.length, 0);
   });
+});
+
+test("every shipped runbook loads: a broken one stops select_jobs for the whole night", () => {
+  const files = readdirSync(RUNBOOKS).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
+  assert.ok(files.length > 0);
+  for (const system of files) assert.doesNotThrow(() => loadRunbook(RUNBOOKS, system), `runbooks/${system}.yml`);
 });

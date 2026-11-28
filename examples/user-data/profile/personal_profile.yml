@@ -1,0 +1,124 @@
+# The user's profile: the single source of truth for facts about you. Everything a CV,
+# a cover letter or a form answer says about you comes from here, a story card in
+# stories/, or the approved library in library/.
+#
+# This is a fictional example person. Copy examples/user-data to user/ (or wherever
+# AUTOPILOT_DATA points) and replace every value with your own.
+
+personal:
+  full_name: "Alex Muster"
+  preferred_name: "Alex"
+  email: "alex@example.com"
+  phone:
+    display: "+49 151 0000000"
+  location:
+    display: "Nuremberg, Germany"
+    display_de: "Nürnberg"
+    city: "Nuremberg"
+  links:
+    linkedin: { handle: "alex-muster", url: "https://www.linkedin.com/in/alex-muster" }
+    github: { handle: "alexmuster", url: "https://github.com/alexmuster" }
+    portfolio: ""
+  photo: {}   # { path: profile/photo.jpg, alt: "Alex Muster" } puts a photo on the sidebar layout
+  current_focus: ["LLM agents", "Evaluation"]
+  current_focus_de: ["LLM-Agenten", "Evaluation"]
+
+# Personal fields for application forms only. They never appear on a CV or letter, and
+# their numbers never count as facts there. "" means unknown: the form field is left
+# for you in the morning review.
+application_details:
+  address:
+    street: "Musterstraße 1"
+    postal_code: "90402"
+    city: "Nürnberg"
+    country: "Germany"
+  nationality: "German"
+  salutation: { en: "Mx", de: "" }
+  salary_expectation:
+    werkstudent: "16 €/h"
+    internship: ""
+    full_time: ""
+  date_of_birth: ""
+
+# Where and when you can work. Discovery and the fit check read this block.
+logistics:
+  current_location: "Nuremberg"
+  onsite_without_relocation: ["Nuremberg area"]
+  reachable_for_occasional_office_days: ["Munich area"]
+  onsite_requires_relocation: ["anywhere else"]
+  relocation:
+    willing: true
+    when: "When the role requires on-site work"
+  remote_preference: "any"      # any | remote | hybrid | onsite
+  earliest_start:
+    rule: "About two weeks after the application date; 1st of next month from the 21st."
+    notice_days: 14
+    month_end_cutoff_day: 21
+  # Students: hours a week in the semester and in breaks, and the last month you are
+  # enrolled. Leave weekly_hours out when you are not a student.
+  weekly_hours: { semester: 20, breaks: 40 }
+  study_end:
+    available_as_student_until: "2027-09"
+  open_to_fulltime_after_graduation: true
+  mandatory_internship: false   # whether your degree requires a mandatory internship
+  # permit_full_days_per_year: 140   # a work permit's limit on full days a year, if any
+  # Role types you do not take, with the reason the fit check gives:
+  excluded_role_types:
+    thesis: "You already have a thesis topic."
+
+availability:
+  start_date: "immediate"
+  weekly_hours: "20 hours/week (semester), 40 hours/week (breaks)"
+  weekly_hours_de: "20 Std./Woche (Semester), 40 Std./Woche (vorlesungsfrei)"
+
+education:
+  - id: msc
+    degree: "M.Sc. Computer Science"
+    degree_de: "M.Sc. Informatik"
+    institution: "Example University of Applied Sciences"
+    institution_de: "Beispiel-Hochschule"
+    location: "Nuremberg"
+    start_date: "2025-10"
+    end_date: null
+    expected_graduation: "2027-09"
+    status: "in progress"
+    grading: { display_en: "Current grade 1.7 (German scale)", display_de: "Aktueller Schnitt 1,7" }
+  - id: bsc
+    degree: "B.Sc. Computer Science"
+    degree_de: "B.Sc. Informatik"
+    institution: "Example University"
+    location: "Leipzig"
+    start_date: "2021-10"
+    end_date: "2025-03"
+    grading: { display_en: "Final grade 2.0 (German scale)", display_de: "Abschlussnote 2,0" }
+
+# Each entry's `story` is the story card (library/bullets/{story}.yml) its CV bullets
+# come from.
+experience:
+  - id: northwind_dev
+    story: northwind
+    title: "Working Student Software Development"
+    company: "Northwind Logistics GmbH"
+    location: "Nuremberg"
+    start_date: "2025-11"
+    end_date: null
+    employment_type: "Working student"
+
+certifications:
+  - { id: cloud_basics, name: "Cloud Fundamentals", issuer: "Example Academy", date: "2025-06", date_display: "Jun 2025" }
+
+awards:
+  - { title: "Hackathon Winner", organization: "Example City Hackathon", year: 2024, description: "First place out of 30 teams." }
+
+languages:
+  - { language: "German", language_de: "Deutsch", display: "Native", display_de: "Muttersprache", cefr: "Native" }
+  - { language: "English", language_de: "Englisch", display: "Fluent (C1)", display_de: "Fließend (C1)", cefr: "C1" }
+
+research: []
+
+# Every skill a CV may show. A skill not listed here never appears on a CV.
+skills:
+  ai: ["LangChain", "RAG", "OpenAI API", "Prompt Engineering"]
+  backend: ["Python", "FastAPI", "PostgreSQL", "REST APIs"]
+  web: ["React", "TypeScript", "Next.js"]
+  infra: ["Docker", "GitHub Actions"]

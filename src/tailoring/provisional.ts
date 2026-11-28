@@ -1,6 +1,6 @@
 // Provisional library items (spec user stories 22 and 23): a new sentence an agent
 // proposes for one application, traced to a story card or the profile, written to
-// Resumes/library/provisional.yml with that application as its for_app. The pipeline
+// library/provisional.yml with that application as its for_app. The pipeline
 // classes each one: new numbers, new skills or tools, company claims, letter openings
 // and German text are critical and never go out unattended.
 
@@ -9,21 +9,9 @@ import { join } from "node:path";
 
 import { isMap, isSeq, parse, parseDocument } from "yaml";
 
-/** The item kinds Resumes' library knows (cv/lib/library.mjs ITEM_KINDS). */
-export const ITEM_KINDS = [
-  "bullet",
-  "headline",
-  "summary",
-  "letter-stories",
-  "letter-custom",
-  "letter-company",
-  "letter-adaptability",
-  "letter-logistics",
-  "letter-permit",
-  "letter-learn_once",
-  "letter-closings",
-] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
+import { ITEM_KINDS, storyName, type ItemKind } from "../cv/provisional.ts";
+
+export { ITEM_KINDS, storyName, type ItemKind };
 
 export class ProvisionalError extends Error {}
 
@@ -55,15 +43,6 @@ interface LibraryText {
   numbers: Set<string>;
   /** The story cards a bullet can belong to: the names of library/bullets/*.yml. */
   stories: Set<string>;
-}
-
-/**
- * A story card's bare name, as Resumes' provisional.mjs needs it for bullets/{story}.yml:
- * "medical-imaging". An agent may write the source's path instead
- * ("stories/medical-imaging.yml#what_i_did"); that becomes the same name.
- */
-export function storyName(story: string): string {
-  return story.trim().replace(/#.*$/, "").replace(/^.*\//, "").replace(/\.ya?ml$/i, "");
 }
 
 /**
@@ -117,7 +96,7 @@ export function loadLibrary(libraryDir: string): LibraryText {
   return { ids, approved, numbers: new Set(numbersIn(approved)), stories };
 }
 
-/** Checks the item's shape the way Resumes' loadProvisional and check-truth will. */
+/** Checks the item's shape the way loadProvisional and check-truth (src/cv) will. */
 export function validate(item: ProposedItem, library: LibraryText): void {
   if (library.ids.has(item.id)) throw new ProvisionalError(`Library id ${item.id} is taken; choose another id.`);
   if (item.kind === "bullet" && !item.story) throw new ProvisionalError("A bullet needs story: the story card it belongs to.");
@@ -160,7 +139,7 @@ export function appendItem(file: string, item: ProposedItem, extra: { forApp: st
   } else {
     throw new ProvisionalError(`${file} is not a map with items:`);
   }
-  // New strings are quoted: Resumes reads the file with js-yaml (YAML 1.1), which would
+  // New strings are quoted: The CV commands read the file with js-yaml (YAML 1.1), which would
   // turn a bare proposed date into a Date. Existing entries keep their style.
   writeFileSync(file, doc.toString({ lineWidth: 90, defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN" }), "utf8");
 }

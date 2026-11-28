@@ -113,7 +113,7 @@ it starts a draft, and each step posts to itself and redirects (303) to the next
 1. `contact`: first and last name, email (prefilled with a LinkedIn profile address that
    differs from the profile's) and mobile phone.
 2. `resume`: a radio for the CV LinkedIn keeps from an earlier application
-   (`Harsh_Virani_CV_2024.pdf`, ticked) and an upload (`resume`), plus a cover-letter upload
+   (`Alex_Muster_CV_2024.pdf`, ticked) and an upload (`resume`), plus a cover-letter upload
    where the posting asks for one (4002). Without an upload the stored CV is used.
 3. `questions`: the posting's screening questions (skipped when it has none).
 4. `review`: the values, the résumé's file name (`data-review="resume"`) and the letter's,

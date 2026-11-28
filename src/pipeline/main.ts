@@ -6,11 +6,13 @@
 //   launcher), and the server refuses to start without it. The token is removed from the
 //   environment once read. It logs `pipeline MCP listening on <url>` to stderr.
 // AUTOPILOT_STATE_DB sets the state database path (default: runs/state.db).
-// AUTOPILOT_PROFILE sets Harsh's profile, read for its logistics and skills
-//   (default: ../Resumes/profile/personal_profile.yml).
+// AUTOPILOT_DATA sets the user data directory (default: user; see src/config/data-dir.ts
+//   and ADR 0001): profile, stories, library, config, applications and tracker.
+// AUTOPILOT_PROFILE sets the user's profile, read for its logistics and skills
+//   (default: $AUTOPILOT_DATA/profile/personal_profile.yml).
 // AUTOPILOT_SEARCH sets the search config (default: search.yml).
-// AUTOPILOT_TRACKER sets Harsh's application tracker, read-only
-//   (default: ../Resumes/applications/tracker.yml).
+// AUTOPILOT_TRACKER sets the user's application tracker, read-only
+//   (default: $AUTOPILOT_DATA/applications/tracker.yml).
 // AUTOPILOT_REGISTRY_SEEDS sets the folder of vendored registry seed lists
 //   (default: registry/seeds); AUTOPILOT_COMPANIES the hand-edited company list
 //   (default: companies.yml).
@@ -22,13 +24,14 @@
 //   AUTOPILOT_RECRUITEE_API, AUTOPILOT_SOFTGARDEN_API, AUTOPILOT_DVINCI_API (each a
 //   template whose {board} is the account name) set the source API base URLs (tests
 //   point them at fixtures). AUTOPILOT_BUNDESAGENTUR_API sets the Jobsuche service base.
-// AUTOPILOT_RESUMES sets the Resumes repository, whose cv/ scripts tailoring runs and
-//   whose applications/ and library/provisional.yml it writes (default: ../Resumes).
-// AUTOPILOT_CV_TIMEOUT_MS sets how long one cv command may run (default: 300000).
-// AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: documents.yml),
-//   AUTOPILOT_DOCUMENTS the curated documents folder (default: documents) and
+// AUTOPILOT_RESUMES overrides AUTOPILOT_DATA (its older name); tailoring runs the cv/
+//   scripts in it and writes its applications/ and library/provisional.yml.
+// AUTOPILOT_CV_TIMEOUT_MS sets how long one CV command may run (default: 300000), and
+//   AUTOPILOT_CV_SCRIPT the CV program (default: src/cv/main.ts; tests use a fake).
+// AUTOPILOT_DOCUMENTS_CONFIG sets the upload rules (default: $AUTOPILOT_DATA/documents.yml),
+//   AUTOPILOT_DOCUMENTS the curated documents folder (default: $AUTOPILOT_DATA/documents) and
 //   AUTOPILOT_STAGING the folder each job's uploads are staged in (default: runs/staging).
-// AUTOPILOT_ANSWERS sets Harsh's approved screening answers (default: answers.yml); the
+// AUTOPILOT_ANSWERS sets the user's approved screening answers (default: $AUTOPILOT_DATA/answers.yml); the
 //   profile at AUTOPILOT_PROFILE is also read for its application_details.
 // AUTOPILOT_RUNBOOKS sets the runbooks folder, one {system}.yml per application system
 //   (default: runbooks), and AUTOPILOT_PROOF where submission proof and flag screenshots
@@ -37,7 +40,7 @@
 //   check and the URL the browser opens (tests and the acceptance run point them at the
 //   mock application site's /greenhouse, /workday/mockcorp and /personio/mockgmbh).
 // AUTOPILOT_PIPELINE sets the pipeline config: run window, per-site caps and pacing
-//   (default: pipeline.yml; the spec's values when the file does not exist).
+//   (default: $AUTOPILOT_DATA/pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
 //   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
 // AUTOPILOT_LISA_API sets LISA's OpenAI-compatible base URL (for example
@@ -61,19 +64,21 @@
 //   login typed). AUTOPILOT_LINKEDIN_BOARDS, AUTOPILOT_XING_BOARDS, AUTOPILOT_STEPSTONE_BOARDS
 //   and AUTOPILOT_INDEED_BOARDS replace a job board's origin in its search pages (the mock
 //   site's /boards/{site}).
-// MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY set the Mailflare MCP server get_verification
-//   reads the dedicated mailbox through. AUTOPILOT_{SYSTEM}_MAIL_FROM (a comma-separated
+// The mailbox get_verification and the reply tools read: AUTOPILOT_IMAP_HOST,
+//   AUTOPILOT_IMAP_PORT, AUTOPILOT_IMAP_USER and AUTOPILOT_IMAP_PASSWORD for IMAP, or
+//   MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY for Mailflare; AUTOPILOT_MAIL (imap, mailflare,
+//   none) chooses when both are set (src/accounts/mail.ts). AUTOPILOT_{SYSTEM}_MAIL_FROM (a comma-separated
 //   list of addresses or @domains) replaces that runbook's mail_from, for the mock site.
-//   The vault and Mailflare keys are removed from the environment once read, so no cv
+//   The vault key and the mail password or key are removed from the environment once read, so no cv
 //   command the server starts inherits them.
 // AUTOPILOT_LOGS sets the folder the agent harness writes its logs and step screenshots to
 //   (default: runs/logs); retention deletes files in it after 15 days.
-// AUTOPILOT_CHAT_TARGET sends a message when a job needs Harsh outside the run window
+// AUTOPILOT_CHAT_TARGET sends a message when a job needs the user outside the run window
 //   (#24) with `hermes send --to <target>` (a messaging platform Hermes is configured
 //   for); AUTOPILOT_CHAT_COMMAND, a shell command that gets the message on its stdin,
 //   takes precedence. Without either the message goes to stderr. AUTOPILOT_NOVNC_URL and
 //   AUTOPILOT_REVIEW_URL are the links the message carries (default: no noVNC link, since
-//   Chrome runs on the Mac, and http://127.0.0.1:6090/). While Harsh holds a tab
+//   Chrome runs on the Mac, and http://127.0.0.1:6090/). While the user holds a tab
 //   (review UI Resolve) or after the run was stopped the browser proxy refuses every call.
 // AUTOPILOT_KEEP_AWAKE=1 keeps the Mac awake while a run runs (src/pipeline/awake.ts).
 // On-demand start (#105): AUTOPILOT_ACTIVITY_FILE is touched by every request the local
@@ -82,7 +87,7 @@
 //   no run is running and no pid file in AUTOPILOT_HERMES_PID_FILES (comma list) names a
 //   live process. AUTOPILOT_FRONT_PORTS: see src/pipeline/loopback.ts.
 // AUTOPILOT_KEEP_FOCUS=1 (the launcher sets it on the Mac) gives the focus back to the app
-//   Harsh was in whenever an agent browser call brought Chrome to the front (#106).
+//   The user was in whenever an agent browser call brought Chrome to the front (#106).
 // AUTOPILOT_NOW fixes the clock to an ISO timestamp, for tests and replays.
 
 import { closeIdleTabs } from "../applying/tab-cleanup.ts";
@@ -90,13 +95,13 @@ import { PlaywrightTabs } from "../review/tabs.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { BrowserProxy } from "../accounts/browser-proxy.ts";
-import { MailflareSource } from "../accounts/mailflare.ts";
+import { mailSourceFromEnv } from "../accounts/mail.ts";
 import { Vault } from "../accounts/vault.ts";
 
-import { defaultAnswersConfig } from "../answers/provenance.ts";
 import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
+import { dataPaths } from "../config/data-dir.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { easyApplyHold } from "../applying/landing.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
@@ -133,7 +138,8 @@ if (fixedRandom !== undefined && !(Number(fixedRandom) >= 0 && Number(fixedRando
   throw new Error(`AUTOPILOT_PACING_RANDOM is not a number from 0 to 1: ${fixedRandom}`);
 }
 const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.random : () => Number(fixedRandom));
-const profilePath = env["AUTOPILOT_PROFILE"] ?? defaultDiscoveryConfig.profilePath;
+const data = dataPaths(env);
+const profilePath = data.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const lisa = await lisaFromEnv(env, store);
 const idleDown = env["AUTOPILOT_IDLE_DOWN_SECONDS"]
@@ -156,10 +162,8 @@ if (env["AUTOPILOT_KEEP_AWAKE"] === "1") watchAwake(store, Number(env["AUTOPILOT
 // Every run that ends (finished or stopped, for any reason) leaves its summary file (#25).
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => lisa?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
-const mailflareUrl = env["MAILFLARE_MCP_URL"];
-const mailflareKey = env["MAILFLARE_MCP_KEY"];
+const mail = mailSourceFromEnv(env);
 delete env["AUTOPILOT_VAULT_KEY"];
-delete env["MAILFLARE_MCP_KEY"];
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 
 /** The review UI's ports: the one AUTOPILOT_REVIEW_URL names and, on-demand, the port it is bound to behind it. */
@@ -177,7 +181,7 @@ function reviewPorts(e: Record<string, string | undefined>): number[] {
     .map((pair) => pair[0] as number);
   return [front, ...bound];
 }
-const pipelineConfig = env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml";
+const pipelineConfig = data.pipelinePath;
 const origins = applyOrigins(env);
 const stagingDir = env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir;
 const browser = upstream
@@ -186,7 +190,7 @@ const browser = upstream
       () => vault.secrets(),
       notTheReviewUi(
         reviewPorts(env),
-        noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, easyApply: () => easyApplyHold(store, stagingDir) })),
+        noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, requirePermits: env["AUTOPILOT_BOARD_PERMITS"] !== "off", easyApply: () => easyApplyHold(store, stagingDir) })),
       ),
       browserGuard(store),
       focusKeeperFromEnv(env),
@@ -196,7 +200,7 @@ if (browser) {
   const [host, port] = splitHostPort(env["AUTOPILOT_BROWSER_PROXY"] ?? "127.0.0.1:8932", "AUTOPILOT_BROWSER_PROXY");
   await browser.listen(port, host);
 }
-// Where Harsh is told about jobs that need him, queued jobs and run ends (#24, #102).
+// Where the user is told about jobs that need them, queued jobs and run ends (#24, #102).
 const chat = {
   notifier: notifierFromEnv(env),
   links: {
@@ -211,7 +215,7 @@ const processState = newProcessState();
 const makeServer =() => createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
-  trackerPath: env["AUTOPILOT_TRACKER"] ?? defaultDiscoveryConfig.trackerPath,
+  trackerPath: data.trackerPath,
   seedsDir: env["AUTOPILOT_REGISTRY_SEEDS"] ?? defaultDiscoveryConfig.seedsDir,
   companiesPath: env["AUTOPILOT_COMPANIES"] ?? defaultDiscoveryConfig.companiesPath,
   collectedPath: env["AUTOPILOT_COLLECTED"] ?? defaultDiscoveryConfig.collectedPath,
@@ -219,19 +223,21 @@ const makeServer =() => createPipelineServer(store, {
   now,
 }, {
   ...defaultTailoringConfig,
-  resumesDir: env["AUTOPILOT_RESUMES"] ?? defaultTailoringConfig.resumesDir,
+  dataDir: data.dataDir,
+  ...(env["AUTOPILOT_CV_SCRIPT"] ? { cvScript: env["AUTOPILOT_CV_SCRIPT"] } : {}),
   profilePath,
   ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
 }, {
   configPath: pipelineConfig,
   limits,
   now,
+  ...(env["AUTOPILOT_BOARD_SESSIONS"] ? { boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] } : {}),
 }, lisa, {
-  answersPath: env["AUTOPILOT_ANSWERS"] ?? defaultAnswersConfig.answersPath,
+  answersPath: data.answersPath,
   profilePath,
 }, {
-  configPath: env["AUTOPILOT_DOCUMENTS_CONFIG"] ?? defaultStagingConfig.configPath,
-  documentsDir: env["AUTOPILOT_DOCUMENTS"] ?? defaultStagingConfig.documentsDir,
+  configPath: data.documentsConfigPath,
+  documentsDir: data.documentsDir,
   stagingDir,
 }, {
   runbooksDir: env["AUTOPILOT_RUNBOOKS"] ?? defaultApplyingConfig.runbooksDir,
@@ -240,7 +246,7 @@ const makeServer =() => createPipelineServer(store, {
 }, {
   vault,
   browser,
-  mail: mailflareUrl && mailflareKey ? new MailflareSource(mailflareUrl, mailflareKey) : null,
+  mail: mail.source,
   mailFrom: mailSenders(env),
 }, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, chat, processState);
 

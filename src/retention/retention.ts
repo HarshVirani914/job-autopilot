@@ -1,12 +1,12 @@
 // Retention (issue #29; spec "Retention", story 79). Step screenshots, agent logs, failed
 // drafts and unselected scraped jobs are deleted when an application finishes and after
 // 15 days at the latest, so personal data does not pile up. Never deleted: the sent CV and
-// cover letter (they live in the Resumes application folder, which this module touches
+// cover letter (they live in the application folder, which this module touches
 // only for a failed draft), the confirmation screenshot of a submission (issue #28 deletes
 // it once its confirmation mail is matched) and the confirmation page.
 //
 // Deletion happens only under four known artefact folders (proof, staging, agent logs, the
-// Resumes applications folder). A path is resolved first and refused when it is not inside
+// applications folder). A path is resolved first and refused when it is not inside
 // its folder, and a link is never followed: it is removed itself, its target is not.
 
 import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync } from "node:fs";
@@ -27,7 +27,7 @@ export interface RetentionConfig {
   stagingDir: string;
   /** Where the agent harness writes its logs and step screenshots. */
   logsDir: string;
-  /** The Resumes repository's applications folder, where drafts live. */
+  /** The user data directory's applications folder, where drafts live. */
   applicationsDir: string;
 }
 
@@ -82,7 +82,7 @@ export function runRetention(store: RunStore, config: RetentionConfig, now: Date
 /**
  * An application finished (its submission was recorded): its step screenshots and
  * staged uploads go now. The confirmation screenshot and page stay, and so do the sent
- * CV and letter in the Resumes application folder.
+ * CV and letter in the application folder.
  */
 export function finishApplication(store: RunStore, config: RetentionConfig, runId: string, jobId: string): Deletion[] {
   const deleted: Deletion[] = [];

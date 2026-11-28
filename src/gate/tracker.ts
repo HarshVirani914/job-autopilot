@@ -1,25 +1,25 @@
-// Writes a queued application to Harsh's tracker through the Resumes tracker script
-// (spec user story 63: the tracker is changed only through that script), called as a
-// black box: `node cv/tracker.mjs add …` and `note …` from the Resumes root.
+// Writes the autopilot's applications to the user's tracker (spec user story 63: the
+// tracker is changed only through src/cv/tracker.ts). Each call returns null when it
+// passed, otherwise what went wrong, and can be repeated.
 
-import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { oneEntry, updateTracker, upsertEntry, TRACKER_STATUSES, type TrackerStatus } from "../cv/tracker.ts";
 
-export interface TrackerScript {
-  /** The Resumes repository, whose cv/tracker.mjs writes applications/tracker.yml. */
-  resumesDir: string;
-  node: string;
-  timeoutMs: number;
+export { TRACKER_STATUSES, type TrackerStatus };
+
+/** Where the tracker lives: its applications/tracker.yml in the user data directory. */
+export interface TrackerLocation {
+  /** The user data directory, whose applications/tracker.yml is written. */
+  dataDir: string;
 }
 
 export interface QueuedApplication {
   company: string;
   role: string;
-  /** Relative to the Resumes root, for example applications/Acme_AIIntern. */
+  /** Relative to the data directory, for example applications/Acme_AIIntern. */
   folder: string;
   url: string | null;
   verdict: string | null;
-  /** Why the job is held for Harsh, or what was sent; saved as the row's note. */
+  /** Why the job is held for the user, or what was sent; saved as the row's note. */
   note: string;
 }
 
@@ -28,64 +28,51 @@ export type AutopilotStatus = "Queued" | "NeedsYou" | "Submitted";
 
 /**
  * Adds (or updates) the application's row as Queued with channel autopilot and saves
- * the note. Returns null when both calls passed, otherwise what went wrong. Both calls
- * can be repeated: add updates the row with the same company and role.
+ * the note. The row with the same company and role is updated.
  */
-export function writeQueued(script: TrackerScript, app: QueuedApplication): string | null {
-  return writeApplication(script, app, "Queued");
+export function writeQueued(tracker: TrackerLocation, app: QueuedApplication): string | null {
+  return writeApplication(tracker, app, "Queued");
 }
 
 /** As writeQueued, with the given status: NeedsYou for a flagged job, Submitted for a sent one. */
-export function writeApplication(script: TrackerScript, app: QueuedApplication, status: AutopilotStatus): string | null {
-  // tracker.mjs reads a value starting with "--" as the next flag, and an empty one as
-  // no value; neither occurs in the fields written here except an empty url or verdict.
-  const add = ["add", "--company", app.company, "--role", app.role, "--folder", app.folder];
-  if (app.url) add.push("--url", app.url);
-  add.push("--status", status);
-  if (app.verdict) add.push("--verdict", app.verdict);
-  add.push("--channel", "autopilot");
-  for (const args of [add, ["note", app.folder, app.note]]) {
-    const r = spawnSync(script.node, [join("cv", "tracker.mjs"), ...args], {
-      cwd: script.resumesDir,
-      encoding: "utf8",
-      timeout: script.timeoutMs,
-    });
-    if (r.error) return `tracker ${args[0]}: ${r.error.message}`;
-    if (r.status !== 0) {
-      const output = (r.stderr || r.stdout || "").trim();
-      return `tracker ${args[0]} exited with ${r.status ?? r.signal}${output ? `: ${output}` : ""}`;
-    }
-  }
-  return null;
+export function writeApplication(tracker: TrackerLocation, app: QueuedApplication, status: AutopilotStatus): string | null {
+  return attempt("add", () =>
+    updateTracker(tracker.dataDir, (entries) =>
+      upsertEntry(entries, {
+        company: app.company,
+        role: app.role,
+        folder: app.folder,
+        status,
+        channel: "autopilot",
+        notes: app.note,
+        ...(app.url ? { source_url: app.url } : {}),
+        ...(app.verdict ? { verdict: app.verdict } : {}),
+      }),
+    ),
+  );
 }
 
 /** The tracker statuses a reply from the employer sets. */
 export type ReplyStatus = "Rejected" | "Interviewing";
 
-/** The statuses `set` writes: a reply from the employer, Harsh skipping a queued job, or a confirmation mail proving a submission. */
+/** The statuses `set` writes: a reply from the employer, the user skipping a queued job, or a confirmation mail proving a submission. */
 export type SetStatus = ReplyStatus | "Skipped" | "Submitted";
 
-/** Every status the tracker script accepts (cv/lib/tracker-io.mjs STATUSES), in its order. */
-export const TRACKER_STATUSES = [
-  "Evaluated", "Skipped", "Drafting", "Queued", "NeedsYou", "Submitted", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn",
-] as const;
-export type TrackerStatus = (typeof TRACKER_STATUSES)[number];
+/** Sets the status of the application in `folder` (a folder name or path). */
+export function setStatus(tracker: TrackerLocation, folder: string, status: SetStatus | TrackerStatus): string | null {
+  return attempt("set", () =>
+    updateTracker(tracker.dataDir, (entries) => {
+      const e = oneEntry(entries, folder);
+      return upsertEntry(entries, { company: e.company, role: e.role, status });
+    }),
+  );
+}
 
-/**
- * Sets an application's status through the tracker script (`set <folder> <Status>`),
- * for a reply from the employer or a skipped job. Returns null when it passed, otherwise what went wrong.
- * Repeating it is harmless.
- */
-export function setStatus(script: TrackerScript, folder: string, status: SetStatus | TrackerStatus): string | null {
-  const r = spawnSync(script.node, [join("cv", "tracker.mjs"), "set", folder, status], {
-    cwd: script.resumesDir,
-    encoding: "utf8",
-    timeout: script.timeoutMs,
-  });
-  if (r.error) return `tracker set: ${r.error.message}`;
-  if (r.status !== 0) {
-    const output = (r.stderr || r.stdout || "").trim();
-    return `tracker set exited with ${r.status ?? r.signal}${output ? `: ${output}` : ""}`;
+function attempt(what: string, write: () => unknown): string | null {
+  try {
+    write();
+    return null;
+  } catch (err) {
+    return `tracker ${what}: ${(err as Error).message}`;
   }
-  return null;
 }

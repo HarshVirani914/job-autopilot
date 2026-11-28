@@ -1,0 +1,89 @@
+# Selection rules for the select command: everything that decides WHAT goes into a CV or
+# letter lives here, so the same job_posting.md always gives the same cv.content.yml.
+
+# --- 1. Angle ---------------------------------------------------------------------
+# Each JD field is lowercased and matched against these keywords (synonyms from
+# config/synonyms.yml applied). Score = sum of hits x weight; the highest wins, ties go
+# to the earlier angle in `order`.
+angle:
+  order: [ai-engineering, full-stack]
+  weights: { title: 3, must_haves: 2, responsibilities: 1, nice_to_haves: 1 }
+  keywords:
+    ai-engineering: [llm, genai, generative ai, rag, agent, agents, langchain, openai api, prompt engineering, nlp, machine learning, python, ki]
+    full-stack: [react, next.js, frontend, backend, full-stack, typescript, javascript, web, sql]
+  force_by_role_type: {}
+
+# --- 2. Per-angle content -----------------------------------------------------------
+# A library item scores +10 if the angle is in its `angles`, +4 per JD must-have it
+# mentions, +2 per responsibility, +1 per nice-to-have, plus a preference bonus.
+# Items below min_score are never picked, except in experience entries, which always
+# show their best `max` bullets.
+min_score: 10
+# JD terms too generic to say anything about a bullet (they still count for the angle).
+generic_terms: [ai, ki, artificial intelligence, künstliche intelligenz, python]
+
+angles:
+  ai-engineering:
+    accent: ai-ml
+    headline: headline-ai-engineering
+    summary: summary-ai-engineering
+    experience:
+      - { ref: northwind_dev, max: 2, prefer: [northwind-forms, northwind-tests] }
+    projects: { max: 2, per_project: 2, prefer: [ticket-triage, price-watch] }
+    thesis: { include: false }
+    research: false
+    certifications: [cloud_basics]
+    awards: ["Hackathon Winner"]
+    letter: { prefer: [letter-northwind, letter-triage] }
+    skills:
+      - { group: "AI & LLM", group_de: "KI & LLM", items: [LangChain, RAG, OpenAI API, Prompt Engineering] }
+      - { group: "Backend", group_de: "Backend", items: [Python, FastAPI, PostgreSQL, REST APIs] }
+      - { group: "Tools", group_de: "Werkzeuge", items: [Docker, GitHub Actions] }
+
+  full-stack:
+    accent: full-stack
+    headline: headline-full-stack
+    summary: summary-full-stack
+    experience:
+      - { ref: northwind_dev, max: 2, prefer: [northwind-tests, northwind-forms] }
+    projects: { max: 2, per_project: 2, prefer: [price-watch, ticket-triage] }
+    thesis: { include: false }
+    research: false
+    certifications: []
+    awards: ["Hackathon Winner"]
+    letter: { prefer: [letter-pricewatch, letter-northwind] }
+    skills:
+      - { group: "Web", group_de: "Web", items: [React, TypeScript, Next.js] }
+      - { group: "Backend", group_de: "Backend", items: [Python, FastAPI, PostgreSQL, REST APIs] }
+
+# Stories that can appear under "Projects" (experience stories come from profile.experience).
+project_pool: [ticket-triage, price-watch]
+
+# --- 3. Layout and sidebar ------------------------------------------------------------
+layout: single                     # single (ATS-safe, default) | sidebar
+show: [skills, languages, certifications, awards]
+
+# --- 4. Letter -------------------------------------------------------------------------
+letter:
+  story_paragraphs: { min: 1, max: 2, max_with_opening: 2 }
+  # One quiet sentence that shows fast learning when the fit check marks a must-have
+  # missing or partial. The first approved id wins; it never names the gap.
+  adaptability: { prefer: [], skip_for_apps: [] }
+  permit: null          # a library permit-* id to add a work-permit sentence
+  permit_fulltime: null
+  closing: closing-a
+  words: { min: 80, max: 400 }
+
+# --- 5. Logistics ------------------------------------------------------------------------
+# Lowercased city names you can commute to. Anything else that is not remote needs a move.
+commute_cities: [nürnberg, nuremberg, fürth, erlangen]
+
+# --- 6. Truth check ----------------------------------------------------------------------
+# Rules about your own facts, on top of the built-in ones (no free text, numbers only from
+# stories and the profile, no analogies that bridge a missing skill, no gap framing).
+truth:
+  # Phrases that must never appear: a regular expression (case-insensitive) and why.
+  banned:
+    - { pattern: 'fully automated', why: "a person still checks the flagged fields" }
+  # "N months" may only say one of these numbers. Leave out to allow any.
+  # months: [6]

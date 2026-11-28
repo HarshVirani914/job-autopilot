@@ -259,7 +259,7 @@ const CHECKS: [string, string][] = [
   ["image tiles", '- iframe [ref=e5]:\n  - generic [ref=f1e1]: Select all images with buses\n  - button "tile 1" [ref=f1e2]'],
 ];
 
-describe("human checks are Harsh's", () => {
+describe("human checks are the user's", () => {
   for (const [kind, tree] of CHECKS) {
     test(`${kind}: not clicked or typed into, not photographed, and the agent is told to flag it`, async (t) => {
       const { call } = await agent(t, PORTAL, `${tree}\n- button "Weiter" [ref=e9]`);
@@ -281,7 +281,7 @@ describe("human checks are Harsh's", () => {
 
   test("the rest of the form can still be filled while a check waits", async (t) => {
     const { call } = await agent(t, PORTAL, '- checkbox "Ich bin kein Roboter" [ref=e2]\n- textbox "Vorname" [ref=e3]');
-    assert.equal((await call("browser_type", { target: "e3", text: "Harsh" })).isError, false);
+    assert.equal((await call("browser_type", { target: "e3", text: "Alex" })).isError, false);
   });
 
   test("a check only the DOM shows still stops a screenshot", async (t) => {

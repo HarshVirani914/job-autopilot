@@ -1,6 +1,6 @@
 // Weighted scoring of the postings that pass the hard filters (spec user stories 16 and
 // 17): must-have coverage, role type, freshness and angle match, each from 0 to 1,
-// weighted by search.yml. The breakdown is kept with the job so Harsh can tune the
+// weighted by search.yml. The breakdown is kept with the job so the user can tune the
 // weights.
 
 import { readFileSync } from "node:fs";
@@ -24,7 +24,7 @@ export interface ScoreBreakdown {
 
 export class ProfileSkillsError extends Error {}
 
-/** Harsh's skills: every entry of the profile's `skills` groups, with a short form ("AWS (S3, …)" -> "aws"). */
+/** the user's skills: every entry of the profile's `skills` groups, with a short form ("AWS (S3, …)" -> "aws"). */
 export function loadSkills(profilePath: string): string[] {
   let doc: unknown;
   try {

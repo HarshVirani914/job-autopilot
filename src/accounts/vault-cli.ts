@@ -1,8 +1,8 @@
-// Harsh's passwords for the vault, from the terminal (scripts/autopilot.sh vault ...):
+// The user's passwords for the vault, from the terminal (scripts/autopilot.sh vault ...):
 //
 //   set-default [--email E]    the fixed password every site without an account yet signs
 //                              up with (E defaults to pipeline.yml accounts.address)
-//   set SITE [--email E]       one site's own password, for an account Harsh made or
+//   set SITE [--email E]       one site's own password, for an account the user made or
 //                              reset by hand; SITE is the portal's host, as get_account
 //                              names it (for example career55.sapsf.eu)
 //   list                       the sites with an account and whether a fixed password is
@@ -15,6 +15,7 @@
 // AUTOPILOT_VAULT (default runs/vault.age), AUTOPILOT_VAULT_KEY (the age identity) and
 // AUTOPILOT_PIPELINE (default pipeline.yml) are read from the environment.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { readFileSync } from "node:fs";
 import { argv, env, exit, stderr, stdout } from "node:process";
 
@@ -36,7 +37,7 @@ function emailArg(args: string[]): string {
     if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) fail("--email needs an email address.");
     return email;
   }
-  return loadPipelineConfig(env["AUTOPILOT_PIPELINE"] ?? "pipeline.yml").accounts.address;
+  return loadPipelineConfig(dataPaths(env).pipelinePath).accounts.address;
 }
 
 function passwordIn(): string {

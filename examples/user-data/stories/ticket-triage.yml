@@ -1,0 +1,26 @@
+id: ticket-triage
+kind: project
+for_whom: "Course project, M.Sc. Computer Science"
+dates: "2026-01 to 2026-03"
+what_i_did: >
+  Built a support-ticket triage agent with LangChain and RAG over a help-centre of 200
+  articles. It drafts an answer with sources or routes the ticket to a person. Wrote the
+  Python pipeline that chunks, embeds and indexes the articles. Trained a small machine
+  learning classifier (scikit-learn) that decides whether the agent answers or routes the
+  ticket, and wrote a Python evaluation script that evaluates the machine learning model
+  and the answers (right source cited, answer correct) on 50 hand-checked tickets.
+parts:
+  - what_i_did: "Retrieval over 200 help-centre articles with PostgreSQL and pgvector."
+    tools: ["LangChain", "RAG", "PostgreSQL"]
+  - what_i_did: "Python pipeline that chunks, embeds and indexes the articles."
+    tools: ["Python", "pgvector"]
+  - what_i_did: "Machine learning classifier (scikit-learn) that decides between answering and routing a ticket."
+    tools: ["Python", "scikit-learn"]
+  - what_i_did: "Python evaluation script that evaluates the machine learning model and the agent's answers on 50 hand-checked tickets."
+    tools: ["Python"]
+numbers:
+  - "200 help-centre articles"
+  - "50 hand-checked tickets"
+facts_i_must_not_claim:
+  - "used in production"
+confirmed: true

@@ -164,14 +164,16 @@ function ExternalLink({ href }: { href: string }) {
 
 // ---- run summary ----
 
-export function SummaryPage() {
-  const [run, setRun] = useState<string | undefined>(undefined)
+/** One night's summary. When `controlled`, the caller picks the night (`run`, or the latest) and the date chips are left out. */
+export function SummaryPage({ run: picked, controlled = false }: { run?: string; controlled?: boolean } = {}) {
+  const [own, setRun] = useState<string | undefined>(undefined)
+  const run = picked ?? own
   const load = useCallback(() => morning.summary(run), [run])
   const { data, error } = useLoad<SummaryView>(load)
   const s = data?.summary ?? null
   return (
     <div className="flex flex-col gap-6">
-      {data && data.runs.length > 1 ? (
+      {!controlled && data && data.runs.length > 1 ? (
         <div className="flex flex-wrap gap-1" role="group" aria-label="Runs">
           {data.runs.slice(0, 7).map((r) => (
             <Button key={r.id} size="sm" variant={s?.run.id === r.id ? "secondary" : "ghost"} onClick={() => setRun(r.id)}>
@@ -185,12 +187,6 @@ export function SummaryPage() {
       {data && !s ? <Nothing icon={ScrollTextIcon} title="No run yet" text="The summary of each night appears here once a run has started." /> : null}
       {s ? (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="Submitted" value={s.submitted.length} />
-            <Stat label="Queued for you" value={s.queued.length} />
-            <Stat label="Needs you" value={s.flagged.length} />
-            <Stat label="Errors" value={s.errors.length} />
-          </div>
           <p className="text-sm text-muted-foreground">
             {s.run.dryRun ? "Dry run" : "Run"} {s.run.status} in phase {s.run.phase}
             {s.run.stopReason ? `: ${s.run.stopReason}` : ""}. Started {when(s.run.startedAt)}, {s.minutes} minutes,{" "}
@@ -242,17 +238,6 @@ export function SummaryPage() {
         </>
       ) : null}
     </div>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <Card size="sm">
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
-      </CardHeader>
-    </Card>
   )
 }
 
@@ -828,7 +813,7 @@ const REPLY_LABELS: Record<string, string> = {
   other: "Other",
 }
 
-/** A tracker row's status, changed through the tracker script when Harsh picks another. */
+/** A tracker row's status, changed through the tracker script when the user picks another. */
 function StatusPicker({ row, statuses, busy, onSet }: { row: Record<string, string>; statuses: string[]; busy: boolean; onSet: (status: string) => void }) {
   const status = row["status"] ?? ""
   const folder = row["folder"] ?? ""

@@ -25,6 +25,7 @@ import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { TrackerError } from "../discovery/tracker.ts";
+import { dataPaths } from "../config/data-dir.ts";
 import { DocumentsError, LANGUAGES } from "../documents/config.ts";
 import { defaultStagingConfig, stageDocuments, type StagingConfig } from "../documents/staging.ts";
 import { defaultAnswersConfig, type AnswersConfig } from "../answers/provenance.ts";
@@ -43,6 +44,7 @@ import { AccountsError, Vault } from "../accounts/vault.ts";
 import { gateJobs, gateReasons } from "../gate/gate.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { buildSummary, renderSummary } from "../review/summary.ts";
+import { stopSignedOutBoards } from "../boards/preflight.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { announceQueued, chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
@@ -59,6 +61,7 @@ import {
   recordFitRows,
   recordJobPosting,
   runCommand,
+  buildApplication,
   type TailoringConfig,
 } from "../tailoring/tailor.ts";
 import { nextJobWait, WAIT_REASONS, type Lisa } from "../lisa/run.ts";
@@ -66,6 +69,7 @@ import { BackgroundDiscovery, registerFlowTools } from "./flow.ts";
 import { JOB_STATES, PHASES, RUN_STATUSES, type JobState } from "./states.ts";
 import { StateError, type Run, type RunStore } from "./store.ts";
 import { holdWhileUpstream, tailoringUpstreamWait } from "./upstream.ts";
+import { noteCallingAgent, registerRunbookTool, SERVER_INSTRUCTIONS } from "./runbook.ts";
 
 const runShape = {
   id: z.string(),
@@ -87,15 +91,16 @@ const statusOutput = {
     z.object({
       id: z.string(),
       state: z.enum(JOB_STATES),
-      updatedAt: z.string(),
+      updatedAt: z.string().optional(),
       reason: z.string().nullable(),
       title: z.string().nullable(),
       company: z.string().nullable(),
-      location: z.string().nullable(),
-      postedAt: z.string().nullable(),
-      firstSeen: z.string().nullable(),
-      lastSeen: z.string().nullable(),
-      change: z.enum(["new", "changed", "unchanged"]).nullable(),
+      // The fields below come only with detail true.
+      location: z.string().nullable().optional(),
+      postedAt: z.string().nullable().optional(),
+      firstSeen: z.string().nullable().optional(),
+      lastSeen: z.string().nullable().optional(),
+      change: z.enum(["new", "changed", "unchanged"]).nullable().optional(),
       score: z.number().nullable(),
       scoreBreakdown: z
         .object({
@@ -111,7 +116,8 @@ const statusOutput = {
             evidence: z.string().nullable(),
           }),
         })
-        .nullable(),
+        .nullable()
+        .optional(),
       sources: z.array(
         z.object({
           id: z.string(),
@@ -121,7 +127,8 @@ const statusOutput = {
           applyUrl: z.string(),
           removed: z.boolean(),
         }),
-      ),
+      )
+        .optional(),
     }),
   ),
 };
@@ -356,12 +363,12 @@ export function createPipelineServer(
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
   // main.ts passes counters kept in the state database; this default keeps them in memory.
-  pacing: PacingOptions = { configPath: "pipeline.yml", limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
+  pacing: PacingOptions = { configPath: dataPaths({}).pipelinePath, limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
   lisa: Lisa | null = null,
   answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
   staging: StagingConfig = defaultStagingConfig,
   applying: ApplyingConfig = defaultApplyingConfig,
-  // main.ts passes the vault, the browser proxy and Mailflare; without them every account tool is refused.
+  // main.ts passes the vault, the browser proxy and the mailbox; without them every account tool is refused.
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
   // Where the agent harness writes its logs and step screenshots; retention deletes them after 15 days.
   logsDir: string = defaultLogsDir,
@@ -371,15 +378,18 @@ export function createPipelineServer(
   // HTTP (#52) main.ts passes one set to the server of every MCP session.
   processState: ProcessState = newProcessState(),
 ): McpServer {
-  const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" });
+  const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
   // Before any tool is registered: outside the run window every tool but a few is refused.
   gateByRunWindow(server, store, pacing);
+  // Outermost: every call, refused ones too, notes which agent harness is at work (any MCP client).
+  noteCallingAgent(server, (name) => store.noteAgent(name));
+  registerRunbookTool(server);
   const { limiters, background } = processState;
   const retention: RetentionConfig = {
     proofDir: applying.proofDir,
     stagingDir: staging.stagingDir,
     logsDir,
-    applicationsDir: join(tailoring.resumesDir, "applications"),
+    applicationsDir: join(tailoring.dataDir, "applications"),
   };
 
   server.registerTool(
@@ -387,7 +397,7 @@ export function createPipelineServer(
     {
       title: "Start run",
       description:
-        "Start a new overnight run in phase warm-up, and send LISA its warm-up request (see get_lisa). With dry_run true the run does everything except the final Submit click. With apply_only true (Harsh asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs Harsh approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
+        "Start a new overnight run in phase warm-up, and send LISA its warm-up request (see get_lisa). With dry_run true the run does everything except the final Submit click. With apply_only true (The user asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs the user approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
       inputSchema: { dry_run: z.boolean().default(false), apply_only: z.boolean().default(false) },
       outputSchema: runOutput,
     },
@@ -400,6 +410,15 @@ export function createPipelineServer(
         } catch (error) {
           console.error(`retention cleanup failed: ${error instanceof Error ? error.name : typeof error}`);
         }
+        // The login preflight's result: a board signed out when last checked stays closed tonight.
+        if (pacing.boardSessions !== undefined) {
+          try {
+            const stopped = stopSignedOutBoards({ sessionsPath: pacing.boardSessions, limits: pacing.limits, config: loadPipelineConfig(pacing.configPath), now: discovery.now() });
+            if (stopped.length > 0) console.error(`login preflight: stopped for the night: ${stopped.join(", ")}`);
+          } catch (error) {
+            console.error(`login preflight failed: ${error instanceof Error ? error.name : typeof error}`);
+          }
+        }
         void lisa?.controller.warmUp();
         return runResult(run);
       }),
@@ -410,12 +429,12 @@ export function createPipelineServer(
     {
       title: "Get status",
       description:
-        "Read the latest run (phase, status, dry-run flag) and the state of each of its jobs. run is null when no run was ever started. jobCounts always counts every state; with states, jobs lists only the jobs in those states (a short read for a loop that polls).",
-      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional() },
+        "Read the latest run (phase, status, dry-run flag) and its jobs. run is null when no run was ever started. jobCounts always counts every state. jobs lists each job's id, state, title, company, score and reason; without states it leaves out the discovered and filtered ones (thousands, counted in jobCounts), with states only the jobs in those states. detail true adds each job's location, dates, score breakdown and sources (long: use it only to inspect a few jobs, with states).",
+      inputSchema: { states: z.array(z.enum(JOB_STATES)).optional(), detail: z.boolean().optional() },
       outputSchema: statusOutput,
       annotations: { readOnlyHint: true },
     },
-    ({ states }) => guarded(() => statusResult(store, states)),
+    ({ states, detail }) => guarded(() => statusResult(store, states, detail ?? false)),
   );
 
   server.registerTool(
@@ -440,7 +459,7 @@ export function createPipelineServer(
     {
       title: "Resume run",
       description:
-        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after the run window or Harsh stopped it), and send LISA a warm-up request. Resuming a running run changes nothing.",
+        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after the run window or the user stopped it), and send LISA a warm-up request. Resuming a running run changes nothing.",
       outputSchema: runOutput,
     },
     () =>
@@ -473,7 +492,7 @@ export function createPipelineServer(
           const left = unfinishedApplying(store, applyingDeps);
           if (left.applying.length > 0) {
             throw new StateError(
-              `Job(s) ${left.applying.join(", ")} are still applying: finish each (ready_to_submit and record_submission) or flag_job it for Harsh with what blocks it, then ask next_application again. Applying is complete only when next_application gives no job and no wait.`,
+              `Job(s) ${left.applying.join(", ")} are still applying: finish each (ready_to_submit and record_submission) or flag_job it for the user with what blocks it, then ask next_application again. Applying is complete only when next_application gives no job and no wait.`,
             );
           }
           if (left.released.length > 0) {
@@ -496,7 +515,7 @@ export function createPipelineServer(
     {
       title: "Run summary",
       description:
-        "Read a run's summary (the latest run by default), as the summary file written at the end of every run has it: submitted jobs with their proof, jobs queued for Harsh with the reasons, flagged jobs, errors, form values that differ from their source, and the tokens and minutes used. text is the Markdown file's content; use it to explain the night to Harsh. Works at any hour.",
+        "Read a run's summary (the latest run by default), as the summary file written at the end of every run has it: submitted jobs with their proof, jobs queued for the user with the reasons, flagged jobs, errors, form values that differ from their source, and the tokens and minutes used. text is the Markdown file's content; use it to explain the night to the user. Works at any hour.",
       inputSchema: { run_id: z.string().min(1).optional() },
       outputSchema: { runId: z.string().nullable(), text: z.string() },
       annotations: { readOnlyHint: true },
@@ -575,7 +594,7 @@ export function createPipelineServer(
     {
       title: "Import registry",
       description:
-        "Read the company registry's lists into it: the vendored seed lists (work-in-germany's config.yml and ats-scrapers' CSVs under registry/seeds) and companies.yml, the companies Harsh adds by hand (source manual). Each board records every list that names it; a board a list no longer names loses that source, and one left with no source is removed. Entries naming no board an adapter can read are counted as rejected. Works with or without a run.",
+        "Read the company registry's lists into it: the vendored seed lists (work-in-germany's config.yml and ats-scrapers' CSVs under registry/seeds) and companies.yml, the companies the user adds by hand (source manual). Each board records every list that names it; a board a list no longer names loses that source, and one left with no source is removed. Entries naming no board an adapter can read are counted as rejected. Works with or without a run.",
       outputSchema: importOutput,
     },
     () => guarded(() => result({ lists: importRegistry(store, discovery), counts: store.registryCounts() })),
@@ -648,7 +667,7 @@ export function createPipelineServer(
     {
       title: "Next job to draft",
       description:
-        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder under the Resumes root (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, run_cv select, check-truth, build and ats-check, propose_provisional where the library lacks a sentence, and finish_draft.",
+        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, build_application (select, check-truth, build and ats-check in one call), propose_provisional where the library lacks a sentence, and finish_draft.",
       inputSchema: { agent },
       outputSchema: nextJobOutput,
     },
@@ -671,7 +690,7 @@ export function createPipelineServer(
     {
       title: "Record job posting",
       description:
-        "Write the job's job_posting.md (apply skill Step 2): the front matter read from the posting, then the posting text verbatim. company, role and url default to the posting's. The intake answers are set by the pipeline, not asked: cv_lang = posting_language, cover_letter = true unless the application form takes no cover letter, send_date = the run's night, start_date from the profile's rule, contact = the contact person named in the posting or null for a generic greeting. Writing it again replaces the file. Returns the front matter as written.",
+        "Write the job's job_posting.md (the rules are the apply skill's job-posting reference): the front matter read from the posting, then the posting text verbatim. company, role and url default to the posting's. The intake answers are set by the pipeline, not asked: cv_lang = posting_language, cover_letter = true unless the application form takes no cover letter, send_date = the run's night, start_date from the profile's rule, contact = the contact person named in the posting or null for a generic greeting. Writing it again replaces the file. Returns the front matter as written.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -717,7 +736,7 @@ export function createPipelineServer(
     {
       title: "Run a cv command",
       description:
-        "Run one Resumes/cv command for the job as a black box: node cv/{command}.mjs applications/{folder} from the Resumes root (check-truth with --json). Returns the exit code, what it printed, every file in the application folder with whether this run wrote it, and for check-truth its report (errors, notes and the provisional items it used, with their critical flag). A non-zero exit is a result, not a tool error: fix the cause (front matter, fit rows, library proposals) and run it again. Needs record_job_posting first.",
+        "Run one CV command (fit, select, check-truth, build or ats-check) on the job's application folder, as its own process (check-truth with --json). Returns the exit code, what it printed, every file in the application folder with whether this run wrote it, and for check-truth its report (errors, notes and the provisional items it used, with their critical flag). A non-zero exit is a result, not a tool error: fix the cause (front matter, fit rows, library proposals) and run it again. Needs record_job_posting first.",
       inputSchema: { agent, job_id: jobId, command: z.enum(CV_COMMANDS) },
       outputSchema: cvOutput,
     },
@@ -726,11 +745,29 @@ export function createPipelineServer(
   );
 
   server.registerTool(
+    "build_application",
+    {
+      title: "Build the application",
+      description:
+        "After record_fit: run select, check-truth, build and ats-check on the job's application folder in that order, each as its own process, stopping at the first that fails. One call instead of four run_cv calls. Returns ok, the failed command (null when all passed), each command's exit code with its output only when it failed, check-truth's report (errors, notes, provisional items) and the files the chain wrote. A failure is a result, not a tool error: fix the cause (propose_provisional for a missing sentence, record_fit, record_job_posting) and call it again. Needs record_job_posting first.",
+      inputSchema: { agent, job_id: jobId },
+      outputSchema: {
+        ok: z.boolean(),
+        failed: z.enum(CV_COMMANDS).nullable(),
+        steps: z.array(z.object({ command: z.enum(CV_COMMANDS), exitCode: z.number().int(), ok: z.boolean(), output: z.string() })),
+        truth: cvResultShape.truth,
+        written: z.array(z.string()),
+      },
+    },
+    async ({ agent, job_id }) => guardedAsync(async () => result({ ...(await buildApplication(store, tailoring, { agent, jobId: job_id })) })),
+  );
+
+  server.registerTool(
     "record_fit",
     {
       title: "Record fit rows",
       description:
-        "Complete fit.md after run_cv fit passed (apply skill Step 3): decide every must-have row fit marked \"needs judgement\" (and any \"partially\" row you can settle) as have, partially or missing, citing the story card field as evidence, and give the verdict (apply, fix-first or skip) with a one-line reason. The pipeline writes the agent sections of fit.md, which fit keeps when run again, and records every must-have's final status; must-haves left missing are listed under missing.",
+        "Complete fit.md after run_cv fit passed (the rules are the apply skill's fit verdict): decide every must-have row fit marked \"needs judgement\" (and any \"partially\" row you can settle) as have, partially or missing, citing the story card field as evidence, and give the verdict (apply, fix-first or skip) with a one-line reason. The pipeline writes the agent sections of fit.md, which fit keeps when run again, and records every must-have's final status; must-haves left missing are listed under missing.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -761,7 +798,7 @@ export function createPipelineServer(
     {
       title: "Propose a provisional item",
       description:
-        "Add a new library sentence for this one application to Resumes/library/provisional.yml (for_app = the job's folder), when the approved library has nothing that says what the posting asks and a story card or the profile backs every fact, number and skill in it (list each in sources). The pipeline classes it: a number or skill no approved item has, a company claim (letter-company or letter-custom lines, or the company's name), a letter opening, German text, or critical true from the agent make it critical, so the job is held for Harsh rather than sent overnight. Run select again afterwards so it can be used, then check-truth.",
+        "Add a new library sentence for this one application to library/provisional.yml (for_app = the job's folder), when the approved library has nothing that says what the posting asks and a story card or the profile backs every fact, number and skill in it (list each in sources). The pipeline classes it: a number or skill no approved item has, a company claim (letter-company or letter-custom lines, or the company's name), a letter opening, German text, or critical true from the agent make it critical, so the job is held for the user rather than sent overnight. Run select again afterwards so it can be used, then check-truth.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -777,7 +814,7 @@ export function createPipelineServer(
           after: z.string().min(1).optional(),
           basis: z.enum(["website", "jd"]).optional(),
         }),
-        critical: z.boolean().default(false).describe("true holds the item for Harsh whatever the pipeline's classes say."),
+        critical: z.boolean().default(false).describe("true holds the item for the user whatever the pipeline's classes say."),
       },
       outputSchema: proposalOutput,
     },
@@ -790,7 +827,7 @@ export function createPipelineServer(
     {
       title: "Finish draft",
       description:
-        "Close the agent's draft of a job. drafted needs the job posting and fit rows recorded and the latest run of every cv command passed, in order: check-truth and build after the last select, ats-check after the last build. failed needs the reason (for example a check that cannot pass without Harsh). The job then moves from drafting to drafted or failed.",
+        "Close the agent's draft of a job. drafted needs the job posting and fit rows recorded and the latest run of every cv command passed, in order: check-truth and build after the last select, ats-check after the last build. failed needs the reason (for example a check that cannot pass without the user). The job then moves from drafting to drafted or failed.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -824,7 +861,7 @@ export function createPipelineServer(
     {
       title: "Gate drafted jobs",
       description:
-        "In phase tailoring or applying, or earlier from phase discovery on (the pipelined run): apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for Harsh to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for Harsh with the reasons, and written to the tracker through the Resumes tracker script as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
+        "In phase tailoring or applying, or earlier from phase discovery on (the pipelined run): apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for the user to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for the user with the reasons, and written to the tracker through the tracker module (src/cv/tracker.ts) as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
       outputSchema: {
         jobs: z.array(
           z.object({
@@ -840,7 +877,7 @@ export function createPipelineServer(
     () =>
       guarded(() => {
         const jobs = gateJobs(store, tailoring);
-        // A live run's queued jobs wait for Harsh's approval: tell him now (#102), not only in the morning.
+        // A live run's queued jobs wait for the user's approval: tell them now (#102), not only in the morning.
         const run = store.latestRun();
         if (run && !run.dryRun) {
           const byId = new Map(store.jobs(run.id).map((j) => [j.id, j]));
@@ -863,13 +900,13 @@ export function createPipelineServer(
       outputSchema: stagingOutput,
     },
     ({ job_id }) =>
-      guardedAsync(async () => result({ ...(await stageDocuments(store, { ...staging, resumesDir: tailoring.resumesDir }, job_id)) })),
+      guardedAsync(async () => result({ ...(await stageDocuments(store, { ...staging, dataDir: tailoring.dataDir }, job_id)) })),
   );
 
   registerAnswerTools(server, store, answers);
   const applyingDeps = {
     applying,
-    staging: { ...staging, resumesDir: tailoring.resumesDir },
+    staging: { ...staging, dataDir: tailoring.dataDir },
     answers,
     tracker: tailoring,
     now: discovery.now,
@@ -885,7 +922,7 @@ export function createPipelineServer(
       }
     },
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
-    // Queued jobs Harsh approved in the morning review go out in the next live run (#25).
+    // Queued jobs the user approved in the morning review go out in the next live run (#25).
     releaseApproved: () => store.releaseApproved(),
     // A portal that lands on its candidate profile after Submit: the employer's
     // confirmation mail is the proof (accountsDeps is set below, before any call).
@@ -918,7 +955,7 @@ export function createPipelineServer(
     {
       title: "Add a cover letter",
       description:
-        "In phase applying, for the job you are applying to: the form wants a cover letter (an upload slot it will not go past, or a letter text field) but the job has none, because tailoring recorded that it takes no cover letter. Builds one from Harsh's library with the same cv commands as tailoring (select, check-truth, build, ats-check), then stages the documents again: upload the staging's cover letter, or type its letter text. ok false means a check failed or the letter needs text Harsh has not approved: flag the job with kind unknown-page and the reasons. Refused when the job already has a cover letter.",
+        "In phase applying, for the job you are applying to: the form wants a cover letter (an upload slot it will not go past, or a letter text field) but the job has none, because tailoring recorded that it takes no cover letter. Builds one from the user's library with the same cv commands as tailoring (select, check-truth, build, ats-check), then stages the documents again: upload the staging's cover letter, or type its letter text. ok false means a check failed or the letter needs text the user has not approved: flag the job with kind unknown-page and the reasons. Refused when the job already has a cover letter.",
       inputSchema: { agent: z.string().min(1), job_id: z.string().min(1) },
     },
     ({ agent, job_id }) =>
@@ -1020,12 +1057,24 @@ function runResult(run: Run): CallToolResult {
   return result({ run });
 }
 
-function statusResult(store: RunStore, states?: readonly JobState[]): CallToolResult {
+/** The states a bare get_status leaves out of its job list: every posting read, counted only. */
+const UNLISTED_STATES: readonly JobState[] = ["discovered", "filtered"];
+
+/**
+ * The run and its jobs. The agent polls this many times a night and every answer stays in
+ * its context, so by default each job is a short line and the thousands of discovered and
+ * filtered postings are only counted; detail gives the whole record.
+ */
+function statusResult(store: RunStore, states?: readonly JobState[], detail = false): CallToolResult {
   const run = store.latestRun() ?? null;
   const jobs = run ? store.jobs(run.id) : [];
   const jobCounts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
   for (const job of jobs) jobCounts[job.state] += 1;
-  return result({ run, jobCounts, jobs: states ? jobs.filter((j) => states.includes(j.state)) : jobs });
+  const listed = jobs.filter((j) => (states ? states.includes(j.state) : !UNLISTED_STATES.includes(j.state)));
+  const shown = detail
+    ? listed
+    : listed.map((j) => ({ id: j.id, state: j.state, title: j.title, company: j.company, score: j.score, reason: j.reason }));
+  return result({ run, jobCounts, jobs: shown });
 }
 
 function result(structuredContent: Record<string, unknown>): CallToolResult {

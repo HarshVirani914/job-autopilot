@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
@@ -21,7 +21,7 @@ import { generateX25519Identity } from "age-encryption";
 import { Vault } from "../src/accounts/vault.ts";
 import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, lockTracker, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
 
@@ -165,15 +165,15 @@ describe("run summary", () => {
     const finished = readFileSync(md, "utf8");
     assert.match(finished, /Status: finished in phase reporting/);
     assert.match(finished, /## Submitted \(1\)/);
-    // The agent reads the same summary to explain the night to Harsh.
+    // The agent reads the same summary to explain the night to the user.
     assert.equal((await kit.ok("get_run_summary"))["text"], finished);
   });
 
   test("is written when the agent stops the run with stop_run", async (t) => {
     const n = await night(t, { queued: 0, jobs: 1 });
-    const run = ((await kit.ok("stop_run", { reason: "Harsh asked to stop" }))["run"]) as { id: string };
+    const run = ((await kit.ok("stop_run", { reason: "The user asked to stop" }))["run"]) as { id: string };
     const text = readFileSync(join(n.summaries, `${run.id}.md`), "utf8");
-    assert.match(text, /Reason: Harsh asked to stop/);
+    assert.match(text, /Reason: The user asked to stop/);
     assert.match(text, /\| released \| 1 \|/);
   });
 });
@@ -239,7 +239,7 @@ describe("queued jobs", () => {
     assert.equal(handed.job?.id, approve.id, JSON.stringify(handed.setAside));
     assert.ok(handed.staging?.documents.some((d) => d.id === "cv"), "its CV is staged");
     assert.equal(await stateOf(skip.id), undefined, "the skipped job is not in the run");
-    // Only the approved job joined the run; the undecided ones wait for Harsh.
+    // Only the approved job joined the run; the undecided ones wait for the user.
     assert.deepEqual([...(await kit.jobs()).keys()], [approve.id]);
 
     const after = new Map((await n.review.json<{ items: Item[] }>("/api/queued")).items.map((i) => [i.id, i]));
@@ -250,9 +250,9 @@ describe("queued jobs", () => {
 });
 
 describe("apply now (#102)", () => {
-  test("an apply-only run hands out only the approved and handed-back jobs, with Harsh's note, and has no rounds", async (t) => {
+  test("an apply-only run hands out only the approved and handed-back jobs, with the user's note, and has no rounds", async (t) => {
     const n = await night(t, { jobs: 4, queued: 1 });
-    // One job needs Harsh; the others are flagged off so the run can finish.
+    // One job needs the user; the others are flagged off so the run can finish.
     const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
     for (let handed = await next(); handed.job; handed = await next()) {
       await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
@@ -260,7 +260,7 @@ describe("apply now (#102)", () => {
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
 
-    // The morning: Harsh answers the flagged job by hand and presses Done with a note,
+    // The morning: The user answers the flagged job by hand and presses Done with a note,
     // after the run finished; and approves the queued job.
     const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "  Licence question answered; upload the CV next.  " });
     assert.equal(done.status, 200, JSON.stringify(done.data));
@@ -287,7 +287,7 @@ describe("apply now (#102)", () => {
       await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
     }
     assert.deepEqual([...handedOut.keys(), ...setAside].sort(), [flagged, queued.id].sort(), "only the approved and handed-back jobs");
-    // Its other jobs are the last run's that still need Harsh, carried over, never handed out.
+    // Its other jobs are the last run's that still need the user, carried over, never handed out.
     const others = [...(await kit.jobs()).values()].filter((j) => j.id !== flagged && j.id !== queued.id);
     assert.ok(others.every((j) => j.state === "needs-you" && !handedOut.has(j.id)), JSON.stringify(others));
     const back = handedOut.get(flagged)?.handoff;
@@ -361,14 +361,14 @@ describe("a resolved job always gets finished (#104)", () => {
     assert.equal(handed.handoff?.note, "Answered it.");
   });
 
-  test("a dry run's job is not carried into a live run, but one Harsh hands back after it is over is", async (t) => {
+  test("a dry run's job is not carried into a live run, but one the user hands back after it is over is", async (t) => {
     const n = await night(t, { jobs: 2, queued: 0, dryRun: true });
     const flagged = await flagNextWithQuestion("Do you hold a driving licence?");
     await flagTheRest();
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
     const before = await n.review.json<{ applyNow: { pending: { handedBack: number } } }>("/api/status");
-    assert.equal(before.applyNow.pending.handedBack, 0, "a flagged dry-run job waits for Harsh, not for a live run");
+    assert.equal(before.applyNow.pending.handedBack, 0, "a flagged dry-run job waits for the user, not for a live run");
 
     const done = await n.review.post(`/api/jobs/${encodeURIComponent(flagged)}/done`, { note: "Answered it." });
     assert.equal(done.status, 200, JSON.stringify(done.data));
@@ -436,7 +436,7 @@ describe("an approval for a job that is already over", () => {
     const [queued] = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;
     assert.ok(queued);
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(queued.id)}/approve`)).status, 200);
-    // Harsh applied to it himself and the employer's mail proved it (HUK, 2026-11-24). No tool
+    // The user applied to it themselves and the employer's mail proved it (HUK, 2026-11-24). No tool
     // submits a queued job, so the store records the proof as classify_replies would.
     const store = new RunStore(kit.h.dbPath);
     store.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });
@@ -450,17 +450,18 @@ describe("an approval for a job that is already over", () => {
   });
 });
 
-describe("skipping a queued job when the tracker script fails", () => {
+describe("skipping a queued job when the tracker write fails", () => {
   test("the API answers with the tracker error and the job stays undecided", async (t) => {
-    const n = await night(t, { jobs: 1, queued: 1, reviewEnv: { FAKE_CV_FAIL: "tracker" } });
+    const n = await night(t, { jobs: 1, queued: 1 });
     await kit.ok("complete_phase", { phase: "applying" });
     await kit.ok("complete_phase", { phase: "reporting" });
+    t.after(lockTracker(n.resumes));
     type Item = { id: string; folder: string | null; decision: string | null };
     const [job] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
     assert.ok(job);
     const res = await n.review.post(`/api/queued/${encodeURIComponent(job.id)}/skip`);
     assert.equal(res.status, 502, JSON.stringify(res.data));
-    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*fake tracker failure/s);
+    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*EACCES/s);
     const [after] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
     assert.equal(after?.decision, null, "an unrecorded Skip can be retried");
     const rows = parse(readFileSync(join(n.resumes, "applications", "tracker.yml"), "utf8")) as { folder: string; status: string }[];
@@ -531,7 +532,7 @@ describe("provisional text", () => {
     writeFileSync(join(resumes, "library", "provisional.yml"), `items:\n${items.map((i) => `  - ${JSON.stringify(i)}`).join("\n")}\n`);
   }
 
-  test("approve (edited) and reject run the Resumes promote command; failures are reported and change nothing", async (t) => {
+  test("approve (edited) moves the item into the library, reject drops it; failures are reported and change nothing", async (t) => {
     const n = await night(t);
     seed(n.resumes, ["tb-alpha", "tb-beta", "tb-gamma"]);
     type Item = { id: string; en: string | null; forApp: string | null };
@@ -546,24 +547,24 @@ describe("provisional text", () => {
     assert.equal(approved.status, 200, JSON.stringify(approved.data));
     assert.match(String(approved.data["output"]), /tb-alpha approved/);
     assert.equal((await n.review.post("/api/provisional/tb-beta", { action: "reject" })).status, 200);
-    const promoted = parse(readFileSync(join(n.resumes, "library", "promoted.yml"), "utf8")) as { id: string; en: string; approved: boolean }[];
-    assert.deepEqual(promoted.map((p) => [p.id, p.en, p.approved]), [["tb-alpha", "Built the alpha data pipeline.", true]]);
+    const bullets = (parse(readFileSync(join(n.resumes, "library", "bullets", "techstaunch.yml"), "utf8")) as { bullets: { id: string; en: string; approved: boolean }[] }).bullets;
+    assert.deepEqual(bullets.filter((b) => b.id.startsWith("tb-")).map((p) => [p.id, p.en, p.approved]), [["tb-alpha", "Built the alpha data pipeline.", true]]);
     assert.deepEqual((await n.review.json<{ items: Item[] }>("/api/provisional")).items.map((i) => i.id), ["tb-gamma"]);
 
     assert.equal((await n.review.post("/api/provisional/tb-alpha", { action: "approve" })).status, 404);
     assert.equal((await n.review.post("/api/provisional/tb-gamma", { action: "maybe" })).status, 400);
-    assert.equal((await n.review.post("/api/provisional/tb-gamma", { action: "approve", en: "--de x" })).status, 400);
+    assert.equal((await n.review.post("/api/provisional/tb-gamma", { action: "approve", en: "  " })).status, 400);
 
-    // The promote command failing: reported, the item stays.
-    const failing = await startReviewUi(t, {
-      AUTOPILOT_STATE_DB: kit.h.dbPath,
-      AUTOPILOT_RESUMES: n.resumes,
-      AUTOPILOT_ANSWERS: n.answers,
-      FAKE_CV_FAIL: "provisional",
-    });
-    const res = await failing.post("/api/provisional/tb-gamma", { action: "approve" });
+    // Promoting failing (provisional.yml cannot be written): reported, the item stays and
+    // the library is left as it was.
+    const provisional = join(n.resumes, "library", "provisional.yml");
+    const library = readFileSync(join(n.resumes, "library", "bullets", "techstaunch.yml"), "utf8");
+    chmodSync(provisional, 0o444);
+    const res = await n.review.post("/api/provisional/tb-gamma", { action: "approve" });
+    chmodSync(provisional, 0o644);
     assert.equal(res.status, 502);
-    assert.match(String(res.data["error"]), /fake provisional failure/);
+    assert.match(String(res.data["error"]), /provisional approve failed: EACCES/);
+    assert.equal(readFileSync(join(n.resumes, "library", "bullets", "techstaunch.yml"), "utf8"), library);
     assert.deepEqual((await n.review.json<{ items: Item[] }>("/api/provisional")).items.map((i) => i.id), ["tb-gamma"]);
 
     const history = await n.review.json<{ provisional: { itemId: string; decision: string; edited: boolean; ok: boolean }[] }>("/api/history");
@@ -586,9 +587,9 @@ describe("vault and local only", () => {
     // Seeded through the vault itself: making an account needs a portal in the agent's browser.
     const vault = new Vault(path, key, () => new Date(NOW));
     await vault.ensure("turck.wd3.myworkdayjobs.com", "jobs@autopilot.test");
-    const harshSet = testPassword();
+    const userSet = testPassword();
     const newPass = testPassword();
-    await vault.set("career55.sapsf.eu", "jobs@autopilot.test", harshSet);
+    await vault.set("career55.sapsf.eu", "jobs@autopilot.test", userSet);
     const n = await night(t, { reviewEnv: { AUTOPILOT_VAULT: path, AUTOPILOT_VAULT_KEY: key } });
 
     const list = await n.review.json<{ sites: { site: string; email: string; confirmed: string | null }[]; fixed: unknown }>("/api/vault/accounts");
@@ -596,24 +597,24 @@ describe("vault and local only", () => {
     assert.ok(list.sites.every((s) => s.email === "jobs@autopilot.test"));
     assert.equal(list.fixed, null);
     const generated = await vault.password("turck.wd3.myworkdayjobs.com");
-    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${generated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|${harshSet}`), "the list carries no password");
+    assert.doesNotMatch(JSON.stringify(list), new RegExp(`${generated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|${userSet}`), "the list carries no password");
 
     const login = await n.review.post("/api/vault/login", { site: "career55.sapsf.eu" });
     assert.equal(login.status, 200, JSON.stringify(login.data));
-    assert.deepEqual(login.data, { site: "career55.sapsf.eu", email: "jobs@autopilot.test", password: harshSet });
+    assert.deepEqual(login.data, { site: "career55.sapsf.eu", email: "jobs@autopilot.test", password: userSet });
     assert.equal((await n.review.post("/api/vault/login", { site: "nowhere.example" })).status, 404);
 
-    // Harsh corrects a login: the account on the portal uses his own address, and he set a new password there.
-    const email = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test" });
-    assert.deepEqual(email.data, { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", passwordChanged: false });
+    // The user corrects a login: the account on the portal uses their own address, and they set a new password there.
+    const email = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "alex@example.test" });
+    assert.deepEqual(email.data, { site: "turck.wd3.myworkdayjobs.com", email: "alex@example.test", passwordChanged: false });
     assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), generated, "an empty password keeps the stored one");
-    const both = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: newPass });
+    const both = await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "alex@example.test", password: newPass });
     assert.equal(both.data["passwordChanged"], true);
-    assert.deepEqual(await vault.entry("turck.wd3.myworkdayjobs.com").then((e) => e?.email), "harsh@example.test");
+    assert.deepEqual(await vault.entry("turck.wd3.myworkdayjobs.com").then((e) => e?.email), "alex@example.test");
     assert.equal(await vault.password("turck.wd3.myworkdayjobs.com"), newPass);
-    assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "harsh@example.test", password: "short" })).status, 400);
+    assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "alex@example.test", password: "short" })).status, 400);
     assert.equal((await n.review.post("/api/vault/update", { site: "turck.wd3.myworkdayjobs.com", email: "not-an-email" })).status, 400);
-    assert.equal((await n.review.post("/api/vault/update", { site: "nowhere.example", email: "harsh@example.test" })).status, 404);
+    assert.equal((await n.review.post("/api/vault/update", { site: "nowhere.example", email: "alex@example.test" })).status, 404);
 
     // A page on another site cannot ask for a password.
     const evil = await fetch(new URL("/api/vault/login", n.review.url), {
@@ -622,7 +623,7 @@ describe("vault and local only", () => {
       body: JSON.stringify({ site: "career55.sapsf.eu" }),
     });
     assert.equal(evil.status, 403);
-    assert.ok(!(await evil.text()).includes(harshSet));
+    assert.ok(!(await evil.text()).includes(userSet));
   });
 
   test("without a vault key the Vault page says how to add one", async (t) => {

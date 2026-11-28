@@ -1,6 +1,6 @@
-// Reads Harsh's application tracker (Resumes/applications/tracker.yml) to skip postings
-// he already applied to (spec user story 13). The tracker is read-only here; it is
-// changed only through the Resumes tracker script.
+// Reads the user's application tracker (applications/tracker.yml in the user data directory) to skip postings
+// they already applied to (spec user story 13). The tracker is read-only here; it is
+// changed only through the tracker module (src/cv/tracker.ts).
 //
 // Every row counts, whatever its status or archive flag: a role that is drafted,
 // applied to, rejected or interviewing is never applied to again.

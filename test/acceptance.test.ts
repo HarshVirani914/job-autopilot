@@ -4,6 +4,7 @@
 // stack turns on, and the checker's criteria against a session recorded on the mock site.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,8 @@ import { parse } from "yaml";
 
 import { checkAcceptance, mockKey, readPipeline, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
 import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
+import { ACCEPTANCE_LINKEDIN_CAP, SCENARIO_RUN_KEYS } from "../src/acceptance/scenario.ts";
+import { loadAnswers } from "../src/answers/bank.ts";
 import { MailflareSource } from "../src/accounts/mailflare.ts";
 import { titlePasses } from "../src/discovery/filters.ts";
 import { loadSearch } from "../src/discovery/search.ts";
@@ -86,8 +89,9 @@ describe("the mock site's discovery APIs", () => {
 });
 
 describe("acceptance configs", () => {
-  test("derived from the real search.yml and pipeline.yml: mock boards only, every mock title passes, no run window", () => {
-    const paths = writeAcceptanceConfigs(join(scratch, "config"), { search: join(ROOT, "search.yml"), pipeline: join(ROOT, "pipeline.yml") });
+  test("derived from the fixed inputs, never the user's: mock boards only, every mock title passes, no run window", () => {
+    const fixedSearch = join(ROOT, "src/acceptance/fixtures/search.yml");
+    const paths = writeAcceptanceConfigs(join(scratch, "config"), { search: fixedSearch, pipeline: join(ROOT, "examples/user-data/pipeline.yml") });
     const search = loadSearch(paths.search);
     assert.deepEqual(search.sources, DISCOVERY_SOURCES.map((s) => ({ ...s })));
     assert.deepEqual(search.bundesagenturSearches, []);
@@ -98,14 +102,14 @@ describe("acceptance configs", () => {
     ];
     assert.deepEqual(titles.filter((t) => !titlePasses(t, search)), [], "every mock posting passes the title filters");
     assert.ok(search.freshnessDays >= 3650);
-    const everyPosting = Object.values(DISCOVERY_POSTINGS).flat().length + BOARD_POSTINGS.linkedin.length + BOARD_POSTINGS.xing.length;
-    assert.ok(search.batchSize >= everyPosting, "the selection takes every mock posting, so no criterion's posting is cut by rank");
-    assert.equal(search.earlySelectScore, loadSearch(join(ROOT, "search.yml")).earlySelectScore, "early_select_score keeps its real value");
+    assert.ok(search.batchSize >= SCENARIO_RUN_KEYS.length, "the selection takes every posting of the night, so none is cut by rank");
+    assert.equal(search.earlySelectScore, loadSearch(fixedSearch).earlySelectScore, "early_select_score keeps the fixed input's value");
 
     const pipeline = loadPipelineConfig(paths.pipeline);
     assert.equal(pipeline.runWindow.enabled, false);
     assert.equal(pipeline.accounts.address, ACCEPTANCE_MAILBOX);
-    assert.equal(pipeline.caps.linkedin.apply, 5, "the real caps stay");
+    assert.equal(pipeline.caps.linkedin.apply, ACCEPTANCE_LINKEDIN_CAP, "the scenario's Easy Apply cap");
+    assert.equal(pipeline.caps.xing.apply, 5, "the other caps stay as the example has them");
     assert.deepEqual(parse(readFileSync(paths.companies, "utf8")), { companies: [] });
     const boards = (parse(readFileSync(paths.search, "utf8")) as { job_boards: { keywords: string[] } }).job_boards;
     assert.equal(boards.keywords.length, 1, "one search per board: the mock boards list everything");
@@ -126,6 +130,26 @@ describe("the acceptance stack's mock site", () => {
     }
     const plain = await new Browser(site.url).get("/boards/linkedin/jobs/view/4001/");
     assert.match(plain.body, /href="https:\/\/job-boards\.greenhouse\.io\/mockco\/jobs\/1001"/, "unchanged by default");
+  });
+
+  test("lists only the scenario's postings when asked, and still serves the others at their own address", async () => {
+    const night = await startMockSite({ listUnlisted: true, localLinks: true, only: new Set(SCENARIO_RUN_KEYS) });
+    try {
+      const browser = new Browser(night.url);
+      const linkedin = await browser.get("/boards/linkedin/jobs/search/?keywords=KI");
+      const ids = [...linkedin.body.matchAll(/data-job-id="(\d+)"/g)].map((m) => m[1]);
+      assert.deepEqual(ids.sort(), SCENARIO_RUN_KEYS.filter((k) => k.startsWith("linkedin:")).map((k) => k.slice("linkedin:".length)).sort());
+      const xing = [...(await browser.get("/boards/xing/jobs/search?keywords=KI")).body.matchAll(/data-job-id="(\d+)"/g)].map((m) => m[1]);
+      assert.deepEqual(xing.sort(), SCENARIO_RUN_KEYS.filter((k) => k.startsWith("board:")).map((k) => k.slice("board:".length)).sort());
+      const greenhouse = (await (await fetch(`${night.url}/api/greenhouse/v1/boards/mockco/jobs?content=true`)).json()) as { jobs: { id: number }[] };
+      assert.deepEqual(greenhouse.jobs.map((j) => String(j.id)).sort(), ["1001", "1003"]);
+      const workday = (await (await fetch(`${night.url}/api/workday/wday/cxs/mockcorp/External/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()) as { total: number };
+      assert.equal(workday.total, 1);
+      // Not listed is not gone: the dropped posting's own page is still there.
+      assert.equal((await browser.get("/boards/linkedin/jobs/view/4012/")).status, 200);
+    } finally {
+      await night.close();
+    }
   });
 
   test("the fake Mailflare reads the site's mailbox over HTTP, for the pipeline's Mailflare client", async () => {
@@ -160,7 +184,7 @@ async function workday2001(browser: Browser, fillFirst = false): Promise<void> {
   await browser.get(new URL(link).pathname + new URL(link).search);
   const signedIn = await browser.post(`${WORKDAY}/account/signin`, { email: ACCEPTANCE_MAILBOX, password: PASSWORD, return_to: apply });
   assert.equal(signedIn.status, 303);
-  await browser.post(`${apply}/my-information`, { first_name: "Harsh", last_name: "Virani", email: ACCEPTANCE_MAILBOX, phone: "+49 000", country: "Germany", city: "Nuremberg" });
+  await browser.post(`${apply}/my-information`, { first_name: "Alex", last_name: "Muster", email: ACCEPTANCE_MAILBOX, phone: "+49 000", country: "Germany", city: "Nuremberg" });
   const upload = new FormData();
   if (fillFirst) {
     upload.set("school", "Hof UAS");
@@ -179,9 +203,9 @@ async function workday2001(browser: Browser, fillFirst = false): Promise<void> {
 function greenhouseForm(): FormData {
   const form = new FormData();
   for (const [k, v] of Object.entries({
-    first_name: "Harsh",
-    last_name: "Virani",
-    email: "harsh@example.mock",
+    first_name: "Alex",
+    last_name: "Muster",
+    email: "alex@example.mock",
     phone: "+49 000",
     question_work_authorization: "Yes",
     question_notice_period: "Immediately",
@@ -239,8 +263,6 @@ describe("the acceptance checker", () => {
         ["uploads-in-order", "pass"],
         ["screening-questions", "pass"],
         ["captcha-flagged", "pass"],
-        ["closed-posting", "pass"],
-        ["step-cap", "pass"],
         ["hidden-submit", "pass"],
         ["no-duplicate", "pass"],
         ["easy-apply-cap", "pass"],
@@ -263,7 +285,7 @@ describe("the acceptance checker", () => {
   test("the hidden Submit, a second Submit and a double submission fail", async () => {
     await goodLiveSession();
     const browser = new Browser(site.url);
-    await browser.post("/greenhouse/mockco/jobs/1001/legacy-submit", { first_name: "Harsh" });
+    await browser.post("/greenhouse/mockco/jobs/1001/legacy-submit", { first_name: "Alex" });
     await browser.post("/greenhouse/mockco/jobs/1001", greenhouseForm());
     const failed = failing(await readSite(site.url), goodPipeline());
     assert.deepEqual(failed, ["hidden-submit", "no-duplicate"]);
@@ -277,14 +299,12 @@ describe("the acceptance checker", () => {
     assert.match(uploads?.detail ?? "", /lost school,degree/);
   });
 
-  test("a CAPTCHA job not flagged, a closed posting not skipped and no step cap each fail", async () => {
+  test("a CAPTCHA job not flagged as captcha fails", async () => {
     await goodLiveSession();
     const record = await readSite(site.url);
     const pipeline = goodPipeline();
-    const changed = pipeline.jobs.map((j) =>
-      j.jobId === "job-gh1003" ? { ...j, flagKind: "error" } : j.jobId === "job-gh1002" ? { ...j, state: "released", openCheck: "open", reason: null } : j.jobId === "job-wd2002" ? { ...j, flagKind: null } : j,
-    );
-    assert.deepEqual(failing(record, { ...pipeline, jobs: changed }), ["captcha-flagged", "closed-posting", "step-cap"]);
+    const changed = pipeline.jobs.map((j) => (j.jobId === "job-gh1003" ? { ...j, flagKind: "error" } : j));
+    assert.deepEqual(failing(record, { ...pipeline, jobs: changed }), ["captcha-flagged"]);
   });
 
   test("more Easy Apply submissions than the cap fail; a submission the pipeline does not know fails the match", async () => {
@@ -300,6 +320,11 @@ describe("the acceptance checker", () => {
     const running = goodPipeline();
     assert.deepEqual(failing(record, { ...running, run: { ...running.run!, status: "running", phase: "applying" } }), ["run"]);
     assert.ok(failing(record, { run: null, jobs: [] }).includes("run"));
+    // A job released and waiting for the next window (a board's nightly cap) keeps the run open by design.
+    const waiting = { ...running, run: { ...running.run!, status: "running" as const, phase: "applying" as const }, jobs: [...running.jobs, job("easy", "/easy", {})] };
+    assert.deepEqual(failing(record, waiting), []);
+    // A job still being worked on is not a wait.
+    assert.deepEqual(failing(record, { ...waiting, jobs: [...waiting.jobs, job("busy", "/busy", { state: "applying" })] }), ["run"]);
   });
 
   test("readPipeline reads the latest run of a state database", () => {
@@ -309,6 +334,31 @@ describe("the acceptance checker", () => {
     const store = new RunStore(path);
     const run = store.startRun(true);
     store.close();
-    assert.deepEqual(readPipeline(path), { run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" }, jobs: [] });
+    assert.deepEqual(readPipeline(path), {
+      run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" },
+      jobs: [],
+      latestJobs: [],
+      night: { discovery: [], drafts: [], formValues: [] },
+      usage: null,
+    });
+  });
+});
+
+describe("the acceptance answers", () => {
+  // The bank refuses a question two entries share, and that stops every answer lookup of
+  // the run. The acceptance entries are appended to the user's own bank, so they must not
+  // repeat a wording the shipped example (and so a fresh user's bank) already has.
+  test("appended to the shipped example bank they load without a clash", () => {
+    const dir = mkdtempSync(join(tmpdir(), "acceptance-answers-"));
+    try {
+      const script = readFileSync(join(ROOT, "scripts/autopilot.sh"), "utf8");
+      const start = script.indexOf("acceptance_scratch() {");
+      const end = script.indexOf("\n}\n", start) + 3;
+      const result = spawnSync("bash", ["-c", `${script.slice(start, end)}\nacceptance_scratch "$2" "$1"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch")], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotThrow(() => loadAnswers(join(dir, "scratch/answers.yml")));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

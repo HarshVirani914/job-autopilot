@@ -2,7 +2,7 @@
 // it to the employer's application form. On the way it may read the employer's own job
 // description, which then replaces the board's text for tailoring. A job without a way to
 // apply the autopilot can use is skipped and the next best job takes its place, so the
-// batch is made of jobs that can be applied to, and Harsh gets flags only for real
+// batch is made of jobs that can be applied to, and the user gets flags only for real
 // blockers (a CAPTCHA, a login, a question without an answer).
 //
 // select_jobs puts the top jobs that need a route in pending; next_route hands them out

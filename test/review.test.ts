@@ -2,11 +2,11 @@
 // agent harness runs it (test/harness.ts), with its browser proxy in front of a fake
 // Playwright MCP that keeps tabs; the review UI runs as its own process on the same
 // state database and is driven over HTTP, the way its web app drives it. The test plays
-// the browser agent (pipeline tools, and browser tools through the proxy) and Harsh
+// the browser agent (pipeline tools, and browser tools through the proxy) and the user
 // (the review UI's API). Checked: the queue shows each flag's reason, screenshot and
 // URL; Resolve takes the live tab over with the your-turn banner, or has the agent refill
-// it first; while Harsh holds a tab no agent browser call reaches the browser and no job
-// is handed out; Done hands the job back to applying from Harsh's page; Stop and
+// it first; while the user holds a tab no agent browser call reaches the browser and no job
+// is handed out; Done hands the job back to applying from the user's page; Stop and
 // `autopilot stop` halt the run; a block outside the run window posts a chat message
 // with the noVNC link; actions from another site are refused. #102: the banner's Continue
 // button and the note reach the agent as handoff.note; Apply now refuses while a run runs,
@@ -253,7 +253,7 @@ describe("needs-you queue", () => {
 });
 
 describe("Resolve and Done", () => {
-  test("Resolve takes the live tab over; agents cannot act while Harsh holds it; Done hands the job back to applying from his page", async (t) => {
+  test("Resolve takes the live tab over; agents cannot act while the user holds it; Done hands the job back to applying from their page", async (t) => {
     const n = await night(t);
     const browser = await agentBrowser(t, n.proxy);
     const tab = fake.current;
@@ -271,18 +271,18 @@ describe("Resolve and Done", () => {
     assert.equal(q.held, n.job.id);
     assert.ok(q.items[0]?.heldSince);
 
-    // Harsh holds the tab: no agent browser call reaches the browser, and no job is handed out.
+    // The user holds the tab: no agent browser call reaches the browser, and no job is handed out.
     const before = fake.calls.length;
     const refusedCall = await browser("browser_navigate", { url: "https://example.test/" });
     assert.equal(refusedCall.isError, true);
-    assert.match(refusedCall.text, /Harsh holds the browser/);
+    assert.match(refusedCall.text, /the user holds the browser/i);
     assert.equal(fake.calls.length, before, "nothing reached the browser");
     assert.equal(fake.tabs[tab]?.url, n.job.applyUrl);
     const waiting = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
     assert.equal(waiting.job, null);
     assert.equal(waiting.wait?.reason, "held");
 
-    // Harsh solves it and moves on to the next page, then presses Done.
+    // The user solves it and moves on to the next page, then presses Done.
     const tabState = fake.tabs[tab];
     assert.ok(tabState);
     tabState.url = `${n.job.applyUrl}?step=2`;
@@ -295,7 +295,7 @@ describe("Resolve and Done", () => {
     assert.equal((await n.review.json<QueueView>("/api/queue")).held, null);
     assert.equal(await stateOf(n.job.id), "released");
 
-    // The agent takes it back first, and continues from Harsh's page.
+    // The agent takes it back first, and continues from the user's page.
     const back = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & {
       handoff: { mode: string; url: string | null } | null;
     };
@@ -341,14 +341,14 @@ describe("Resolve and Done", () => {
     assert.equal(await stateOf(n.job.id), "needs-you");
     assert.ok(fake.tabs[fake.current]?.elements.has(BANNER), "the refilled tab shows the your-turn banner");
     assert.equal((await n.review.json<QueueView>("/api/queue")).held, n.job.id);
-    assert.equal((await browser("browser_snapshot")).isError, true, "the tab is Harsh's now");
+    assert.equal((await browser("browser_snapshot")).isError, true, "the tab is the user's now");
     assert.match(await chatLines(n.chat, /Your turn/), /Your turn: the form for .* is refilled/);
 
     refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: blocking }), /no longer applying/);
   });
 
-  test("a refill Harsh asked for over an hour ago is handed over without holding the browser", async (t) => {
-    // Harsh pressed Resolve in the afternoon and left; the agent got to the refill at night.
+  test("a refill the user asked for over an hour ago is handed over without holding the browser", async (t) => {
+    // The user pressed Resolve in the afternoon and left; the agent got to the refill at night.
     const asked = new Date(Date.parse(NOW) - 2 * 3_600_000).toISOString();
     const n = await night(t, { reviewEnv: { AUTOPILOT_NOW: asked } });
     const browser = await agentBrowser(t, n.proxy);
@@ -380,8 +380,8 @@ describe("Resolve and Done", () => {
     assert.notEqual(next.job.id, n.job.id);
   });
 
-  test("a hold Harsh left for over an hour lapses, so the night goes on", async (t) => {
-    // Harsh took the tab over two hours before the pipeline's clock and never pressed Done.
+  test("a hold the user left for over an hour lapses, so the night goes on", async (t) => {
+    // The user took the tab over two hours before the pipeline's clock and never pressed Done.
     const took = new Date(Date.parse(NOW) - 2 * 3_600_000).toISOString();
     const n = await night(t, { reviewEnv: { AUTOPILOT_NOW: took } });
     const browser = await agentBrowser(t, n.proxy);
@@ -393,7 +393,7 @@ describe("Resolve and Done", () => {
     const next = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
     assert.notEqual(next.wait?.reason, "held");
     assert.ok(next.job, JSON.stringify(next.wait));
-    assert.equal(await stateOf(n.job.id), "needs-you", "the job still waits for Harsh");
+    assert.equal(await stateOf(n.job.id), "needs-you", "the job still waits for the user");
   });
 
   for (const [name, portal, ready] of [
@@ -433,7 +433,7 @@ describe("Resolve and Done", () => {
     });
   }
 
-  test("Done on a portal sign-in flag lets the agent continue with the account tools on Harsh's page", async (t) => {
+  test("Done on a portal sign-in flag lets the agent continue with the account tools on the user's page", async (t) => {
     const n = await night(t);
     const browser = await agentBrowser(t, n.proxy);
     const portal = "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810";
@@ -464,14 +464,14 @@ describe("Resolve and Done", () => {
     assert.equal(fake.calls.length, before, "the board guard kept it from the browser");
     assert.equal((await browser("browser_navigate", { url: "about:blank" })).isError, false);
 
-    // While Harsh holds the tab, the hold refuses everything, board pages included, first.
+    // While the user holds the tab, the hold refuses everything, board pages included, first.
     fake.openTab(n.job.applyUrl);
     assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/resolve`)).data["outcome"], "live-tab");
     const held = fake.calls.length;
     for (const url of [linkedInApply, "https://www.linkedin.com/jobs/view/4002/", n.job.applyUrl]) {
       const res = await browser("browser_navigate", { url });
       assert.equal(res.isError, true);
-      assert.match(res.text, /Harsh holds the browser/);
+      assert.match(res.text, /the user holds the browser/i);
     }
     assert.equal(fake.calls.length, held, "nothing reached the browser while held");
 
@@ -486,7 +486,7 @@ describe("Resolve and Done", () => {
     refused(await kit.h.call("hand_over", { agent: "browser", job_id: n.job.id, url: n.job.applyUrl }), /no refill to hand over/);
   });
 
-  test("Resolve and Done are refused for a job that does not wait for Harsh", async (t) => {
+  test("Resolve and Done are refused for a job that does not wait for the user", async (t) => {
     const n = await night(t);
     const id = encodeURIComponent(n.job.id);
     assert.equal((await n.review.post(`/api/jobs/${id}/resolve`)).status, 409);
@@ -643,7 +643,7 @@ describe("hand back from the tab (#102)", () => {
     assert.equal(fake.tabs.length, count, "no tab was opened");
     assert.equal(fake.tabs[other]?.elements.has(BANNER), false);
 
-    // Harsh closes the job's tab: the check finds no tab for it and leaves the others alone.
+    // The user closes the job's tab: the check finds no tab for it and leaves the others alone.
     fake.tabs.splice(tab, 1);
     fake.current = fake.tabs.length - 1;
     const left = fake.tabs[fake.current];
@@ -704,24 +704,24 @@ describe("when a run ends", () => {
     fake.openTab("about:blank");
     assert.ok(fake.tabs.length >= 3);
 
-    await kit.ok("stop_run", { reason: "Harsh asked to stop" });
+    await kit.ok("stop_run", { reason: "The user asked to stop" });
     await until(() => fake.tabs.length === 1, "the other tabs to close");
     assert.equal(fake.tabs[0], flagged, "the flagged job's tab is left open");
   });
 
-  test("a job Harsh handed back that no agent has finished keeps its tab, so a later run carries on in it", async (t) => {
+  test("a job the user handed back that no agent has finished keeps its tab, so a later run carries on in it", async (t) => {
     const n = await night(t);
     await flag(n, n.job.applyUrl);
     const handedBack = fake.tabs[fake.current];
     assert.equal((await n.review.post(`/api/jobs/${encodeURIComponent(n.job.id)}/done`)).status, 200);
     fake.openTab("about:blank");
 
-    await kit.ok("stop_run", { reason: "Harsh asked to stop" });
+    await kit.ok("stop_run", { reason: "The user asked to stop" });
     await until(() => fake.tabs.length === 1, "the other tab to close");
     assert.equal(fake.tabs[0], handedBack, "the handed-back job's tab is left open");
   });
 
-  test("a job that still needs Harsh goes into the next run of the same kind, and Resolve works on it there", async (t) => {
+  test("a job that still needs the user goes into the next run of the same kind, and Resolve works on it there", async (t) => {
     const n = await night(t, { env: { AUTOPILOT_CLOSE_TABS: "0" } });
     await flag(n, n.job.applyUrl);
     await clearTheRest(n);
@@ -759,7 +759,7 @@ describe("when a run ends", () => {
 });
 
 describe("apply now (#102)", () => {
-  test("is refused while the run is running or Harsh holds a tab; with the run stopped it starts Hermes once to resume it", async (t) => {
+  test("is refused while the run is running or the user holds a tab; with the run stopped it starts Hermes once to resume it", async (t) => {
     // A stand-in for the hermes CLI records its arguments, one per line, and keeps running a while.
     const bin = tempDir(t, "autopilot-hermes-bin-");
     const argv = join(bin, "argv.txt");
@@ -815,10 +815,10 @@ describe("Mac notifications (#102)", () => {
     assert.equal(arg("-group"), `job-autopilot-${n.job.id}`);
     assert.match(arg("-message") ?? "", /captcha: hCaptcha on the form/);
 
-    await kit.ok("stop_run", { reason: "Harsh asked to stop" });
+    await kit.ok("stop_run", { reason: "The user asked to stop" });
     await until(() => readFileSync(calls, "utf8").includes("Run stopped"), "the run-end notification");
     const last = (readFileSync(calls, "utf8").split("---\n").filter(Boolean).at(-1) ?? "").trimEnd().split("\n");
-    assert.equal(last[last.indexOf("-subtitle") + 1], "Run stopped: Harsh asked to stop.");
+    assert.equal(last[last.indexOf("-subtitle") + 1], "Run stopped: The user asked to stop.");
     assert.match(last[last.indexOf("-message") + 1] ?? "", /0 submitted, 1 need you, 0 wait for approval\./);
     assert.equal(last[last.indexOf("-open") + 1], "http://127.0.0.1:6090/");
   });

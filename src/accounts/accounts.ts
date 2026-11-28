@@ -11,7 +11,7 @@ import { fromSender, type Runbook } from "../applying/runbook.ts";
 import type { PipelineConfig } from "../pacing/config.ts";
 import type { Application, RunStore } from "../pipeline/store.ts";
 import type { BrowserProxy } from "./browser-proxy.ts";
-import type { MailSource } from "./mailflare.ts";
+import { NO_MAILBOX, type MailSource } from "./mail.ts";
 import { AccountsError, type Vault } from "./vault.ts";
 
 /** How far back get_verification reads mail: a verification mail comes within minutes. */
@@ -36,7 +36,7 @@ export interface Account {
   /** Whether the vault has an entry for the site (the account was created). */
   exists: boolean;
   created: string | null;
-  /** Whether the site has taken the password: a confirmed sign-up or sign-in, or Harsh set it. */
+  /** Whether the site has taken the password: a confirmed sign-up or sign-in, or the user set it. */
   confirmed: boolean;
   reserve: boolean;
   /** Whether a reserve address is configured and not yet used for this site. */
@@ -79,6 +79,7 @@ async function typePassword(store: RunStore, deps: AccountsDeps, agent: string, 
     throw new AccountsError("The focused element is not a password field; click into the password field first.");
   }
   const { address } = deps.config().accounts;
+  if (!address) throw new AccountsError("No account address is set (accounts.address in pipeline.yml of the user data directory); flag the job with kind login.");
   const { entry, created } = newPassword ? await deps.vault.newPassword(site, address) : await deps.vault.ensure(site, address);
   const password = await deps.vault.password(site);
   if (page.length) {
@@ -127,7 +128,7 @@ export async function accountOutcome(store: RunStore, deps: AccountsDeps, agent:
   if (entry.resetting) {
     return {
       ...(await describe(deps, site)),
-      next: `The site rejected the password after a reset too: flag the job with kind login. Harsh sets the password with scripts/autopilot.sh vault set ${site}.`,
+      next: `The site rejected the password after a reset too: flag the job with kind login. The user sets the password with scripts/autopilot.sh vault set ${site}.`,
     };
   }
   if (!entry.confirmed) {
@@ -197,7 +198,7 @@ export async function getVerification(store: RunStore, deps: AccountsDeps, agent
   const senders = named.length > 0 ? named : [`@${registrableDomain(site)}`];
   const entry = await deps.vault.entry(site);
   if (!entry) throw new AccountsError(`There is no account for ${site} yet; create it with fill_password first.`);
-  if (!deps.mail) throw new AccountsError("Mailflare is not configured (MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY).");
+  if (!deps.mail) throw new AccountsError(NO_MAILBOX);
   const mails = await deps.mail.find({ to: entry.email, since: from, until: now, from: (address) => fromSender(senders, address) });
   return {
     site,

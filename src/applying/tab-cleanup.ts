@@ -1,7 +1,7 @@
 // Closing the tabs nobody needs once a run ends, so a night of applications does not leave
 // a Chrome full of finished forms behind. A tab stays open while it shows a job that still
-// needs Harsh (he may take it over from the review UI), one being applied to (a stopped
-// run resumes there), or one Harsh handed back that no agent has finished yet (the next
+// needs the user (they may take it over from the review UI), one being applied to (a stopped
+// run resumes there), or one the user handed back that no agent has finished yet (the next
 // run, or Apply now, carries on in that tab).
 
 import type { Application, RunStore } from "../pipeline/store.ts";

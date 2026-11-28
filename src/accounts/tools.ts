@@ -31,7 +31,7 @@ export function registerAccountTools(server: McpServer, store: RunStore, deps: A
     {
       title: "Account for this site",
       description:
-        "For the job you are applying to, read the candidate account for the site open in the browser (the page's host; it must be the job's own site). email is the address to sign in or sign up with: the dedicated Mailflare address, never Harsh's own. exists false means no account was created here yet: create one with this email and fill_password. exists true but the sign-in says there is no such account (a portal host shared by several employers, such as career55.sapsf.eu): register with the same email and fill_password; it is the same password. confirmed false means the site has not taken the password yet. After every sign-up or sign-in, tell the pipeline what the site said with account_outcome. The password is never shown; fill_password types it.",
+        "For the job you are applying to, read the candidate account for the site open in the browser (the page's host; it must be the job's own site). email is the address to sign in or sign up with: the account address, never the user's own. exists false means no account was created here yet: create one with this email and fill_password. exists true but the sign-in says there is no such account (a portal host shared by several employers, such as career55.sapsf.eu): register with the same email and fill_password; it is the same password. confirmed false means the site has not taken the password yet. After every sign-up or sign-in, tell the pipeline what the site said with account_outcome. The password is never shown; fill_password types it.",
       inputSchema: { agent, job_id: jobId },
       outputSchema: accountShape,
       annotations: { readOnlyHint: true },
@@ -44,7 +44,7 @@ export function registerAccountTools(server: McpServer, store: RunStore, deps: A
     {
       title: "Type the site's password",
       description:
-        "Click into the password field first, then call this: it empties the focused field of the page open in the browser and types the site's password from the vault into it. On the first call for a site it takes Harsh's fixed password (or a new 16-character one when he set none) and stores it for the site with the account email (created true): use that email in the sign-up form. Call it again for a confirm-password field and for every later sign-in. On a site's password-reset form (reached through its forgot-password mail), pass new_password true for the new password and again for its confirmation: the first call makes the site's new password (created true). The password is never returned and is shown as <secret> in browser snapshots. Refused unless the focused element is a password field on the job's own site.",
+        "Click into the password field first, then call this: it empties the focused field of the page open in the browser and types the site's password from the vault into it. On the first call for a site it takes the user's fixed password (or a new 16-character one when they set none) and stores it for the site with the account email (created true): use that email in the sign-up form. Call it again for a confirm-password field and for every later sign-in. On a site's password-reset form (reached through its forgot-password mail), pass new_password true for the new password and again for its confirmation: the first call makes the site's new password (created true). The password is never returned and is shown as <secret> in browser snapshots. Refused unless the focused element is a password field on the job's own site.",
       inputSchema: {
         agent,
         job_id: jobId,
@@ -72,7 +72,7 @@ export function registerAccountTools(server: McpServer, store: RunStore, deps: A
     {
       title: "Use the reserve address",
       description:
-        "Only when the site refuses the account address (blocked, or taken by an account you cannot use): move this site's account to the reserve Mailflare address with a new password, then sign up again with the email returned and fill_password. Refused when no reserve address is configured or the site already uses it: then flag the job with kind login.",
+        "Only when the site refuses the account address (blocked, or taken by an account you cannot use): move this site's account to the reserve address with a new password, then sign up again with the email returned and fill_password. Refused when no reserve address is configured or the site already uses it: then flag the job with kind login.",
       inputSchema: { agent, job_id: jobId },
       outputSchema: accountShape,
     },

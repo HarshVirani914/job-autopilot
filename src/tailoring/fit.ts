@@ -75,7 +75,7 @@ export function recordFit(
     "",
     ...(judged.length > 0 ? judged : ["- none"]),
     "",
-    "## Final verdict (agent, then Harsh)",
+    "## Final verdict (agent, then the user)",
     "",
     `- Verdict: ${input.verdict}`,
     `- Reason (one line): ${input.reason}`,

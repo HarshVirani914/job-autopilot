@@ -5,11 +5,11 @@ documents:
   - id: cv
     from: application
     file: cv.pdf
-    name: { en: Harsh_Virani_CV.pdf, de: Harsh_Virani_Lebenslauf.pdf }
+    name: { en: Alex_Muster_CV.pdf, de: Alex_Muster_Lebenslauf.pdf }
   - id: cover-letter
     from: application
     file: cover-letter.pdf
-    name: { en: Harsh_Virani_Cover_Letter.pdf, de: Harsh_Virani_Anschreiben.pdf }
+    name: { en: Alex_Muster_Cover_Letter.pdf, de: Alex_Muster_Anschreiben.pdf }
     when: { cover_letter: true }
   - id: transcript
     file: { en: transcript_en.pdf, de: transcript_de.pdf }
@@ -26,5 +26,5 @@ documents:
     name: TechStaunch_Experience_Letter.pdf
 
 anlagen:
-  name: { en: Harsh_Virani_Attachments.pdf, de: Harsh_Virani_Anlagen.pdf }
+  name: { en: Alex_Muster_Attachments.pdf, de: Alex_Muster_Anlagen.pdf }
   order: [cover-letter, cv, techstaunch-letter, deans-list, transcript, enrollment]

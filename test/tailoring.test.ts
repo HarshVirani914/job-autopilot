@@ -79,7 +79,7 @@ function frontMatter(overrides: Record<string, unknown> = {}): Record<string, un
     must_haves: ["Python experience", "Works well in a team", "Kubernetes in production"],
     nice_to_haves: ["PyTorch"],
     responsibilities: ["Build ML pipelines"],
-    screener: { who: "Tech lead", worries: ["Can he ship Python on day one?"] },
+    screener: { who: "Tech lead", worries: ["Can they ship Python on day one?"] },
     contact: null,
     ...overrides,
   };
@@ -350,6 +350,48 @@ describe("run_cv", () => {
   });
 });
 
+describe("build_application", () => {
+  test("runs select, check-truth, build and ats-check in one call, with output only on failure", async (t) => {
+    await tailoring(t);
+    const job = await mustNextJob("agent-1");
+    refused(await kit.h.call("build_application", { agent: "agent-1", job_id: job.id }), /record_job_posting/);
+    await recordPosting("agent-1", job.id);
+    await cv("agent-1", job.id, "fit");
+
+    const res = await kit.ok("build_application", { agent: "agent-1", job_id: job.id });
+    assert.equal(res["ok"], true);
+    assert.equal(res["failed"], null);
+    const steps = res["steps"] as { command: string; ok: boolean; output: string }[];
+    assert.deepEqual(steps.map((s) => [s.command, s.ok, s.output]), [
+      ["select", true, ""],
+      ["check-truth", true, ""],
+      ["build", true, ""],
+      ["ats-check", true, ""],
+    ]);
+    assert.deepEqual(res["truth"], { ok: true, errors: [], notes: [], provisional: [] });
+    for (const file of ["cv.content.yml", "cv.pdf", "cover-letter.pdf"]) {
+      assert.ok((res["written"] as string[]).includes(`${job.folder}/${file}`), file);
+    }
+  });
+
+  test("stops at the first failing command and returns its output and check-truth's errors", async (t) => {
+    await tailoring(t, { env: { FAKE_CV_FAIL: "check-truth,build" } });
+    const job = await mustNextJob("agent-1");
+    await recordPosting("agent-1", job.id);
+
+    const res = await kit.ok("build_application", { agent: "agent-1", job_id: job.id });
+    assert.equal(res["ok"], false);
+    assert.equal(res["failed"], "check-truth");
+    const steps = res["steps"] as { command: string; ok: boolean; output: string }[];
+    assert.deepEqual(steps.map((s) => [s.command, s.ok]), [
+      ["select", true],
+      ["check-truth", false],
+    ]);
+    assert.notEqual(steps[1]?.output, "");
+    assert.deepEqual((res["truth"] as { errors: string[] }).errors, ['cv.content.yml: number "99" not found in stories/ or the profile']);
+  });
+});
+
 describe("record_fit", () => {
   test("needs a passing fit run and a judgement for every needs-judgement row", async (t) => {
     await tailoring(t);
@@ -523,7 +565,7 @@ describe("finish_draft", () => {
   });
 
   test("a posting that does not state its work mode drafts like any other (#81)", async (t) => {
-    // Harsh is suitable for any work mode: work_mode unknown neither fails nor flags a job.
+    // The user is suitable for any work mode: work_mode unknown neither fails nor flags a job.
     await tailoring(t);
     const job = await mustNextJob("agent-1");
     await draftFully("agent-1", job.id, { work_mode: "unknown" });

@@ -1,0 +1,14 @@
+{% for job in experience %}
+<div class="entry">
+  <div class="entry-head">
+    <span class="entry-title">{{ job.title }}</span>
+    <span class="date-stamp">{{ job.start_date | date }} – {{ job.end_date | present }}</span>
+  </div>
+  <div class="entry-org">{{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}</div>
+  {% if job.bullets.length %}
+  <ul>
+    {% for b in job.bullets %}<li>{{ b | mdBold }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endfor %}

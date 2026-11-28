@@ -1,6 +1,6 @@
 // The Hermes chat message for a block outside the run window (issue #24, spec story 58):
-// when a job needs Harsh while he is awake, he gets a message saying where the browser is,
-// with the link to the review page, so he can solve it right away.
+// when a job needs the user while they are awake, they get a message saying where the browser is,
+// with the link to the review page, so they can solve it right away.
 //
 // The message goes through a ChatNotifier. Hermes 0.23.1 has one supported way for a
 // process to post a message: `hermes send --to <platform[:chat]>`, which delivers to a
@@ -13,7 +13,7 @@
 // server's log. AUTOPILOT_CHAT_COMMAND (a shell command that gets the message on stdin)
 // takes precedence: the tests' fake, and a hook for anything else.
 //
-// Besides a job that needs Harsh, the pipeline announces the jobs the gate queues for his
+// Besides a job that needs the user, the pipeline announces the jobs the gate queues for their
 // approval and the end of a run (#102), all only while the run window is not open.
 
 import { spawn } from "node:child_process";
@@ -26,7 +26,7 @@ import { windowAt } from "../pacing/window.ts";
 export interface Notice {
   /** The headline, for example the job's company and title. */
   title: string;
-  /** One line under it: the reason, or what Harsh can do. */
+  /** One line under it: the reason, or what the user can do. */
   message: string;
   /** The job the click opens in the review UI; null opens the review UI itself. */
   jobId: string | null;
@@ -153,13 +153,13 @@ export function needsYouMessage(event: NeedsYouEvent, links: ChatLinks): string 
   return `${lines.join("\n")}\n`;
 }
 
-/** Whether the run window is open now, when Harsh is asleep and nothing is announced. An unreadable config counts as closed. */
+/** Whether the run window is open now, when the user is asleep and nothing is announced. An unreadable config counts as closed. */
 export function windowOpen(configPath: string, now: () => Date): boolean {
   try {
     const window = windowAt(loadPipelineConfig(configPath), now());
     return window.enabled && window.open;
   } catch {
-    // An unreadable config: tell Harsh rather than stay quiet.
+    // An unreadable config: tell the user rather than stay quiet.
     return false;
   }
 }
@@ -169,7 +169,7 @@ const jobName = (j: { jobId: string; company: string | null; title: string | nul
 
 /**
  * The needsYou hook of the applying tools: posts the message when the run window is not
- * open (closed, or turned off), that is when Harsh is likely awake. Inside the open
+ * open (closed, or turned off), that is when the user is likely awake. Inside the open
  * window the job waits for the morning review.
  */
 export function chatOutsideWindow(
@@ -192,7 +192,7 @@ export interface QueuedJob {
   reason: string;
 }
 
-/** The gate queued `jobs` for Harsh's approval (#102): one message for the batch. */
+/** The gate queued `jobs` for the user's approval (#102): one message for the batch. */
 export function announceQueued(notifier: ChatNotifier, links: ChatLinks, configPath: string, now: () => Date, jobs: QueuedJob[]): void {
   if (jobs.length === 0 || windowOpen(configPath, now)) return;
   const lines = [

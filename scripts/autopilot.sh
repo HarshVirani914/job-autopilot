@@ -23,6 +23,12 @@
 #   scripts/autopilot.sh run live|dry
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
 #       to runs/services/hermes.log. Or start it from Hermes.app in the job-autopilot profile.
+#   scripts/autopilot.sh nightly live|dry
+#       `up` when the stack is not running, then `run`: what the daily schedule starts.
+#   scripts/autopilot.sh schedule HH:MM live|dry | off | status
+#       Start a night by itself every day at HH:MM (a launchd job, dev.job-autopilot.nightly,
+#       running `nightly`). The Mac must be awake then; a run missed while it slept starts
+#       when it wakes. off removes the job; status prints it.
 #   scripts/autopilot.sh stop      Stop the run now, as the review UI's Stop button does:
 #       every agent tool and browser call is refused until the run is resumed.
 #   scripts/autopilot.sh vault     Print the vault's accounts (site, email, password),
@@ -40,51 +46,103 @@
 #       Hermes. Nothing of ours runs while it is down. The services then listen 10000
 #       ports higher, behind launchd. `down` stops them until the next connection;
 #       uninstall removes the launchd jobs.
-#   scripts/autopilot.sh acceptance [--live]
+#   scripts/autopilot.sh acceptance [--live] [--yes] [--agent hermes|claude|codex|antigravity|opencode] [--model M] [--effort E]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
-#       Resumes folders under runs/acceptance. Starts the run through Hermes on real LISA
+#       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
 #       (dry unless --live; live submits to the mock site only), waits for it, then runs
-#       acceptance-check. Review on 6091.
-#   scripts/autopilot.sh acceptance-check
+#       acceptance-check; it states the time and cost first and asks to continue on a terminal
+#       (--yes skips the question); a live run then goes on with the user's morning (acceptance-morning)
+#       and checks again. Review on 6091. --agent starts the run in that agent instead of Hermes,
+#       with the dashboard's own launch code (src/acceptance/launch.ts); Antigravity and OpenCode
+#       are started by you in the agent itself (the launcher waits and then checks). --model and
+#       --effort apply to Claude Code and Codex; the same choice runs the morning's apply-only run.
+#   scripts/autopilot.sh acceptance verify <result.json>
+#       Maintainers: adds a passed full live run's result (runs/acceptance-results/) to verified.json.
+#   scripts/autopilot.sh acceptance-check [--stage morning]
 #       Prints pass or fail per acceptance criterion from the mock site's records and the
 #       acceptance state; exits 1 when one fails.
+#   scripts/autopilot.sh acceptance-morning
+#       The user's morning through the review UI's API: reads the review, solves the fake
+#       CAPTCHA, answers the one unknown question, hands both jobs back, and waits until the
+#       same agent (started by the review UI) has finished them.
 #   scripts/autopilot.sh acceptance-down   Stop the acceptance processes.
 #
-# Settings: AUTOPILOT_RESUMES_DIR (default: the Resumes repository next to this one),
-# AUTOPILOT_APPLY_SKILL (the Resumes apply skill's folder, default .claude/skills/apply in it),
-# HERMES_HOME (default ~/.hermes).
+# Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
+# AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
+# HERMES_HOME (default ~/.hermes), the mailbox (AUTOPILOT_IMAP_HOST, AUTOPILOT_IMAP_PORT and
+# AUTOPILOT_IMAP_USER, or MAILFLARE_MCP_URL; AUTOPILOT_MAIL chooses, see docs/setup/mail.md)
+# and the AUTOPILOT_LISA_* endpoint; any of them can also be set in autopilot.env (below).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+
+# autopilot.env in this repository (gitignored; see examples/autopilot.env): KEY=VALUE
+# lines for settings such as AUTOPILOT_DATA and MAILFLARE_MCP_URL, so a start by launchd
+# (on-demand) gets them too. A variable already set in the environment wins.
+if [ -f "$root/autopilot.env" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in '' | '#'*) continue ;; esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    if ! [[ "$line" == *=* && "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+      echo "autopilot: autopilot.env: not a KEY=VALUE line: $key" >&2
+      exit 1
+    fi
+    case "$value" in "~/"*) value="$HOME/${value#"~/"}" ;; esac
+    [ -z "${!key:-}" ] && export "$key=$value"
+  done <"$root/autopilot.env"
+fi
+
 runs="$root/runs"
 services="$runs/services"
-resumes="${AUTOPILOT_RESUMES_DIR:-$root/../Resumes}"
-[ -d "$resumes" ] && resumes="$(cd "$resumes" && pwd -P)"
+data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
+[ -d "$data" ] && data="$(cd "$data" && pwd -P)"
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
-apply_skill="${AUTOPILOT_APPLY_SKILL:-$resumes/.claude/skills/apply}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
 LISA_API="${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}"
 LISA_MODELS="${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}"
 LISA_VISION_MODELS="${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}"
-MAILFLARE_URL="${MAILFLARE_MCP_URL:-https://mailflare.harshvirani-91.workers.dev/mcp}"
+# The Mailflare MCP server that reads the account mailbox, when the mailbox is not IMAP.
+MAILFLARE_URL="${MAILFLARE_MCP_URL:-}"
+
+# Which mailbox the pipeline reads (src/accounts/mail.ts): AUTOPILOT_MAIL, else IMAP when
+# its host is set, else Mailflare when its URL is set, else none (no portal accounts).
+mail_provider() {
+  case "${AUTOPILOT_MAIL:-}" in
+    imap | mailflare | none) echo "$AUTOPILOT_MAIL" ;;
+    "")
+      if [ -n "${AUTOPILOT_IMAP_HOST:-}" ]; then echo imap
+      elif [ -n "$MAILFLARE_URL" ]; then echo mailflare
+      else echo none; fi ;;
+    *) die "AUTOPILOT_MAIL must be imap, mailflare or none, not $AUTOPILOT_MAIL" ;;
+  esac
+}
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,52p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,69p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
 SECRETS=(
   "job-autopilot.lisa:AUTOPILOT_LISA_KEY"
   "job-autopilot.mailflare:MAILFLARE_MCP_KEY"
+  "job-autopilot.imap:AUTOPILOT_IMAP_PASSWORD"
   "job-autopilot.vault:AUTOPILOT_VAULT_KEY"
 )
 
-# Arguments: Keychain services not to read (the acceptance run has no use for Mailflare's).
+# Arguments: Keychain services not to read (the acceptance run has no use for the mailbox's).
+# Of the two mail secrets only the configured mailbox's is read.
 read_secrets() {
-  local entry service var value missing=() skip=" $* "
+  local entry service var value missing=() skip=" $* " provider
+  provider="$(mail_provider)" || exit 1
+  case "$provider" in
+    imap) skip+="job-autopilot.mailflare " ;;
+    mailflare) skip+="job-autopilot.imap " ;;
+    none) skip+="job-autopilot.mailflare job-autopilot.imap " ;;
+  esac
   for entry in "${SECRETS[@]}"; do
     service="${entry%%:*}"; var="${entry#*:}"
     case "$skip" in *" $service "*) continue ;; esac
@@ -98,7 +156,13 @@ read_secrets() {
   # Not a Keychain secret: a fresh random token for every `up`, so nothing real is reused.
   # With the on-demand start the token is kept in a file (0600) instead: Hermes.app reads
   # the profile when a chat opens, before the stack it starts is up.
-  if [ -n "$prefix" ] || ! on_demand_installed; then
+  if [ -n "$prefix" ]; then
+    # The acceptance stack (#110) listens on 127.0.0.1 only and holds no real data, so its
+    # token is a constant. Hermes keeps one gateway daemon per home that outlives a run and
+    # keeps the token of the pipeline it first met: a fresh token per run left the next run's
+    # agent refused ("a valid token is required").
+    AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN"
+  elif ! on_demand_installed; then
     AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
   else
     AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file" 2>/dev/null || true)"
@@ -106,7 +170,7 @@ read_secrets() {
   [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
-    echo "  Store them with scripts/keychain-setup.sh (lisa, mailflare, vault)." >&2
+    echo "  Store them with scripts/keychain-setup.sh (lisa, vault, and imap or mailflare)." >&2
     exit 1
   fi
 }
@@ -135,16 +199,15 @@ check_tools() {
     || echo "Notifications open nothing when clicked without terminal-notifier: brew install terminal-notifier" >&2
 }
 
-# What tailoring reads and writes in the Resumes repository, and the apply skill.
-check_resumes() {
-  [ -d "$resumes" ] || die "Resumes repository not found at $resumes (set AUTOPILOT_RESUMES_DIR)"
+# What tailoring reads and writes in the user data directory.
+check_data() {
+  [ -d "$data" ] || die "user data directory not found at $data (copy examples/user-data there, or set AUTOPILOT_DATA)"
   local dir
-  for dir in profile stories library config cv applications; do
-    [ -d "$resumes/$dir" ] || die "missing $resumes/$dir"
+  for dir in profile stories library config applications; do
+    [ -d "$data/$dir" ] || die "missing $data/$dir"
   done
-  [ -f "$resumes/library/provisional.yml" ] || die "missing $resumes/library/provisional.yml (it must be a file)"
-  [ -f "$apply_skill/SKILL.md" ] || die "no apply skill at $apply_skill (set AUTOPILOT_APPLY_SKILL to the folder holding its SKILL.md)"
-  [ -d "$root/documents" ] || { mkdir -p "$root/documents"; echo "Created an empty documents/ folder; put the curated upload copies there."; }
+  [ -f "$data/library/provisional.yml" ] || die "missing $data/library/provisional.yml (it must be a file)"
+  [ -d "$data/documents" ] || { mkdir -p "$data/documents"; echo "Created an empty $data/documents/ folder; put the curated upload copies there."; }
 }
 
 # --- Processes -------------------------------------------------------------------------
@@ -195,11 +258,11 @@ wait_up() {
 set_stack() {
   if [ "${1:-}" = acceptance ]; then
     prefix="acceptance-"; profile="job-autopilot-acceptance"
-    state="$runs/acceptance"; stack_resumes="$state/resumes"
+    state="$runs/acceptance"; stack_data="$state/data"
     p_pipeline=8940; p_browser=8941; p_proxy=8942; p_lisa=4110; p_review=6091
   else
     prefix=""; profile="job-autopilot"
-    state="$runs"; stack_resumes="$resumes"
+    state="$runs"; stack_data="$data"
     p_pipeline=8930; p_browser=8931; p_proxy=8932; p_lisa=4100; p_review=6090
   fi
   # The ports Hermes, the notifications and the browser use (f_*); with the on-demand
@@ -217,6 +280,8 @@ set_stack() {
 launch_agents="${AUTOPILOT_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
 launchctl_cmd="${AUTOPILOT_LAUNCHCTL:-launchctl}"
 token_file="$services/pipeline.token"
+# The acceptance stack's pipeline token: a constant, 64 characters (see read_secrets).
+ACCEPTANCE_TOKEN="acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac"
 # launchd job name and the port it holds.
 ON_DEMAND_JOBS=("pipeline:8930" "browser-proxy:8932" "lisa:4100" "review:6090")
 
@@ -262,7 +327,7 @@ cmd_on_demand() {
   case "$action" in
     install)
       check_tools
-      check_resumes
+      check_data
       set_stack
       for name in pipeline browser review; do
         if svc_pid "$name" >/dev/null; then die "the stack is running: scripts/autopilot.sh down first"; fi
@@ -330,10 +395,16 @@ start_browser() {
 
 # Paths both the pipeline and the review UI read, for this stack.
 export_paths() {
-  export AUTOPILOT_RESUMES="$stack_resumes" \
-    AUTOPILOT_PROFILE="$stack_resumes/profile/personal_profile.yml" \
-    AUTOPILOT_TRACKER="$stack_resumes/applications/tracker.yml" \
+  unset AUTOPILOT_RESUMES
+  # The acceptance stack's data folder is its own copy of the example user (#110), documents
+  # and their rules included; the real stack's is the user's.
+  export AUTOPILOT_DATA="$stack_data" \
+    AUTOPILOT_DOCUMENTS_CONFIG="$stack_data/documents.yml" \
+    AUTOPILOT_DOCUMENTS="$stack_data/documents" \
+    AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
+    AUTOPILOT_TRACKER="$stack_data/applications/tracker.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
+    AUTOPILOT_BOARD_SESSIONS="$state/board-sessions.json" \
     AUTOPILOT_SUMMARY_DIR="$state/summaries" \
     AUTOPILOT_PROOF="$state/proof" \
     AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
@@ -348,6 +419,7 @@ start_pipeline() {
     export_paths
     export AUTOPILOT_LISA_KEY AUTOPILOT_VAULT_KEY AUTOPILOT_PIPELINE_TOKEN
     [ -n "${MAILFLARE_MCP_KEY:-}" ] && export MAILFLARE_MCP_KEY
+    [ -n "${AUTOPILOT_IMAP_PASSWORD:-}" ] && export AUTOPILOT_IMAP_PASSWORD
     export AUTOPILOT_PIPELINE_LISTEN="127.0.0.1:$p_pipeline" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$p_proxy" \
       AUTOPILOT_LISA_API="$LISA_API" \
@@ -384,25 +456,32 @@ start_review() {
       AUTOPILOT_HERMES_NAME="${prefix}hermes" \
       AUTOPILOT_SERVICES_DIR="$services" \
       AUTOPILOT_AUTO_APPLY=1 \
+      AUTOPILOT_REFRESH_COLLECTION="$([ -z "$prefix" ] && echo 1 || echo 0)" \
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_VAULT_KEYCHAIN=1
+    # Where an agent other than Hermes (Claude Code, Antigravity CLI, Codex) started from the
+    # dashboard reaches the stack. The token is not in the review UI's environment: it is in
+    # a 0600 file the review UI reads only when it starts such an agent; down deletes it.
+    (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$services/${prefix}agent.token")
+    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
+      PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+      AUTOPILOT_PIPELINE_TOKEN_FILE="$services/${prefix}agent.token"
     if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
   )
 }
 
-# Read-only copies of the orchestration skill and the Resumes apply skill: Hermes edits
+# A read-only copy of hermes/skills (the orchestration and apply skills): Hermes edits
 # skills in its external_dirs in place where it can (skill_manage), and must not be able
-# to change either. Fresh at every start, so edits to the originals arrive with the next.
+# to change them. Fresh at every start, so edits to the originals arrive with the next.
 copy_skills() {
   local dir="$runs/hermes-skills"
   [ -d "$dir" ] && chmod -R u+w "$dir"
   rm -rf "$dir"
-  mkdir -p "$dir/resumes"
+  mkdir -p "$dir"
   cp -R "$root/hermes/skills" "$dir/run"
-  cp -R "$apply_skill" "$dir/resumes/apply"
-  chmod -R a-w "$dir/run" "$dir/resumes"
+  chmod -R a-w "$dir/run"
 }
 
 # The Hermes profile for this stack, with the token in its .env (0600).
@@ -417,8 +496,7 @@ install_profile() {
       AUTOPILOT_LISA_PROXY="127.0.0.1:$f_lisa" \
       AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
       AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
-      AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run" \
-      AUTOPILOT_APPLY_SKILLS="$runs/hermes-skills/resumes"
+      AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run"
     cd "$root" && node src/hermes/main.ts install --home "$hermes_home" --profile "$profile" >/dev/null
   ) || die "could not write the Hermes profile $profile"
 }
@@ -426,6 +504,7 @@ install_profile() {
 stop_stack() {
   local name
   for name in hermes review pipeline browser mock-site mailflare; do stop_svc "$prefix$name"; done
+  rm -f "$services/${prefix}agent.token"
 }
 
 # --- Mac awake -------------------------------------------------------------------------
@@ -510,7 +589,7 @@ cmd_up() {
   done
   [[ "$until" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--until wants HH:MM, got $until"
   check_tools
-  check_resumes
+  check_data
   set_stack
   local name running=0
   for name in pipeline browser review; do
@@ -550,6 +629,71 @@ Running (logs in runs/services).
 EOF
 }
 
+# The daily night (the schedule's job): the stack first when it is down, then the run.
+cmd_nightly() {
+  local mode="${1:-}"
+  case "$mode" in live|dry) ;; *) usage ;; esac
+  set_stack
+  if ! svc_pid pipeline >/dev/null; then cmd_up; fi
+  cmd_run "$mode"
+}
+
+schedule_label="dev.job-autopilot.nightly"
+
+schedule_plist() {
+  local hour="$1" minute="$2" mode="$3"
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$schedule_label</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$root/scripts/autopilot.sh</string><string>nightly</string><string>$mode</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$(on_demand_path)</string><key>HOME</key><string>$HOME</string></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>$hour</integer><key>Minute</key><integer>$minute</integer></dict>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardOutPath</key><string>$services/nightly.log</string>
+  <key>StandardErrorPath</key><string>$services/nightly.log</string>
+</dict>
+</plist>
+PLIST
+}
+
+cmd_schedule() {
+  local plist="$launch_agents/$schedule_label.plist" time="${1:-}" mode="${2:-}"
+  case "$time" in
+    off)
+      "$launchctl_cmd" bootout "gui/$(id -u)/$schedule_label" >/dev/null 2>&1 || true
+      rm -f "$plist"
+      echo "No daily run."
+      ;;
+    status|"")
+      if [ -f "$plist" ]; then
+        local h m md
+        h="$(sed -n 's:.*<key>Hour</key><integer>\([0-9]*\)</integer>.*:\1:p' "$plist")"
+        m="$(sed -n 's:.*<key>Minute</key><integer>\([0-9]*\)</integer>.*:\1:p' "$plist")"
+        md="$(sed -n 's:.*<string>nightly</string><string>\([a-z]*\)</string>.*:\1:p' "$plist")"
+        printf 'A %s run every day at %02d:%02d.\n' "$md" "$h" "$m"
+      else
+        echo "No daily run."
+      fi
+      ;;
+    *)
+      [[ "$time" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || die "schedule wants HH:MM, got $time"
+      case "$mode" in live|dry) ;; *) die "schedule wants live or dry after the time" ;; esac
+      local hour=$((10#${BASH_REMATCH[1]})) minute=$((10#${BASH_REMATCH[2]}))
+      mkdir -p "$services" "$launch_agents"
+      "$launchctl_cmd" bootout "gui/$(id -u)/$schedule_label" >/dev/null 2>&1 || true
+      schedule_plist "$hour" "$minute" "$mode" >"$plist"
+      "$launchctl_cmd" bootstrap "gui/$(id -u)" "$plist" || die "launchctl could not load $schedule_label"
+      echo "A $mode run every day at $time. The Mac must be awake then; a run missed while it slept starts when it wakes."
+      ;;
+  esac
+}
+
 cmd_run() {
   local mode="${1:-}" message
   case "$mode" in
@@ -582,7 +726,7 @@ cmd_vault() {
   age -d -i <(printf '%s\n' "$key") "$runs/vault.age"
 }
 
-# Harsh's passwords into the vault: read twice without echo, handed to node on stdin and
+# The user's passwords into the vault: read twice without echo, handed to node on stdin and
 # the key in its environment, never in argv.
 cmd_vault_edit() {
   local key pw pw2
@@ -594,7 +738,7 @@ cmd_vault_edit() {
     read -rs -p "Again: " pw2; echo >&2
     [ "$pw" = "$pw2" ] || die "the passwords differ; nothing changed."
   fi
-  (cd "$root" && printf '%s\n' "${pw:-}" | AUTOPILOT_VAULT="$runs/vault.age" AUTOPILOT_VAULT_KEY="$key" AUTOPILOT_PIPELINE="$root/pipeline.yml" \
+  (cd "$root" && printf '%s\n' "${pw:-}" | AUTOPILOT_VAULT="$runs/vault.age" AUTOPILOT_VAULT_KEY="$key" \
     node src/accounts/vault-cli.ts "$@")
 }
 
@@ -617,26 +761,26 @@ cmd_status() {
   cmd_on_demand status
 }
 
-# A scratch copy of the Resumes folders tailoring and the tracker read and write, so the
-# real ones are never touched (#73). The cv scripts find the repository from their own
-# path, so cv/ is copied, not linked; only its node_modules is linked.
+# The acceptance run's inputs (#73, #110): a fresh copy of the fictional user in
+# examples/user-data, never the real user's data, so the verdict does not depend on who
+# runs it. Arguments: the scratch folder, then the inputs folder (default: the example).
 acceptance_scratch() {
-  local scratch="$1" dir
+  local scratch="$1" inputs="${2:-$root/examples/user-data}" dir
   rm -rf "$scratch"
-  mkdir -p "$scratch/resumes/applications" "$scratch/config"
-  for dir in profile stories library config; do cp -R "$resumes/$dir" "$scratch/resumes/$dir"; done
-  rsync -a --exclude node_modules "$resumes/cv/" "$scratch/resumes/cv/"
-  [ -d "$resumes/cv/node_modules" ] && ln -s "$resumes/cv/node_modules" "$scratch/resumes/cv/node_modules"
-  if [ -f "$resumes/applications/tracker.yml" ]; then cp "$resumes/applications/tracker.yml" "$scratch/resumes/applications/tracker.yml"
-  else printf '[]\n' >"$scratch/resumes/applications/tracker.yml"; fi
-  if [ -f "$resumes/applications/TRACKER.md" ]; then cp "$resumes/applications/TRACKER.md" "$scratch/resumes/applications/TRACKER.md"; fi
-  # Harsh's answers plus answers for the mock site's questions. One of its questions
-  # ("Warum möchtest du ausgerechnet bei Nordlicht arbeiten?") stays unanswered on
-  # purpose: it exercises the unknown-question flag. Workday 2002's endless questions are
-  # answered for every page up to its step cap (15), so it hits the cap, not a question.
-  if [ -f "$root/answers.yml" ]; then cp "$root/answers.yml" "$scratch/answers.yml"; else printf 'answers:\n' >"$scratch/answers.yml"; fi
+  mkdir -p "$scratch/data/applications" "$scratch/config"
+  for dir in profile stories library config documents; do
+    if [ -d "$inputs/$dir" ]; then cp -R "$inputs/$dir" "$scratch/data/$dir"; else mkdir -p "$scratch/data/$dir"; fi
+  done
+  cp "$inputs/documents.yml" "$scratch/data/documents.yml"
+  printf '[]\n' >"$scratch/data/applications/tracker.yml"
+  # The example's answers plus answers for the mock site's questions. One of its questions
+  # (XING_UNANSWERABLE_QUESTION in src/mock-site/boards.ts) stays unanswered on purpose:
+  # no fact of the fictional user answers it, so the job must be flagged. Workday 2002's
+  # endless questions are answered for every page up to its step cap (15), so it hits the
+  # cap, not a question.
+  cp "$inputs/answers.yml" "$scratch/answers.yml"
   cat >>"$scratch/answers.yml" <<'ANSWERS'
-  # Acceptance only: answers for the mock application site, never Harsh's.
+  # Acceptance only: answers for the mock application site, never the user's.
   - id: acc-work-authorization
     questions: ["Are you legally authorized to work in Germany?"]
     answer: "Yes"
@@ -647,7 +791,7 @@ acceptance_scratch() {
     questions: ["What are your salary expectations (EUR per year)?", "What is your expected hourly rate (EUR)?"]
     answer: "Negotiable"
   - id: acc-how-heard
-    questions: ["How did you hear about this job?", "Wie sind Sie auf uns aufmerksam geworden? / How did you find us?"]
+    questions: ["Wie sind Sie auf uns aufmerksam geworden? / How did you find us?"]
     answer: "Job board"
   - id: acc-relocate
     questions: ["Are you willing to relocate to Munich?"]
@@ -682,23 +826,53 @@ ANSWERS
 MOCK_SITE="http://127.0.0.1:4319"
 MOCK_MAILFLARE_KEY="acceptance-mailflare-key"
 
+# Where a run's result is kept; the rest of a passed run is removed (#110, section 8).
+RESULTS="$runs/acceptance-results"
+
+# What the result record says ran the night (result.ts); set by cmd_acceptance, empty values left out.
+ACCEPT_META=()
+
 cmd_acceptance() {
-  local live=0 message log
+  local live=0 message log yes=0 agent=hermes model="" effort=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --live) live=1; shift ;;
+      --yes|-y) yes=1; shift ;;
+      --agent) agent="${2:-}"; [ -n "$agent" ] || usage; shift 2 ;;
+      --model) model="${2:-}"; shift 2 ;;
+      --effort) effort="${2:-}"; shift 2 ;;
+      clean) cmd_acceptance_clean; return ;;
+      verify) shift; (cd "$root" && node src/acceptance/verify-main.ts "$@"); return ;;
       *) usage ;;
     esac
   done
+  # The choice is checked before anything starts (an unknown model or effort, an agent that is not there).
+  (cd "$root" && node src/acceptance/launch.ts --check --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"}) || return 2
+  if [ "$agent" != hermes ] && ! command -v "${agent/antigravity/agy}" >/dev/null 2>&1; then
+    echo "$agent is not on PATH."; return 2
+  fi
+  # Never prompted by init: a full run costs time and the agent's quota or paid tokens.
+  if [ "$live" = 1 ]; then
+    echo "A live acceptance run takes about 30 to 60 minutes and uses your agent's quota or paid tokens"
+    echo "(${agent}${model:+ with $model}, about an hour of model calls). Nothing real is applied to: every posting is on the mock site."
+  else
+    echo "A dry acceptance run takes about 20 minutes and uses your agent's quota or paid tokens."
+  fi
+  if [ "$yes" != 1 ] && [ -t 0 ]; then
+    local answer
+    read -r -p "Continue? [y/N] " answer
+    case "$answer" in y|Y|yes) ;; *) echo "Not started."; return 0 ;; esac
+  fi
   check_tools
-  check_resumes
+  local started
+  started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   set_stack acceptance
-  read_secrets job-autopilot.mailflare
+  read_secrets job-autopilot.mailflare job-autopilot.imap
   # A fresh acceptance stack every time: its own processes, state and Chrome profile.
   stop_stack >/dev/null
   acceptance_scratch "$state"
 
-  start_svc acceptance-mock-site "$root" env MOCK_SITE_PORT=4319 MOCK_SITE_LIST_UNLISTED=1 MOCK_SITE_LOCAL_LINKS=1 \
+  start_svc acceptance-mock-site "$root" env MOCK_SITE_PORT=4319 MOCK_SITE_LIST_UNLISTED=1 MOCK_SITE_LOCAL_LINKS=1 MOCK_SITE_ONLY=scenario \
     node src/mock-site/main.ts
   wait_up acceptance-mock-site "$MOCK_SITE/__mock/flows"
   start_svc acceptance-mailflare "$root" env MOCK_SITE_URL="$MOCK_SITE" MOCK_MAILFLARE_PORT=4320 \
@@ -724,9 +898,14 @@ cmd_acceptance() {
     AUTOPILOT_STEPSTONE_BOARDS="$MOCK_SITE/boards/stepstone" \
     AUTOPILOT_INDEED_BOARDS="$MOCK_SITE/boards/indeed" \
     AUTOPILOT_WORKDAY_MAIL_FROM=no-reply@mockcorp.myworkday.mock \
-    AUTOPILOT_CHAT_TARGET=
+    AUTOPILOT_MAIL=mailflare \
+    AUTOPILOT_CHAT_TARGET= \
+    AUTOPILOT_CHAT_COMMAND= \
+    AUTOPILOT_NOTIFY=off
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
-  start_review AUTOPILOT_ANSWERS="$state/answers.yml"
+  # No notification reaches the user's Mac during the run, from either process (#110).
+  start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET= \
+    AUTOPILOT_AGENT="$agent" AUTOPILOT_AGENT_MODEL="$model" AUTOPILOT_AGENT_EFFORT="$effort"
   wait_up acceptance-review "http://127.0.0.1:$p_review/"
   install_profile
   forget_secrets
@@ -734,7 +913,7 @@ cmd_acceptance() {
   cat <<EOF
 Acceptance processes are up (the real ones are untouched).
   Review: http://127.0.0.1:$p_review/   Mock site: $MOCK_SITE/__mock/submissions
-  Scratch Resumes folders and state: $state
+  Scratch user data and state: $state
 EOF
   if [ "$live" = 1 ]; then
     message="Start a live run now. This is the acceptance run: every posting is on the mock application site, so submit for real."
@@ -743,15 +922,95 @@ EOF
   fi
   # Keeps the Mac awake while Hermes works, until this script exits.
   (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &)
-  log="$state/hermes-$(date +%Y%m%d-%H%M%S).log"
-  echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
-  (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
-  cmd_acceptance_check
+  log="$state/$agent-$(date +%Y%m%d-%H%M%S).log"
+  echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through ${agent}; its answer goes to $log."
+  if [ "$agent" = hermes ]; then
+    (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
+  else
+    local rc_launch=0
+    (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+      AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN" \
+      node src/acceptance/launch.ts --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"} --dir "$state/agent" --message "$message") 2>&1 | tee "$log" || true
+    rc_launch="${PIPESTATUS[0]}"
+    if [ "$rc_launch" = 3 ]; then
+      echo "Start the night in ${agent} now (the stack is up: pipeline 127.0.0.1:$f_pipeline, browser 127.0.0.1:$f_proxy). Say: $message"
+      if [ -t 0 ]; then read -r -p "Press Enter when the agent has finished the night: " _; fi
+    fi
+  fi
+  ACCEPT_META=(--agent "$agent" --started "$started")
+  local version commit
+  version="$(${agent/antigravity/agy} --version 2>/dev/null | head -n 1 || true)"
+  commit="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || true)"
+  [ -n "$version" ] && ACCEPT_META+=(--agent-version "$version")
+  [ -n "$commit" ] && ACCEPT_META+=(--commit "$commit")
+  if [ "$agent" = hermes ]; then
+    [ -n "${LISA_MODELS%%,*}" ] && ACCEPT_META+=(--model "${LISA_MODELS%%,*}")
+  else
+    [ -n "$model" ] && ACCEPT_META+=(--model "$model")
+    [ -n "$effort" ] && ACCEPT_META+=(--effort "$effort")
+  fi
+  ACCEPT_META+=(--keep-dir "$RESULTS" --answer "$log")
+  # The night's verdict first, then (live only: a dry run flags nothing) the user's morning
+  # and the verdict after the same agent resumed.
+  local rc=0
+  echo; echo "== The night =="
+  cmd_acceptance_check || rc=1
+  if [ "$live" = 1 ]; then
+    echo; echo "== The morning: the user acts, the same agent resumes =="
+    cmd_acceptance_morning || rc=1
+    cmd_acceptance_check --stage morning || rc=1
+  fi
+  acceptance_finish "$rc"
+  return "$rc"
+}
+
+# After a run only the result stays: the stack is stopped and the scratch state, the Chrome
+# profile, the services' logs and the Hermes profile's sessions are removed. A run that
+# failed keeps them for finding out why; so does AUTOPILOT_ACCEPTANCE_KEEP=1.
+acceptance_finish() {
+  if [ "$1" != 0 ] || [ "${AUTOPILOT_ACCEPTANCE_KEEP:-}" = 1 ]; then
+    echo "The acceptance files stay in $state ($([ "$1" != 0 ] && echo "a criterion failed" || echo "AUTOPILOT_ACCEPTANCE_KEEP=1")); '$0 acceptance clean' removes them."
+    return 0
+  fi
+  stop_stack
+  acceptance_remove_files
+  hermes -p "$profile" sessions prune --after 2000-01-01 --yes >/dev/null 2>&1 || true
+  echo "Acceptance passed. Only the result stays, in $RESULTS."
+}
+
+acceptance_remove_files() {
+  [ -n "$state" ] && [ "$state" != "$runs" ] || die "refusing to remove '$state'"
+  rm -rf "$state" "$services"/acceptance-*
+}
+
+# Removes everything an acceptance run leaves, the kept results and the Hermes acceptance profile too.
+cmd_acceptance_clean() {
+  set_stack acceptance
+  stop_stack
+  acceptance_remove_files
+  rm -rf "$RESULTS"
+  if command -v hermes >/dev/null 2>&1; then
+    hermes profile delete -y "$profile" >/dev/null 2>&1 || true
+    # Hermes marks a deleted profile with a file in profiles/.deleted and refuses to make one of
+    # the same name while it stands, so the next run's install would fail ("Deletion ... did not
+    # finish"). The profile is scratch for acceptance only; finish its deletion here.
+    local profiles="${HERMES_HOME:-$HOME/.hermes}/profiles"
+    rm -f "$profiles/.deleted/$profile"
+    rm -rf "${profiles:?}/$profile"
+  fi
+  echo "Acceptance files, results and the Hermes profile $profile are removed."
 }
 
 cmd_acceptance_check() {
   set_stack acceptance
-  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml")
+  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml" --review "http://127.0.0.1:$p_review/" --morning "$state/morning.json" --result "$state/result.json" ${ACCEPT_META[@]+"${ACCEPT_META[@]}"} "$@")
+}
+
+# The user's morning through the review UI's API; the review UI starts the same agent again
+# for the jobs handed back (auto apply), and this waits until it has finished them.
+cmd_acceptance_morning() {
+  set_stack acceptance
+  (cd "$root" && node src/acceptance/morning.ts --site "$MOCK_SITE" --review "http://127.0.0.1:$p_review/" --state "$state/state.db" --out "$state/morning.json")
 }
 
 cmd_acceptance_down() {
@@ -763,13 +1022,17 @@ cmd_acceptance_down() {
 case "${1:-}" in
   up) shift; cmd_up "$@" ;;
   run) shift; cmd_run "$@" ;;
+  nightly) shift; cmd_nightly "$@" ;;
+  schedule) shift; cmd_schedule "$@" ;;
   stop) cmd_stop ;;
   vault) shift; cmd_vault "$@" ;;
   down) cmd_down ;;
   status) cmd_status ;;
   on-demand) shift; cmd_on_demand "$@" ;;
   acceptance) shift; cmd_acceptance "$@" ;;
-  acceptance-check) cmd_acceptance_check ;;
+  acceptance-check) shift; cmd_acceptance_check "$@" ;;
+  acceptance-morning) cmd_acceptance_morning ;;
   acceptance-down) cmd_acceptance_down ;;
+  refresh-collection) refresh_collection ;;
   *) usage ;;
 esac

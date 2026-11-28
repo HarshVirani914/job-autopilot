@@ -1,5 +1,5 @@
 // Decrypts an owner-encrypted PDF (#83): one with an owner password that restricts
-// editing but an empty user password, so it opens without one, as Harsh's enrollment
+// editing but an empty user password, so it opens without one, as the user's enrollment
 // certificate does. pdf-lib loads such a file only with ignoreEncryption and then copies
 // its streams still encrypted, so the merged Anlagen PDF would show garbage. This
 // decrypts every string and stream in place with the PDF Standard security handler

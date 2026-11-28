@@ -27,6 +27,8 @@ export interface LisaRequest {
   authorization: string | null;
   hasImage: boolean;
   messages: unknown;
+  /** The reasoning_effort the call asked for, or null. */
+  effort: string | null;
 }
 
 export class FakeLisa {
@@ -35,6 +37,8 @@ export class FakeLisa {
   down: false | "503" | "drop" = false;
   readonly blind = new Set(["lisa-pro"]);
   readonly missing = new Set<string>();
+  /** Models that refuse reasoning_effort "high", as LISA's vision and fallback models do. */
+  readonly noHigh = new Set<string>();
   #script: LisaAnswer[] = [];
   #server: Server | undefined;
 
@@ -50,6 +54,7 @@ export class FakeLisa {
     this.blind.clear();
     this.blind.add("lisa-pro");
     this.missing.clear();
+    this.noHigh.clear();
   }
 
   async start(): Promise<string> {
@@ -69,7 +74,7 @@ export class FakeLisa {
   async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let raw = "";
     for await (const chunk of req) raw += String(chunk);
-    const body = (raw ? JSON.parse(raw) : {}) as { model?: string; messages?: unknown };
+    const body = (raw ? JSON.parse(raw) : {}) as { model?: string; messages?: unknown; reasoning_effort?: string };
     const hasImage = JSON.stringify(body.messages ?? null).includes('"image_url"');
     this.requests.push({
       method: req.method ?? "GET",
@@ -78,6 +83,7 @@ export class FakeLisa {
       authorization: req.headers.authorization ?? null,
       hasImage,
       messages: body.messages ?? null,
+      effort: body.reasoning_effort ?? null,
     });
     const json = (status: number, value: unknown, headers: Record<string, string> = {}): void => {
       res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));
@@ -92,6 +98,9 @@ export class FakeLisa {
     if (req.method === "GET" && req.url === "/api/models") return json(200, { data: [{ id: "lisa-pro" }, { id: "lisa-vision" }] });
 
     if (body.model && this.missing.has(body.model)) return json(400, { detail: "Model not found" });
+    if (body.model && this.noHigh.has(body.model) && body.reasoning_effort === "high") {
+      return json(400, { error: { message: "Unexpected reasoning effort high. Supported types are xhigh (default), medium, and low.", type: "BadRequestError", param: null, code: 400 } });
+    }
 
     const scripted = this.#script.shift();
     const delay = scripted?.delayMs ?? this.delayMs;

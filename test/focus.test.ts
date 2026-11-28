@@ -31,13 +31,13 @@ const TERMINAL = { asn: "ASN:0x0-0x1:", bundle: "com.apple.Terminal" };
 const AGENT_CHROME = { asn: "ASN:0x0-0x2:", bundle: "com.google.Chrome" };
 const OWN_CHROME = { asn: "ASN:0x0-0x3:", bundle: "com.google.Chrome" };
 
-test("when the agent's Chrome takes the front during a call, the app Harsh was in gets it back", async () => {
+test("when the agent's Chrome takes the front during a call, the app the user was in gets it back", async () => {
   const { keeper, opened } = mac([TERMINAL, AGENT_CHROME, AGENT_CHROME]);
   assert.equal(await keeper.around(async () => "answer"), "answer");
   assert.deepEqual(opened, [["-b", "com.apple.Terminal"]]);
 });
 
-test("nothing is done when the front app did not change, or Harsh was in a Chrome himself", async () => {
+test("nothing is done when the front app did not change, or the user was in a Chrome themselves", async () => {
   const same = mac([TERMINAL, TERMINAL, TERMINAL]);
   await same.keeper.around(async () => undefined);
   const own = mac([OWN_CHROME, AGENT_CHROME, AGENT_CHROME]);
