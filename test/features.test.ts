@@ -1,4 +1,4 @@
-// The guard of issue #110, section 2: every feature section of the README's pipeline part
+// The guard of issue #110, section 2: every feature section of the reference's pipeline part
 // is covered by an acceptance criterion or says why not, and every criterion the checker
 // can report belongs to a feature. Pure: no server, no model.
 
@@ -14,13 +14,13 @@ import { checkScenario } from "../src/acceptance/check-scenario.ts";
 import { FEATURES } from "../src/acceptance/features.ts";
 
 const ROOT = new URL("../", import.meta.url);
-const readme = readFileSync(new URL("README.md", ROOT), "utf8");
+const readme = readFileSync(new URL("docs/reference.md", ROOT), "utf8");
 
 /** The ### headings between "## Pipeline MCP server" and "## Hermes adapter": the pipeline's features. */
 function featureSections(): string[] {
   const start = readme.indexOf("\n## Pipeline MCP server");
   const end = readme.indexOf("\n## Hermes adapter");
-  assert.ok(start >= 0 && end > start, "the README keeps its Pipeline MCP server and Hermes adapter sections");
+  assert.ok(start >= 0 && end > start, "docs/reference.md keeps its Pipeline MCP server and Hermes adapter sections");
   return [...readme.slice(start, end).matchAll(/^### (.+)$/gm)].map((m) => (m[1] as string).trim());
 }
 
@@ -38,7 +38,7 @@ function reportedIds(): string[] {
   return [...ids];
 }
 
-describe("the acceptance run covers the README's features", () => {
+describe("the acceptance run covers the reference's features", () => {
   test("every feature section of the pipeline part is listed, and every listed section exists", () => {
     assert.deepEqual(FEATURES.map((f) => f.section).sort(), featureSections().sort());
   });

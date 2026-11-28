@@ -183,7 +183,7 @@ german:
 # cross-source merging would not match.
 #
 # Systems: greenhouse, lever, ashby, smartrecruiters, workday, personio, recruitee,
-# join, workable, softgarden, dvinci, bundesagentur. The README lists what each takes
+# join, workable, softgarden, dvinci, bundesagentur. docs/reference.md lists what each takes
 # as its board. Bundesagentur searches are set under `bundesagentur` below.
 # Nightly company-board reads, kept short on purpose (2026-11-20): LinkedIn, XING, StepStone and
 # Indeed (`job_boards` below) are the main sources now, and reading hundreds of ATS boards plus

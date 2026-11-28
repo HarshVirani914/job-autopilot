@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes are listed here. The project is pre-1.0 and has no tagged releases yet, so entries are grouped
+by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- **Keep going**: a loop of live runs with random pauses, on Tonight, until you stop it. It resumes a run the window closed
+  on, turns itself off for any other stop, waits for the run window, and backs off after runs that applied to nothing.
+- **Fresh collection on every dashboard start**: a run started from the dashboard first fetches the newest collected set; Tonight
+  says so while it waits.
+- **Rotation across portals**: the next application goes to a different board than the last one when another is waiting.
+- **Your own agent** (#109): detects and installs Job Autopilot into Claude Code, Codex, Antigravity CLI and OpenCode (macOS, Linux
+  and Windows layouts); model and effort per agent; local models with a context check (init, doctor and Settings).
+- **Acceptance for any agent** (#110): `acceptance --agent --model --effort`, a result record per run, `acceptance verify` and
+  `verified.json`; the morning (solve, answer, approve, hand back) and the same agent resuming.
+- **The dashboard** (v2): Tonight, Needs you, Pipeline, Library and answers, History and Settings; start, stop, schedule and resume
+  without a terminal; documents and replies.
+- **Documentation**: a new README, an architecture overview, a dashboard tour, a FAQ and troubleshooting, CONTRIBUTING, SECURITY
+  and a Code of Conduct. The long reference moved to [docs/reference.md](docs/reference.md).
+
+### Changed
+
+- The agent is chosen in Settings and applies to Start, Resume and Apply now. Antigravity CLI is no longer started headless.
+- CI runs on pull requests and `main` only, skips docs-only changes and cancels superseded runs. The Collect workflow runs twice a day.
+- `.impeccable/` (design-tool files) is no longer tracked and was removed from history.
+
+### Fixed
+
+- An approval or hand-back never releases a job that is already over.
+- A completed fake CAPTCHA no longer blocks the browser proxy, so an agent can submit once you solved the check.
+- Acceptance: the checker reads every run, the dashboard criterion compares the latest run, a deferred job needs no hand-back.
+
+## Earlier work
+
+The v1 pipeline (discovery, tailoring, overnight gate, applying with runbooks, the review UI, accounts and mail, replies,
+pacing, the LISA controller, the Hermes adapter, the mock application site and the first acceptance run) is described in the
+[v1 spec](docs/spec/job-autopilot-v1.md) and the [reference](docs/reference.md).
