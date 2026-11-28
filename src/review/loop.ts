@@ -18,7 +18,7 @@
 // Stopping the run from the dashboard (or `autopilot stop`) turns the loop off. State is in
 // {servicesDir}/loop.json, so a restart of the review UI keeps it.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { loadPipelineConfig } from "../pacing/config.ts";
@@ -181,10 +181,6 @@ export function tickLoop(deps: LoopDeps): LoopState {
     // Could not start (the agent is not set up, say): try again later rather than every minute.
     return save({ nextAt: new Date(now.getTime() + 10 * 60_000).toISOString(), note: `Could not start a run: ${error instanceof Error ? error.message : String(error)}` });
   }
-}
-
-export function loopExists(dir: string): boolean {
-  return existsSync(file(dir));
 }
 
 /** What the dashboard shows: the state, and the time the clock showed. */
