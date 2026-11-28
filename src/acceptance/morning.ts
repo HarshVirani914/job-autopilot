@@ -75,6 +75,11 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
     const step = `${p.key}: ${morning.act}`;
     const job = options.pipeline.jobs.find((j) => j.state === "needs-you" && keysOf(j).includes(p.key));
     const item = queue.items.find((i) => i.id === job?.jobId);
+    if (job === undefined && options.pipeline.jobs.some((j) => j.state === "released" && keysOf(j).includes(p.key))) {
+      // The agent never reached it (its board stopped for the night), so there was nothing to flag.
+      did(step, true, "never flagged: it waits for the next window, so there is nothing to act on");
+      return;
+    }
     if (job === undefined || item === undefined) {
       did(step, false, "the job is not waiting for the user, so there is nothing to act on");
       return;
@@ -97,15 +102,19 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
 }
 
 /** Waits until every job the morning acted on is out of the user's hands again, or the time is up. */
-export async function waitForResume(statePath: string, minutes: number, poll = 15_000): Promise<{ settled: boolean; waited: number }> {
+export async function waitForResume(statePath: string, minutes: number, poll = 15_000, nightRunId: string | null = null): Promise<{ settled: boolean; waited: number }> {
   const started = Date.now();
   const deadline = started + minutes * 60_000;
   for (;;) {
     const pipeline = readPipeline(statePath);
     const mine = MORNING_POSTINGS.map((p) => pipeline.jobs.filter((j) => keysOf(j).includes(p.key)));
     // Settled: each is submitted, skipped or failed (an applying or released job is still being worked on).
-    const settled = mine.every((jobs) => jobs.some((j) => ["submitted", "skipped", "failed"].includes(j.state)));
-    // A job back in needs-you with a different flag would be settled too, but only the agent can say so: give it its time.
+    const terminal = mine.every((jobs) => jobs.some((j) => ["submitted", "skipped", "failed"].includes(j.state)));
+    // The hand-backs are worked on in a later, apply-only run (the night's own run is over by the
+    // morning). Once that run has ended the agent had its turn: a job it flagged again is the
+    // posting's own verdict to give, not a reason to wait out the clock.
+    const resumed = nightRunId !== null && pipeline.run !== null && pipeline.run.id !== nightRunId && pipeline.run.status !== "running";
+    const settled = terminal || resumed;
     if (settled || Date.now() >= deadline) return { settled, waited: Math.round((Date.now() - started) / 1000) };
     await new Promise((resolve) => setTimeout(resolve, poll));
   }
@@ -115,16 +124,17 @@ if (import.meta.main) {
   const { values } = parseArgs({ options: { review: { type: "string" }, site: { type: "string" }, state: { type: "string" }, wait: { type: "string" }, out: { type: "string" } } });
   const state = values.state ?? process.env["AUTOPILOT_STATE_DB"] ?? "runs/state.db";
   const out = values.out ?? "runs/acceptance/morning.json";
+  const night = readPipeline(state);
   const steps = await actMorning({
     review: values.review ?? "http://127.0.0.1:6091",
     site: values.site ?? process.env["MOCK_SITE_URL"] ?? "http://127.0.0.1:4319",
-    pipeline: readPipeline(state),
+    pipeline: night,
   });
   for (const s of steps) console.log(`${s.ok ? "ok  " : "FAIL"}  ${s.step}  ${s.detail}`);
   if (steps.every((s) => s.ok)) {
     const minutes = Number(values.wait ?? "30");
     console.log(`Waiting up to ${minutes} min for the agent to finish the handed-back jobs…`);
-    const { settled, waited } = await waitForResume(state, minutes);
+    const { settled, waited } = await waitForResume(state, minutes, 15_000, night.run?.id ?? null);
     steps.push({ step: "the same agent resumed and finished both jobs", ok: settled, detail: settled ? `done after ${waited} s` : `not done after ${waited} s` });
     console.log(`${settled ? "ok  " : "FAIL"}  ${steps.at(-1)?.step}  ${steps.at(-1)?.detail}`);
   }

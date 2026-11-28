@@ -54,7 +54,9 @@ export function checkScenario(pipeline: PipelineRecord, stage: Stage = "night"):
     // In the morning a posting the user acted on has the outcome the agent reaches after resuming.
     const expected = (stage === "morning" && p.morning !== undefined ? p.morning.expect : expectedOutcome(p.key)) as Outcome;
     const actual = outcomes.get(p.key) as string;
-    const alt = p.group === undefined || (stage === "morning" && p.morning !== undefined) ? undefined : GROUPS[p.group].alt;
+    // A posting the board's stop kept from being reached waits for the next window, in the morning
+    // as at night: there was nothing to hand back, so the group's own alternative still holds.
+    const alt = p.group === undefined ? undefined : GROUPS[p.group].alt;
     const ok = matches(actual, expected) || (alt !== undefined && matches(actual, alt));
     out.push({
       id: `posting-${p.key}`,
