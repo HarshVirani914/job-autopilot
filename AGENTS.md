@@ -1,10 +1,12 @@
 # AGENTS.md
 
 Job Autopilot: an overnight pipeline that finds about 15 relevant jobs, tailors a CV and
-cover letter for each with the existing `Resumes/cv/` scripts, and applies to them one by
-one, flagging any job that needs Harsh (CAPTCHA, login, unknown question) for the morning.
+cover letter for each from the user's own approved facts (`src/cv/`), and applies to them one by
+one, flagging any job that needs the user (CAPTCHA, login, unknown question) for the morning.
 Hermes Agent is the primary harness; everything runs as plain processes on the Mac, started
-by `scripts/autopilot.sh` (no Docker).
+by `scripts/autopilot.sh` (no Docker). Everything personal lives in the user data directory (`AUTOPILOT_DATA`,
+default `./user`, gitignored; see `docs/adr/0001-standalone-user-data-dir.md`). Never
+commit personal data: tests and examples use the fictional user in `examples/user-data`.
 
 ## Agent skills
 

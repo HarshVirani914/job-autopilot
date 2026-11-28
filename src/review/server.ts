@@ -2,7 +2,7 @@
 // built web app (web/dist) as static files. Local only: it listens on loopback or the
 // internal Docker network, answers only to the host names it is reached by, and takes
 // actions only from its own page (JSON bodies, same origin), so a website open in
-// Harsh's browser cannot press Stop or Done for him. It never reads the vault and holds
+// The user's browser cannot press Stop or Done for them. It never reads the vault and holds
 // no secret.
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
@@ -11,13 +11,14 @@
 //   GET  /api/documents/:id/:file?run= one of those PDFs, shown inline
 //   POST /api/jobs/:id/resolve         take the job's tab over (see handoff.ts)
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
+//   GET|POST /api/loop                 keep going: run after run, with pauses, until stopped
 //   POST /api/stop                     stop the run
 //
 // The morning review (#25):
 //   GET  /api/summary[?run=id]         a run's summary (the latest by default) and the runs
-//   GET  /api/provisional              provisional library items waiting for Harsh
-//   POST /api/provisional/:id          {action: approve|reject, en?, de?}: the Resumes promote command
-//   GET  /api/queued                   jobs the gate queued, with Harsh's decisions
+//   GET  /api/provisional              provisional library items waiting for the user
+//   POST /api/provisional/:id          {action: approve|reject, en?, de?}: the promote module (src/cv/provisional.ts)
+//   GET  /api/queued                   jobs the gate queued, with the user's decisions
 //   POST /api/queued/:id/approve|skip  approved jobs go out on a later night's run
 //   GET  /api/answers                  answers.yml and the flagged questions it lacks
 //   POST /api/answers                  {question, answer, id?}: saves into answers.yml
@@ -25,11 +26,13 @@
 //   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
+import { readSchedule, runsView, saveSettings, setSchedule, settingsView, startRun, tonightView, type ControlConfig } from "./control.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
+import { AgentSetupError } from "./agents.ts";
 import { setStatus } from "../gate/tracker.ts";
 import { done, queue, remove, resolve, screenshotPath, stop } from "./handoff.ts";
 import {
@@ -46,6 +49,7 @@ import {
   type MorningConfig,
 } from "./morning.ts";
 import { touchActivity } from "../pipeline/activity.ts";
+import { loopView, setLoop, tickLoop } from "./loop.ts";
 import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
 import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
@@ -65,10 +69,12 @@ export interface ReviewOptions {
   hosts?: string[];
   /** The morning review's files and commands; without it those views answer 503. */
   morning?: MorningConfig;
-  /** The portal accounts' vault, opened only when Harsh asks; without it the Vault page answers 503. */
+  /** The portal accounts' vault, opened only when the user asks; without it the Vault page answers 503. */
   vault?: VaultAccess;
   /** How Apply now starts Hermes (#102); without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
+  /** The dashboard's run control, schedule and settings (v2); without it those routes answer 503. */
+  control?: ControlConfig;
   now?: () => Date;
   /** How long a running run must show no movement before Apply now may carry it on (default 10 minutes). */
   idleMs?: number;
@@ -99,6 +105,7 @@ export function createReviewServer(opts: ReviewOptions): Server {
   return createServer((req, res) => {
     handle(opts, hosts, req, res).catch((error: unknown) => {
       if (error instanceof StateError) return send(res, 409, { error: error.message });
+      if (error instanceof AgentSetupError) return send(res, 409, { error: error.message });
       if (error instanceof ReviewError) return send(res, error.status, { error: error.message });
       process.stderr.write(`review: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
       if (!res.headersSent) send(res, 500, { error: "The review server failed; see its log." });
@@ -129,7 +136,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);
     const doc = /^\/api\/documents\/([^/]+)\/([^/]+)$/.exec(path);
     if (method === "GET" && doc) {
-      const data = documentFile(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run"), decodeURIComponent(doc[1] ?? ""), decodeURIComponent(doc[2] ?? ""));
+      const data = documentFile(opts.store, opts.morning?.dataDir ?? null, url.searchParams.get("run"), decodeURIComponent(doc[1] ?? ""), decodeURIComponent(doc[2] ?? ""));
       res
         .writeHead(200, {
           // The app's CSP would keep the browser's PDF viewer from drawing the file.
@@ -144,15 +151,15 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       return;
     }
     if (method === "GET" && path === "/api/documents") {
-      return send(res, 200, documentsView(opts.store, opts.morning?.resumesDir ?? null, url.searchParams.get("run")));
+      return send(res, 200, documentsView(opts.store, opts.morning?.dataDir ?? null, url.searchParams.get("run")));
     }
     if (method === "POST" && job?.[2] === "resolve") {
       return send(res, 200, { ...(await resolve(opts.store, opts.tabs, decodeURIComponent(job[1] ?? ""))), novncUrl: opts.novncUrl });
     }
     if (method === "POST" && job?.[2] === "remove") {
       const cfg = opts.morning;
-      const skip = cfg?.resumesDir
-        ? (folder: string) => setStatus({ resumesDir: cfg.resumesDir as string, node: cfg.node, timeoutMs: cfg.timeoutMs }, folder, "Skipped")
+      const skip = cfg?.dataDir
+        ? (folder: string) => setStatus({ dataDir: cfg.dataDir as string }, folder, "Skipped")
         : null;
       return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
     }
@@ -171,6 +178,8 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       const started = applyNow(opts.store, opts.applyNow ?? null, clock, opts.idleMs);
       return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs) });
     }
+    const control = await controlRoute(opts, method, path, body);
+    if (control !== undefined) return send(res, 200, control);
     const morning = await morningRoute(opts, method, path, url, body);
     if (morning !== undefined) return send(res, 200, morning);
     return send(res, 404, { error: "Not found." });
@@ -178,6 +187,34 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
 
   if (method !== "GET" && method !== "HEAD") return send(res, 405, { error: "Method not allowed." });
   return serveStatic(opts.staticDir, path, res);
+}
+
+/** The dashboard's control routes (v2): Tonight, History, run start, schedule and settings. */
+async function controlRoute(opts: ReviewOptions, method: string, path: string, body: Record<string, unknown>): Promise<unknown> {
+  if (!/^\/api\/(tonight|runs|run\/start|schedule|settings|loop)$/.test(path)) return undefined;
+  const now = (opts.now ?? (() => new Date()))();
+  if (method === "GET" && path === "/api/runs") return runsView(opts.store, now);
+  if (method === "POST" && path === "/api/run/start") return startRun(opts.store, opts.applyNow ?? null, body["mode"], now);
+  if (path === "/api/loop") {
+    const dir = opts.applyNow?.servicesDir;
+    if (!dir) throw new ReviewError(503, "Keep going is not set up on this server.");
+    if (method === "GET") return loopView(dir, now);
+    if (method === "POST") {
+      setLoop(dir, body, now);
+      // Act at once: turning it on starts the first run without waiting for the next tick.
+      if (opts.control) tickLoop({ store: opts.store, apply: opts.applyNow ?? null, dir, pipelinePath: opts.control.pipelinePath, now: () => now });
+      return loopView(dir, now);
+    }
+    return undefined;
+  }
+  const cfg = opts.control;
+  if (!cfg) throw new ReviewError(503, "Run control is not configured on this server.");
+  if (method === "GET" && path === "/api/tonight") return tonightView(opts.store, cfg, opts.applyNow ?? null, now);
+  if (method === "GET" && path === "/api/schedule") return { schedule: readSchedule(cfg.launchAgents) };
+  if (method === "POST" && path === "/api/schedule") return setSchedule(cfg, body);
+  if (method === "GET" && path === "/api/settings") return settingsView(cfg);
+  if (method === "POST" && path === "/api/settings") return saveSettings(cfg, body);
+  return undefined;
 }
 
 /** The morning review's routes (#25): the answer, or undefined when no route matches. */

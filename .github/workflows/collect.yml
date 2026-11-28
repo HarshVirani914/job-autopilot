@@ -1,9 +1,9 @@
 # Scheduled collection of public postings (spec, "Scheduled collection").
 #
-# Four times a day, and on manual dispatch, reads the public sources (the ATS boards in
+# Twice a day (kept low for the Actions quota), and on manual dispatch, reads the public sources (the ATS boards in
 # search.yml and companies.yml, the boards earlier collections discovered, and the
 # Bundesagentur searches) headless: no secrets, no logins, no job boards, and none of
-# Harsh's files (profile, tracker). The normalised set is checked for secrets and
+# The user's files (profile, tracker). The normalised set is checked for secrets and
 # personal data (only the check gets a secret, the guard key), then kept as a workflow
 # artefact for 3 days; it is never committed. The nightly run downloads the newest one
 # with scripts/fetch-collection.sh, which dispatches this workflow itself first when the
@@ -25,7 +25,7 @@ on:
   # or more hours old at 22:00 in Germany (21:00 UTC in winter, 20:00 in summer). The
   # 17:43 slot usually lands before that. Cron is UTC only.
   schedule:
-    - cron: "43 2,8,14,17 * * *"
+    - cron: "43 8,17 * * *"
   workflow_dispatch:
 
 permissions:

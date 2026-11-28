@@ -28,7 +28,10 @@ export interface SiteStop {
 export interface SiteView {
   site: Site;
   night: string;
+  /** Job-page views. */
   views: Budget;
+  /** Search results pages, a budget of their own. */
+  searchViews: Budget;
   applications: Budget;
   /** Set when the site was stopped for this night; the first report is kept. */
   stopped: SiteStop | null;
@@ -51,6 +54,12 @@ CREATE TABLE IF NOT EXISTS site_activity (
   last_at TEXT NOT NULL,
   next_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS site_permits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  site TEXT NOT NULL,
+  action TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS site_stops (
   night TEXT NOT NULL,
   site TEXT NOT NULL,
@@ -61,7 +70,10 @@ CREATE TABLE IF NOT EXISTS site_stops (
 );
 `;
 
-const NOUN: Record<SiteAction, string> = { view: "job-page views", apply: "applications" };
+const NOUN: Record<SiteAction, string> = { view: "job-page views", search: "search-page views", apply: "applications" };
+
+/** How long a permit from use_site stays good for the page open it was asked for. */
+export const PERMIT_SECONDS = 120;
 
 export class SiteLimits {
   readonly #db: DatabaseSync;
@@ -125,7 +137,26 @@ export class SiteLimits {
            ON CONFLICT (site) DO UPDATE SET last_at = excluded.last_at, next_at = excluded.next_at`,
         )
         .run(site, now.toISOString(), new Date(now.getTime() + this.#gapMs(config)).toISOString());
+      // A counted page open is a permit for exactly one navigation of that kind: the browser
+      // proxy takes it when the agent opens the page, so no page is opened uncounted.
+      if (action !== "apply") this.#db.prepare("INSERT INTO site_permits (site, action, at) VALUES (?, ?, ?)").run(site, action, now.toISOString());
       return this.#view(config, site, now);
+    });
+  }
+
+  /**
+   * Takes the oldest unused permit of `action` for the site (given by use_site within the
+   * last PERMIT_SECONDS) for one page open; false when there is none. Older permits are
+   * dropped.
+   */
+  takePermit(site: Site, action: Exclude<SiteAction, "apply">): boolean {
+    return this.#transaction(() => {
+      const now = this.#now();
+      this.#db.prepare("DELETE FROM site_permits WHERE at < ?").run(new Date(now.getTime() - PERMIT_SECONDS * 1000).toISOString());
+      const row = this.#db.prepare("SELECT id FROM site_permits WHERE site = ? AND action = ? ORDER BY id LIMIT 1").get(site, action) as { id: number } | undefined;
+      if (row === undefined) return false;
+      this.#db.prepare("DELETE FROM site_permits WHERE id = ?").run(row.id);
+      return true;
     });
   }
 
@@ -157,6 +188,7 @@ export class SiteLimits {
       site,
       night,
       views: budget("view"),
+      searchViews: budget("search"),
       applications: budget("apply"),
       stopped: this.#stop(night, site) ?? null,
       nextAt: next !== undefined && next > now ? next.toISOString() : null,

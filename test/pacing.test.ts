@@ -340,13 +340,13 @@ describe("carry-over", () => {
     await kit.startServer({ AUTOPILOT_NOW: MON_2300, AUTOPILOT_PIPELINE: "does-not-exist/pipeline.yml" });
     await kit.startInDiscovery();
     await kit.discover("acme");
-    const before = await kit.ok("get_status");
+    const before = await kit.ok("get_status", { states: ["discovered", "filtered"] });
     const jobs = before["jobs"] as { id: string; state: string }[];
     assert.ok(jobs.length > 0);
 
     await kit.restartAt(TUE_0730);
     refused(await kit.h.call("complete_phase", { phase: "discovery" }), /Outside the run window.*was stopped in phase discovery; resume_run in the next window/);
-    const stopped = await kit.ok("get_status");
+    const stopped = await kit.ok("get_status", { states: ["discovered", "filtered"] });
     const run = stopped["run"] as { status: string; phase: string; stopReason: string };
     assert.equal(run.status, "stopped");
     assert.equal(run.phase, "discovery");
@@ -358,7 +358,7 @@ describe("carry-over", () => {
     refused(await kit.h.call("start_run"), /resume or finish it/);
     const resumed = (await kit.ok("resume_run"))["run"] as { status: string; phase: string };
     assert.deepEqual([resumed.status, resumed.phase], ["running", "discovery"]);
-    const after = await kit.ok("get_status");
+    const after = await kit.ok("get_status", { states: ["discovered", "filtered"] });
     assert.deepEqual(after["jobs"], before["jobs"]);
     await kit.ok("complete_phase", { phase: "discovery" });
   });

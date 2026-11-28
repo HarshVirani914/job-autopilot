@@ -17,7 +17,7 @@ import { rmSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
 import type { AccountsDeps } from "../accounts/accounts.ts";
-import type { Mail } from "../accounts/mailflare.ts";
+import { NO_MAILBOX, type Mail } from "../accounts/mail.ts";
 import { AccountsError } from "../accounts/vault.ts";
 import { fromSender, loadRunbook } from "../applying/runbook.ts";
 import { setStatus, type ReplyStatus } from "../gate/tracker.ts";
@@ -39,7 +39,7 @@ export interface Classification {
   retried: Reply[];
   /** Jobs recorded as submitted by this call: a confirmation arrived for one not proven before. */
   confirmed: { runId: string; jobId: string; company: string; tracker: "set" | "failed"; error: string | null }[];
-  /** Mailboxes that could not be read (the reserve or Harsh's own address, when Mailflare does not allow it). */
+  /** Mailboxes that could not be read (the reserve or the user's own address, when Mailflare does not allow it). */
   unreadable: string[];
 }
 
@@ -49,12 +49,12 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const earliest = new Date(now.getTime() - REPLY_WINDOW_DAYS * 86_400_000);
   const submitted = store.sentApplications().filter((a) => new Date(a.submittedAt) >= earliest);
   // Applications that may have gone out without proof (flagged after Submit, sent by
-  // Harsh, or left applying): their confirmation mail records them as submitted.
+  // The user, or left applying): their confirmation mail records them as submitted.
   const unproven = store.unprovenApplications().filter((a) => new Date(a.submittedAt) >= earliest);
   const sent = [...submitted, ...unproven].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const first = sent[0];
   if (!first) return { opened: 0, replies: [], retried, unreadable: [], confirmed: [] };
-  if (!deps.mail) throw new AccountsError("Mailflare is not configured (MAILFLARE_MCP_URL and MAILFLARE_MCP_KEY).");
+  if (!deps.mail) throw new AccountsError(NO_MAILBOX);
 
   const senders = new Map(sent.map((a) => [key(a), atsSenders(deps, a.system)]));
   const canBeEmployer = (address: string): boolean =>
@@ -68,7 +68,7 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
         ...(await deps.mail.find({ to, since: new Date(first.submittedAt), until: now, from: canBeEmployer, skip: (id) => store.hasReply(id) })),
       );
     } catch (error) {
-      // The primary mailbox must be readable; the reserve and Harsh's own may not be allowed yet.
+      // The primary mailbox must be readable; the reserve and the user's own may not be allowed yet.
       if (to === address) throw error;
       unreadable.push(to);
     }
@@ -111,8 +111,8 @@ const key = (a: SentApplication): string => `${a.runId}/${a.jobId}`;
 
 /**
  * The mailboxes employer mail is read from: the account address (it must be readable),
- * the reserve, and Harsh's own address from the profile, which application forms give
- * as the contact email (Harsh, 2026-11-24). The last two are read only when Mailflare
+ * the reserve, and the user's own address from the profile, which application forms give
+ * as the contact email (decided 2026-11-24). The last two are read only when Mailflare
  * allows them; until then they come back as unreadable.
  */
 export function mailboxes(deps: RepliesDeps): { primary: string; optional: string[] } {
@@ -149,7 +149,7 @@ export interface PendingApplication {
 /**
  * The employer's confirmation mail for one application, when its portal does not land on
  * a confirmation page the runbook recognises (a candidate profile instead, 2026-11-24):
- * mail to the account address, the reserve or Harsh's own address since the Submit click, from the
+ * mail to the account address, the reserve or the user's own address since the Submit click, from the
  * application system's sender or a domain carrying the company's name, that reads as a
  * confirmation and, from a system sender, names the company. It is recorded as that
  * application's reply, so classify_replies never opens it again. Null when none came.

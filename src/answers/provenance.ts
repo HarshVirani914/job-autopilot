@@ -6,6 +6,7 @@
 // document or an answer the agent wrote itself (a question the bank has no wording for)
 // the agent names the reference and its confidence.
 
+import { dataPaths } from "../config/data-dir.ts";
 import { StateError, type FormValue, type RunStore } from "../pipeline/store.ts";
 import {
   AnswersError,
@@ -24,13 +25,13 @@ export const VALUE_SOURCES = ["answers", "profile", "rule", "story", "document",
 export type ValueSource = (typeof VALUE_SOURCES)[number];
 
 export interface AnswersConfig {
-  /** Harsh's approved screening answers. */
+  /** the user's approved screening answers. */
   answersPath: string;
-  /** Harsh's profile, read for application_details. */
+  /** the user's profile, read for application_details. */
   profilePath: string;
 }
 
-export const defaultAnswersConfig: Omit<AnswersConfig, "profilePath"> = { answersPath: "answers.yml" };
+export const defaultAnswersConfig: Omit<AnswersConfig, "profilePath"> = { answersPath: dataPaths({}).answersPath };
 
 export interface WrittenValue {
   jobId: string;
@@ -80,7 +81,7 @@ function resolve(config: AnswersConfig, w: WrittenValue): Resolved {
       }
       const found = lookupAnswer(loadAnswers(config.answersPath), w.field, w.required);
       if (found.source === "answers") {
-        throw new AnswersError(`"${w.field}" has Harsh's answer in answers.yml (${found.ref}); record it with source answers.`);
+        throw new AnswersError(`"${w.field}" has the user's answer in answers.yml (${found.ref}); record it with source answers.`);
       }
       return { ref: DIVERSITY_RULE, match: null, confidence: CONFIDENCE.rule, resolved: PREFER_NOT_TO_SAY };
     }
@@ -110,7 +111,7 @@ function resolve(config: AnswersConfig, w: WrittenValue): Resolved {
       if (found.status === "answered") {
         throw new AnswersError(
           found.source === "answers"
-            ? `"${w.field}" has Harsh's answer in answers.yml (${found.ref}); record it with source answers.`
+            ? `"${w.field}" has the user's answer in answers.yml (${found.ref}); record it with source answers.`
             : `"${w.field}" is answered by rule; record it with source rule.`,
         );
       }

@@ -1,4 +1,4 @@
-// Apply now (#102): from the review UI, start Hermes on the jobs Harsh approved or handed
+// Apply now (#102): from the review UI, start Hermes on the jobs the user approved or handed
 // back, instead of waiting for the next night. With no run open it asks Hermes for an
 // apply-only run (start_run apply_only, which applies only those jobs); with the run
 // stopped it asks Hermes to resume it; with the run running in phase applying but no
@@ -6,7 +6,7 @@
 // carry on with it. A run whose agent is at work takes the jobs at its next
 // next_application already, so there is nothing to start.
 //
-// watchAutoApply (#104) does the same by itself: whenever Harsh hands a job back and no
+// watchAutoApply (#104) does the same by itself: whenever the user hands a job back and no
 // agent will take it, the review UI starts Hermes for it, once per hand-back, so a
 // resolved job is always finished. Approved jobs go along with it.
 //
@@ -19,6 +19,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { join } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
+import { AGENT_INFO, agentLaunch, type AgentConnection, type AgentKind } from "./agents.ts";
 
 export interface ApplyNowConfig {
   /** The hermes command (a name on PATH, or a path). */
@@ -31,6 +32,19 @@ export interface ApplyNowConfig {
   name: string;
   /** The working directory Hermes starts in: the repository. */
   cwd: string;
+  /**
+   * The agent harness to start, read at each start so a change on Settings applies at once:
+   * hermes (the default), claude, antigravity or codex, and its command ("" for the usual one).
+   */
+  agent?: () => { kind: AgentKind; command: string; model?: string; effort?: string };
+  /** Where an agent other than Hermes reaches the pipeline and the browser proxy; null when the stack did not say. */
+  connection?: () => AgentConnection | null;
+  /**
+   * The launcher script (scripts/autopilot.sh). When set, a run started from here first runs its
+   * `refresh-collection` (the newest collected set, as `up` fetches it), so a run in the day
+   * discovers from a fresh set too, not the one the stack started with. Not set for the acceptance stack.
+   */
+  refreshWith?: string;
 }
 
 export type ApplyNowAction = "apply" | "resume" | "continue";
@@ -66,7 +80,7 @@ export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null, now: 
   const hermesRunning = cfg ? hermesPid(cfg) !== null : false;
   const nothing = (reason: string): ApplyNowState => ({ action: null, reason, pending, hermesRunning });
   if (!cfg) return nothing("Apply now is not set up on this review server.");
-  if (hermesRunning) return nothing("Hermes is already working; it takes the jobs when it gets to them.");
+  if (hermesRunning) return nothing(`${agentName(cfg)} is already working; it takes the jobs when it gets to them.`);
   const held = store.heldTab();
   if (held) return nothing(`You hold the tab of job ${held.jobId}; press Done or Continue there first.`);
   const run = store.latestRun();
@@ -89,20 +103,54 @@ export function applyNow(
 ): { action: ApplyNowAction; pid: number } {
   const state = applyNowState(store, cfg, now, idleMs);
   if (!cfg || state.action === null) throw new StateError(state.reason ?? "Nothing to start.");
+  return { action: state.action, pid: startHermes(cfg, MESSAGES[state.action]) };
+}
+
+/** The chosen agent's name on screen. */
+export function agentName(cfg: ApplyNowConfig): string {
+  return AGENT_INFO[cfg.agent?.().kind ?? "hermes"].label;
+}
+
+/**
+ * Starts the chosen agent detached with `message` (Hermes on its run skill, as
+ * `scripts/autopilot.sh run` does, or Claude Code, Antigravity CLI or Codex headless); returns its
+ * pid. Its pid and output go where Hermes's go, so the launcher's status and down and the
+ * on-demand stack's idle watch see any agent the same way.
+ */
+export function startHermes(cfg: ApplyNowConfig, message: string, options: { refresh?: boolean } = {}): number {
+  const chosen = cfg.agent?.() ?? { kind: "hermes" as const, command: "" };
+  const launch = agentLaunch(
+    {
+      kind: chosen.kind,
+      command: chosen.kind === "hermes" ? chosen.command || cfg.command : chosen.command,
+      hermesProfile: cfg.profile,
+      repo: cfg.cwd,
+      dir: join(cfg.servicesDir, "agents", chosen.kind),
+      connection: cfg.connection?.() ?? null,
+      model: chosen.model ?? "",
+      effort: chosen.effort ?? "",
+    },
+    message,
+  );
   mkdirSync(cfg.servicesDir, { recursive: true });
   const log = openSync(join(cfg.servicesDir, `${cfg.name}.log`), "a");
   try {
-    const message = MESSAGES[state.action];
-    const child = spawn(cfg.command, ["-p", cfg.profile, "chat", "-Q", "-s", "job-autopilot-run", "-q", message], {
-      cwd: cfg.cwd,
+    // A fresh run reads the newest collected set first (a failed fetch is not a failed start: the
+    // launcher says so in the log and discovery reads the boards itself).
+    const refresh = options.refresh === true && cfg.refreshWith !== undefined;
+    const command = refresh ? "bash" : launch.command;
+    const args = refresh ? ["-c", 'script="$1"; shift; bash "$script" refresh-collection || true; exec "$@"', "refresh", cfg.refreshWith as string, launch.command, ...launch.args] : launch.args;
+    const child = spawn(command, args, {
+      cwd: launch.cwd,
+      env: { ...process.env, ...launch.env },
       detached: true,
       stdio: ["ignore", log, log],
     });
-    if (child.pid === undefined) throw new StateError(`Hermes could not be started (${cfg.command}).`);
-    child.on("error", (error) => process.stderr.write(`apply now: hermes failed: ${error.message}\n`));
+    if (child.pid === undefined) throw new StateError(`${AGENT_INFO[chosen.kind].label} could not be started (${launch.command}).`);
+    child.on("error", (error) => process.stderr.write(`apply now: ${chosen.kind} failed: ${error.message}\n`));
     child.unref();
     writeFileSync(join(cfg.servicesDir, `${cfg.name}.pid`), `${child.pid}\n`);
-    return { action: state.action, pid: child.pid };
+    return child.pid;
   } finally {
     closeSync(log);
   }
@@ -111,6 +159,8 @@ export function applyNow(
 /** The latest moment anything moved in the run: a job's state, an application step, or the run itself. */
 function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): number {
   let latest = Date.parse(runUpdatedAt);
+  // Any agent's tool call counts: a night driven by Claude Code or Antigravity from its own app is at work too.
+  for (const agent of store.agents(runId)) latest = Math.max(latest, Date.parse(agent.lastSeen));
   for (const job of store.jobs(runId)) {
     latest = Math.max(latest, Date.parse(job.updatedAt));
     if (job.state !== "applying") continue;
@@ -140,7 +190,7 @@ export function waitingHandbacks(store: RunStore): string[] {
 }
 
 /**
- * Every `ms`, starts Hermes by itself (#104) when a job Harsh handed back waits and no agent
+ * Every `ms`, starts Hermes by itself (#104) when a job the user handed back waits and no agent
  * will take it: the state's action (apply, resume or continue). Each hand-back triggers one
  * start at most, so a Hermes that fails is not started over and over; Apply now is still
  * there. Returns a function that stops the watch.

@@ -1,0 +1,79 @@
+# Cover-letter building blocks, English and German. Flat prose, no headings.
+# A letter is: story paragraphs (stories the CV also shows) -> logistics -> closing.
+# Slots are filled by the select command from job_posting.md, never by hand:
+#   {start_date}  the start date the user gave
+#   {city}        the job's city
+
+stories:
+  - id: letter-northwind
+    story: northwind
+    angles: [ai-engineering]
+    en: >-
+      At Northwind Logistics I work as a working student on the tools our dispatchers use
+      every day. I built a Python and FastAPI service that reads delivery notes with the
+      OpenAI API and fills the shipment form, so a dispatcher now checks 3 fields instead
+      of typing 12. Because a wrong value costs real money, I also built a test set of 40
+      labelled delivery notes that runs on every change, so a regression shows up before a
+      release and not in a dispatcher's morning.
+    de: >-
+      Bei Northwind Logistics arbeite ich als Werkstudent an den Tools, die unsere
+      Disponenten täglich nutzen. Ich habe einen Python- und FastAPI-Dienst gebaut, der
+      Lieferscheine mit der OpenAI API ausliest und das Sendungsformular ausfüllt, sodass
+      ein Disponent nun 3 Felder prüft statt 12 abzutippen. Weil ein falscher Wert echtes
+      Geld kostet, habe ich außerdem einen Testsatz aus 40 annotierten Lieferscheinen
+      aufgebaut, der bei jeder Änderung läuft.
+    approved: true
+  - id: letter-triage
+    story: ticket-triage
+    angles: [ai-engineering]
+    en: >-
+      In a course project I built a support-ticket agent with LangChain and RAG over 200
+      help-centre articles. It drafts an answer with its sources or hands the ticket to a
+      person when it is unsure, and I measured its answers on 50 tickets I checked by hand.
+    de: >-
+      In einem Studienprojekt habe ich einen Support-Agenten mit LangChain und RAG über 200
+      Hilfeartikel gebaut. Er entwirft eine Antwort mit Quellen oder gibt das Ticket an
+      einen Menschen ab, wenn er unsicher ist; seine Antworten habe ich an 50 von Hand
+      geprüften Tickets gemessen.
+    approved: true
+  - id: letter-pricewatch
+    story: price-watch
+    angles: [full-stack]
+    en: >-
+      On my own I built Price Watch, a React, TypeScript and Next.js web app that tracks
+      second-hand bike prices and tells about 30 users when a bike drops below their price.
+    de: >-
+      Privat habe ich Price Watch gebaut, eine Web-App mit React, TypeScript und Next.js,
+      die Gebrauchtradpreise verfolgt und etwa 30 Nutzern Bescheid gibt, wenn ein Rad unter
+      ihren Preis fällt.
+    approved: true
+
+logistics:
+  - id: logistics-remote
+    en: "I can start on {start_date} and work remotely alongside my studies."
+    de: "Ich kann am {start_date} beginnen und neben dem Studium remote arbeiten."
+    approved: true
+  - id: logistics-commute
+    en: "I live near {city}, can start on {start_date} and work alongside my studies."
+    de: "Ich wohne in der Nähe von {city}, kann am {start_date} beginnen und neben dem Studium arbeiten."
+    approved: true
+  - id: logistics-relocate
+    en: "I am happy to move to {city} and can start on {start_date}."
+    de: "Für die Stelle ziehe ich gern nach {city} und kann am {start_date} beginnen."
+    approved: true
+
+permit: []
+
+learn_once: []
+
+adaptability: []
+
+closings:
+  - id: closing-a
+    en: "I would be glad to tell you more in a conversation."
+    de: "Ich freue mich darauf, Ihnen in einem Gespräch mehr zu erzählen."
+    approved: true
+
+# Lines written for one application (for_app) after you approved them.
+custom: []
+company: []

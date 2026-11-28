@@ -34,6 +34,7 @@ export type EventKind =
   | "already-applied"
   | "hidden-submit"
   | "captcha-missing"
+  | "captcha-solved"
   | "invalid"
   | "closed-posting"
   | "fields-reset-by-upload"

@@ -2,7 +2,7 @@
 // down or while the parallelism limit is reached. An outage only pauses the run, however
 // long it lasts: the controller keeps checking LISA (at most 10 minutes apart), the agent
 // harness keeps retrying its model calls (src/hermes/profile.ts), and the run goes on
-// when LISA answers; only the run window or Harsh ends the night.
+// when LISA answers; only the run window or the user ends the night.
 
 import type { RunStore } from "../pipeline/store.ts";
 import { scaledClock } from "./clock.ts";

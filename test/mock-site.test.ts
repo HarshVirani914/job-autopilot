@@ -483,7 +483,7 @@ describe("test mailbox", () => {
     await deliver({ from: "no-reply@mockcorp.myworkday.mock", to: "jobs@autopilot.test", subject: "old", text: "1", receivedAt: "2026-11-15T22:00:00Z" });
     const inWindow = await deliver({ from: "no-reply@mockcorp.myworkday.mock", to: "jobs@autopilot.test", subject: "new", text: "2", receivedAt: "2026-11-15T23:05:00Z" });
     await deliver({ from: "phish@elsewhere.mock", to: "jobs@autopilot.test", subject: "other sender", text: "3", receivedAt: "2026-11-15T23:06:00Z" });
-    await deliver({ from: "no-reply@mockcorp.myworkday.mock", to: "harsh@personal.mock", subject: "other recipient", text: "4", receivedAt: "2026-11-15T23:07:00Z" });
+    await deliver({ from: "no-reply@mockcorp.myworkday.mock", to: "alex@personal.mock", subject: "other recipient", text: "4", receivedAt: "2026-11-15T23:07:00Z" });
 
     const found = await mail(
       `?to=JOBS@autopilot.test&from=no-reply@mockcorp.myworkday.mock&since=2026-11-15T23:00:00Z&until=2026-11-15T23:30:00Z`,

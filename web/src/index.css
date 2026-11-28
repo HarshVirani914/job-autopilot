@@ -2,12 +2,26 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * The night-line theme. Every colour, the radius and the fonts are shadcn variables, so the
+ * dashboard re-themes like any shadcn project (a preset, tweakcn, or editing the values below).
+ * Beyond shadcn's set: --well (the inset surface inside a frame), --line (tonight's run on the
+ * line map) and the state inks --success, --warning, --info, used only where they mean a state.
+ */
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Geist Variable', ui-sans-serif, sans-serif;
+    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+    --color-well: var(--well);
+    --color-line: var(--line);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-info: var(--info);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,83 +62,158 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
-
+/* The app is dark only: the same values whether or not the .dark class is set. */
+:root,
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    color-scheme: dark;
+    --background: oklch(0.17 0.035 268);
+    --foreground: oklch(0.95 0.012 265);
+    --card: oklch(0.215 0.04 268);
+    --card-foreground: oklch(0.95 0.012 265);
+    --well: oklch(0.185 0.037 268);
+    --popover: oklch(0.235 0.042 268);
+    --popover-foreground: oklch(0.95 0.012 265);
+    --primary: oklch(0.95 0.012 265);
+    --primary-foreground: oklch(0.2 0.04 268);
+    --secondary: oklch(0.27 0.04 268);
+    --secondary-foreground: oklch(0.95 0.012 265);
+    --muted: oklch(0.255 0.038 268);
+    --muted-foreground: oklch(0.74 0.035 265);
+    --accent: oklch(0.28 0.045 268);
+    --accent-foreground: oklch(0.97 0.01 265);
+    --destructive: oklch(0.6 0.2 2);
+    --line: oklch(0.66 0.21 34);
+    --success: oklch(0.7 0.14 155);
+    --warning: oklch(0.8 0.15 75);
+    --warning-foreground: oklch(0.22 0.05 75);
+    --info: oklch(0.66 0.15 265);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.66 0.15 265);
+    --chart-1: oklch(0.7 0.14 155);
+    --chart-2: oklch(0.8 0.15 75);
+    --chart-3: oklch(0.66 0.15 265);
+    --chart-4: oklch(0.6 0.2 2);
+    --chart-5: oklch(0.74 0.035 265);
+    --radius: 0.75rem;
+    --sidebar: oklch(0.155 0.033 268);
+    --sidebar-foreground: oklch(0.95 0.012 265);
+    --sidebar-primary: oklch(0.66 0.21 34);
+    --sidebar-primary-foreground: oklch(0.98 0 0);
+    --sidebar-accent: oklch(0.235 0.042 268);
+    --sidebar-accent-foreground: oklch(0.97 0.01 265);
+    --sidebar-border: oklch(1 0 0 / 8%);
+    --sidebar-ring: oklch(0.66 0.15 265);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
+  }
   html {
     @apply font-sans;
+    scrollbar-color: var(--accent) transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--info) 45%, transparent);
+    color: var(--foreground);
+  }
+  input,
+  textarea {
+    caret-color: var(--line);
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  /* Figures line up wherever they are compared. */
+  table,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * The line map's one authored moment: the run's line and each job's branch draw along their
+ * own path when they first appear; the current station breathes three times, then rests.
+ * Static (fully drawn) by default; motion only for those who have not asked for less.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .line-draw,
+  .branch-draw {
+    stroke-dasharray: 1;
+    animation: draw 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .branch-draw {
+    animation-duration: 600ms;
+  }
+  .station-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: breathe 2.4s cubic-bezier(0.16, 1, 0.3, 1) 3;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 0.25;
+  }
+  50% {
+    scale: 1.5;
+    opacity: 0;
+  }
+}
+
+/* A terminus is a link: the keyboard focus ring is drawn around it inside the map. */
+.terminus:focus-visible .terminus-focus {
+  stroke: var(--ring);
+  stroke-width: 2;
+}
+
+/* A job's terminus settles when its outcome changes (keyed by state, so it runs on each change),
+   and a notice eases in instead of shoving the page down at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .terminus-land {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: land 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .notice-enter {
+    transition:
+      opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      translate 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    @starting-style {
+      opacity: 0;
+      translate: 0 -4px;
     }
+  }
+}
+
+@keyframes land {
+  from {
+    scale: 0.6;
+    opacity: 0.4;
+  }
+}
+
+/* Page changes cross-fade where the browser has View Transitions; nothing moves under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(main),
+  ::view-transition-new(main) {
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
 }

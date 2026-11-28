@@ -1,4 +1,4 @@
-// A company portal's sign-in is the agent's job, not Harsh's: it makes the candidate
+// A company portal's sign-in is the agent's job, not the user's: it makes the candidate
 // account with the dedicated address (get_account, fill_password, get_verification). The
 // rules classify_landing, next_application and flag_job share for it are here.
 
@@ -14,9 +14,9 @@ export interface SignInContext {
 
 /**
  * Whether signing in at `url` is still for the agent to do: not on a job board (those are
- * Harsh's own accounts), not on a system whose runbook makes no accounts (JOIN mails Harsh's
+ * The user's own accounts), not on a system whose runbook makes no accounts (JOIN mails the user's
  * own address), and no account made for that host yet. Once there is one, a sign-in it
- * cannot get through (a phone code, no mail) is Harsh's. `system` is the job's, once known.
+ * cannot get through (a phone code, no mail) is the user's. `system` is the job's, once known.
  */
 export async function agentSignsIn(ctx: SignInContext, url: string, system: string | null): Promise<boolean> {
   if (!ctx.hasAccount || !URL.canParse(url) || siteOfUrl(url, ctx.origins) !== null) return false;

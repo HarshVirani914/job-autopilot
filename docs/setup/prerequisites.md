@@ -1,91 +1,104 @@
-# Prerequisites (issue #3)
+# Prerequisites
 
-The manual setup only Harsh can do before the pipeline runs for real. Work through
-the steps in order; `node scripts/check-prereqs.mjs` checks steps 1 to 4 and never
-prints a secret.
+The setup only you can do before the pipeline runs for real. `./job-autopilot init` walks
+through all of it and checks each part as it goes; this page is the same setup by hand.
+`job-autopilot doctor` checks it either way, never prints a secret, and names the fix for
+each problem.
 
-State on 2026-11-15:
-
-| Step | State |
+| Step | What |
 | --- | --- |
-| 1. `application_details` in the Resumes profile | Done (all fields filled) |
-| 2. Generic Mailflare address | Done (`jobs@harshvirani.dev`) |
-| 3. Mailflare MCP key, read and search only | Done, verified by the check script |
-| 4. Keychain: LISA, Mailflare, vault | Done |
-| 5. Revoke the exposed LISA key, scrub history | Done (new key stored and tested, history scrubbed) |
-| 6. Chrome profile for the autopilot | Sign in once, below |
+| 1. User data directory | Your profile, library and answers, made from `examples/user-data` |
+| 2. Account mailbox | An address for portal accounts the pipeline can read: a plus address over IMAP ([mail.md](mail.md)), or a dedicated Mailflare address |
+| 3. Mailflare MCP key | Mailflare only: read and search, limited to that mailbox (and your own address) |
+| 4. Keychain | The model key (LISA), the IMAP password or the Mailflare key, and the vault key |
+| 5. Model endpoint | An OpenAI-compatible endpoint the agent's model calls go to |
+| 6. Chrome profile | The autopilot's own browser profile, signed in where a session helps |
 
-## 1. `application_details`
+## 1. User data directory
 
-File: `Resumes/profile/personal_profile.yml`, block `application_details`.
+Copy the example and point `AUTOPILOT_DATA` at it (default `./user`, which git ignores):
 
-Already filled: street, postal code, city, country, nationality, salutation (en/de),
-salary expectation for `werkstudent`, `internship` and `full_time`, date of birth.
-Re-check these values once, because the autopilot types them into forms unchanged:
+```bash
+cp -R examples/user-data user
+```
 
-- Address: as on your Meldebescheinigung (registration certificate).
+Then replace the example person with yourself, above all `profile/personal_profile.yml`.
+Its `application_details` block holds the values the autopilot types into forms
+unchanged, so check each one:
+
+- Address: as on your official registration.
 - Nationality: as on your passport.
 - Salary: a single figure per role type, with currency and period. An empty string
   means "leave this job for me".
 - Date of birth: `YYYY-MM-DD`. It is entered only when a form requires it.
 
-## 2. Generic address on Mailflare
+`examples/user-data/README.md` explains the other files: stories, the approved library,
+the selection config, `answers.yml`, `documents.yml` with `documents/`, and
+`pipeline.yml`.
 
-How Mailflare is set up today (checked on Cloudflare):
+## 2. Account mailbox on Mailflare
 
-- Domain `harshvirani.dev`; Cloudflare Email Routing sends every address,
-  including a catch-all rule, to the `mailflare` Worker.
-- App: `https://mailflare.harshvirani-91.workers.dev`. MCP endpoint: `/mcp`.
-- Existing mailboxes: `harsh@` (CV contact address) and `hello@`.
+With an IMAP mailbox (Gmail, Outlook, iCloud and others) follow [mail.md](mail.md)
+instead and skip step 3.
 
-Mail to a new address already reaches the Worker, but Mailflare stores it only if a
-mailbox exists. Create one:
+The agent creates company portal accounts (Workday, SuccessFactors and similar) with a
+dedicated address, never with your own, and reads their verification mails through
+Mailflare's MCP server. Mailflare stores mail for a domain routed
+to it by Cloudflare Email Routing.
 
 1. Sign in to Mailflare as the admin.
-2. Open **Mailboxes** and create a mailbox on `harshvirani.dev`. Suggested local part:
-   `jobs`, giving `jobs@harshvirani.dev`. Keep it generic: no name, no "autopilot".
-   Mailflare also creates the Email Routing rule for it.
+2. Open **Mailboxes** and create a mailbox on your domain, for example
+   `jobs@example.com`. Keep the local part generic: no name, no "autopilot".
 3. Send a test mail to it from another account and check that it arrives.
+4. Put the address in `pipeline.yml` under `accounts.address`.
 
-Do not create the reserve address yet. The spec creates a second one only when the
-first is blocked by a portal.
-
-If you choose a different address, pass it to the check:
-`node scripts/check-prereqs.mjs --mailbox <address>`.
+Do not create the reserve address yet: a second one is made only when a portal blocks
+the first.
 
 ## 3. Mailflare MCP key (read and search only)
 
 Mail keys are personal keys, so create it from your own settings, not from
 **Admin → API keys** (admin keys cannot read mail at all).
 
-1. In Mailflare open **Settings → API keys** and create a key named
-   `job-autopilot`.
+1. In Mailflare open **Settings → API keys** and create a key named `job-autopilot`.
 2. Turn on **Allow MCP access**.
 3. Under the MCP permissions, tick only **Read mail** ("List, search, and read
    messages"). Leave these off: **Manage drafts**, **Organize mail**,
    **Request send review**, **Read calendar**, **Manage calendar**.
 4. Leave the plain API scopes off too, above all **Send mail**.
-5. Under **Allowed mailboxes**, select only `jobs@harshvirani.dev` and
-   `harsh@harshvirani.dev` (the forms' contact email, so employer confirmations and
-   replies sent there are read too; added 2026-11-24).
-6. Create the key. It is shown only once: copy it straight into step 4, do not paste
-   it into a terminal command, a note or a chat.
+5. Under **Allowed mailboxes**, select only the account mailbox and, if you want
+   employer confirmations and replies read too, the contact email on your CV.
+6. Create the key. It is shown only once: copy it straight into step 4, do not paste it
+   into a terminal command, a note or a chat.
 
-With only **Read mail**, Mailflare allows `list_mailboxes`, `list_emails`,
-`get_email`, `get_thread`, `search_emails` and the read-only note and schedule
-lookups, and returns "Permission denied" for every drafting, moving, send-review and
-calendar tool (`src/lib/mcp/server.ts` in the Mailflare repo). The check script calls
+With only **Read mail**, Mailflare allows `list_mailboxes`, `list_emails`, `get_email`,
+`get_thread`, `search_emails` and the read-only lookups, and returns "Permission denied"
+for every drafting, moving, send-review and calendar tool. The check script calls
 `draft_email`, `mark_email_read`, `request_send` and `get_schedule` to prove that.
+
+Set the server's MCP URL for the launcher in `autopilot.env` (copy
+`examples/autopilot.env` to the repository root; git ignores it), or in the environment:
+
+```
+MAILFLARE_MCP_URL=https://mailflare.example.workers.dev/mcp
+```
+
+Without it the stack still runs, but no portal accounts are made and replies are not
+read.
 
 ## 4. Store the secrets in Keychain
 
-All three live in the login Keychain under the service names the launcher will read.
+All three live in the login Keychain under the service names the launcher reads.
+
+```bash
+bash scripts/keychain-setup.sh lisa
+```
 
 ```bash
 bash scripts/keychain-setup.sh mailflare
 ```
 
-Paste the Mailflare key at the hidden prompt (asked twice).
+Paste each key at the hidden prompt (asked twice).
 
 ```bash
 brew install age
@@ -95,52 +108,35 @@ brew install age
 bash scripts/keychain-setup.sh vault
 ```
 
-This generates a new `age` identity and stores it directly; you never see it. It
-prints the public recipient, which is safe to keep. It refuses to overwrite an
-existing vault key, because that would make the vault unreadable.
-
-The LISA entry is replaced in step 5. Then check:
+This generates a new `age` identity and stores it directly; you never see it. It prints
+the public recipient, which is safe to keep. It refuses to overwrite an existing vault
+key, because that would make the vault unreadable.
 
 ```bash
 bash scripts/keychain-setup.sh status
 ```
 
-## 5. Revoke the exposed LISA key
+If a key ever lands in your shell history, revoke it at the provider first; then
+`bash scripts/scrub-history.sh` counts and `bash scripts/scrub-history.sh --apply`
+removes it (close other terminals first, open a new one afterwards).
 
-The first LISA key appeared in shell history during setup. Revoking it is what
-makes it safe; removing it from history only stops it being copied again.
+## 5. Model endpoint
 
-1. Sign in to LISA at `https://chat-1.ki-awz.iisys.de`.
-2. Open **Settings → Account → API keys** (Open WebUI). If it shows the key, delete
-   or regenerate it. Open WebUI keeps one API key per user, so regenerating
-   invalidates the old one.
-3. Store the new key, replacing the Keychain entry (it may hold the exposed key):
+The pipeline server proxies the agent's model calls to an OpenAI-compatible endpoint and
+watches it (the code calls it LISA, the endpoint it was built for). Point it at yours in
+`autopilot.env`:
 
-   ```bash
-   bash scripts/keychain-setup.sh lisa
-   ```
+```
+AUTOPILOT_LISA_API=https://llm.example.com/api
+AUTOPILOT_LISA_MODELS=main-model,fast-model
+AUTOPILOT_LISA_VISION_MODELS=vision-model
+```
 
-4. Confirm the new key works (the first `lisa-pro` call can take about 2 minutes):
+The key is the `lisa` Keychain entry from step 4. Check it works:
 
-   ```bash
-   uv run --no-project python -I scripts/lisa-model-test.py --parallel 2
-   ```
-
-5. Close every other terminal, then remove the key from history. The first command
-   only counts; the second rewrites the file:
-
-   ```bash
-   bash scripts/scrub-history.sh
-   ```
-
-   ```bash
-   bash scripts/scrub-history.sh --apply
-   ```
-
-   Open a new terminal afterwards: zsh writes its in-memory history back on exit.
-
-If the regenerate button is missing, your LISA admin may have API keys managed
-centrally: ask them to revoke the old key and issue a new one.
+```bash
+uv run --no-project python -I scripts/lisa-model-test.py --parallel 2
+```
 
 ## 6. Chrome profile for the autopilot
 
@@ -150,11 +146,16 @@ personal cookies, saved passwords or extensions.
 
 - No password manager, no sync, no Google account sign-in. Passwords come from the
   vault through `fill_password`, never from Chrome.
-- Start it once with `scripts/autopilot.sh up --no-fetch` outside the run window, and in
-  the Chrome window it opens sign in by hand only where a session helps: LinkedIn
-  (discovery, and Easy Apply for postings with no company page, #71) and job boards that
-  need a login. The autopilot never logs in itself. ATS accounts are created by the
-  agent later (#23), so do not pre-create them. Then `scripts/autopilot.sh down`.
+- Sign in to the job boards (LinkedIn for discovery and Easy Apply, XING, StepStone,
+  Indeed) with `job-autopilot login`, with the services stopped. It opens the agent's
+  Chrome profile in a visible window, opens each board's account page, and for a board
+  that is signed out waits up to five minutes while you sign in by hand (Enter skips the
+  board). The autopilot never logs in itself. Each board's result is stored in
+  `runs/board-sessions.json`: `job-autopilot doctor` and Tonight show it, and when a run
+  starts, a board that was signed out (or at a security check) when last checked, within
+  the last two days, is stopped for the night, so the agent does not open it just to meet
+  a login wall. Run it again after a session expires. `login --check` only looks.
+  Company portal accounts are created by the agent later, so do not pre-create them.
 - To reset: `scripts/autopilot.sh down`, delete `runs/browser-profile`, sign in again.
 
 ## 7. Notifications
@@ -176,17 +177,20 @@ scripts/autopilot.sh on-demand install
 ```
 
 After this, a chat in Hermes.app (profile job-autopilot) or opening the review UI starts
-everything; it stops itself after an idle hour. Keep both repositories outside
-`~/Desktop`, `~/Documents` and `~/Downloads` (here: `~/Code/job-autopilot` and
-`~/Code/Resumes`), since macOS does not let launchd jobs read those folders.
+everything; it stops itself after an idle hour. Keep the repository and the user data
+directory outside `~/Desktop`, `~/Documents` and `~/Downloads` (for example under
+`~/Code`), since macOS does not let launchd jobs read those folders.
 `scripts/autopilot.sh on-demand uninstall` undoes it.
 
 ## Check
 
 ```bash
-node scripts/check-prereqs.mjs
+job-autopilot doctor
 ```
 
-All checks pass when the three Keychain entries exist, `application_details` has no
-empty field, and the Mailflare key sees only the jobs mailbox and is refused for
-everything but reading. Close issue #3 once that passes and step 5 is done.
+It checks the tools, that the profile is no longer the example person, the Keychain
+entries, the account address in `pipeline.yml`, a sign-in to the mailbox (no mail is
+opened), that a Mailflare key sees only the account mailbox (and the profile's own
+address) and is refused for everything but reading, and one call to the first model.
+`--offline` skips the sign-in and the model call. Empty `application_details` fields are
+listed as a warning: the agent leaves those form fields for you.

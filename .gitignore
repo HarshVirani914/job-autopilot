@@ -5,6 +5,11 @@ __pycache__/
 runs/
 vault/
 node_modules/
-# Curated documents (spec user story 74): never commit them.
-documents/*
-!documents/README.md
+
+# The user data directory (ADR 0001): profile, CVs, answers, applications. Never commit it.
+user/
+# Where personal files lived before the user data directory: never commit old copies.
+/documents/
+/answers.yml
+/documents.yml
+/autopilot.env

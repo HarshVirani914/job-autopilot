@@ -1,0 +1,101 @@
+<aside class="sidebar">
+  {% if contact.photo %}<img class="photo" src="{{ contact.photo }}" alt="{{ contact.photo_alt }}">{% endif %}
+
+  {% for block in sidebar.show %}
+    {% if block == "contact" %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.CONTACT }}</h3>
+        <ul class="contact-list">
+          {% if contact.location %}<li>{{ contact.location }}</li>{% endif %}
+          {% if contact.email %}<li><a href="mailto:{{ contact.email }}">{{ contact.email }}</a></li>{% endif %}
+          {% if contact.phone %}<li>{{ contact.phone }}</li>{% endif %}
+          {% if contact.linkedin %}<li><a href="{{ contact.linkedin_url }}">linkedin.com/in/{{ contact.linkedin }}</a></li>{% endif %}
+          {% if contact.github %}<li><a href="{{ contact.github_url }}">github.com/{{ contact.github }}</a></li>{% endif %}
+          {% if contact.portfolio %}<li><a href="{{ contact.portfolio }}">{{ contact.portfolio | replace("https://", "") | replace("http://", "") }}</a></li>{% endif %}
+        </ul>
+      </div>
+
+    {% elif block == "education" %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.EDUCATION }}</h3>
+        {% for e in education %}
+        <div class="edu-item">
+          <div class="edu-degree">{{ e.degree }}</div>
+          <div class="edu-inst">{{ e.institution }}</div>
+          <div class="edu-meta">
+            {{ e.start_date | date }} –
+            {%- if e.end_date %} {{ e.end_date | date }}
+            {%- elif e.expected_graduation %} {{ e.expected_graduation | date }} ({{ L.expected }})
+            {%- else %} {{ L.present }}{% endif %}
+            {%- if e.grade %} · {{ e.grade }}{% endif %}
+          </div>
+          {% if e.key_modules.length %}<div class="edu-modules">{{ e.key_modules | join(", ") }}.</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+    {% elif block == "skills" %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.SKILLS }}</h3>
+        {% set pillgroups = sidebar.skills %}
+        {% include "partials/skill-pills.njk" %}
+      </div>
+
+    {% elif block == "tools" and sidebar.tools.length %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.TOOLS }}</h3>
+        {% set pillgroups = sidebar.tools %}
+        {% include "partials/skill-pills.njk" %}
+      </div>
+
+    {% elif block == "languages" %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.LANGUAGES }}</h3>
+        <ul class="plain-list">
+          {% for l in languages %}<li><span class="lang-name">{{ l.language }}</span> — <span class="lang-lvl">{{ l.display }}</span></li>{% endfor %}
+        </ul>
+      </div>
+
+    {% elif block == "certifications" and sidebar.certifications.length %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.CERTIFICATIONS }}</h3>
+        <ul class="plain-list">
+          {% for c in sidebar.certifications %}
+          <li>{% if c.url %}<a href="{{ c.url }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}
+            <span class="cert-meta">{{ c.issuer }}{% if c.date_display %} · {{ c.date_display }}{% endif %}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+    {% elif block == "awards" and sidebar.awards.length %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.AWARDS }}</h3>
+        <ul class="plain-list">
+          {% for a in sidebar.awards %}
+          <li>{% if a.url %}<a href="{{ a.url }}">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}
+            <span class="cert-meta">{{ a.org }}{% if a.org and a.year %} · {% endif %}{{ a.year }}</span>
+            {% if a.desc %}<span class="cert-meta award-desc">{{ a.desc }}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+    {% elif block == "availability" and sidebar.availability.length %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.AVAILABILITY }}</h3>
+        <ul class="plain-list">
+          {% for line in sidebar.availability %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+      </div>
+
+    {% elif block == "current_focus" and sidebar.current_focus.length %}
+      <div class="side-block">
+        <h3 class="side-label">{{ L.CURRENT_FOCUS }}</h3>
+        <ul class="plain-list">
+          {% for f in sidebar.current_focus %}<li>{{ f }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  {% endfor %}
+</aside>

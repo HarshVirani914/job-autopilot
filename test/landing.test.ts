@@ -63,7 +63,7 @@ type HandedJob = Handed & {
 function env(t: TestContext, pipeline = "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"): Record<string, string> {
   const dir = tempDir(t, "autopilot-landing-");
   const path = join(dir, "pipeline.yml");
-  writeFileSync(path, `run_window:\n  enabled: false\n${pipeline}`);
+  writeFileSync(path, `run_window:\n  enabled: false\n${pipeline.includes("accounts:") ? "" : `accounts:\n  address: ${ACCOUNT}\n`}${pipeline}`);
   return {
     AUTOPILOT_PIPELINE: path,
     AUTOPILOT_LINKEDIN_BOARDS: `${site.url}/boards/linkedin`,
@@ -131,8 +131,8 @@ async function submitBoardForm(browser: AgentBrowser, handed: HandedJob, formUrl
   const cv = handed.staging?.documents.find((d) => d.id === "cv");
   assert.ok(cv, "the CV is staged");
   const form = new FormData();
-  form.set("first_name", "Harsh");
-  form.set("last_name", "Virani");
+  form.set("first_name", "Alex");
+  form.set("last_name", "Muster");
   form.set("email", "applicant@example.test");
   answers.forEach((a, i) => form.set(`question_${i + 1}`, a));
   form.set("cv", await openAsBlob(cv.path, { type: "application/pdf" }), cv.name);
@@ -358,7 +358,7 @@ describe("classify_landing", () => {
     assert.equal(landed, `${site.url}/careers/nordlicht/jobs/88`);
     refused(await kit.h.call("classify_landing", { agent: "browser", job_id: handed.job.id }), /no application form.*follow/is);
     const app = await application(handed.job.id);
-    assert.equal(app["flag"], null, "nothing goes to Harsh yet");
+    assert.equal(app["flag"], null, "nothing goes to the user yet");
     assert.equal((app["landing"] as { status: string }).status, "pending", "the landing is still open");
 
     // The careers page's own apply link leads to a form: classified there.
@@ -375,7 +375,7 @@ describe("classify_landing", () => {
     await browser.show(landed, `<html><body><h1>Bewerbung</h1><form action="/careers/nordlicht/jobs/88/submit" method="post"><input type="file" name="cv"><button type="submit">Bewerbung absenden</button></form></body></html>`);
     const c = (await classify(handed.job.id)) as unknown as Record<string, unknown> & { runbook?: { system: string; captcha: string[] } };
     assert.deepEqual([c["kind"], c["next"], c["state"], c["system"]], ["runbook", "apply", "applying", "generic"]);
-    assert.ok(c.runbook?.captcha.some((r) => /never solved/i.test(r)), "a bot check still goes to Harsh");
+    assert.ok(c.runbook?.captcha.some((r) => /never solved/i.test(r)), "a bot check still goes to the user");
     assert.equal((await application(handed.job.id))["system"], "generic");
   });
 
@@ -397,7 +397,7 @@ describe("classify_landing", () => {
     await browser.show(portal, `<html><body><h1>Sign in</h1><form action="/candidate/login" method="post"><input type="email" name="email"><input type="password" name="password"><button type="submit">Sign in</button></form><a href="/candidate/register">Create account</a></body></html>`);
     const c = await classify(handed.job.id);
     assert.deepEqual([c.kind, c.next, c.state, c.system, c.applyUrl], ["runbook", "apply", "applying", "generic", portal]);
-    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to Harsh");
+    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to the user");
 
     const call = (name: string, args: Record<string, unknown> = {}) => kit.ok(name, { agent: "browser", job_id: handed.job?.id, ...args });
     const host = "jobs.nordlicht-portal.test";
@@ -422,7 +422,7 @@ describe("classify_landing", () => {
 
   const SIGN_IN = `<html><body><h2>Already registered?</h2><form method="post"><input type="email"><input type="password"><button>Log in</button></form><button>Self-complete</button></body></html>`;
 
-  test("flag_job does not hand a company portal's sign-in to Harsh before the agent has made the account there", async (t) => {
+  test("flag_job does not hand a company portal's sign-in to the user before the agent has made the account there", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5006"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);
@@ -435,9 +435,9 @@ describe("classify_landing", () => {
     refused(await giveUp(), /classify_landing/);
     assert.equal((await classify(handed.job.id)).system, "generic");
     refused(await giveUp(), /get_account/);
-    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to Harsh");
+    assert.equal((await application(handed.job.id))["flag"], null, "nothing goes to the user");
 
-    // With the account made, a sign-in it cannot get through (a phone code, no mail) is Harsh's.
+    // With the account made, a sign-in it cannot get through (a phone code, no mail) is the user's.
     browser.fake.focus("password", "Password");
     await kit.ok("fill_password", { agent: "browser", job_id: handed.job.id });
     assert.notEqual((await giveUp()).isError, true);
@@ -567,10 +567,10 @@ describe("classify_landing", () => {
     for (let i = 1; i <= 5; i++) await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${landed}?page=${i}` });
     await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "unknown-question", detail: "Studium step", url: `${landed}?page=5` });
 
-    // Harsh presses Done in the review UI (its own process; the review tests drive that API).
+    // The user presses Done in the review UI (its own process; the review tests drive that API).
     const store = new RunStore(kit.h.dbPath);
     try {
-      store.handBack(jobId, { mode: "continue", url: `${landed}?page=5`, flag: null, note: null }, "handed back by Harsh: continue from the current page");
+      store.handBack(jobId, { mode: "continue", url: `${landed}?page=5`, flag: null, note: null }, "handed back by the user: continue from the current page");
     } finally {
       store.close();
     }
@@ -583,6 +583,32 @@ describe("classify_landing", () => {
       const step = await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${landed}?page=${i}` });
       assert.equal(step["stop"], false, `page ${i}: ${JSON.stringify(step)}`);
     }
+  });
+
+  test("a XING posting that landed on an ATS is still handed back after XING is stopped for the night", async (t) => {
+    const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5005"]), jobs: 1 });
+    const handed = await next();
+    assert.ok(handed.job);
+    const jobId = handed.job.id;
+    const landed = await follow(browser, handed.job.applyUrl);
+    assert.equal((await classify(jobId)).system, "personio");
+    await kit.ok("flag_job", { agent: "browser", job_id: jobId, kind: "captcha", detail: "Turnstile above Submit", url: landed });
+    // Another XING posting hits a login wall: XING is stopped for the rest of the night.
+    await kit.ok("report_site_warning", { site: "xing", kind: "login", detail: "login wall when applying" });
+
+    // The user solves the check and presses Done (the review UI's own process does this).
+    const store = new RunStore(kit.h.dbPath);
+    try {
+      store.handBack(jobId, { mode: "continue", url: landed, flag: null, note: null }, "handed back by the user: continue from the current page");
+    } finally {
+      store.close();
+    }
+
+    // The application goes on at Personio, which XING's stop does not touch.
+    const back = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed & { deferred: { id: string; reason: string }[] };
+    assert.deepEqual(back.deferred, []);
+    assert.equal(back.job?.id, jobId);
+    assert.equal(back.job?.system, "personio");
   });
 
   test("a landing on a page another job of the run applies on is skipped: one application per posting", async (t) => {

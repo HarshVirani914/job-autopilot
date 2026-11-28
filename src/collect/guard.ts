@@ -1,12 +1,12 @@
 // The leak check the scheduled collection runs on its set before uploading it: the
 // set must hold only normalised public posting data, with no secret and none of
-// Harsh's personal data (spec, "Scheduled collection").
+// The user's personal data (spec, "Scheduled collection").
 //
 // Personal data is recognised by keyed hash, so the repository never holds it in a
 // form anyone can check guesses against: collection-guard.json lists HMAC-SHA256
-// values of Harsh's email, phone, full name, street and profile handles, keyed with
+// values of the user's email, phone, full name, street and profile handles, keyed with
 // AUTOPILOT_GUARD_KEY (the Actions secret COLLECTION_GUARD_KEY, given only to the leak
-// check step) and built from his profile with `npm run collect -- guard`. The check
+// check step) and built from their profile with `npm run collect -- guard`. The check
 // hashes every email address, phone-like number and run of one to four words in the
 // set with the same key and fails on a match.
 
@@ -129,13 +129,13 @@ export function checkSet(doc: unknown, guard: Guard, key: string): string[] {
   const problems: string[] = [];
   const scan = (where: string, text: string): void => {
     for (const { name, pattern } of SECRETS) if (pattern.test(text)) problems.push(`${where}: looks like a ${name}`);
-    for (const e of emails(text)) if (personal.has(sha256(`email:${e}`))) problems.push(`${where}: names Harsh's email address`);
-    for (const p of phones(text)) if (personal.has(sha256(`phone:${p}`))) problems.push(`${where}: names Harsh's phone number`);
+    for (const e of emails(text)) if (personal.has(sha256(`email:${e}`))) problems.push(`${where}: names the user's email address`);
+    for (const p of phones(text)) if (personal.has(sha256(`phone:${p}`))) problems.push(`${where}: names the user's phone number`);
     const w = words(text);
     for (let i = 0; i < w.length; i++) {
       for (let n = 1; n <= MAX_WORDS && i + n <= w.length; n++) {
         if (personal.has(sha256(`words:${w.slice(i, i + n).join(" ")}`))) {
-          problems.push(`${where}: names a personal term of Harsh's (words ${i + 1}–${i + n})`);
+          problems.push(`${where}: names a personal term of the user's (words ${i + 1}–${i + n})`);
         }
       }
     }

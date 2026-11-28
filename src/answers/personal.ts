@@ -1,7 +1,7 @@
 // Personal form fields (spec user story 37): address, nationality, salutation, salary
 // expectation per role type and date of birth, read from the application_details block
-// of Harsh's profile (Resumes/profile/personal_profile.yml), the single source of truth.
-// A field left "" (or null) is unknown and the form field is left for Harsh; the date of
+// of the user's profile (profile/personal_profile.yml in the user data directory), the single source of truth.
+// A field left "" (or null) is unknown and the form field is left for the user; the date of
 // birth is given only when the form requires it.
 
 import { readFileSync } from "node:fs";
@@ -48,7 +48,7 @@ export const PERSONAL_FIELDS = [
   "german_level",
   "english_level",
   "notice_period_days",
-  // Working hours and how long he can work as a student, from `logistics`.
+  // Working hours and how long they can work as a student, from `logistics`.
   "weekly_hours_semester",
   "weekly_hours_breaks",
   "available_until",
@@ -93,7 +93,7 @@ export function loadApplicationDetails(profilePath: string): Record<string, unkn
   }
   const details = typeof doc === "object" && doc !== null ? (doc as Record<string, unknown>)["application_details"] : undefined;
   if (typeof details !== "object" || details === null || Array.isArray(details)) {
-    throw new AnswersError(`The profile ${profilePath} has no application_details block; Harsh fills it once (spec, prerequisites).`);
+    throw new AnswersError(`The profile ${profilePath} has no application_details block; the user fills it once (spec, prerequisites).`);
   }
   return {
     ...(details as Record<string, unknown>),
@@ -257,7 +257,7 @@ export function personalField(details: Record<string, unknown>, req: PersonalReq
   const path = pathOf(req);
   const ref = refOf(path, details);
   if (path.length === 0) {
-    return unknown("application_details.salary_expectation",`The profile has no salary expectation for role type ${String(req.roleType)}; leave the field for Harsh.`);
+    return unknown("application_details.salary_expectation",`The profile has no salary expectation for role type ${String(req.roleType)}; leave the field for the user.`);
   }
   if (req.field === "date_of_birth" && !req.required) {
     return {
@@ -277,7 +277,7 @@ export function personalField(details: Record<string, unknown>, req: PersonalReq
     return { status: "answered", value: String(value).trim(), source: "profile", ref, confidence: CONFIDENCE.profile, reason: null };
   }
   if (value === undefined || value === null || value === "") {
-    return unknown(ref, `${ref} is not filled in the profile; leave the field for Harsh.`);
+    return unknown(ref, `${ref} is not filled in the profile; leave the field for the user.`);
   }
   throw new AnswersError(`${ref} in the profile must be text or a number.`);
 }

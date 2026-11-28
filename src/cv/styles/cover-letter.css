@@ -1,0 +1,103 @@
+/* Cover letter — same shell as the CV. Visual target: Prit Dhanani BMW Anschreiben
+   (name + right-aligned "Ort, Datum" on one line, "Anschreiben" subtitle in accent,
+   hairline rule, flat grey body paragraphs, no headings for German). Single page. */
+
+body { position: relative; background: var(--surface); }
+
+.page-bg {
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
+  width: var(--sidebar-w);
+  background: var(--sidebar-bg);
+  border-right: 0.5pt solid var(--sidebar-rule);
+  z-index: -1;
+}
+.sidebar, main { position: relative; z-index: 1; }
+
+.sidebar {
+  float: left;
+  width: var(--sidebar-w);
+  padding: var(--main-pad-y) var(--sidebar-pad) var(--sidebar-pad);
+  font-size: var(--fs-side);
+  line-height: 1.42;
+  color: var(--ink-soft);
+}
+main {
+  margin-left: var(--sidebar-w);
+  padding: var(--main-pad-y) var(--main-pad-x) var(--main-pad-x);
+}
+
+.photo {
+  width: 30mm; height: 30mm;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin: 0 auto var(--sp-lg);
+}
+.side-block { margin-bottom: var(--sp-lg); }
+.side-label {
+  font-size: var(--fs-side-label);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding-bottom: var(--sp-xs);
+  border-bottom: 0.5pt solid var(--sidebar-rule);
+  margin-bottom: var(--sp-sm);
+}
+.contact-list li { margin-bottom: var(--sp-xs); word-break: break-word; }
+.plain-list li { margin-bottom: var(--sp-xs); word-break: break-word; }
+.plain-list .lang-name { color: var(--ink); }
+.plain-list .lang-lvl { color: var(--ink-faint); }
+.edu-item .edu-degree { font-weight: 600; color: var(--ink); }
+.edu-item .edu-inst { color: var(--ink-soft); }
+.edu-item .edu-meta { font-size: var(--fs-small); color: var(--ink-faint); }
+
+/* --- header --- */
+.main-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6mm;
+}
+.name { font-size: var(--fs-name); font-weight: 500; color: var(--ink); line-height: 1.05; }
+.header-date {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.letter-doctype {
+  font-size: var(--fs-headline);
+  color: var(--accent);
+  font-weight: 400;
+  margin-top: 2.5mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.6pt solid var(--rule);
+}
+
+/* --- body --- */
+.letter-recipient {
+  display: flex; flex-direction: column;
+  margin: var(--space-block) 0;
+  color: var(--ink-soft);
+}
+.letter-subject { margin-bottom: var(--space-block); color: var(--ink); }
+.letter-subject strong { font-weight: 600; }
+.letter-salutation { margin-bottom: var(--space-block); color: var(--ink-soft); }
+
+.letter-body p { margin-bottom: 3.4mm; color: var(--ink-soft); }
+.letter-heading {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: var(--space-block) 0 1.8mm;
+}
+
+.letter-closing { margin-top: var(--space-block); color: var(--ink-soft); }
+.letter-signature { margin-top: 8mm; color: var(--ink); }
+
+.signature-block { margin-top: 12mm; display: flex; flex-direction: column; gap: 1mm; font-size: var(--fs-small); color: var(--ink-faint); }
+.sig-line { display: block; width: 55mm; border-top: 0.6pt solid var(--ink-faint); }

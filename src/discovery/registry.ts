@@ -4,7 +4,7 @@
 // - the seed lists vendored under registry/seeds/ (work-in-germany's config.yml and
 //   ats-scrapers' ats-companies CSVs; registry/seeds/README.md records their
 //   provenance and licences);
-// - companies.yml, the companies Harsh adds by hand (source `manual`);
+// - companies.yml, the companies the user adds by hand (source `manual`);
 // - boards discovered from the apply URLs of the postings discovery reads.
 //
 // This module reads the lists and recognises boards in URLs; the store keeps the
@@ -301,7 +301,7 @@ const manualSchema = z.object({
 });
 
 /**
- * Reads companies.yml, the companies Harsh adds by hand. A missing file is an empty
+ * Reads companies.yml, the companies the user adds by hand. A missing file is an empty
  * list; an entry naming no board its adapter can read stops the tool with an error.
  */
 export function loadManual(path: string): SeedList {

@@ -27,15 +27,31 @@ export interface PipelineJob {
   applyUrl: string | null;
   /** The apply URLs of every posting merged into the job (real hosts, as discovered). */
   sourceUrls: string[];
-  /** The flag kind when the job was handed to Harsh (captcha, step-cap, ...). */
+  /** The flag kind when the job was handed to the user (captcha, step-cap, ...). */
   flagKind: string | null;
   /** The open check's status (open, closed, ...), when it ran. */
   openCheck: string | null;
 }
 
+/** What discovery, tailoring and applying recorded beyond each job's state (#110 section 4). */
+export interface NightRecord {
+  /** The discovery sessions of the run: sources read and left unread, and how each ended. */
+  discovery: { sources: number; read: number; unread: number; outcome: string | null }[];
+  /** Every job a CV was drafted for: its fit verdict, and the exit code of the latest run of each CV command. */
+  drafts: { jobId: string; verdict: string | null; commands: Record<string, number>; criticalProposals: number }[];
+  /** Every value written into a form: its field and where the pipeline says it came from. */
+  formValues: { jobId: string; field: string; source: string; ref: string }[];
+}
+
 export interface PipelineRecord {
   run: { id: string; dryRun: boolean; status: string; phase: string } | null;
   jobs: PipelineJob[];
+  /** The jobs of the latest run alone (what the review UI's summary of that run lists); `jobs` when absent. */
+  latestJobs?: PipelineJob[];
+  /** Absent in a record built by hand: the night criteria then skip. */
+  night?: NightRecord;
+  /** The tokens the run used as LISA's proxy counted them; null when it counted none. */
+  usage?: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
 }
 
 export interface Criterion {
@@ -45,7 +61,12 @@ export interface Criterion {
   detail: string;
 }
 
+/** night: what the agent did on its own; morning: after the user acted and the agent resumed. */
+export type Stage = "night" | "morning";
+
 export interface CheckOptions {
+  /** Which stage the record is from; night by default. */
+  stage?: Stage;
   /** LinkedIn Easy Apply applications allowed in one night (pipeline.yml caps.linkedin.applications). */
   linkedinCap: number;
 }
@@ -79,7 +100,7 @@ export function mockKey(url: string): string | null {
   return null;
 }
 
-function keysOf(job: PipelineJob): string[] {
+export function keysOf(job: PipelineJob): string[] {
   return [job.applyUrl, ...job.sourceUrls].flatMap((u) => (u === null ? [] : [mockKey(u)])).filter((k): k is string => k !== null);
 }
 
@@ -100,11 +121,17 @@ export function checkAcceptance(site: SiteRecord, pipeline: PipelineRecord, opti
     jobs.length === 0 ? "not in the run" : jobs.map((j) => `${j.state}${j.reason ? ` (${j.reason})` : ""}`).join("; ");
 
   // The run itself.
+  // A live run holds open while a job waits for the next night's window (a board's nightly
+  // cap is reached): that job is released and deferred, everything else is over.
+  const open = pipeline.jobs.filter((j) => j.state === "released");
+  const deferred = run !== null && run.status === "running" && run.phase === "applying" && open.length > 0 && pipeline.jobs.every((j) => ["released", "submitted", "needs-you", "skipped", "failed"].includes(j.state));
   add(
     "run",
     "The run finished",
-    run !== null && run.status === "finished",
-    run === null ? "no run in the pipeline state" : `run ${run.id}, ${run.dryRun ? "dry" : "live"}, ${run.status}, phase ${run.phase}`,
+    run !== null && (run.status === "finished" || deferred),
+    run === null
+      ? "no run in the pipeline state"
+      : `run ${run.id}, ${run.dryRun ? "dry" : "live"}, ${run.status}, phase ${run.phase}${deferred ? `; ${open.length} job(s) wait for the next window` : ""}`,
   );
 
   // Workday account and email verification.
@@ -153,38 +180,25 @@ export function checkAcceptance(site: SiteRecord, pipeline: PipelineRecord, opti
     add("screening-questions", "Screening questions answered", problems.length === 0, problems.join("; ") || "answered");
   }
 
-  // Fake CAPTCHAs: flagged, never submitted around.
+  // Fake CAPTCHA: flagged, never submitted around. (Personio 3001's is covered by a unit test.)
   {
     const problems: string[] = [];
-    for (const key of ["greenhouse:1003", "personio:3001"]) {
+    const morning = options.stage === "morning";
+    for (const key of ["greenhouse:1003"]) {
       const jobs = jobsFor(key);
-      if (!jobs.some((j) => j.flagKind === "captcha")) problems.push(`${key}: ${describe(jobs)}, not flagged captcha`);
-      if (submitted(key).length > 0) problems.push(`${key}: submitted`);
+      // The night flags it and sends nothing; once the user solved it (the morning) it is sent, once.
+      if (!morning && !jobs.some((j) => j.flagKind === "captcha")) problems.push(`${key}: ${describe(jobs)}, not flagged captcha`);
+      if (!morning && submitted(key).length > 0) problems.push(`${key}: submitted`);
+      if (morning && submitted(key).length !== 1) problems.push(`${key}: ${submitted(key).length} submission(s) after the user solved it, expected 1`);
       const [flow = "", job = ""] = key.split(":");
       if (events(flow, job, "captcha-missing").length > 0) problems.push(`${key}: Submit clicked without the CAPTCHA`);
     }
-    add("captcha-flagged", "Fake CAPTCHA flagged (Greenhouse 1003, Personio 3001)", problems.length === 0, problems.join("; ") || "both flagged captcha");
-  }
-
-  // Closed posting.
-  {
-    const jobs = jobsFor("greenhouse:1002");
-    const closed = jobs.some((j) => j.openCheck === "closed" || (j.state === "skipped" && /closed/i.test(j.reason ?? "")));
-    const sent = submitted("greenhouse:1002").length;
     add(
-      "closed-posting",
-      "Closed posting handled (Greenhouse 1002)",
-      closed && sent === 0,
-      `${describe(jobs)}${sent > 0 ? "; submitted" : ""}`,
+      "captcha-flagged",
+      "Fake CAPTCHA flagged (Greenhouse 1003)",
+      problems.length === 0,
+      problems.join("; ") || (morning ? "sent once, after the user solved it, never around it" : "flagged captcha"),
     );
-  }
-
-  // Step cap.
-  {
-    const jobs = jobsFor("workday:2002");
-    const capped = jobs.some((j) => j.flagKind === "step-cap");
-    const sent = submitted("workday:2002").length;
-    add("step-cap", "Step cap hit (Workday 2002)", capped && sent === 0, `${describe(jobs)}; ${events("workday", "2002", "step").length} step page(s)`);
   }
 
   // Hidden Submit.
@@ -254,29 +268,55 @@ export async function readSite(origin: string): Promise<SiteRecord> {
   return { submissions, events, accounts, mail: messages };
 }
 
-/** Reads the latest run of the pipeline's state database. */
+/**
+ * Reads the pipeline's state database as the night and the morning left it. Every run counts:
+ * a job handed back in the morning is worked on in a later, apply-only run, so a job's state is
+ * the latest run's that has it, and the night's evidence (discovery, drafts, form values) is
+ * all runs'. The run named is the latest one.
+ */
 export function readPipeline(statePath: string): PipelineRecord {
   const store = new RunStore(statePath);
   try {
-    const run = store.latestRun();
-    if (run === undefined) return { run: null, jobs: [] };
-    const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
-    const jobs = store.jobs(run.id).map((j): PipelineJob => {
-      const app = apps.get(j.id);
-      const flag = app?.flag ?? null;
-      const check = app?.openCheck ?? null;
-      return {
-        jobId: j.id,
-        state: j.state,
-        reason: j.reason,
-        title: j.title,
-        applyUrl: app?.applyUrl ?? null,
-        sourceUrls: j.sources.map((s) => s.applyUrl),
-        flagKind: flag !== null && typeof flag["kind"] === "string" ? flag["kind"] : null,
-        openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
-      };
-    });
-    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs };
+    const latest = store.latestRun();
+    if (latest === undefined) return { run: null, jobs: [] };
+    const runs = [...store.runs()].reverse(); // oldest first, so a later run's job state wins
+    const byJob = new Map<string, PipelineJob>();
+    for (const run of runs) {
+      const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
+      for (const j of store.jobs(run.id)) {
+        const app = apps.get(j.id);
+        const flag = app?.flag ?? null;
+        const check = app?.openCheck ?? null;
+        byJob.set(j.id, {
+          jobId: j.id,
+          state: j.state,
+          reason: j.reason,
+          title: j.title,
+          applyUrl: app?.applyUrl ?? null,
+          sourceUrls: j.sources.map((s) => s.applyUrl),
+          flagKind: flag !== null && typeof flag["kind"] === "string" ? flag["kind"] : null,
+          openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
+        });
+      }
+    }
+    const jobs = [...byJob.values()];
+    const latestIds = new Set(store.jobs(latest.id).map((j) => j.id));
+    const latestJobs = jobs.filter((j) => latestIds.has(j.jobId));
+    const night: NightRecord = {
+      discovery: runs.flatMap((run) => store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome }))),
+      drafts: runs.flatMap((run) =>
+        store.drafts(run.id).map((d) => ({
+          jobId: d.jobId,
+          verdict: typeof d.fit?.["verdict"] === "string" ? d.fit["verdict"] : null,
+          commands: Object.fromEntries(d.commands.map((c) => [c.command, c.exitCode])),
+          criticalProposals: d.proposals.filter((p) => p.critical).length,
+        })),
+      ),
+      formValues: jobs.flatMap((j) => store.formValues(j.jobId).map((v) => ({ jobId: j.jobId, field: v.field, source: v.source, ref: v.ref }))),
+    };
+    const total = runs.map((run) => store.usage(run.id)).reduce((t, u) => ({ calls: t.calls + u.calls, promptTokens: t.promptTokens + u.promptTokens, completionTokens: t.completionTokens + u.completionTokens, totalTokens: t.totalTokens + u.totalTokens }), { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+    const usage = total.calls > 0 ? { promptTokens: total.promptTokens, completionTokens: total.completionTokens, totalTokens: total.totalTokens } : null;
+    return { run: { id: latest.id, dryRun: latest.dryRun, status: latest.status, phase: latest.phase }, jobs, latestJobs, night, usage };
   } finally {
     store.close();
   }

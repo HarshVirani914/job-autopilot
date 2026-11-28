@@ -1,4 +1,4 @@
-# Companies Harsh adds to the registry by hand (source `manual`), for example
+# Companies the user adds to the registry by hand (source `manual`), for example
 # regional Mittelstand around Nuremberg, Munich and Upper Franconia that the seed
 # lists miss. run_discovery reads every entry here by default (read again on each
 # call), validates it like any other registry board and prunes it after repeated

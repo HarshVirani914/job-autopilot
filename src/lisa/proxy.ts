@@ -80,6 +80,8 @@ export class LisaProxy {
   #server: Server | undefined;
   #url: string | null = null;
   readonly #onUsage: ((usage: TokenUsage) => void) | null;
+  /** The reasoning effort each model takes in place of the one the agent asks for, learnt from its 400s. */
+  readonly #efforts = new Map<string, string>();
 
   constructor(controller: LisaController, upstream: LisaUpstream, onUsage: ((usage: TokenUsage) => void) | null = null) {
     this.#controller = controller;
@@ -147,7 +149,9 @@ export class LisaProxy {
       const model = chain.active;
       if (model === null) {
         // Screenshots from the history must not stop the agent: it goes on without seeing them.
-        if (request && screenshots && chain === this.#upstream.visionModels) {
+        // A call with no image at all (Hermes falls back to the vision model after a slow
+        // answer, text calls included) needs no vision model either.
+        if (request && chain === this.#upstream.visionModels && (screenshots || !hasImage(request))) {
           request.messages = dropToolImages(asSent) as typeof request.messages;
           request.model = this.#upstream.models.models[0] as string;
           screenshots = false;
@@ -156,7 +160,11 @@ export class LisaProxy {
         }
         return this.#noModel(res, chain);
       }
-      const payload = request ? Buffer.from(JSON.stringify({ ...request, model })) : body;
+      // A reasoning effort this model refused before is sent as the one it accepts.
+      const effort = request ? this.#efforts.get(model) : undefined;
+      const payload = request
+        ? Buffer.from(JSON.stringify({ ...request, model, ...(effort && request["reasoning_effort"] !== undefined ? { reasoning_effort: effort } : {}) }))
+        : body;
       const started = c.clock.now();
       const upstream = await this.#attempt(path, headers, payload);
       if (!upstream) {
@@ -172,6 +180,14 @@ export class LisaProxy {
         });
       }
       const text = await upstream.text();
+      // LISA's models differ in the reasoning efforts they take (the vision and fallback
+      // models refuse "high" and name what they accept): the nearest accepted one, for this
+      // call and every later call to that model.
+      const accepted = request && request["reasoning_effort"] !== undefined && !this.#efforts.has(model) ? acceptedEffort(upstream.status, text, String(request["reasoning_effort"])) : null;
+      if (accepted) {
+        this.#efforts.set(model, accepted);
+        continue;
+      }
       // A model LISA does not have: the next one in the chain, for this call and the rest of the run.
       if (request && isModelNotFound(upstream.status, text)) {
         chain.notFound(model);
@@ -252,6 +268,24 @@ interface ChatRequest {
   [key: string]: unknown;
 }
 
+const EFFORTS = ["minimal", "low", "medium", "high", "xhigh"];
+
+/**
+ * When LISA refused the reasoning effort `asked` and named the ones it takes ("Unexpected
+ * reasoning effort high. Supported types are xhigh (default), medium, and low."), the
+ * accepted one nearest to it, the stronger one on a tie; otherwise null.
+ */
+export function acceptedEffort(status: number, text: string, asked: string): string | null {
+  if (status !== 400) return null;
+  const m = /Unexpected reasoning effort[^.]*\.\s*Supported types are ([^.]+)/i.exec(text);
+  if (!m?.[1]) return null;
+  const offered = [...(m[1] as string).matchAll(/[a-z]+/gi)].map((x) => (x[0] as string).toLowerCase()).filter((e) => EFFORTS.includes(e));
+  if (offered.length === 0 || offered.includes(asked)) return null;
+  const at = EFFORTS.indexOf(asked);
+  if (at < 0) return offered[0] as string;
+  return [...offered].sort((a, b) => Math.abs(EFFORTS.indexOf(a) - at) - Math.abs(EFFORTS.indexOf(b) - at) || EFFORTS.indexOf(b) - EFFORTS.indexOf(a))[0] as string;
+}
+
 /** The model call's JSON body, or null when it is not a JSON object. */
 function parseRequest(body: Buffer): ChatRequest | null {
   try {
@@ -264,7 +298,11 @@ function parseRequest(body: Buffer): ChatRequest | null {
 
 /** Whether LISA refused the request for an image it carries. */
 function wantsVision(request: ChatRequest, errorText: string): boolean {
-  return /image|vision|multimodal/i.test(errorText) && JSON.stringify(request.messages ?? null).includes('"image_url"');
+  return /image|vision|multimodal/i.test(errorText) && hasImage(request);
+}
+
+function hasImage(request: ChatRequest): boolean {
+  return JSON.stringify(request.messages ?? null).includes('"image_url"');
 }
 
 function outcomeOf(status: number, latencyMs: number): Outcome {

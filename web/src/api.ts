@@ -1,5 +1,5 @@
 // The review server's JSON API (src/review/server.ts). Same origin only; every action
-// sends a JSON body, which the server requires so other sites cannot act for Harsh.
+// sends a JSON body, which the server requires so other sites cannot act for the user.
 
 export interface Flag {
   kind: string | null
@@ -217,4 +217,130 @@ export const api = {
   remove: (id: string) => post<{ state: "skipped" }>(`/api/jobs/${encodeURIComponent(id)}/remove`),
   stop: () => post<{ run: Run }>("/api/stop"),
   screenshot: (id: string) => `/api/jobs/${encodeURIComponent(id)}/screenshot`,
+}
+
+// ---- the control centre (v2): Tonight, History, run start, schedule and settings ----
+
+export type RunMode = "dry" | "live"
+
+export interface Schedule {
+  time: string
+  mode: RunMode
+}
+
+export interface Stage {
+  phase: string
+  startedAt: string
+  seconds: number
+}
+
+export interface RunLine {
+  id: string
+  number: number
+  startedAt: string
+  status: Run["status"]
+  phase: string
+  dryRun: boolean
+  applyOnly: boolean
+  stopReason: string | null
+  minutes: number
+  counts: Record<string, number>
+  stages: Stage[]
+  usage: { calls: number; promptTokens: number; completionTokens: number; totalTokens: number }
+  /** Every agent that called the pipeline in this run, last heard from first. */
+  agents: AgentSeen[]
+}
+
+export type AgentKind = "hermes" | "claude" | "antigravity" | "codex"
+
+export interface AgentSeen {
+  name: string
+  label: string
+  lastSeen: string
+  calls: number
+}
+
+export interface Slot {
+  id: string
+  company: string | null
+  title: string | null
+  state: string
+  updatedAt: string
+}
+
+export interface TonightView {
+  run: RunLine | null
+  capacity: number
+  slots: Slot[]
+  schedule: Schedule | null
+  nextAt: string | null
+  canStart: { ok: boolean; reason: string | null }
+  applyNow: ApplyNowState
+  agent: { kind: AgentKind; label: string }
+  /** What the login preflight (job-autopilot login) last found, per job board. */
+  boards: { site: string; status: "logged-in" | "logged-out" | "checkpoint" | null; checkedAt: string | null; stale: boolean }[]
+}
+
+export interface SettingsView {
+  search: { path: string; titles: { en: string[]; de: string[] }; batchSize: number | null; error: string | null }
+  pipeline: {
+    path: string
+    runWindow: { enabled: boolean; start: string; end: string }
+    pacing: { minGapSeconds: number; maxGapSeconds: number }
+    caps: Record<string, { views: number | null; applications: number | null }>
+    maxRounds: number
+    error: string | null
+  }
+  mail: { provider: string; address: string | null }
+  model: { api: string | null; models: string[]; visionModels: string[] }
+  agent: {
+    kind: AgentKind
+    label: string
+    choices: { kind: AgentKind; label: string; note: string; installed: boolean }[]
+    connected: boolean
+    pipelineUrl: string | null
+    browserUrl: string | null
+    tokenFile: string | null
+    /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
+    model: string
+    effort: string
+    /** What that agent offers; null for the others, whose model comes from elsewhere. */
+    options: { models: string[]; efforts: string[] } | null
+  }
+}
+
+export type SettingsChange = {
+  agent?: AgentKind
+  /** The model and effort for Claude Code or Codex; an empty string keeps the agent's own default. */
+  agentModel?: string
+  agentEffort?: string
+  search?: { titles?: { en?: string[]; de?: string[] }; batchSize?: number }
+  pipeline?: {
+    runWindow?: { enabled?: boolean; start?: string; end?: string }
+    pacing?: { minGapSeconds?: number; maxGapSeconds?: number }
+    caps?: Record<string, { views?: number | null; applications?: number | null }>
+    maxRounds?: number
+  }
+}
+
+/** Keep going: run after run with pauses until stopped (src/review/loop.ts). */
+export interface LoopView {
+  enabled: boolean
+  pauseMinMinutes: number
+  pauseMaxMinutes: number
+  nextAt: string | null
+  note: string | null
+  runsStarted: number
+  emptyRuns: number
+}
+
+export const control = {
+  loop: () => call<LoopView>("/api/loop"),
+  setLoop: (change: { enabled?: boolean; pauseMinMinutes?: number; pauseMaxMinutes?: number }) => post<LoopView>("/api/loop", change),
+  tonight: () => call<TonightView>("/api/tonight"),
+  runs: () => call<{ runs: RunLine[] }>("/api/runs"),
+  start: (mode: RunMode) => post<{ mode: RunMode; pid: number }>("/api/run/start", { mode }),
+  setSchedule: (s: Schedule | null) => post<{ schedule: Schedule | null; message: string }>("/api/schedule", s ?? { off: true }),
+  settings: () => call<SettingsView>("/api/settings"),
+  saveSettings: (change: SettingsChange) => post<SettingsView>("/api/settings", change),
 }

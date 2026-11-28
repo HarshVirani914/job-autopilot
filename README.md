@@ -1,10 +1,65 @@
 # job-autopilot
 
 An overnight pipeline that finds about 15 relevant jobs, tailors a CV and cover letter
-for each with the existing `Resumes/cv/` scripts, and applies to them one by one,
-flagging any job that needs Harsh for the morning. The full design is in
+for each from your own approved facts, and applies to them one by one, flagging any job
+that needs you for the morning. It runs on a Mac, with [Hermes Agent](https://github.com/NousResearch/hermes-agent)
+as the agent harness. The full design is in
 [`docs/spec/job-autopilot-v1.md`](docs/spec/job-autopilot-v1.md); one-time setup is in
 [`docs/setup/prerequisites.md`](docs/setup/prerequisites.md).
+
+## Getting started
+
+You need a Mac with [Node 26](https://nodejs.org) (`brew install node`) and git. Then:
+
+```bash
+git clone https://github.com/HarshVirani914/job-autopilot.git
+```
+
+```bash
+cd job-autopilot
+```
+
+```bash
+./job-autopilot init
+```
+
+`init` asks its questions in the terminal and sets up everything a night needs. Run it
+again at any time: each step shows what is set and offers to keep it, and
+`./job-autopilot init <step>` runs one step.
+
+| Step | What it does |
+| --- | --- |
+| `tools` | Finds what is missing (Google Chrome, Chromium for the PDFs, poppler, age, Hermes Agent, terminal-notifier) and installs it with Homebrew or its installer, when you say yes |
+| `data` | Makes your user data directory from [`examples/user-data`](examples/user-data), or uses one you have, and points `AUTOPILOT_DATA` at it |
+| `you` | Your name, country and city, how employers reach you, and (if you choose) the address, nationality and date of birth some forms ask for |
+| `cv` | Starts an AI agent you have (Claude Code, Codex, Gemini CLI, Hermes, OpenCode) that reads your CV and interviews you to write your experience, story cards and approved CV text ([`docs/agents/profile-interview.md`](docs/agents/profile-interview.md)); or you edit the files yourself |
+| `search` | What you are looking for: kinds of jobs, titles, and the salary for each kind (optional; an empty one is left for you on the form) |
+| `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](docs/setup/mail.md)); signs in to check it |
+| `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
+| `passwords` | Makes the vault key and stores your portal password in the vault |
+| `nights` | Sends a test notification (so macOS asks to allow them) and offers a daily run at a time you choose |
+| `finish` | Offers `npm link` (so `job-autopilot` works anywhere) and the automatic start, then checks everything |
+
+Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
+never to a file; the settings go to `autopilot.env`, which git ignores. Then:
+
+```bash
+job-autopilot login        # with the services stopped: sign in to the job boards once
+job-autopilot start        # start the services
+job-autopilot run dry      # a whole night that stops before every Submit
+job-autopilot open         # the dashboard: what needs you, drafts, results
+job-autopilot run live     # when the dry run looks right
+job-autopilot doctor       # check the setup again, each problem with its fix
+```
+
+`job-autopilot help` lists every command; `start`, `stop`, `run` and `status` hand over
+to [`scripts/autopilot.sh`](#running-on-the-mac). The manual setup, step by step, is in
+[`docs/setup/prerequisites.md`](docs/setup/prerequisites.md), and the CV commands work on
+their own without any agent:
+
+```bash
+AUTOPILOT_DATA=user node src/cv/main.ts fit applications/<a job folder>
+```
 
 ## Pipeline MCP server
 
@@ -29,17 +84,18 @@ through its tools:
 | `record_route` | In `selection`: read the page in the agent's tab (through its own browser session) for the job `next_route` handed out: `page` keeps the employer's own job description for tailoring, `found` selects the job on its application page (refused on a page with no form yet), `none` skips it with the reason |
 | `next_job` | In `tailoring` (or from `discovery` on, in the pipelined run): hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
 | `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
-| `run_cv` | Run `fit`, `select`, `check-truth`, `build` or `ats-check` from `Resumes/cv/`; return the exit code, output and files |
+| `run_cv` | Run the CV command `fit`, `select`, `check-truth`, `build` or `ats-check` (`src/cv`) on the job's folder; return the exit code, output and files |
+| `build_application` | After `record_fit`: run `select`, `check-truth`, `build` and `ats-check` in one call, stopping at the first failure; output only for the failed command |
 | `record_fit` | Write the agent's fit rows and verdict into `fit.md` and record each must-have's final status |
 | `propose_provisional` | Add a sentence for this one application to `library/provisional.yml`, classed critical or not |
 | `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
 | `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
-| `gate_jobs` | In `tailoring` or `applying` (or from `discovery` on): release each drafted job that passes the overnight rule, queue the rest for Harsh with the reasons and write them to the tracker as `Queued` |
+| `gate_jobs` | In `tailoring` or `applying` (or from `discovery` on): release each drafted job that passes the overnight rule, queue the rest for the user with the reasons and write them to the tracker as `Queued` |
 | `stage_documents` | For a released job: stage its uploads by `documents.yml`, merge them into one Anlagen PDF, and return the approved letter text |
 | `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
 | `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
 | `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
-| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for Harsh (a login wall, an unusual-activity notice). A page with no form yet is refused, and the agent follows it further (#108) |
+| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for the user (a login wall, an unusual-activity notice). A page with no form yet is refused, and the agent follows it further (#108) |
 | `get_form_values` | The values recorded for a job's form, with their provenance |
 | `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
@@ -137,7 +193,7 @@ For each posting, `run_discovery`:
    title and city are one job, listed with every source. The job keeps the id of the
    posting seen first, across runs.
 2. **Skips what the tracker has.** A posting at a company in the tracker
-   (`AUTOPILOT_TRACKER`, default `../Resumes/applications/tracker.yml`, read-only)
+   (`AUTOPILOT_TRACKER`, default `applications/tracker.yml` in the user data directory, read-only)
    with the same apply URL, or the same or a near-duplicate role, is `skipped`. A
    different team at the same company is kept.
 3. **Applies the hard filters**, each with its reason: search titles and exclusions,
@@ -150,7 +206,7 @@ For each posting, `run_discovery`:
    "fließend", "gute Deutschkenntnisse", "native", "fluent") into a level and a
    confidence; only a clear requirement (confidence 0.7 or more) filters, and German
    named as a wish never does. Weekly hours are not filtered. Logistics come from the
-   profile at `AUTOPILOT_PROFILE` (default `../Resumes/profile/personal_profile.yml`).
+   profile at `AUTOPILOT_PROFILE` (default `profile/personal_profile.yml` in the user data directory).
 4. **Scores the rest** from 0 to 1: must-have coverage (50%: the known terms in the
    posting's requirements that the profile's skills cover), role type (25%: Werkstudent
    = internship > full-time starting after enrolment > other full-time), freshness
@@ -170,7 +226,7 @@ lists that name it:
   [`registry/seeds/`](registry/seeds/README.md) with their provenance and licences
   (about 69,000 boards). `import_registry` reads them; a board a list no longer names
   loses that source, and one left with no source is removed.
-- `manual`: the companies Harsh adds by hand in [`companies.yml`](companies.yml)
+- `manual`: the companies the user adds by hand in [`companies.yml`](companies.yml)
   (`AUTOPILOT_COMPANIES`), for example regional Mittelstand the seed lists miss. The
   file is read again on every default `run_discovery`.
 - `discovered`: boards named by the apply URLs of the postings discovery reads, such
@@ -204,16 +260,16 @@ drops them, so the night run does not rely on these) and on dispatch in GitHub A
 discovered from apply URLs, and the Bundesagentur searches. It skips Workday
 (`--skip workday`): every Workday host answers GitHub's runners with a Cloudflare bot
 wall, so those boards are listed as skipped and read on the Mac instead. It uses no secrets, no logins, no job boards and none of
-Harsh's files, and does no filtering or scoring. It writes the normalised postings,
+The user's files, and does no filtering or scoring. It writes the normalised postings,
 each with first seen and last seen, as one gzip-compressed JSON set, kept as the
 workflow artefact `collected-set` for 3 days and never committed. Each collection
 starts from the previous set: postings keep their first-seen time, SmartRecruiters and
 Workday details are reused, and discovered boards are read until one is not found.
 
 Before the upload a leak check (`npm run collect -- check`) fails the job when the set
-holds a field outside its schema, a secret (tokens, keys) or one of Harsh's personal
+holds a field outside its schema, a secret (tokens, keys) or one of the user's personal
 terms. Those are recognised by keyed hash: `collection-guard.json` lists HMAC-SHA256
-values of his email, phone, full name, street and profile handles, never the terms
+values of their email, phone, full name, street and profile handles, never the terms
 themselves, and without the key they cannot be checked against guesses. The key lives in
 the login Keychain and in the Actions secret `COLLECTION_GUARD_KEY`, which only the leak
 check step receives; without it the check fails and nothing is uploaded. Create the key,
@@ -229,7 +285,7 @@ queued or running; when there is none and the newest set is `FETCH_MAX_AGE_HOURS
 (default 3) or more hours old, it starts one (`gh workflow run`, which takes about 5
 minutes; `FETCH_DISPATCH=0` turns this off) and waits for that, up to
 `FETCH_WAIT_MINUTES` (default 30) in all. Then it downloads the newest set to
-`runs/collected/collected.json.gz` with Harsh's own `gh` login on the host, so no GitHub
+`runs/collected/collected.json.gz` with the user's own `gh` login on the host, so no GitHub
 token reaches the processes the agents use. The launcher then reads on the Mac every source the set
 did not read completely, the skipped Workday boards first among them
 (`npm run collect -- complete FILE --previous FILE`); the set keeps its collection time.
@@ -265,10 +321,10 @@ npm test              # node --test, driving the server as an MCP client
 
 ### Tailoring
 
-Each selected job is drafted by one agent through the `Resumes` repository's own
-scripts, called as a black box: `node cv/{command}.mjs applications/{folder}` from the
-`Resumes` root (`AUTOPILOT_RESUMES`, default `../Resumes`; each command may run for
-`AUTOPILOT_CV_TIMEOUT_MS`, default 300000). Several agents can work at once, each
+Each selected job is drafted by one agent through the CV commands in `src/cv`, run as
+their own process: `node src/cv/main.ts {command} applications/{folder}` in the user data
+directory (each command may run for `AUTOPILOT_CV_TIMEOUT_MS`, default 300000;
+`AUTOPILOT_CV_SCRIPT` names another script with the same interface). Several agents can work at once, each
 through its own server process on the same state database: `next_job` claims a job
 inside one database transaction, so no job is handed out twice, and every later tool
 call names the agent and is refused for a job another agent holds.
@@ -277,7 +333,7 @@ The application folder is `applications/{Company}_{Role}`: the company without i
 legal form and the title without gender markers, in PascalCase, under 40 characters,
 with `_2`, `_3` when the name is taken. `record_job_posting` writes `job_posting.md` in
 the apply skill's format from the agent's reading of the posting and answers the intake
-questions without Harsh: `cv_lang` follows `posting_language`, `cover_letter` is true
+questions without the user: `cv_lang` follows `posting_language`, `cover_letter` is true
 unless the agent says the form takes no letter, `send_date` is the run's night (the
 German calendar day the run started, the day before when it started between midnight
 and 07:00), `start_date` follows the profile's earliest-start rule from that date, and
@@ -291,7 +347,7 @@ judgement" row; it writes the agent sections of `fit.md`, which `fit` keeps on a
 `check-truth` and `build` after the last `select` and `ats-check` after the last `build`.
 
 `propose_provisional` appends an item to `library/provisional.yml` with the job's
-folder as `for_app` and classes it. It is critical, and the job is held for Harsh, when
+folder as `for_app` and classes it. It is critical, and the job is held for the user, when
 it has a number or a profile skill no approved library item has, makes a company claim
 (a `letter-company` or `letter-custom` line, or the company's name), is a letter
 opening, carries German text, or the agent marks it critical. Item ids must be new to
@@ -303,18 +359,18 @@ the library.
 unattended. A job is `released` for the applying phase only when its fit verdict is
 `apply` with no must-have left `missing` (a `partially` row does not hold it), its
 latest `check-truth` and `ats-check` passed, and no critical provisional item was
-proposed for it or used in its CV. Every other job is `queued` for Harsh with all the
+proposed for it or used in its CV. Every other job is `queued` for the user with all the
 reasons it failed, which `get_status` shows. Whether every screening question has an
 approved answer is checked later, while applying.
 
-A queued job is written to the tracker through the Resumes tracker script, never by
-hand: `node cv/tracker.mjs add … --status Queued --verdict {verdict} --channel autopilot`,
-then `note` with the reasons. A dry run queues the job but leaves the tracker alone, so a
-test night does not mark postings as already handled. If the script fails, the job stays
+A queued job is written to the tracker (`applications/tracker.yml` and `TRACKER.md`)
+by the tracker module in `src/cv/tracker.ts`: a row with status `Queued`, the verdict,
+channel `autopilot` and the reasons as a note. A dry run queues the job but leaves the tracker alone, so a
+test night does not mark postings as already handled. If the write fails, the job stays
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
-Skipping a queued job in the morning review sets its tracker row to `Skipped` through the same script (`node cv/tracker.mjs set {folder} Skipped`), which rewrites `tracker.yml` and `tracker.md`, so the review UI writes only those two files of `applications/`. The row is written before the decision, so if the script fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
+Skipping a queued job in the morning review sets its tracker row to `Skipped` the same way, which rewrites `tracker.yml` and `TRACKER.md`, so the review UI writes only those two files of `applications/`. The row is written before the decision, so if the write fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
 
 ### Document staging
 
@@ -353,17 +409,17 @@ build rendered, so it is the same approved text as the PDF.
 ### Answers and provenance
 
 `lookup_answer` answers a screening question only from [`answers.yml`](answers.yml)
-(`AUTOPILOT_ANSWERS`), Harsh's approved answers, each entry with the question variants
+(`AUTOPILOT_ANSWERS`), the user's approved answers, each entry with the question variants
 it covers. A question equal to a variant is an exact match (confidence 1); one equal
 once case, accents and umlauts, ß, punctuation, spacing and `*` / `(optional)` markers
 are ignored is a normalised match (0.9), spaces and hyphens inside words included.
 Anything else is `unknown` to the bank: `resolve_questions` lists it in `write` with the
-bank, and the agent writes the answer from Harsh's facts (an entry asking the same in
+bank, and the agent writes the answer from the user's facts (an entry asking the same in
 other words, a personal field, the staged letter), recorded with source `written` and
 what it rests on; it flags the job only when a required question needs a fact it was not
-given. Harsh's bank answers are used for every question they cover,
+given. The user's bank answers are used for every question they cover,
 diversity and disability questions included, whether the form requires them or not
-(the shipped file holds his gender, disability and ethnicity answers). Only an optional
+(the shipped file holds their gender, disability and ethnicity answers). Only an optional
 diversity or disability question the bank does not cover (veteran status, sexual
 orientation, …) falls back to "Prefer not to say" by rule; a required one stays
 `unknown`. The file is read on every call, and two entries sharing a variant are refused.
@@ -401,24 +457,34 @@ Workday, SuccessFactors and JOIN, plus `board-form` for a job board's own form (
 and `linkedin-easy-apply` for LinkedIn's Easy Apply modal (#71), which name no host.
 Each names the hosts it covers (`*.myworkdayjobs.com` covers every subdomain), the
 closed-posting rules, the success rule (a URL pattern, one or
-more page-state attributes, or both; never the page's wording), the step cap, the upload
+more page-state attributes, or `page_text`), the step cap, the upload
 order, the Submit-button rules (ignore hidden duplicates), the demographic questions and
 the CAPTCHA or bot-wall points. A page-state rule matches an attribute's whole value or
 one of its space-separated tokens, so a class such as Ashby's
-`ashby-application-form-success-container` works. A job gets the runbook named after its
+`ashby-application-form-success-container` works. `page_text: true` lets the page's
+wording count, for systems whose real confirmation keeps the apply URL and carries no
+marker (Personio, Recruitee, SmartRecruiters, SuccessFactors, JOIN and the generic
+runbook): an English or German confirmation ("Vielen Dank für Ihre Bewerbung", "Your
+application has been received") on a page with no file upload, no send button and no
+"almost complete" or "not yet submitted". Such a submission is recorded `by: page-text`
+and its tracker note says the employer's mail is not in yet; the mail, when it comes,
+is matched as the confirmation. Greenhouse, Lever, Workday, Ashby and the board runbooks
+never count wording, since their decoys (a hidden Submit's thank-you page, a review page
+that thanks before Submit) read the same. A job gets the runbook named after its
 source, else the one whose hosts cover its apply URL (a Bundesagentur posting that
-applies on SuccessFactors gets that runbook); a job with neither is flagged for Harsh,
+applies on SuccessFactors gets that runbook); a job with neither is flagged for the user,
 except a job-board posting, which gets the runbook of the page its apply button leads to
 (`classify_landing`, see Job-board discovery).
 
 A page or system no runbook covers is applied to with the generic runbook
-(`runbooks/generic.yml`, #107) instead of going straight to Harsh: `classify_landing`
+(`runbooks/generic.yml`, #107) instead of going straight to the user: `classify_landing`
 chooses it when the page the apply button opens has an application form, and
 `next_application` when a job's system has none. It is careful: a bot check, a login, a
 required question nothing answers or a page with no form flags the job, and success counts only on a whole
-confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...) or a query flag
-(`?submitted=true`); otherwise the agent flags "looks submitted" after its one Submit click
-and Harsh confirms it. A CAPTCHA is never solved, by any runbook.
+confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...), a query flag
+(`?submitted=true`) or confirmation wording once the form is gone (`page_text`);
+otherwise the agent flags "looks submitted" after its one Submit click and the user
+confirms it. A CAPTCHA is never solved, by any runbook.
 
 Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
 are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
@@ -428,7 +494,7 @@ checked to refuse the mock site's Workday review page and hidden-Submit page. No
 has been checked against a live submission yet. Where a system's real confirmation page
 is not known, the runbook has only the mock site's page-state rule, so a real submission
 there is refused as proof and the agent flags the job (`unknown-page`, "looks
-submitted") without clicking again; Harsh confirms it in the morning.
+submitted") without clicking again; the user confirms it in the morning.
 
 `AUTOPILOT_{SYSTEM}_BOARDS` (`AUTOPILOT_GREENHOUSE_BOARDS`, `AUTOPILOT_WORKDAY_BOARDS`,
 ...) puts another origin in place of that runbook's hosts in apply URLs, so tests and the
@@ -450,7 +516,7 @@ replaced by `<secret>`). Only the runbook's success rule makes it a submission. 
 screenshot and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
 `runs/proof`), the job is `submitted`, and the tracker row becomes `Submitted` (channel
 `autopilot`) through the tracker script; a tracker failure is reported and the job stays
-submitted. `flag_job` hands a job to Harsh (`captcha`, `login`, `unknown-question`,
+submitted. `flag_job` hands a job to the user (`captcha`, `login`, `unknown-question`,
 `unknown-page`, `step-cap`, `error`): it becomes `needs-you` with the reason, the saved
 progress (URL, pages, recorded form values, whether Submit was clicked, the screenshot)
 and a `NeedsYou` tracker row; a dry run leaves the tracker alone. `get_application` reads
@@ -465,30 +531,30 @@ open (the agent opens every job in a new tab and leaves a flagged one open) it i
 to the front in the Chrome window with a "your turn" banner; when it is gone the job is released with
 a refill request, `next_application` hands it out first with `handoff.mode` `refill`, and
 the agent fills the recorded form values up to the blocking page and calls `hand_over`,
-which puts the job back in needs-you with the banner up and the tab held for Harsh. While
-Harsh holds a tab, the browser proxy answers every agent browser call with a refusal and
+which puts the job back in needs-you with the banner up and the tab held for the user. While
+The user holds a tab, the browser proxy answers every agent browser call with a refusal and
 `next_application` waits (`wait.reason` `held`). A hold blocks the browser for an hour at
-most: after that it lapses (Harsh walked away), the agents go on with the other jobs, and
+most: after that it lapses (The user walked away), the agents go on with the other jobs, and
 the job stays in needs-you with its tab open for Resolve to take over again. A refill
 asked for more than an hour before `hand_over` holds nothing: nobody is waiting for it,
 so the refilled tab waits with the banner while the night goes on. A job that was
 blocked on a company portal's sign-in, with no account made there yet, is never refilled
-for Harsh: Resolve (tab gone) and Done both give it to the agent, which signs in itself
+for the user: Resolve (tab gone) and Done both give it to the agent, which signs in itself
 (on that page when its URL names the job, else from the job's own apply URL). **Done** takes the banner down, hands the tab back and
-releases the job with `handoff.mode` `continue` and the page Harsh left it on; the agent
+releases the job with `handoff.mode` `continue` and the page the user left it on; the agent
 takes it first and finishes from that page. The banner in the tab has its own
-**Continue** button, so Harsh can hand the job back without leaving the tab: the review UI
+**Continue** button, so the user can hand the job back without leaving the tab: the review UI
 checks the held tab every 2 seconds (`AUTOPILOT_BANNER_POLL_MS`), puts the banner back
 after a navigation and treats a Continue click as Done. A note for the agent (at most 500
 characters) is given with Done on the job card and reaches the agent as `handoff.note`.
 The banner takes no note: a page script can write to the page, so text read from it never
-reaches the agent as Harsh's words; the worst a forged click does is hand the job back early.
+reaches the agent as the user's words; the worst a forged click does is hand the job back early.
 Resolve and Done also work for a job of a run that has finished (#102): the job is handed
 back and waits for the next live run, or for **Apply now**. **Stop** (or `scripts/autopilot.sh stop`,
 which runs `src/review/stop.ts`) stops the run: every run tool and
 every agent browser call is refused until `resume_run`.
 
-When a job needs Harsh while the run window is not open (Harsh is likely awake), the
+When a job needs the user while the run window is not open (The user is likely awake), the
 pipeline server posts a message with the reason, where the browser is and the review link.
 It also announces jobs the gate queued for approval and the end of every run, with its
 counts, outside the run window. Where the message goes, first match wins:
@@ -498,25 +564,25 @@ notification through `terminal-notifier` (arguments only, never a shell string; 
 when it is missing), which the launcher sets; else the server's log. Clicking a
 notification opens the review UI on that job (`#job=<id>`).
 
-**Apply now** (#102), at the top of the review UI, applies the jobs Harsh approved or
+**Apply now** (#102), at the top of the review UI, applies the jobs the user approved or
 handed back without waiting for the night: with no run open it starts Hermes detached
 (`hermes -p job-autopilot chat -Q -s job-autopilot-run`, pid and log in
 `runs/services/hermes.*` like `scripts/autopilot.sh run`), which calls `start_run` with
 `apply_only` true. An apply-only run is live, starts in phase applying and has no
 discovery rounds; `next_application` hands out only those jobs. With the run stopped the
 button resumes it instead; while a run is running it takes the jobs at its next
-application anyway, so the button is off, as it is while Harsh holds a tab or Hermes is
+application anyway, so the button is off, as it is while the user holds a tab or Hermes is
 already working.
 
-A resolved job is always finished (#104): whenever Harsh hands a job back (Done or
+A resolved job is always finished (#104): whenever the user hands a job back (Done or
 Continue) and no agent will take it, the review UI starts Hermes by itself, as Apply now
 would (`AUTOPILOT_AUTO_APPLY=1`, set by the launcher; checked every 15 seconds). That is
 when the run is over (finished, or reporting: the job is carried over and an apply-only
 run starts once the run has ended), stopped (it is resumed), or running in phase applying
 with nothing moving for 10 minutes (`AUTOPILOT_IDLE_MINUTES`; Hermes is asked to carry
 on with it). Each hand-back starts Hermes once at most, so a Hermes that fails is not
-started over and over. A dry run's job is never carried into a live run, except one Harsh
-hands back after that dry run is over: handing it back is his go to apply to it for real,
+started over and over. A dry run's job is never carried into a live run, except one the user
+hands back after that dry run is over: handing it back is their go to apply to it for real,
 so it goes out with the next live run (or Apply now) like a live run's. A tab showing a
 handed-back job no agent has finished yet stays open when a run ends, so the next run
 carries on in it. An apply-only
@@ -542,12 +608,12 @@ The review UI's other views are the morning review (issue #25):
   same text at any hour, to explain the night.
 - **Documents** (#106). Each drafted job of a run, its state and score, with buttons that
   open its CV and cover-letter PDFs (every PDF in its application folder) in a new tab.
-  Read only: a serious problem is fixed in the Resumes repository afterwards. A file is
+  Read only: a serious problem is fixed in the user data directory afterwards. A file is
   served only when it is a PDF directly in the folder the job's draft names, inside
-  `Resumes/applications` (real paths, so a link cannot lead out).
-- **Provisional text.** Each item of `Resumes/library/provisional.yml` with the reasons
-  it was held. Approve (as it is or edited) and Reject run the Resumes promote command,
-  `node cv/provisional.mjs approve <id> [--en …] [--de …]` or `reject <id>`, as a black box.
+  `applications/` of the user data directory (real paths, so a link cannot lead out).
+- **Provisional text.** Each item of `library/provisional.yml` with the reasons it was
+  held. Approve (as it is or edited) moves it into the approved library
+  (`src/cv/provisional.ts`, which puts everything back if a write fails); Reject drops it.
 - **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out in
   the next live (not dry) run, or the apply-only run Apply now starts: `next_application`
   releases it into that run as soon as it is asked, with its draft. A dry run never takes it. A LinkedIn-only job is approved
@@ -561,19 +627,18 @@ The review UI's other views are the morning review (issue #25):
 - **Tracker history.** The tracker's rows (read only), the employer replies with interview
   invites called out, and the provisional decisions.
 
-The review UI reads the state database, the Resumes `cv` scripts and tracker, and writes
-`library` (through the promote command) and the repository's `answers.yml`; Hermes reads
-none of them (#52).
+The review UI reads the state database and the user data directory, and writes its
+`library/`, tracker and `answers.yml`; Hermes reads none of them (#52).
 
 ### Accounts and verification mail
 
 Sites such as Workday and SuccessFactors need a candidate account per company site. The
-agent creates it itself with the dedicated Mailflare address, never with Harsh's own:
-`accounts.address` in `pipeline.yml` (default `jobs@harshvirani.dev`), and
-`accounts.reserve` for a site that blocks the first address (null until Harsh creates
+agent creates it itself with the dedicated Mailflare address, never with the user's own:
+`accounts.address` in `pipeline.yml` (default `jobs@example.com`), and
+`accounts.reserve` for a site that blocks the first address (null until the user creates
 that mailbox and allows it for the Mailflare key). The CV, the letters and the email
 field of application forms keep the profile's own address; the account tools never
-touch them. When Harsh allows his own address for the Mailflare key too,
+touch them. When the user allows their own address for the Mailflare key too,
 `classify_replies` and `record_submission` (which takes an employer's confirmation mail
 as proof when a portal lands on no confirmation page) read it as well, under the same
 rules: only mail from the application's system or the company's domain, after the
@@ -586,7 +651,7 @@ submission; until then it is listed as unreadable.
 | `use_reserve_address` | Move a site that refused the address to the reserve address with a new password; once |
 | `get_verification` | The links (to the job's own site only) and codes in mail from the system's sender to the account address since a time at most 30 minutes back; nothing else of the mail |
 | `classify_replies` | Read employer replies in the dedicated mailbox, classify them, set Rejected or Interviewing in the tracker, match confirmations (see Replies) |
-| `get_replies` | The replies read so far, with the interview invites and the replies that need Harsh |
+| `get_replies` | The replies read so far, with the interview invites and the replies that need the user |
 
 The site is always the host of the page open in the agent's browser, and it must belong
 to the job the agent holds (the apply URL's host or one of its runbook's hosts), so a
@@ -597,14 +662,14 @@ characters landed in it.
 **The vault** (`AUTOPILOT_VAULT`, `/data/vault/vault.age` in the stack) is an
 age-encrypted YAML file with one entry per site: login email, password and created date.
 It is encrypted to the age identity in `AUTOPILOT_VAULT_KEY` (from the Keychain), so
-Harsh can read it with `age -d -i <key file> vault.age`. A site's first sign-up takes
-Harsh's fixed password when he set one (`scripts/autopilot.sh vault set-default`), else
+The user can read it with `age -d -i <key file> vault.age`. A site's first sign-up takes
+The user's fixed password when they set one (`scripts/autopilot.sh vault set-default`), else
 16 random characters with an upper- and lower-case letter, a digit and a symbol, unique
 per site; either way the site keeps it in its own entry, so a new fixed password applies
-to new sites only. `scripts/autopilot.sh vault set <site>` stores his own password for
-one site (an account he made or reset by hand), and `vault list` names the sites without
+to new sites only. `scripts/autopilot.sh vault set <site>` stores their own password for
+one site (an account they made or reset by hand), and `vault list` names the sites without
 any password. The pipeline reads the vault on every call, so these take effect at once.
-One fixed password everywhere is Harsh's choice (2026-11-23): one leaked portal exposes
+One fixed password everywhere is the user's choice (2026-11-23): one leaked portal exposes
 the others, which share the Mailflare address.
 An entry counts as confirmed only once the site took its password: the agent reports
 every sign-up and sign-in with `account_outcome`, and `vault set` counts as confirmed. A
@@ -613,7 +678,7 @@ Siemens and Mercedes on 2026-11-23) drops the entry so the agent registers again
 confirmed one the agent resets the password through the site's forgot-password mail
 (`fill_password` with `new_password`), and flags the job only when that fails too.
 `fill_password` empties the field before typing and types for one call at a time.
-The server removes the vault and Mailflare keys from its environment once read, and no
+The server removes the vault key and the mail password or key from its environment once read, and no
 tool result or log line holds a password.
 
 **The browser proxy.** Playwright's page snapshots show the value of every text field,
@@ -648,11 +713,15 @@ to the server only. Not covered: a password a page prints to the console as an e
   message (it describes one it has not seen), so the LISA proxy moves the last three into
   user messages (`src/lisa/images.ts`); with no model that can see, the call goes on
   without them.
-- **Tabs.** `browser_close` is not the agent's (it closes every tab, those left for Harsh
+- **Tabs.** `browser_close` is not the agent's (it closes every tab, those left for the user
   included), nor are tabs in an isolated context.
 
-**Verification mail** is read through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
-`MAILFLARE_MCP_KEY`), with a key limited to the dedicated mailbox and to reading. Only
+**Verification mail** is read from the account mailbox (`src/accounts/mail.ts`,
+[`docs/setup/mail.md`](docs/setup/mail.md)): over IMAP (`AUTOPILOT_IMAP_HOST`,
+`AUTOPILOT_IMAP_USER`, the password from the Keychain; the mailbox opened read-only, the
+server asked only for mail to the account address, such as a plus address
+`you+jobs@gmail.com`), or through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
+`MAILFLARE_MCP_KEY`, with a key limited to the dedicated mailbox and to reading). Only
 the metadata of recent mail is listed (inbox and spam); a body is opened only for mail
 to the site's account address, inside the window, from a sender in the runbook's
 `mail_from` (addresses or `@domain`, subdomains included; `AUTOPILOT_{SYSTEM}_MAIL_FROM`
@@ -680,7 +749,7 @@ any run in the last 30 days, and classifies each one:
 
 The rules are plain patterns over subject and text in English and German (no model),
 since a class decides a tracker status. The status is set only through the tracker
-script, `node cv/tracker.mjs set {folder} {Status}`; an older reply that arrives late
+module (`src/cv/tracker.ts`); an older reply that arrives late
 never undoes the status a newer rejection or invite set, and a write that failed is
 recorded on the reply and tried again by the next call, without opening the mail again.
 
@@ -719,32 +788,32 @@ right away, so nothing depends on an agent calling the tool.
 - **After 15 days at the latest**: any step screenshot or flag screenshot in the proof
   folder, any staged upload folder, any file in `{AUTOPILOT_LOGS}` (default
   `runs/logs`, where the agent harness writes its logs and step screenshots), the
-  Resumes application folder of a job whose draft failed (never started applying, never
+  application folder of a job whose draft failed (never started applying, never
   sent), and the scraped postings of jobs that were never selected (no draft, no
   application) that no run touched and no board listed for 15 days. A flag screenshot
-  of a job still waiting for Harsh is kept until then.
-- **Never deleted**: the sent CV and cover letter (the application folder under
-  `Resumes/applications/`), the confirmation page (`confirmation.html`), and the
+  of a job still waiting for the user is kept until then.
+- **Never deleted**: the sent CV and cover letter (the job's application folder in the
+  user data directory), the confirmation page (`confirmation.html`), and the
   confirmation screenshot (`final.png`) until its confirmation mail is matched;
   `classify_replies` deletes that one then (see Replies), retention never does.
 
 Age is the file's modification time (a posting's last sighting, a job's last state
 change) against the server clock. Deletion is confined to the proof, staging, agent log
-and `Resumes/applications` folders: every path is resolved first and refused outside its
+and `applications` folders: every path is resolved first and refused outside its
 folder, and a link is removed itself, never followed. `run_retention` is in the
 daytime tool list of the run window gate: it touches no job board and no browser, and
-Harsh may call it in the morning.
+The user may call it in the morning.
 
 ### Run window, daily caps and pacing
 
 These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
 `pipeline.yml`, read on every call); a missing file or key takes the spec's value.
 
-**Run window.** Off by default (`run_window.enabled: false` in `pipeline.yml`), so a run can start at any hour, also when Harsh is away; the daily caps below still count per night. Set `enabled: true` to restrict tools to 22:00 to 07:00 in `Europe/Berlin`; then, outside it, every
+**Run window.** Off by default (`run_window.enabled: false` in `pipeline.yml`), so a run can start at any hour, also when the user is away; the daily caps below still count per night. Set `enabled: true` to restrict tools to 22:00 to 07:00 in `Europe/Berlin`; then, outside it, every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
 `get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
 (`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
-re-stage a job Harsh fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
+re-stage a job the user fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
 arrive days later and are read in the morning); a tool added later is inside the window
 unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
 refused call after the window closes stops the running run with the reason, keeping
@@ -756,12 +825,22 @@ tests).
 before each job-page view (`view`) or application (`apply`) on a board. It counts the
 action against the board's cap for the night, and is refused once the cap is reached:
 
-| Site | Job-page views | Applications |
-| --- | --- | --- |
-| `linkedin` | 40 | 5 (Easy Apply, #71) |
-| `xing` | no cap | 5 |
-| `stepstone` | no cap | 10 |
-| `indeed` | no cap | 10 |
+| Site | Job-page views | Search-page views | Applications |
+| --- | --- | --- | --- |
+| `linkedin` | 40 | 16 | 5 (Easy Apply, #71) |
+| `xing` | no cap | no cap | 5 |
+| `stepstone` | no cap | no cap | 10 |
+| `indeed` | no cap | no cap | 10 |
+
+Search results pages have a budget of their own (`caps.{site}.searches` in `pipeline.yml`),
+so they cannot use up LinkedIn's job-page views. `use_site` takes `action` `search` for a
+results page, `view` for a job page, or `apply`.
+
+**Opening a page needs a permit.** `use_site` counts the page and gives one permit for one
+page of that kind. The browser proxy takes it when the agent opens a board page by address
+(`browser_navigate`, `browser_tabs new`) and refuses the page without one, so the caps and
+the pacing hold whatever the agent forgets. A page reached by a click inside a page is not
+counted. `AUTOPILOT_BOARD_PERMITS=off` turns the rule off (the tests do).
 
 A night is named by the date its window opens, so 01:30 on the 17th counts for the night
 of the 16th; counts are kept in the state database and hold across restarts and server
@@ -798,7 +877,7 @@ Where a board posting is applied to:
   to it as discovered.
 - **Where its apply button leads** for a LinkedIn, XING, StepStone or Indeed posting
   without one, and for a board posting whose company page has no runbook (issue #68). A
-  LinkedIn-only posting is gated like any other job (#71): it is not queued for Harsh.
+  LinkedIn-only posting is gated like any other job (#71): it is not queued for the user.
   The button may open the company's careers page, redirect to an ATS, open the board's
   own form or, on LinkedIn, Easy Apply, so
   `next_application` hands the job out with `landing.status` `pending` and no runbook. The
@@ -839,12 +918,12 @@ Where a board posting is applied to:
     `login` on any job board's page stops that board too, as `report_site_warning` would.
   - a job board's login page (by URL or a password field): flagged `login`, never logged
     into, and the board stops for the night, as `report_site_warning` would. That login is
-    Harsh's own account.
+    the user's own account.
   - a company portal's sign-in or account page (Taleo, Avature, a company's own candidate
     portal): applied to with the `generic` runbook. The agent registers or signs in with
     the dedicated address (`get_account`, `fill_password`), and `get_verification` reads
     the verification mail from the portal's own domain (`@example.com` for
-    `jobs.example.com`). The sign-in is not handed to Harsh: `flag_job` refuses kind
+    `jobs.example.com`). The sign-in is not handed to the user: `flag_job` refuses kind
     `login` on a portal until the account was made, so it is flagged `login` only when
     that account cannot get in, and `apply-by-hand` when the portal has no registration
     with email and password. Jobs that share a sign-in path are told apart by the posting
@@ -955,7 +1034,7 @@ its model provider, so every model call passes the controller, whatever the harn
   Hermes profile retries a model call that finds LISA down with growing waits
   (`agent.auto_recovery_cycles` 200: 15 s, 30 s, then 60 s apart, or the proxy's
   `Retry-After` up to 120 s), so an agent keeps waiting instead of ending its turn. Only
-  the run window (off unless `run_window.enabled`) or Harsh ends the night.
+  the run window (off unless `run_window.enabled`) or the user ends the night.
 - Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
   burst), and so does a median latency over 30 s across the last calls (at least 5);
   each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
@@ -997,11 +1076,11 @@ database, LISA controller and browser proxy, as each stdio subprocess did.
 
 `scripts/autopilot.sh up` writes a Hermes profile, `job-autopilot`, into the Mac's own
 Hermes home (`~/.hermes/profiles/job-autopilot`, from `src/hermes/main.ts`; nothing else
-there is touched). Harsh starts the night with `scripts/autopilot.sh run live` (or from a
+there is touched). The user starts the night with `scripts/autopilot.sh run live` (or from a
 chat in Hermes.app in that profile), and the `job-autopilot-run` skill
 ([`hermes/skills/`](hermes/skills/job-autopilot-run/SKILL.md)) drives the run through the
 pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
-time. From a chat it starts a dry run unless Harsh asks for a live one.
+time. From a chat it starts a dry run unless the user asks for a live one.
 
 - **Model**: LISA through the pipeline's LISA proxy (the first model of each chain,
   `lisa-pro` falling back to `lisa-vision`, which the proxy maps to the chain's working
@@ -1016,13 +1095,44 @@ time. From a chat it starts a dry run unless Harsh asks for a live one.
   a prompt nobody answers is denied after 30 s. Delegated agents auto-approve
   (`subagent_auto_approve: true`, as the spec says) so none stalls on a prompt; the deny
   rule and the disabled toolsets bind them just the same.
-- **Skills**: the orchestration skill from this repository and the Resumes apply skill,
+- **Skills**: the orchestration skill and the apply skill from `hermes/skills/`,
   as read-only copies the launcher makes at every `up` (`runs/hermes-skills/`), so
   Hermes's `skill_manage` cannot change them; edit the originals.
 
 [`docs/hermes.md`](docs/hermes.md) records each setting and what was verified against
 Hermes. `test/hermes-profile.test.ts` checks the profile the installer writes from the
 launcher's environment.
+
+### Other agents
+
+Hermes is the default, not a requirement. The pipeline server owns the run, so any agent
+with its tools and the browser tools runs the same night, and the dashboard shows it the
+same way:
+
+- **The runbook comes from the pipeline.** Its MCP instructions tell every client to call
+  `get_runbook` first; `get_runbook` hands out the same skill files Hermes loads, with a
+  note on what "delegate" and "load the skill" mean in a harness without Hermes's words.
+- **The dashboard names the agent.** Every tool call is noted with the MCP client's own
+  name, per run: Tonight shows who is driving and when it last called, History shows it
+  per night, and a call from any agent counts as activity, so Apply now never starts a
+  second agent next to one that is at work.
+- **Start from the dashboard in another agent.** Settings > Agent, mail and model picks
+  Hermes, Claude Code or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
+  `AUTOPILOT_AGENT_COMMAND` for another command). Start, Resume and Apply now then run that
+  CLI headless with only the two MCP servers connected: Claude Code with `--strict-mcp-config`,
+  `--permission-mode dontAsk` and only the MCP tools allowed; Antigravity CLI is not started
+  headless (it would approve every tool and cannot leave its own file and web tools out;
+  install the plugin and start the night from `agy` itself); Codex in a read-only sandbox. The pipeline token reaches
+  Claude and Antigravity through a 0600 config file and Codex through its environment, never
+  argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
+  These use your own Claude, Google or OpenAI account, not LISA. The commands were checked
+  with stubs (`test/agents.test.ts`); a full night in each CLI has not been run yet.
+- **Or from the agent's own app.** Connect the pipeline (`http://127.0.0.1:8930/mcp`,
+  header `Authorization: Bearer <token>`) and the browser proxy
+  (`http://127.0.0.1:8932/mcp`) to Claude Code, Claude Desktop, Antigravity CLI, Codex, Cursor
+  or any MCP client, then ask it to start tonight's dry run. Settings shows the commands.
+  A token that lasts needs the on-demand stack (`runs/services/pipeline.token`); a plain
+  `up` makes a new one each time.
 
 ## Mock application site
 
@@ -1051,7 +1161,7 @@ scripts/autopilot.sh on-demand install   # or: let the first Hermes chat start e
 
 | Process | Runs | Secrets |
 | --- | --- | --- |
-| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the `Resumes/cv` scripts | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
+| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the CV commands (`src/cv`) | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
 | `browser` | Playwright MCP 0.0.86 on 8931 (selectors match visible elements only, `scripts/playwright-mcp.json`), driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
 | `review` | the review UI on 6090 with the morning review | none |
 | Hermes | the Mac's own Hermes Agent in the `job-autopilot` profile | the pipeline token, in the profile's `.env` (0600) |
@@ -1061,8 +1171,12 @@ logs, staged uploads and the vault are in `runs/`. The launcher reads the LISA,
 Mailflare and vault secrets from the login Keychain (`security find-generic-password`)
 and exports them to the pipeline process only; each `up` also generates a random
 pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
-get. `AUTOPILOT_RESUMES_DIR` sets the Resumes repository (default: next to this one), and
-`AUTOPILOT_APPLY_SKILL` the apply skill's folder (default `.claude/skills/apply` in it).
+get. `AUTOPILOT_DATA` names the user data directory (default `user/` in this repository;
+`AUTOPILOT_RESUMES_DIR` is its older name). Settings such as `AUTOPILOT_DATA`,
+`MAILFLARE_MCP_URL` and the `AUTOPILOT_LISA_*` endpoint can also go in `autopilot.env` in
+the repository root (gitignored; [`examples/autopilot.env`](examples/autopilot.env) shows
+the format), which the launcher reads for whatever the environment leaves unset, so an
+on-demand start by launchd gets them too.
 
 The Mac is kept awake until 07:00 (`up --until`) and, whatever the hour, for as long as a
 run runs: the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
@@ -1102,12 +1216,12 @@ the Mac with the same adapters (`npm run collect -- collect`) instead. The set t
 before is kept as `runs/collected/previous.json.gz` for first-seen times and reusable
 details.
 
-The agent's Chrome does not take the focus from what Harsh is doing (#106,
+The agent's Chrome does not take the focus from what the user is doing (#106,
 `AUTOPILOT_KEEP_FOCUS=1`, set by the launcher): around each agent browser call the browser
 proxy notes the app in front (`lsappinfo`), and when Chrome came to the front during the
-call (its launch, a tab brought forward) the app Harsh was in is activated again (`open
+call (its launch, a tab brought forward) the app the user was in is activated again (`open
 -b`). Chrome keeps working behind other windows, since Playwright starts it without
-background throttling. When Harsh was in his own Chrome nothing is done (both Chromes have
+background throttling. When the user was in their own Chrome nothing is done (both Chromes have
 one bundle id). Resolve in the review UI still brings the job's tab to the front.
 
 What keeps the agent contained without Docker: Hermes has no terminal, file, code, web or
@@ -1120,16 +1234,24 @@ pipeline, the LISA proxy and the browser proxy refuse any request from a web pag
 as in DNS rebinding), so no site open in a browser on the Mac can use them. What Docker added and this setup does not have: a network
 allowlist for the pipeline and a Chrome that cannot see the Mac's files.
 
+### Keep going (a loop in the day)
+
+The review UI's **Keep going** runs live again and again with random pauses until you stop it,
+for a computer that stays on while you are out: [`docs/setup/keep-going.md`](docs/setup/keep-going.md).
+A run started from the dashboard reads the newest collected set first.
+
 ## Acceptance run
 
-`scripts/autopilot.sh acceptance [--live]` runs real Hermes on real LISA against the mock
-application site instead of real postings: processes of their own on other ports (review
-on 6091), the mock site and a fake Mailflare, its own Chrome profile and state, discovery
-reading the mock site's APIs, a Hermes profile of its own (`job-autopilot-acceptance`),
-and a scratch copy of the Resumes folders under `runs/acceptance`. When Hermes is done,
-`scripts/autopilot.sh acceptance-check` prints pass or fail per criterion from the mock
-site's records and the pipeline state; `acceptance-down` stops its processes. See
-[`docs/acceptance.md`](docs/acceptance.md).
+`scripts/autopilot.sh acceptance [--live]` runs Hermes against the mock application site
+instead of real postings, on the same inputs every time: processes of their own on other
+ports (review on 6091), the mock site and a fake Mailflare, its own Chrome profile and
+state, discovery reading the mock site's APIs, a Hermes profile of its own
+(`job-autopilot-acceptance`), and a scratch copy of the fictional user in
+`examples/user-data` under `runs/acceptance`. Your own data is never read and no notification
+is sent. A live run is a night, then the user's morning (solve, answer, hand back) with the
+same agent resuming. It prints pass or fail per criterion, writes a result record, and when
+it passes keeps only that record in `runs/acceptance-results/`; `acceptance clean` removes
+that too. See [`docs/acceptance.md`](docs/acceptance.md).
 
 ## Credits
 
@@ -1149,6 +1271,15 @@ site's records and the pipeline state; `acceptance-down` stops its processes. Se
   `@vitejs/plugin-react` (MIT License) and TypeScript (Apache License 2.0). All are
   dependencies of `web/` only; the font is bundled, so the page loads nothing from
   elsewhere.
+
+- `job-autopilot init` asks its questions with [Clack](https://github.com/bombshell-dev/clack)
+  (`@clack/prompts`, MIT License, Copyright (c) 2025-Present Bombshell contributors); used as a dependency, no code
+  copied. Its flow (one prompter seam, keep-or-change on a second run, a doctor with a fix
+  per problem) follows the onboarding wizard of [OpenClaw](https://github.com/openclaw/openclaw)
+  (MIT License); no code copied.
+
+- The IMAP mailbox is read with [imapflow](https://github.com/postalsys/imapflow) (MIT
+  License, Copyright (c) Postal Systems OÜ); used as a dependency, no code copied.
 
 - The vault is encrypted with [age-encryption](https://github.com/FiloSottile/typage)
   (typage), BSD 3-Clause License, Copyright 2023 The age Authors; used as a dependency,
@@ -1199,3 +1330,16 @@ site's records and the pipeline state; `acceptance-down` stops its processes. Se
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`) and [kalil0321/ats-scrapers](https://github.com/kalil0321/ats-scrapers)
   (`ats-companies/greenhouse.csv`), both MIT License.
+- The CV commands in `src/cv/` (fit check, selection, truth check, build, ATS check,
+  tracker and provisional items) and their templates and styles are ported to TypeScript
+  from the `cv/` scripts of the author's private Resumes repository, by the same author,
+  under this repository's MIT License. The CV and letter styles embed the
+  [Figtree](https://github.com/erikdkennedy/figtree) and
+  [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts (SIL Open Font
+  License 1.1). PDFs are printed with [Playwright](https://github.com/microsoft/playwright)
+  (Apache License 2.0) and templates rendered with
+  [Nunjucks](https://github.com/mozilla/nunjucks) (BSD 2-Clause License).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

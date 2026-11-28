@@ -32,7 +32,6 @@ function launcherEnv(): Record<string, string> {
     AUTOPILOT_LISA_MODELS: "lisa-pro,lisa-flash",
     AUTOPILOT_LISA_VISION_MODELS: "lisa-vision",
     AUTOPILOT_RUN_SKILLS: "/repo/runs/hermes-skills/run",
-    AUTOPILOT_APPLY_SKILLS: "/repo/runs/hermes-skills/resumes",
   };
 }
 
@@ -189,7 +188,7 @@ test("the profile's .env holds the variables the profile references, from the la
   assert.equal(readFileSync(path, "utf8"), `AUTOPILOT_PIPELINE_TOKEN=${env["AUTOPILOT_PIPELINE_TOKEN"]}\n`);
   assert.ok(!installOutput.includes(env["AUTOPILOT_PIPELINE_TOKEN"] as string));
   assert.equal(existsSync(join(home, ".env")), false, "the default profile gets no .env");
-  assert.equal(existsSync(join(home, "config.yaml")), false, "Harsh's own default profile is left alone");
+  assert.equal(existsSync(join(home, "config.yaml")), false, "The user's own default profile is left alone");
 
   // The token changes on every `up`: the next start rewrites the file, and the mode stays.
   const rotated = { ...env, AUTOPILOT_PIPELINE_TOKEN: "rotated token with spaces" };
@@ -233,8 +232,8 @@ test("Hermes gets no LISA, Mailflare or vault secret; the token is written only 
   }
 });
 
-test("skills: the launcher's read-only copies of the orchestration skill and the apply skill, nothing in the profile", () => {
-  assert.deepEqual(job["skills"]["external_dirs"], ["/repo/runs/hermes-skills/run", "/repo/runs/hermes-skills/resumes"]);
+test("skills: the launcher's read-only copy of hermes/skills (orchestration and apply), nothing in the profile", () => {
+  assert.deepEqual(job["skills"]["external_dirs"], ["/repo/runs/hermes-skills/run"]);
   assert.ok(!existsSync(join(home, "profiles/job-autopilot/skills/apply")), "the apply skill is not copied into the profile");
   assert.ok(existsSync(join(root, "hermes/skills/job-autopilot-run/SKILL.md")));
   assert.ok(existsSync(join(home, "profiles/job-autopilot/SOUL.md")));

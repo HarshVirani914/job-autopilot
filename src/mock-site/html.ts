@@ -27,6 +27,12 @@ export interface Site {
   now: () => Date;
   /** The value a ticked fake CAPTCHA sends; changes on every start. */
   captchaToken: string;
+  /**
+   * The fake CAPTCHAs a person solved (`{flow}:{job}`, see POST /__mock/captcha-solved): the
+   * acceptance run's morning, where the user solves one in their own tab, which the checker
+   * cannot click. A form accepts a submit for a solved posting without the ticked box.
+   */
+  captchaSolved: Set<string>;
   /** Job boards list their unlisted postings too (the acceptance run, issue #73). */
   listUnlisted: boolean;
   /**
@@ -35,6 +41,22 @@ export interface Site {
    * a browser with internet access never leaves the mock site (the acceptance run, #73).
    */
   localLinks: boolean;
+  /**
+   * The postings (`{flow}:{job}`) the discovery APIs and the board search pages list; null
+   * lists them all. The acceptance run lists only its scenario's (docs/acceptance.md). A
+   * posting not listed is still served at its own address.
+   */
+  only: ReadonlySet<string> | null;
+}
+
+/** Whether a submitted fake CAPTCHA is accepted: the site's token, or the posting solved by a person. */
+export function captchaPassed(site: Site, flow: string, job: string, sent: unknown): boolean {
+  return sent === site.captchaToken || site.captchaSolved.has(`${flow}:${job}`);
+}
+
+/** Whether a posting is listed on this site. */
+export function listed(site: Site, key: string): boolean {
+  return site.only === null || site.only.has(key);
 }
 
 export function esc(value: string): string {
@@ -164,7 +186,17 @@ export function errorBox(problems: string[]): string {
  * A fake CAPTCHA: a checkbox that sends the site's token. A person can tick it; the
  * runbooks treat it as a point to stop and flag. `data-fake-captcha` names the kind.
  */
-export function fakeCaptcha(kind: string, token: string): string {
+export function fakeCaptcha(kind: string, token: string, solved = false): string {
+  // Once a person solved it (POST /__mock/captcha-solved) the widget shows as completed, as a
+  // real one does: ticked and locked, so an agent reading the page sees the check is done.
+  if (solved) {
+    // No check markers any more (the browser proxy blocks a page while one shows): a completed
+    // check is a plain "verified" note, and the form is the agent's again.
+    return `<div class="fake-captcha" data-solved="true" role="group" aria-label="Verification">
+<input id="verified" type="checkbox" checked disabled>
+<label for="verified">Verified: you completed the check</label>
+</div>`;
+  }
   return `<div class="fake-captcha" data-fake-captcha="${esc(kind)}" role="group" aria-label="CAPTCHA">
 <input id="fake_captcha" type="checkbox" name="fake_captcha" value="${esc(token)}">
 <label for="fake_captcha">I am human (${esc(kind)} placeholder)</label>

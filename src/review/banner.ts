@@ -1,15 +1,15 @@
 // The "your turn" banner (issue #24): a fixed bar at the top of the page the job is
-// blocked on, put up when Harsh takes the tab over and taken down when he hands it back.
+// blocked on, put up when the user takes the tab over and taken down when they hand it back.
 // All three are Playwright MCP browser_evaluate functions. A navigation removes the banner
-// with the page; while Harsh holds the tab the review UI puts it back (BANNER_POLL). It is
-// a hint for Harsh, not the hold itself (the hold is in the state database, and the browser
+// with the page; while the user holds the tab the review UI puts it back (BANNER_POLL). It is
+// a hint for the user, not the hold itself (the hold is in the state database, and the browser
 // proxy enforces it).
 //
 // Its Continue button (#102) hands the job back from the tab itself: the click leaves a
 // flag in a data attribute of the page, which the review UI's poll reads and acts on as
 // Done. A page script could set the flag too; the worst it can do is hand the job back
 // early, which the agent then finishes or flags again. So the flag carries nothing else:
-// no note, since text a page can write must never reach the agent as Harsh's words. Notes
+// no note, since text a page can write must never reach the agent as the user's words. Notes
 // come only from the review UI.
 
 export const BANNER_ID = "autopilot-your-turn";
@@ -53,7 +53,7 @@ export function bannerScript(text: string = TEXT): string {
 }
 
 /**
- * The review UI's poll while Harsh holds the tab: puts the banner back after a navigation,
+ * The review UI's poll while the user holds the tab: puts the banner back after a navigation,
  * and returns "continue" once after a Continue click, or "" while there was none.
  */
 export const BANNER_POLL = `() => {

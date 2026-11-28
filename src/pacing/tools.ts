@@ -27,6 +27,8 @@ import { windowAt, type WindowView } from "./window.ts";
  */
 export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_status",
+  // How to run a night, for any agent harness: reading only.
+  "get_runbook",
   "stop_run",
   "get_draft",
   "import_registry",
@@ -46,9 +48,9 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   // Replies come days after a run: read in the morning, never competing with the night.
   "classify_replies",
   "get_replies",
-  // File housekeeping: touches no site and no browser, and Harsh may call it in the morning.
+  // File housekeeping: touches no site and no browser, and the user may call it in the morning.
   "run_retention",
-  // The morning review (#25): Harsh asks the agent about last night by day; it only reads.
+  // The morning review (#25): The user asks the agent about last night by day; it only reads.
   "get_run_summary",
 ]);
 
@@ -57,6 +59,8 @@ export interface PacingOptions {
   configPath: string;
   limits: SiteLimits;
   now: () => Date;
+  /** runs/board-sessions.json (AUTOPILOT_BOARD_SESSIONS): the login preflight's result; start_run stops the boards it says are signed out. */
+  boardSessions?: string;
 }
 
 type Handler = (...args: unknown[]) => CallToolResult | Promise<CallToolResult>;
@@ -67,7 +71,7 @@ type Handler = (...args: unknown[]) => CallToolResult | Promise<CallToolResult>;
  * the running run, so its unfinished jobs carry over: resume_run continues it the next
  * night. Call before registering the tools.
  *
- * An apply-only run (#104) is Harsh's own Apply now, for jobs he approved or handed back:
+ * An apply-only run (#104) is the user's own Apply now, for jobs they approved or handed back:
  * start_run with apply_only, and every tool while the running run is apply-only, work at
  * any hour.
  */
@@ -110,6 +114,7 @@ const siteShape = z.object({
   site: z.enum(SITES),
   night: z.string(),
   views: budgetShape,
+  searchViews: budgetShape,
   applications: budgetShape,
   stopped: z.object({ kind: z.enum(WARNING_KINDS), detail: z.string(), at: z.string() }).nullable(),
   nextAt: z.string().nullable(),
@@ -135,7 +140,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Use a job board",
       description:
-        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action view: search pages and job pages) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
+        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action search for a search results page, action view for a job page; the browser proxy refuses to open a board page without the matching permit this gives, one page per call) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap for the night (pipeline.yml; by default LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for the night after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the night and nextAt, the earliest time for its next action.",
       inputSchema: { site: z.enum(SITES), action: z.enum(SITE_ACTIONS) },
       outputSchema: { site: siteShape },
     },
@@ -151,7 +156,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Report a site warning",
       description:
-        "Report the first sign that a job board is watching: a warning, a security checkpoint, a verification prompt (CAPTCHA, code, unusual-activity notice) or a login wall (kind login: the session is logged out; never log in yourself). The site is stopped for the rest of the night: use_site refuses it until the next night. Do not try to get past the prompt; leave the page and flag the job for Harsh. Works at any hour; the first report of a night is kept (first false when the site was already stopped).",
+        "Report the first sign that a job board is watching: a warning, a security checkpoint, a verification prompt (CAPTCHA, code, unusual-activity notice) or a login wall (kind login: the session is logged out; never log in yourself). The site is stopped for the rest of the night: use_site refuses it until the next night. Do not try to get past the prompt; leave the page and flag the job for the user. Works at any hour; the first report of a night is kept (first false when the site was already stopped).",
       inputSchema: {
         site: z.enum(SITES),
         kind: z.enum(WARNING_KINDS),
@@ -167,7 +172,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Get site limits",
       description:
-        "Read the run window (whether it is open now, when it next opens or closes, the night now counts for) and, for each job board, tonight's views and applications used against the caps, whether it is stopped for the night and why, and when pacing allows its next action.",
+        "Read the run window (whether it is open now, when it next opens or closes, the night now counts for) and, for each job board, tonight's job-page views, search-page views and applications used against the caps, whether it is stopped for the night and why, and when pacing allows its next action.",
       outputSchema: { window: windowShape, sites: z.array(siteShape) },
       annotations: { readOnlyHint: true },
     },

@@ -41,7 +41,7 @@ export interface Job {
   id: string;
   state: JobState;
   updatedAt: string;
-  /** Why the job was filtered, skipped, failed or queued for Harsh; null otherwise. */
+  /** Why the job was filtered, skipped, failed or queued for the user; null otherwise. */
   reason: string | null;
   /** From the job's posting; null for a job without a stored posting. */
   title: string | null;
@@ -112,7 +112,7 @@ export interface Draft {
   jobId: string;
   /** The agent the job was handed to; only it may work on the draft. */
   agent: string;
-  /** The application folder's name under Resumes/applications ({Company}_{Role}). */
+  /** The application folder's name under applications/ ({Company}_{Role}). */
   app: string;
   claimedAt: string;
   /** The front matter written to job_posting.md, intake answers included. */
@@ -120,7 +120,7 @@ export interface Draft {
   intake: Record<string, unknown> | null;
   /** The fit rows and verdict written to fit.md. */
   fit: Record<string, unknown> | null;
-  /** The latest run of each Resumes/cv command, oldest first. */
+  /** The latest run of each CV command, oldest first. */
   commands: CvRun[];
   proposals: Proposal[];
 }
@@ -210,7 +210,7 @@ export interface Application {
   /** The URL the browser agent opens. */
   applyUrl: string;
   claimedAt: string;
-  /** How often the job was handed out; a job Harsh releases again after a flag gets another attempt. */
+  /** How often the job was handed out; a job the user releases again after a flag gets another attempt. */
   attempts: number;
   openCheck: Record<string, unknown> | null;
   /** Every page recorded with record_step in the current attempt, oldest first. */
@@ -219,13 +219,13 @@ export interface Application {
   submitClickedAt: string | null;
   /** The proof of a submission: final URL, how success was detected, the saved files. */
   submission: Record<string, unknown> | null;
-  /** Why the job needs Harsh, with the saved form progress. */
+  /** Why the job needs the user, with the saved form progress. */
   flag: Record<string, unknown> | null;
   /** The last tracker write for the job: written, dry-run or failed with the error. */
   tracker: Record<string, unknown> | null;
-  /** Since when Harsh holds the job's browser tab (issue #24); agents leave the browser alone meanwhile. */
+  /** Since when the user holds the job's browser tab (issue #24); agents leave the browser alone meanwhile. */
   heldSince: string | null;
-  /** How the agent takes the job back from Harsh: continue from his page, or refill up to the blocking step. */
+  /** How the agent takes the job back from the user: continue from their page, or refill up to the blocking step. */
   handoff: Handoff | null;
   /**
    * A job-board posting's landing (issue #68): pending until classify_landing has read
@@ -272,21 +272,21 @@ export interface Route {
   at: string;
 }
 
-/** What Harsh's Resolve or Done left for the agent (issue #24). */
+/** What the user's Resolve or Done left for the agent (issue #24). */
 /**
- * How long Harsh's hold on a tab blocks the browser (#24): after an hour without Done the
- * hold lapses, so a tab he left at night cannot stop every other application.
+ * How long the user's hold on a tab blocks the browser (#24): after an hour without Done the
+ * hold lapses, so a tab they left at night cannot stop every other application.
  */
 export const HOLD_LAPSE_MS = 60 * 60_000;
 
 export interface Handoff {
-  /** continue: carry on from the page Harsh left the tab on. refill: fill the form up to the blocking page, then hand_over. */
+  /** continue: carry on from the page the user left the tab on. refill: fill the form up to the blocking page, then hand_over. */
   mode: "continue" | "refill";
-  /** continue: the page Harsh left the tab on. refill: the blocking page. */
+  /** continue: the page the user left the tab on. refill: the blocking page. */
   url: string | null;
-  /** The flag the job had when Harsh took it, restored by hand_over after a refill. */
+  /** The flag the job had when the user took it, restored by hand_over after a refill. */
   flag: Record<string, unknown> | null;
-  /** What Harsh asks the agent to do for this job when he hands it back (#102), or null. */
+  /** What the user asks the agent to do for this job when they hand it back (#102), or null. */
   note?: string | null;
   at: string;
 }
@@ -338,7 +338,7 @@ export interface ReplyTracker {
 
 /** An employer reply that classify_replies has read. The mail's text is never kept. */
 export interface Reply {
-  /** The mail's id in Mailflare. */
+  /** The mail's id at its provider. */
   id: string;
   receivedAt: string;
   from: string;
@@ -348,7 +348,7 @@ export interface Reply {
   jobId: string | null;
   company: string | null;
   role: string | null;
-  /** The mail needs Harsh's eyes: it matched several applications, or reads as a rejection and an invite at once. */
+  /** The mail needs the user's eyes: it matched several applications, or reads as a rejection and an invite at once. */
   needsReview: boolean;
   tracker: ReplyTracker;
   screenshotDeleted: boolean;
@@ -379,14 +379,22 @@ export interface RunUsage {
   totalTokens: number;
 }
 
+/** An agent that called the pipeline's tools in a run: its MCP client name and when it was heard from. */
+export interface RunAgent {
+  name: string;
+  firstSeen: string;
+  lastSeen: string;
+  calls: number;
+}
+
 export type QueueDecision = "approved" | "skipped";
 
-/** SQL: the application was handed back by Harsh after classify_landing settled where it is applied to. */
+/** SQL: the application was handed back by the user after classify_landing settled where it is applied to. */
 const KEEP_LANDING = `(json_extract(applications.handoff, '$.mode') IN ('continue', 'refill')
   AND json_extract(applications.landing, '$.status') = 'classified'
   AND json_extract(applications.landing, '$.kind') IN ('runbook', 'board-form', 'linkedin-easy-apply'))`;
 
-/** A job the overnight gate queued for Harsh, with his morning-review decision (issue #25). */
+/** A job the overnight gate queued for the user, with their morning-review decision (issue #25). */
 export interface QueuedJob {
   runId: string;
   job: Job;
@@ -398,7 +406,7 @@ export interface QueuedJob {
   releasedAt: string | null;
 }
 
-/** What Harsh decided for a provisional library item, and what the promote command said. */
+/** What the user decided for a provisional library item, and what the promote command said. */
 export interface ProvisionalDecision {
   itemId: string;
   decision: "approve" | "reject";
@@ -670,6 +678,14 @@ CREATE TABLE IF NOT EXISTS queue_decisions (
   released_at TEXT,
   PRIMARY KEY (run_id, job_id)
 );
+CREATE TABLE IF NOT EXISTS run_agents (
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  name TEXT NOT NULL,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL,
+  calls INTEGER NOT NULL,
+  PRIMARY KEY (run_id, name)
+);
 CREATE TABLE IF NOT EXISTS provisional_decisions (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   item_id TEXT NOT NULL,
@@ -692,6 +708,32 @@ interface RegistryRow {
   last_error: string | null;
   added_at: string;
 }
+
+/**
+ * The per-job records a later run takes over with a job: a needs-you job carried on, an
+ * approved job released, a handed-back job. The draft and what it was built from, the
+ * application page found for it, the application so far. `skip` names columns left behind
+ * (the tab is nobody's until the user resolves it again; a sequence number is new).
+ * Every other table keyed by run and job is in NOT_TAKEN_OVER, with why: a test fails when a
+ * table is in neither, so a new one cannot be forgotten in one of the takeovers.
+ */
+export const TAKEN_OVER: Record<string, { onConflict: "REPLACE" | "IGNORE"; skip: string[] }> = {
+  drafts: { onConflict: "REPLACE", skip: [] },
+  // Keyed by library item: tonight's own proposal of the same item stays.
+  proposals: { onConflict: "IGNORE", skip: [] },
+  routes: { onConflict: "REPLACE", skip: [] },
+  applications: { onConflict: "REPLACE", skip: ["held_since"] },
+  cv_runs: { onConflict: "REPLACE", skip: ["seq"] },
+};
+
+export const NOT_TAKEN_OVER: Record<string, string> = {
+  jobs: "each takeover writes the row itself, in the state it needs",
+  job_moves: "each takeover records its own move",
+  form_values: "recorded again when the form is filled in the new run",
+  handbacks: "the decision stays with the run it was made in; released_run_id marks the takeover",
+  queue_decisions: "the decision stays with the run it was made in; released_run_id marks the takeover",
+  replies: "an employer's reply belongs to the job, not to a run's work",
+};
 
 export class RunStore {
   readonly #db: DatabaseSync;
@@ -723,10 +765,10 @@ export class RunStore {
 
   /**
    * Starts a run in phase warm-up, or, with `applyOnly` (#102), a live run in phase applying
-   * that applies only the jobs Harsh approved or handed back (releaseApproved brings them in).
+   * that applies only the jobs the user approved or handed back (releaseApproved brings them in).
    */
   startRun(dryRun: boolean, applyOnly = false): Run {
-    if (applyOnly && dryRun) throw new StateError("An apply-only run is always live: it applies what Harsh approved or handed back.");
+    if (applyOnly && dryRun) throw new StateError("An apply-only run is always live: it applies what the user approved or handed back.");
     const open = this.latestRun();
     if (open && open.status !== "finished") {
       throw new StateError(
@@ -747,7 +789,7 @@ export class RunStore {
   }
 
   /**
-   * Jobs that still need Harsh when a run ends stay in his queue: the next run of the same
+   * Jobs that still need the user when a run ends stay in their queue: the next run of the same
    * kind (live after live, dry after dry; a dry run's job never reaches a live run) takes
    * them over in state needs-you, with their draft, application and flag, so Resolve and
    * Done work on them there. Discovery leaves a job the run already has alone.
@@ -768,22 +810,23 @@ export class RunStore {
         )
         .run(runId, ts, from.id, jobId);
       this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'needs-you', ?)").run(runId, jobId, ts);
-      for (const table of [
-        "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
-        "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
-        "routes (run_id, job_id, status, url, kind, description, detail, at) SELECT ?, job_id, status, url, kind, description, detail, at FROM routes",
-        // held_since is not taken over: the tab is nobody's until Harsh presses Resolve again.
-        `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
-         SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
-      ]) {
-        this.#db.prepare(`INSERT OR REPLACE INTO ${table} WHERE run_id = ? AND job_id = ?`).run(runId, from.id, jobId);
-      }
+      this.#takeOver(from.id, runId, jobId);
+    }
+  }
+
+  /**
+   * Copies the records TAKEN_OVER lists from `from` to `to` for one job: what a later run needs
+   * to go on with it. Columns come from the table itself, so one added later travels too.
+   */
+  #takeOver(from: string, to: string, jobId: string): void {
+    for (const [table, spec] of Object.entries(TAKEN_OVER)) {
+      const columns = (this.#db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as unknown as { name: string }[])
+        .map((c) => c.name)
+        .filter((name) => name !== "run_id" && !spec.skip.includes(name))
+        .join(", ");
       this.#db
-        .prepare(
-          `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
-           SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
-        )
-        .run(runId, from.id, jobId);
+        .prepare(`INSERT OR ${spec.onConflict} INTO ${table} (run_id, ${columns}) SELECT ?, ${columns} FROM ${table} WHERE run_id = ? AND job_id = ? ORDER BY rowid`)
+        .run(to, from, jobId);
     }
   }
 
@@ -1323,7 +1366,7 @@ export class RunStore {
     return this.#mustGetDraft(run.id, jobId);
   }
 
-  /** Records one run of a Resumes/cv command for a job of the open run. */
+  /** Records one run of a CV command for a job of the open run. */
   addCvRun(jobId: string, command: string, exitCode: number, result: object): CvRun {
     const run = this.#openRun();
     const res = this.#db
@@ -1449,6 +1492,23 @@ export class RunStore {
            ORDER BY a.handoff IS NULL, j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id`,
         )
         .all(run.id) as unknown as JobRow[];
+      // Another portal than the one the last application was on, when there is one: a board
+      // that sees applications come one after the other from the same account looks like a
+      // bot, and the per-site gaps then also fall on other boards' time. The score order holds
+      // within each part.
+      const last = this.#db
+        .prepare("SELECT job_id FROM applications WHERE run_id = ? ORDER BY claimed_at DESC, rowid DESC LIMIT 1")
+        .get(run.id) as { job_id: string } | undefined;
+      if (last && released.length > 1) {
+        const portalOf = (id: string): string | undefined => this.#toJob(this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(run.id, id) as unknown as JobRow).sources[0]?.source;
+        const lastPortal = portalOf(last.job_id);
+        if (lastPortal !== undefined) {
+          const portals = released.map((row) => this.#toJob(row).sources[0]?.source);
+          const other = released.filter((_, i) => portals[i] !== lastPortal);
+          const same = released.filter((_, i) => portals[i] === lastPortal);
+          released.splice(0, released.length, ...other, ...same);
+        }
+      }
       let next: JobRow | undefined;
       let picked: { system: string; applyUrl: string } | null = null;
       for (const row of released) {
@@ -1463,7 +1523,7 @@ export class RunStore {
       this.moveJob(next.job_id, "applying");
       this.#db
         .prepare(
-          // A job Harsh handed back after its apply button was followed to a portal keeps that
+          // A job the user handed back after its apply button was followed to a portal keeps that
           // portal: the agent continues there, under that runbook's step cap counted afresh,
           // instead of following the posting again under the landing cap.
           `INSERT INTO applications (run_id, job_id, agent, system, apply_url, claimed_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -1578,7 +1638,7 @@ export class RunStore {
     return this.#updateApplication(jobId, "tracker = ?", JSON.stringify(tracker));
   }
 
-  /** Sets or clears what Harsh left for the agent when it takes the job back. */
+  /** Sets or clears what the user left for the agent when it takes the job back. */
   setHandoff(jobId: string, handoff: Omit<Handoff, "at"> | null): Application {
     const value = handoff === null ? null : JSON.stringify({ ...handoff, at: this.#timestamp() });
     const run = this.#openRun();
@@ -1587,7 +1647,7 @@ export class RunStore {
   }
 
   /**
-   * Harsh hands a needs-you job of the latest run back (#24, #102): its tab is released, the
+   * The user hands a needs-you job of the latest run back (#24, #102): its tab is released, the
    * handoff recorded and the job released. In an open run the agent takes it next; in a
    * finished run it is recorded as a handback, and the next live run takes it over with its
    * draft and application (releaseApproved), so Apply now can finish it the same morning.
@@ -1605,8 +1665,8 @@ export class RunStore {
       this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, jobId, ts);
       // The run can no longer hand the job out once it is finished or past applying (in
       // reporting, about to finish): carry it into the next live run, or the apply-only run
-      // Apply now starts. A job handed back from a dry run is carried too (Harsh,
-      // 2026-11-24): handing it back is his go to apply to it for real. Every other job of a
+      // Apply now starts. A job handed back from a dry run is carried too (The user,
+      // 2026-11-24): handing it back is their go to apply to it for real. Every other job of a
       // dry run still never reaches a live run.
       if (run.status === "finished" || run.phase === "reporting") {
         this.#db
@@ -1618,7 +1678,7 @@ export class RunStore {
   }
 
   /**
-   * Harsh removes a job from the review UI: one waiting for him (needs-you), or one he
+   * The user removes a job from the review UI: one waiting for them (needs-you), or one they
    * handed back that no agent has picked up yet (released with a handoff). It ends
    * skipped, so no later run selects or hands it out again, and a pending carry into the
    * next run is dropped. A job an agent is applying to is refused.
@@ -1642,7 +1702,7 @@ export class RunStore {
   }
 
   /** What the next live run would take over now: approved queued jobs and jobs handed back after their run finished. */
-  /** The hand-backs waiting for a later run (#102), oldest first: job, its run and when Harsh handed it back. */
+  /** The hand-backs waiting for a later run (#102), oldest first: job, its run and when the user handed it back. */
   pendingHandbacks(): { jobId: string; runId: string; at: string }[] {
     const rows = this.#db
       .prepare("SELECT job_id, run_id, at FROM handbacks WHERE released_run_id IS NULL ORDER BY at, job_id")
@@ -1658,7 +1718,7 @@ export class RunStore {
     };
   }
 
-  /** Marks the job's browser tab as held by Harsh, from now; agents leave the browser alone until releaseTab. */
+  /** Marks the job's browser tab as held by the user, from now; agents leave the browser alone until releaseTab. */
   holdTab(jobId: string): Application {
     const run = this.#latestRun();
     this.#db
@@ -1674,8 +1734,8 @@ export class RunStore {
   }
 
   /**
-   * The application whose tab Harsh holds in the latest run, if any. A hold older than
-   * HOLD_LAPSE_MS has lapsed: Harsh walked away from it (he pressed Resolve and went to
+   * The application whose tab the user holds in the latest run, if any. A hold older than
+   * HOLD_LAPSE_MS has lapsed: The user walked away from it (they pressed Resolve and went to
    * bed), so it is cleared here and the agents have the browser again. The job stays
    * needs-you with its tab open, and Resolve takes it over afresh.
    */
@@ -1735,11 +1795,11 @@ export class RunStore {
 
   /**
    * Applications of live runs not recorded as submitted though they may have gone out: the
-   * job still needs Harsh (flagged after its Submit, or one he sent himself) or is still
+   * job still needs the user (flagged after its Submit, or one they sent themselves) or is still
    * applying in a run that ended. A confirmation mail for one of them is the proof
    * (2026-11-24). The latest run's row per job; submittedAt is when any run first handed it
    * out (its first move to applying; a claim is renewed when the job comes back), since
-   * Harsh may have sent it himself from an earlier run's tab.
+   * The user may have sent it themselves from an earlier run's tab.
    */
   unprovenApplications(): SentApplication[] {
     const rows = this.#db
@@ -2058,6 +2118,34 @@ export class RunStore {
       .run(run.id, u.promptTokens, u.completionTokens, u.totalTokens);
   }
 
+  /**
+   * Notes one pipeline tool call by the agent `name` (the MCP client's own name: hermes,
+   * claude-code, antigravity and so on) on the latest run, so the dashboard can say which
+   * agent drives a night and whether it is still at work, whatever harness it is.
+   */
+  noteAgent(name: string): void {
+    const run = this.latestRun();
+    if (!run) return;
+    const at = this.#now().toISOString();
+    this.#db
+      .prepare(
+        `INSERT INTO run_agents (run_id, name, first_seen, last_seen, calls) VALUES (?, ?, ?, ?, 1)
+         ON CONFLICT (run_id, name) DO UPDATE SET last_seen = excluded.last_seen, calls = calls + 1`,
+      )
+      .run(run.id, name, at, at);
+  }
+
+  /** The agents that called the pipeline's tools in a run, the one heard from last first. */
+  agents(runId: string): RunAgent[] {
+    const rows = this.#db.prepare("SELECT * FROM run_agents WHERE run_id = ? ORDER BY last_seen DESC").all(runId) as {
+      name: string;
+      first_seen: string;
+      last_seen: string;
+      calls: number;
+    }[];
+    return rows.map((r) => ({ name: r.name, firstSeen: r.first_seen, lastSeen: r.last_seen, calls: r.calls }));
+  }
+
   usage(runId: string): RunUsage {
     const row = this.#db.prepare("SELECT * FROM run_usage WHERE run_id = ?").get(runId) as
       | { calls: number; prompt_tokens: number; completion_tokens: number; total_tokens: number }
@@ -2071,7 +2159,7 @@ export class RunStore {
   }
 
   /**
-   * Every job the gate queued for Harsh, in any run, newest run first, with his decision.
+   * Every job the gate queued for the user, in any run, newest run first, with their decision.
    * A job queued in several runs is listed once, from the newest.
    */
   queuedJobs(): QueuedJob[] {
@@ -2105,7 +2193,7 @@ export class RunStore {
   }
 
   /**
-   * Records Harsh's decision on a job queued in `runId`. Approved waits for a later
+   * Records the user's decision on a job queued in `runId`. Approved waits for a later
    * night's run (releaseApproved); skipped ends the job at once. A job is decided once.
    */
   decideQueued(runId: string, jobId: string, decision: QueueDecision): void {
@@ -2123,13 +2211,13 @@ export class RunStore {
       if (decision === "skipped") {
         this.#db
           .prepare("UPDATE jobs SET state = 'skipped', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?")
-          .run("skipped by Harsh in the morning review", ts, runId, jobId);
+          .run("skipped by the user in the morning review", ts, runId, jobId);
       }
     });
   }
 
   /**
-   * Releases into the running live run (never a dry run) every job Harsh approved and no run
+   * Releases into the running live run (never a dry run) every job the user approved and no run
    * took yet, the moment it is asked, not on a later night. A job queued in this run moves
    * from queued to released; one from an earlier run joins this run as released, with its
    * draft. Returns the released job ids.
@@ -2143,7 +2231,7 @@ export class RunStore {
         .all() as unknown as { job_id: string; run_id: string; at: string }[];
       const released: string[] = [];
       const ts = this.#timestamp();
-      const reason = "approved by Harsh in the morning review";
+      const reason = "approved by the user in the morning review";
       // A job whose application is over (submitted or skipped in a later run, or proven by
       // mail) is never released again: the approval is used up, so it stops waiting and the
       // job is not applied to twice (HUK, 2026-11-24).
@@ -2175,31 +2263,14 @@ export class RunStore {
                  score = excluded.score, breakdown = excluded.breakdown`,
             )
             .run(run.id, d.job_id, ts, reason, queued.change, queued.score, queued.breakdown);
-          this.#db
-            .prepare(
-              `INSERT OR REPLACE INTO drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit)
-               SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts WHERE run_id = ? AND job_id = ?`,
-            )
-            .run(run.id, d.run_id, d.job_id);
-          this.#db
-            .prepare(
-              `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
-               SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
-            )
-            .run(run.id, d.run_id, d.job_id);
-          this.#db
-            .prepare(
-              `INSERT OR IGNORE INTO proposals (run_id, job_id, item_id, kind, critical, reasons, at)
-               SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals WHERE run_id = ? AND job_id = ?`,
-            )
-            .run(run.id, d.run_id, d.job_id);
+          this.#takeOver(d.run_id, run.id, d.job_id);
         }
         this.#db
           .prepare("UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?")
           .run(run.id, ts, d.run_id, d.job_id);
         released.push(d.job_id);
       }
-      // Jobs Harsh handed back after their run finished (#102): the same takeover, with the
+      // Jobs the user handed back after their run finished (#102): the same takeover, with the
       // application too, so the agent gets the handoff (continue or refill) and knows
       // whether Submit was clicked before.
       const handbacks = this.#db
@@ -2220,20 +2291,7 @@ export class RunStore {
           )
           .run(run.id, h.job_id, ts, from.reason, from.change, from.score, from.breakdown);
         this.#db.prepare("INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)").run(run.id, h.job_id, ts);
-        for (const table of [
-          "drafts (run_id, job_id, agent, app, claimed_at, front_matter, intake, fit) SELECT ?, job_id, agent, app, claimed_at, front_matter, intake, fit FROM drafts",
-          "proposals (run_id, job_id, item_id, kind, critical, reasons, at) SELECT ?, job_id, item_id, kind, critical, reasons, at FROM proposals",
-          `applications (run_id, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings)
-           SELECT ?, job_id, agent, system, apply_url, claimed_at, attempts, open_check, steps, submit_clicked_at, submission, flag, tracker, handoff, landing, document_warnings FROM applications`,
-        ]) {
-          this.#db.prepare(`INSERT OR REPLACE INTO ${table} WHERE run_id = ? AND job_id = ?`).run(run.id, h.run_id, h.job_id);
-        }
-        this.#db
-          .prepare(
-            `INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at)
-             SELECT ?, job_id, command, exit_code, result, at FROM cv_runs WHERE run_id = ? AND job_id = ? ORDER BY seq`,
-          )
-          .run(run.id, h.run_id, h.job_id);
+        this.#takeOver(h.run_id, run.id, h.job_id);
         this.#db.prepare("UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?").run(run.id, ts, h.run_id, h.job_id);
         released.push(h.job_id);
       }
@@ -2477,7 +2535,7 @@ export class RunStore {
   }
 }
 
-/** Whose company name wins when several sources name one: Harsh's own first. */
+/** Whose company name wins when several sources name one: The user's own first. */
 const COMPANY_ORDER: RegistrySource[] = ["manual", "work-in-germany", "ats-scrapers", "discovered"];
 
 function sourceOrder(source: string): RegistrySource {

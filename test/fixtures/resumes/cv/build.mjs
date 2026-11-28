@@ -31,7 +31,7 @@ if (fs.existsSync(letterFile)) {
 <html lang="${de ? 'de' : 'en'}">
 <body data-doc="cover-letter">
   <main>
-    <header class="main-header"><h1 class="name">Harsh Virani</h1></header>
+    <header class="main-header"><h1 class="name">Alex Muster</h1></header>
     <div class="letter-recipient"><span>Acme GmbH</span></div>
     <p class="letter-subject"><strong>Application</strong></p>
     <p class="letter-salutation">${text.salutation}</p>
@@ -39,7 +39,7 @@ if (fs.existsSync(letterFile)) {
 ${text.body.map((p) => `        <p>${p}</p>`).join('\n      \n')}
     </div>
     <p class="letter-closing">${text.closing}</p>
-    <p class="letter-signature">Harsh Virani</p>
+    <p class="letter-signature">Alex Muster</p>
   </main>
 </body>
 </html>

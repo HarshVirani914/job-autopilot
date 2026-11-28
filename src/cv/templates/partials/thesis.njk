@@ -1,0 +1,9 @@
+<div class="thesis-entry">
+  <div class="thesis-title">{{ thesis.title }}</div>
+  <div class="thesis-meta">{{ thesis.meta }}</div>
+  {% if thesis.bullets.length %}
+  <ul class="research-list">
+    {% for b in thesis.bullets %}<li>{{ b | mdBold }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>

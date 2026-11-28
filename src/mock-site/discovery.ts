@@ -14,7 +14,7 @@
 // site in their place. Every posting is dated two days before the site's clock, so it
 // stays fresh whenever the acceptance run is started.
 
-import { esc, json, notFound, type Reply, type Request, type Site } from "./html.ts";
+import { esc, json, listed, notFound, type Reply, type Request, type Site } from "./html.ts";
 import { GREENHOUSE_BOARD, GREENHOUSE_JOBS } from "./greenhouse.ts";
 import { PERSONIO_ACCOUNT, PERSONIO_JOBS } from "./personio.ts";
 import { WORKDAY_JOBS, WORKDAY_SITE, WORKDAY_TENANT } from "./workday.ts";
@@ -72,7 +72,7 @@ export async function discoveryApi(req: Request, site: Site, rest: string[]): Pr
     const [version, boards, board, jobs, ...extra] = path;
     if (version !== "v1" || boards !== "boards" || board !== GREENHOUSE_BOARD || jobs !== "jobs" || extra.length > 0) return notFound();
     const page = Number(req.url.searchParams.get("page") ?? "1");
-    const list = page === 1 ? DISCOVERY_POSTINGS.greenhouse : [];
+    const list = page === 1 ? DISCOVERY_POSTINGS.greenhouse.filter((p) => listed(site, `greenhouse:${p.id}`)) : [];
     return json({
       jobs: list.map((p) => ({
         id: Number(p.id),
@@ -85,7 +85,7 @@ export async function discoveryApi(req: Request, site: Site, rest: string[]): Pr
         // The real API escapes the HTML once more.
         content: esc(`<p>${esc(p.description)}</p>`),
       })),
-      meta: { total: DISCOVERY_POSTINGS.greenhouse.length },
+      meta: { total: DISCOVERY_POSTINGS.greenhouse.filter((p) => listed(site, `greenhouse:${p.id}`)).length },
     });
   }
 
@@ -93,9 +93,10 @@ export async function discoveryApi(req: Request, site: Site, rest: string[]): Pr
     const [wday, cxs, tenant, siteName, ...tail] = path;
     if (wday !== "wday" || cxs !== "cxs" || tenant !== WORKDAY_TENANT || siteName !== WORKDAY_SITE) return notFound();
     if (tail.length === 1 && tail[0] === "jobs" && req.method === "POST") {
+      const shown = DISCOVERY_POSTINGS.workday.filter((p) => listed(site, `workday:${p.id}`));
       return json({
-        total: DISCOVERY_POSTINGS.workday.length,
-        jobPostings: DISCOVERY_POSTINGS.workday.map((p) => ({
+        total: shown.length,
+        jobPostings: shown.map((p) => ({
           title: p.title,
           externalPath: workdayPath(p),
           locationsText: p.location,
@@ -127,6 +128,7 @@ export async function discoveryApi(req: Request, site: Site, rest: string[]): Pr
     const [account, xml, ...extra] = path;
     if (account !== PERSONIO_ACCOUNT || xml !== "xml" || extra.length > 0) return notFound();
     const positions = DISCOVERY_POSTINGS.personio
+      .filter((p) => listed(site, `personio:${p.id}`))
       .map(
         (p) => `<position>
 <id>${esc(p.id)}</id>

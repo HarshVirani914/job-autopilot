@@ -141,7 +141,7 @@ const pdfs = (folder: string): string[] => readdirSync(folder).filter((f) => /\.
 describe("when an application finishes", () => {
   test("its step screenshots and staged uploads are deleted at once; the confirmation proof, the sent CV and the letter stay", async (t) => {
     const run = await applied(t);
-    assert.equal(run.flagged.size, 1, "the flagged job waits for Harsh with its flag screenshot");
+    assert.equal(run.flagged.size, 1, "the flagged job waits for the user with its flag screenshot");
 
     assert.equal(existsSync(run.step), false, "the step screenshot of the submitted job is gone");
     assert.equal(existsSync(run.staged), false, "its staged uploads are gone");
@@ -149,8 +149,8 @@ describe("when an application finishes", () => {
     assert.deepEqual(readdirSync(proof).sort(), ["confirmation.html", "final.png"]);
     assert.ok(pdfs(run.folder).some((f) => /cv/i.test(f) && f.endsWith(".pdf")), "the sent CV is kept");
     assert.ok(pdfs(run.folder).some((f) => /cover/i.test(f)), "the cover letter is kept");
-    // Jobs that still need Harsh keep their screenshots.
-    for (const file of run.flagged.values()) assert.ok(existsSync(file), "a flagged job's screenshot stays while it needs Harsh");
+    // Jobs that still need the user keep their screenshots.
+    for (const file of run.flagged.values()) assert.ok(existsSync(file), "a flagged job's screenshot stays while it needs the user");
   });
 });
 
@@ -222,7 +222,7 @@ describe("run_retention", () => {
     assert.ok(run.unselected.length > 0, "jobs below the batch were not selected");
     const titled = async (): Promise<Map<string, string | null>> =>
       new Map(((await kit.ok("get_status"))["jobs"] as { id: string; title: string | null }[]).map((j) => [j.id, j.title]));
-    const applicationsFolder = (): string[] => readdirSync(join(run.resumes, "applications")).filter((f) => !f.startsWith("tracker."));
+    const applicationsFolder = (): string[] => readdirSync(join(run.resumes, "applications")).filter((f) => !/^tracker\./i.test(f));
     const before = applicationsFolder();
     assert.equal(before.length, 3, "two drafted applications and the failed draft");
 
