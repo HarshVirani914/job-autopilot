@@ -131,7 +131,10 @@ export async function waitForResume(statePath: string, minutes: number, poll = 1
     // morning). Once that run has ended the agent had its turn: a job it flagged again is the
     // posting's own verdict to give, not a reason to wait out the clock.
     const resumed = nightRunId !== null && pipeline.run !== null && pipeline.run.id !== nightRunId && pipeline.run.status !== "running";
-    const settled = terminal || resumed;
+    // Jobs can be over a moment before the agent closes the run (complete_run); the checker reads
+    // "the run finished" right after, so while a later run is still open the wait goes on.
+    const laterRunOpen = nightRunId !== null && pipeline.run !== null && pipeline.run.id !== nightRunId && pipeline.run.status === "running";
+    const settled = (terminal && !laterRunOpen) || resumed;
     if (settled || Date.now() >= deadline) return { settled, waited: Math.round((Date.now() - started) / 1000) };
     await new Promise((resolve) => setTimeout(resolve, poll));
   }
