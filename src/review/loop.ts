@@ -113,6 +113,18 @@ export function setLoop(dir: string, body: Record<string, unknown>, now: Date): 
   return writeLoop(dir, state);
 }
 
+/** The only stop the loop resumes by itself: the run window closing on the run (pacing/tools.ts). */
+const WINDOW_STOP = /^run window closed/;
+
+/** Why the loop must not go on after this run, or null: a stop by the user, or by anything but the window. */
+function haltedFor(run: { status: string; stopReason: string | null } | undefined): string | null {
+  if (run?.status !== "stopped") return null;
+  const reason = run.stopReason ?? "";
+  if (WINDOW_STOP.test(reason)) return null;
+  if (reason.startsWith("stopped by the user")) return "You stopped the run, so the loop stopped.";
+  return `The run was stopped (${reason || "no reason given"}), so the loop stopped: look at it, then turn Keep going on again.`;
+}
+
 /** One look at the loop: starts a run when it is time, notes a run's end. Safe to call often. */
 export function tickLoop(deps: LoopDeps): LoopState {
   const state = readLoop(deps.dir);
@@ -127,9 +139,8 @@ export function tickLoop(deps: LoopDeps): LoopState {
 
   // Idle. A run of the loop's has just ended: say how it went, and start the pause.
   if (state.watching) {
-    if (run?.status === "stopped" && (run.stopReason ?? "").startsWith("stopped by the user")) {
-      return save({ enabled: false, watching: false, nextAt: null, note: "You stopped the run, so the loop stopped." });
-    }
+    const halted = haltedFor(run);
+    if (halted) return save({ enabled: false, watching: false, nextAt: null, note: halted });
     const applied = run ? deps.store.jobs(run.id).filter((j) => j.state === "submitted").length : 0;
     const next: LoopState = { ...state, emptyRuns: applied > 0 ? 0 : state.emptyRuns + 1 };
     const minutes = pause(next, random);
@@ -141,6 +152,9 @@ export function tickLoop(deps: LoopDeps): LoopState {
     });
   }
 
+  // A run stopped for any reason but the window's closing is not the loop's to resume.
+  const halted = haltedFor(run);
+  if (halted) return save({ enabled: false, nextAt: null, note: halted });
   if (state.nextAt === null) return save({ nextAt: now.toISOString() });
   if (now.getTime() < Date.parse(state.nextAt)) return state;
 
