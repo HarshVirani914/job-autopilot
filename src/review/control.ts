@@ -19,7 +19,7 @@ import { loadSearch } from "../discovery/search.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Phase } from "../pipeline/states.ts";
 import { StateError, type Run, type RunStore, type RunUsage } from "../pipeline/store.ts";
-import { agentName, applyNowState, startHermes, type ApplyNowConfig } from "./apply-now.ts";
+import { agentName, applyNowState, preparingRun, startHermes, type ApplyNowConfig } from "./apply-now.ts";
 import { AGENT_INFO, AGENT_KINDS, agentLabel, isAgentKind, type AgentKind } from "./agents.ts";
 import { ReviewError } from "./morning.ts";
 
@@ -100,6 +100,8 @@ export interface TonightView {
   canStart: { ok: boolean; reason: string | null };
   /** Stop, resume or continue: what Apply now would do. */
   applyNow: ReturnType<typeof applyNowState>;
+  /** A run was started and is fetching the newest postings first; its agent starts when that is done. */
+  preparing: boolean;
   /** The agent Start runs in (Settings changes it). */
   agent: ChosenAgent;
   /** The job boards the night reads and what the login preflight last found (job-autopilot login). */
@@ -198,6 +200,7 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
     nextAt: schedule ? nextOccurrence(schedule.time, now).toISOString() : null,
     canStart: startable(store, apply, now),
     applyNow: applyNowState(store, apply, () => now),
+    preparing: preparingRun(apply),
     agent: chosen(cfg),
     boards: boardLines(cfg, now),
   };
