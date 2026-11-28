@@ -1,1257 +1,205 @@
-# job-autopilot
+<h1 align="center">Job Autopilot</h1>
 
-An overnight pipeline that finds about 15 relevant jobs, tailors a CV and cover letter
-for each from your own approved facts, and applies to them one by one, flagging any job
-that needs you for the morning. It runs on a Mac, with [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-as the agent harness. The full design is in
-[`docs/spec/job-autopilot-v1.md`](docs/spec/job-autopilot-v1.md); one-time setup is in
-[`docs/setup/prerequisites.md`](docs/setup/prerequisites.md).
+<p align="center">
+  An overnight job-application pipeline that runs on your own Mac.<br>
+  It finds relevant jobs, tailors a CV and cover letter for each from facts you approved,
+  applies one by one, and leaves anything it is unsure about for your morning review.
+</p>
 
-## Getting started
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
+  <img alt="Node 26 or newer" src="https://img.shields.io/badge/node-%E2%89%A526-339933">
+  <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-lightgrey">
+  <img alt="Status: pre-1.0" src="https://img.shields.io/badge/status-pre--1.0-orange">
+</p>
 
-You need a Mac with [Node 26](https://nodejs.org) (`brew install node`) and git. Then:
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#use-your-own-agent">Agents</a> ·
+  <a href="#safety-and-what-it-will-not-do">Safety</a> ·
+  <a href="docs/index.md">Documentation</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+---
+
+## What it is
+
+Applying for jobs is repetitive, and an agent that does it for you must not invent anything
+about you. Job Autopilot is built around that rule:
+
+- **It applies, it does not just track.** Every submission comes from facts you approved, with
+  proof kept (the confirmation page, a screenshot, the mail).
+- **Anything uncertain is handed back, never guessed.** A CAPTCHA, a login wall, a question
+  your facts do not answer, or a sentence not in your approved text goes to a *Needs you*
+  list. The pipeline never solves a CAPTCHA and never logs in to a job board for you.
+- **It is local.** Everything runs as plain processes on your Mac, on `127.0.0.1` only. Your
+  data stays in a folder you own and is never part of the repository.
+- **Any agent can drive it.** The pipeline is an [MCP](https://modelcontextprotocol.io) server that
+  owns the run; Hermes Agent is the default driver, and Claude Code, Codex, Antigravity CLI and
+  OpenCode work too.
+
+> **Status:** pre-1.0 and used daily by its author in Germany. macOS only for now. Only
+> Hermes Agent on LISA has passed the full [acceptance run](docs/acceptance.md); the other agents are
+> supported but [not yet verified](docs/verified.md). Treat the first nights as supervised.
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Discovery** | Reads public postings from company boards (Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Personio, Recruitee, Join, Workable, softgarden, d.vinci), the Bundesagentur für Arbeit, and, in your own logged-in browser under daily caps, LinkedIn, XING, StepStone and Indeed. Filters, de-duplicates and scores them, then keeps the best batch. |
+| **Tailoring** | Builds a CV and a cover letter per job, with sentences taken only from your approved library or a proposal you approve later. A truth check fails any claim with no source. |
+| **Applying** | Fills application forms in a real Chrome, one job at a time, with a runbook per system (Greenhouse, Workday, Personio, Lever, Ashby, SmartRecruiters, SuccessFactors, LinkedIn Easy Apply, board forms and a generic one). Creates portal accounts and reads verification mail itself. |
+| **Needs you** | CAPTCHAs, logins, unknown questions and critical new text pause that job and appear in the dashboard, with a one-click hand-off into the browser tab. |
+| **Dashboard** | Tonight, Needs you, Pipeline, Library and answers, History and Settings at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
+| **Pacing** | A run window, per-board daily caps, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
+| **Keep going** | Optionally loops live runs with random pauses while the computer stays on, until you stop it. |
+| **Accounts and mail** | Dedicated portal accounts with passwords in an encrypted vault; verification mails read over IMAP or Mailflare; employer replies move applications to Rejected or Interviewing. |
+| **Acceptance run** | A whole night, and the user's morning, against a built-in mock application site, with a pass or fail per criterion. It is how an agent and model get *verified*. |
+
+## Screenshots
+
+The dashboard after a night against the built-in mock site (fictional postings, no real data).
+
+<p align="center">
+  <img src="docs/images/dashboard-tonight.png" alt="Tonight: the night's line from discovery to report, with each job as a station coloured by outcome" width="860">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/dashboard-needs-you.png" alt="Needs you: a job flagged for a CAPTCHA, with Resolve, Remove and Done"></td>
+    <td width="50%"><img src="docs/images/dashboard-pipeline.png" alt="Pipeline: every application by status in a board"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Needs you</b>: what the agent handed back, and why</sub></td>
+    <td align="center"><sub><b>Pipeline</b>: every application by status</sub></td>
+  </tr>
+</table>
+
+## How it works
+
+```text
+  collect public postings ──► discovery ──► tailoring ──► overnight gate ──► applying ──► morning review
+  (GitHub Actions, twice       filter,       CV + letter    release only      one job at    submitted, needs you,
+   a day, or this Mac)         dedupe,       per job from   clean matches;    a time in     queued, replies
+                               score         approved text  queue the rest    real Chrome
+```
+
+```text
+                      ┌──────────────────── your Mac, 127.0.0.1 only ────────────────────┐
+   agent (Hermes,     │   pipeline MCP server ── state (SQLite) ── CV and tracker tools   │
+   Claude Code, ...) ─┼─► browser proxy (redacts secrets, blocks CAPTCHAs) ─► Chrome       │
+                      │   review UI (dashboard) ◄── you, in a browser                     │
+                      └───────────────────────────────────────────────────────────────────┘
+```
+
+The agent has no shell, files or web of its own while it works: it calls the pipeline's tools
+and the browser through the proxy, nothing else. The pipeline holds the state, so a crashed
+run resumes where it stopped and never submits twice. See the [architecture overview](docs/architecture.md).
+
+## Requirements
+
+- **macOS** (the launcher uses launchd, the Keychain and `caffeinate`)
+- **Node.js 26 or newer** and **git**
+- **Google Chrome**, plus Chromium for the PDFs and poppler (`init` offers to install what is missing)
+- **An agent** to drive the night: [Hermes Agent](https://github.com/NousResearch/hermes-agent) (default),
+  or Claude Code, Codex, Antigravity CLI or OpenCode
+- **A model endpoint** for Hermes (any OpenAI-compatible endpoint, including a local model with a 64k context),
+  or your own subscription with the other agents
+- **A mailbox** for portal accounts: any IMAP address with plus addressing, or Mailflare (optional)
+
+## Quick start
 
 ```bash
 git clone https://github.com/HarshVirani914/job-autopilot.git
-```
-
-```bash
 cd job-autopilot
-```
-
-```bash
 ./job-autopilot init
 ```
 
-`init` asks its questions in the terminal and sets up everything a night needs. Run it
-again at any time: each step shows what is set and offers to keep it, and
-`./job-autopilot init <step>` runs one step.
+`init` is a guided setup: it installs what is missing, makes your data folder from
+[`examples/user-data`](examples/user-data), helps an agent interview you to write your approved
+CV text, asks what you are looking for, sets up the mailbox, the model and the vault, and checks
+everything. Run it again at any time; each step shows what is set and offers to keep it.
+Secrets go to the macOS Keychain, never to a file.
 
-| Step | What it does |
-| --- | --- |
-| `tools` | Finds what is missing (Google Chrome, Chromium for the PDFs, poppler, age, Hermes Agent, terminal-notifier) and installs it with Homebrew or its installer, when you say yes |
-| `data` | Makes your user data directory from [`examples/user-data`](examples/user-data), or uses one you have, and points `AUTOPILOT_DATA` at it |
-| `you` | Your name, country and city, how employers reach you, and (if you choose) the address, nationality and date of birth some forms ask for |
-| `cv` | Starts an AI agent you have (Claude Code, Codex, Gemini CLI, Hermes, OpenCode) that reads your CV and interviews you to write your experience, story cards and approved CV text ([`docs/agents/profile-interview.md`](docs/agents/profile-interview.md)); or you edit the files yourself |
-| `search` | What you are looking for: kinds of jobs, titles, and the salary for each kind (optional; an empty one is left for you on the form) |
-| `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](docs/setup/mail.md)); signs in to check it |
-| `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
-| `passwords` | Makes the vault key and stores your portal password in the vault |
-| `nights` | Sends a test notification (so macOS asks to allow them) and offers a daily run at a time you choose |
-| `finish` | Offers `npm link` (so `job-autopilot` works anywhere) and the automatic start, then checks everything |
-
-Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
-never to a file; the settings go to `autopilot.env`, which git ignores. Then:
+Then:
 
 ```bash
-job-autopilot login        # with the services stopped: sign in to the job boards once
+job-autopilot login        # sign in to the job boards once, in the agent's Chrome
 job-autopilot start        # start the services
 job-autopilot run dry      # a whole night that stops before every Submit
 job-autopilot open         # the dashboard: what needs you, drafts, results
 job-autopilot run live     # when the dry run looks right
-job-autopilot doctor       # check the setup again, each problem with its fix
+job-autopilot doctor       # check the setup, each problem with its fix
 ```
 
-`job-autopilot help` lists every command; `start`, `stop`, `run` and `status` hand over
-to [`scripts/autopilot.sh`](#running-on-the-mac). The manual setup, step by step, is in
-[`docs/setup/prerequisites.md`](docs/setup/prerequisites.md), and the CV commands work on
-their own without any agent:
+Do the dry run first and read the drafts. `job-autopilot help` lists every command. The setup by
+hand is in [docs/setup/prerequisites.md](docs/setup/prerequisites.md).
 
-```bash
-AUTOPILOT_DATA=user node src/cv/main.ts fit applications/<a job folder>
-```
+## Use your own agent
 
-## Pipeline MCP server
+Hermes is the default, not a requirement. Choose the agent in the dashboard (Settings) or let `init`
+install Job Autopilot into the agents you already use.
 
-A TypeScript (strict) MCP server that owns the run state. Agents drive a run only
-through its tools:
+| Agent | How it runs a night | Notes |
+| --- | --- | --- |
+| **Hermes Agent** | Started by the launcher or the dashboard, on LISA | Default; the only one with a full acceptance pass |
+| **Claude Code** | Headless from the dashboard, or from Claude Code itself with the plugin | Choose model and effort; only the pipeline and browser tools are allowed |
+| **Codex** | Headless in a read-only sandbox, or from Codex itself | Choose model and effort |
+| **Antigravity CLI** | You start the night in `agy` with the plugin installed | Not started headless: it would approve every tool |
+| **OpenCode** | You start the night in OpenCode with the skills installed | Attended |
 
-| Tool | What it does |
+Details, install commands per platform and the attended guide: [docs/setup/own-agent.md](docs/setup/own-agent.md).
+Running a local model: [docs/setup/local-models.md](docs/setup/local-models.md).
+
+## Safety and what it will not do
+
+- It **never solves a CAPTCHA** and **never logs in to a job board**; both go to you.
+- It **never invents a fact**: sentences come from your approved library; a proposal for one
+  application is flagged and held until you approve it when it matters.
+- It **never writes a diversity or demographic answer** on your behalf.
+- It **submits each application once**, with proof, and a crash cannot cause a second submission.
+- The agent runs **contained**: no terminal, file, code or web tool, a browser only through a
+  redacting proxy that uploads only staged files, read-only skills, and none of your secrets.
+- Services listen on `127.0.0.1` only and refuse any request from a web page.
+- You decide the volume: one batch per night, per-board daily caps, a run window, random gaps.
+
+Read [SECURITY.md](SECURITY.md) for the trust model and how to report a vulnerability. Applying
+automatically can breach a job board's terms of service; you are responsible for how you use it.
+
+## Documentation
+
+| | |
 | --- | --- |
-| `start_run` | Start a run in phase `warm-up`; `dry_run: true` stops before every final Submit; `apply_only: true` (Apply now) starts a live run in phase `applying` for the approved and handed-back jobs only |
-| `get_status` | The latest run (phase, status, dry-run flag) and the state of each job |
-| `stop_run` | Halt the open run; its phase and jobs are kept |
-| `resume_run` | Continue the open run from its saved phase |
-| `complete_phase` | Mark the current phase done and move to the next; after `reporting` the run is finished |
-| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml` plus the registry's manual and discovered boards) through the per-host limiter, or take them from a collected set at most 12 hours old; store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest; add boards named in apply URLs to the registry |
-| `import_registry` | Read the vendored seed lists and `companies.yml` into the company registry, each board with the lists that name it |
-| `validate_registry` | Read registry boards to mark them live or dead; prune a board not found on `prune_after` separate days |
-| `get_registry` | Counts per status and source, and the registry entries matching a filter |
-| `start_discovery` | In `discovery`: read the default sources in the background and return at once; boards are stored, scored and (with `early_select_score`) selected as they come in; stops at `discovery_budget_minutes` |
-| `get_discovery` | Progress of the background discovery read: state, sources read and left, jobs added and selected, errors, sources carried over |
-| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest. With `route_board_jobs`, a top job found on a job board is listed under `routing` instead, and the rest stay as spares until every route is done (#108) |
-| `next_route` | In `selection`, with `route_board_jobs` (#108): the best top job found on a job board whose application form is not known yet, for the browser agent to follow there; tops the batch up from the spares when a job had no way to apply; `done` when the batch is complete |
-| `record_route` | In `selection`: read the page in the agent's tab (through its own browser session) for the job `next_route` handed out: `page` keeps the employer's own job description for tailoring, `found` selects the job on its application page (refused on a page with no form yet), `none` skips it with the reason |
-| `next_job` | In `tailoring` (or from `discovery` on, in the pipelined run): hand the calling agent the best-scored selected job (it moves to `drafting`), or the one it already holds |
-| `record_job_posting` | Write the job's `job_posting.md`: the agent's front matter, the intake answers defaulted, the posting text |
-| `run_cv` | Run the CV command `fit`, `select`, `check-truth`, `build` or `ats-check` (`src/cv`) on the job's folder; return the exit code, output and files |
-| `build_application` | After `record_fit`: run `select`, `check-truth`, `build` and `ats-check` in one call, stopping at the first failure; output only for the failed command |
-| `record_fit` | Write the agent's fit rows and verdict into `fit.md` and record each must-have's final status |
-| `propose_provisional` | Add a sentence for this one application to `library/provisional.yml`, classed critical or not |
-| `finish_draft` | Move the draft to `drafted` (every command passed, in order) or `failed` with the reason |
-| `get_draft` | What tailoring recorded for a job: agent, folder, front matter, fit, command runs, proposals |
-| `gate_jobs` | In `tailoring` or `applying` (or from `discovery` on): release each drafted job that passes the overnight rule, queue the rest for the user with the reasons and write them to the tracker as `Queued` |
-| `stage_documents` | For a released job: stage its uploads by `documents.yml`, merge them into one Anlagen PDF, and return the approved letter text |
-| `lookup_answer` | Answer a screening question from `answers.yml` (exact or normalised match), "Prefer not to say" for an optional diversity question the bank does not cover, or `unknown` |
-| `get_personal_field` | A personal form field from the profile's `application_details`; date of birth only when required |
-| `record_form_value` | In `applying`: record a value written into a job's form with its source, reference and confidence |
-| `classify_landing` | In `applying`, for a job-board posting: read the page its apply button led to (through the agent's own browser session) and switch the job to that page's runbook, the board's own form (`board-form`, under the board's cap), LinkedIn's Easy Apply (`linkedin-easy-apply`, when it is the posting's only way to apply, under LinkedIn's cap), or flag it for the user (a login wall, an unusual-activity notice). A page with no form yet is refused, and the agent follows it further (#108) |
-| `get_form_values` | The values recorded for a job's form, with their provenance |
-| `use_site` | Count one job-page view or application on LinkedIn, XING, StepStone or Indeed against the night's cap and pacing; refused when either says no or the site is stopped |
-| `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
-| `get_board_searches` | The job boards to read tonight, the search pages to open on each, and each board's budget and stop |
-| `record_board_postings` | In `discovery`: store the postings read on one job board as jobs, with where each is applied to (company page, the board, or by hand) |
-| `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
-| `get_run_timings` | Wall-clock times per stage of the latest run: phases, discovery reads, first and last job per state, time to a full batch of drafts |
-| `wait` | Wait up to 300 seconds without touching anything, for an agent told to ask again later |
-| `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
+| [Documentation index](docs/index.md) | Every guide in one place |
+| [The dashboard](docs/dashboard.md) | A tour of every page |
+| [Architecture](docs/architecture.md) | The parts, the phases of a night, and the state |
+| [Setup guides](docs/setup/prerequisites.md) | Prerequisites, mail, your own agent, local models, keep going |
+| [Reference](docs/reference.md) | Every tool and phase in detail: discovery, tailoring, gate, applying, review, pacing |
+| [Troubleshooting](docs/troubleshooting.md) and [FAQ](docs/faq.md) | Fixes for common problems, and common questions |
+| [Acceptance run](docs/acceptance.md) and [verified list](docs/verified.md) | How an agent and model are checked |
+| [Product spec](docs/spec/job-autopilot-v1.md) and [decision records](docs/adr) | Why it is built this way |
 
-Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
-Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `released`,
-`queued`, `applying`, `needs-you`, `submitted`, `failed`, `skipped`.
+## Project layout
 
-State lives in SQLite (`node:sqlite`) at `AUTOPILOT_STATE_DB` (default
-`runs/state.db`), so a restarted server picks up where it stopped.
-
-### Discovery
-
-Each adapter normalises postings into one job shape: stable id (a hash of the source
-and the source's own posting id), source, board, company, title, location,
-description, posted date, apply URL, first seen, last seen and content hash.
-
-| System | Board | Read from |
-| --- | --- | --- |
-| `greenhouse` | board token (`celonis`) | `GET /v1/boards/{board}/jobs?content=true`, following `page` |
-| `lever` | slug (`acme`), or `https://jobs.eu.lever.co/{slug}` for the EU region | `GET /v0/postings/{slug}?mode=json`, 100 at a time by `skip` |
-| `ashby` | job board name | `GET /posting-api/job-board/{name}`, one response; unlisted postings skipped |
-| `smartrecruiters` | company identifier | `GET /v1/companies/{id}/postings`, 100 at a time by `offset`, plus one detail per posting for the description |
-| `workday` | careers URL `https://{company}.wdN.myworkdayjobs.com/{site}` | `POST /wday/cxs/{company}/{site}/jobs`, 20 at a time, plus one detail per posting; reposts of one requisition are one posting |
-| `personio` | account name (`acme` of `acme.jobs.personio.de`) | `GET https://{account}.jobs.personio.de/xml`, one XML feed |
-| `recruitee` | account name (`acme` of `acme.recruitee.com`) | `GET https://{account}.recruitee.com/api/offers/`, one response; offers not published or past their closing date skipped |
-| `join` | company slug (`acme` of `join.com/companies/acme`) | `GET /companies/{slug}` for the company id, then `POST /candidate-api/graphql` (`publicJobs`), 100 at a time; jobs not online skipped |
-| `workable` | account name (`acme` of `apply.workable.com/acme`) | `GET /api/v1/widget/accounts/{account}?details=true`, one response; a job listed once per location is one posting |
-| `softgarden` | account name (`acme` of `acme.career.softgarden.de`) | `GET https://{account}.career.softgarden.de/jobs.feed.json`, one schema.org feed; postings past `validThrough` skipped |
-| `dvinci` | account name (`acme` of `acme.dvinci-hr.com`) | `GET https://{account}.dvinci-hr.com/jobPublication/list.json`, one response; publications past their end date skipped |
-| `bundesagentur` | a search: `{keywords}` (all of Germany) or `{keywords} @ {place} +{radius}km` | `GET /pc/v6/jobs` (v4 `/pc/v4/app/jobs` when v6 fails), 100 at a time by `page`, plus `GET /pc/v4/jobdetails/{base64(refnr)}` for titles the search keeps |
-
-Lever, Ashby and Workday give no company name, only the board slug; a source in
-`search.yml` (or `run_discovery`) can add `company: "Name"`, which replaces what the
-source says, so the tracker and cross-source merging match. Personio names the
-company only where the account sets a subcompany.
-
-All of these are read without an API key or login. Workable is read from the JSON
-behind its careers widget, not from its XML feed: that feed is one file with the jobs
-of every Workable customer (more than 600 MB), so it cannot be read per company.
-softgarden's and d.vinci's public lists were confirmed on 2026-11-15 (issue #9).
-
-The Bundesagentur Jobsuche API is unofficial: it is read with the public client id
-(`X-API-Key: jobboerse-jobsuche`), at low volume, and a search that fails is reported
-with its error without failing the run. Its searches come from the `bundesagentur`
-block of `search.yml`: each keyword in each place within `radius_km`, and each keyword
-across Germany with `germany_wide`, for jobs and internships published within
-`freshness_days`, at most `max_pages` pages each. When the v6 search fails, the v4
-search is used for it and for the rest of the run's searches. A detail is read only
-for a title that passes the search titles and exclusions, and is reused like a
-SmartRecruiters or Workday detail. A posting that allows home office is marked
-hybrid; its posted date is its latest publication (a role still open is re-published),
-and the apply URL is the posting's external page when it names one, else its
-page on arbeitsagentur.de. Checked against the live API on 2026-11-15 (issue #10):
-v6 search and v4 details answer; v4 search and v3 details answer 403.
-
-An entry that cannot be normalised is reported in the board's `rejected` list with
-the reason. A board that cannot be read completely reports an `error`; postings read
-before it are kept, but nothing is marked removed. Where a description needs a
-detail request (SmartRecruiters, Workday), a detail that answers 404 leaves the
-listing's fields, and any other failed detail leaves the posting out, so no job is
-evaluated on half its text.
-
-**Rate limiting.** Every request goes through a per-host limiter, set by `rate_limit`
-in `search.yml`: at most `concurrency` requests at once and `requests_per_second`
-per host. A 403 or 429 is retried after a backoff (`Retry-After` when the host sends
-one, else the base delay doubled per attempt, capped) that holds back every request
-to that host. A bot wall (a challenge page, or HTML where the API answers JSON) stops
-the host for the rest of the run: later boards on it report the stop without a
-request. The next run starts with every host open. The stop is kept in the server's
-memory, so a server restart in the middle of a run opens the hosts again.
-
-Up to `parallel_boards` boards on different hosts are read at once; boards on one
-host are read in the order given, and results are stored in that order whatever
-order the fetches finish in. A SmartRecruiters or Workday detail is reused for
-`details_max_age_days` (default 7) while the posting is still listed with the same
-title, so a nightly run spends one detail request per new or due posting rather
-than one per posting.
-
-What is searched and how it is scored lives in [`search.yml`](search.yml)
-(`AUTOPILOT_SEARCH`, default `search.yml`): titles in English and German, title
-exclusions, the search area and remote rules, the freshness window, the highest
-German level, sources, score weights and the batch size. It was seeded from the
-career-ops `portals.yml` and the profile's logistics, and is read on every call.
-
-For each posting, `run_discovery`:
-
-1. **Merges cross-source duplicates.** Postings with the same normalised company,
-   title and city are one job, listed with every source. The job keeps the id of the
-   posting seen first, across runs.
-2. **Skips what the tracker has.** A posting at a company in the tracker
-   (`AUTOPILOT_TRACKER`, default `applications/tracker.yml` in the user data directory, read-only)
-   with the same apply URL, or the same or a near-duplicate role, is `skipped`. A
-   different team at the same company is kept.
-3. **Applies the hard filters**, each with its reason: search titles and exclusions,
-   freshness, location (roles tied to a place outside Germany; places search.yml does
-   not name are looked up in a GeoNames place list in `data/geonames/`, so a small
-   German town passes and a foreign city, country or country code such as "IT - Roma"
-   is filtered), on-site rules (remote preference, relocation), start date, study end,
-   and German above B2. The
-   German parser reads CEFR levels and German or English phrasing ("verhandlungssicher",
-   "fließend", "gute Deutschkenntnisse", "native", "fluent") into a level and a
-   confidence; only a clear requirement (confidence 0.7 or more) filters, and German
-   named as a wish never does. Weekly hours are not filtered. Logistics come from the
-   profile at `AUTOPILOT_PROFILE` (default `profile/personal_profile.yml` in the user data directory).
-4. **Scores the rest** from 0 to 1: must-have coverage (50%: the known terms in the
-   posting's requirements that the profile's skills cover), role type (25%: Werkstudent
-   = internship > full-time starting after enrolment > other full-time), freshness
-   (15%) and angle match (10%). `get_status` shows each job's score and breakdown.
-
-Content hashes mark each posting new, changed or unchanged against the previous read,
-and first-seen and last-seen dates persist across runs. A changed posting is
-evaluated again; a posting gone from a board that was read completely is marked
-removed and its job skipped.
-
-### Company registry
-
-The registry holds companies with their application system and board, each with the
-lists that name it:
-
-- `work-in-germany` and `ats-scrapers`: the seed lists, vendored under
-  [`registry/seeds/`](registry/seeds/README.md) with their provenance and licences
-  (about 69,000 boards). `import_registry` reads them; a board a list no longer names
-  loses that source, and one left with no source is removed.
-- `manual`: the companies the user adds by hand in [`companies.yml`](companies.yml)
-  (`AUTOPILOT_COMPANIES`), for example regional Mittelstand the seed lists miss. The
-  file is read again on every default `run_discovery`.
-- `discovered`: boards named by the apply URLs of the postings discovery reads, such
-  as a Bundesagentur posting that links to the employer's Personio page. Greenhouse,
-  Lever (both regions), Ashby, SmartRecruiters, Workday, Personio, Recruitee, Join,
-  Workable, softgarden and d.vinci URLs are recognised; a posting's link to its own
-  board adds nothing. Job-board postings will add boards the same way.
-
-A default `run_discovery` reads `search.yml`'s sources, then the registry's `manual`
-and `discovered` boards that are not pruned. Boards only the seed lists name are
-candidates: they are validated and kept, but not read each night, since they are far
-too many.
-
-Each read of a registry board, by `validate_registry` or by discovery, updates its
-status: `live` when it answers, `dead` when it is not found (404, or softgarden's
-400 for an unknown account), and `pruned` once it was not found on `prune_after`
-(`registry` in `search.yml`, default 3) separate days in a row. Several misses on one
-day count once. A pruned board is kept, is no longer read or validated unless asked
-for, and is live again when a read answers. A failed read of another kind (bot wall,
-timeout) leaves the status as it was. `validate_registry` reads never-read boards
-first, then the longest unread, `validate_limit` per call (default 50), and reads
-SmartRecruiters and Workday boards one listing page deep without details. A d.vinci
-account that does not exist has no host, so its failed read is not counted as a 404.
-
-### Scheduled collection
-
-The [Collect workflow](.github/workflows/collect.yml) reads the public sources four
-times a day (02:43, 08:43, 14:43 and 17:43 UTC; GitHub starts scheduled runs late or
-drops them, so the night run does not rely on these) and on dispatch in GitHub Actions:
-`search.yml`'s boards, the boards in `companies.yml`, the boards earlier collections
-discovered from apply URLs, and the Bundesagentur searches. It skips Workday
-(`--skip workday`): every Workday host answers GitHub's runners with a Cloudflare bot
-wall, so those boards are listed as skipped and read on the Mac instead. It uses no secrets, no logins, no job boards and none of
-The user's files, and does no filtering or scoring. It writes the normalised postings,
-each with first seen and last seen, as one gzip-compressed JSON set, kept as the
-workflow artefact `collected-set` for 3 days and never committed. Each collection
-starts from the previous set: postings keep their first-seen time, SmartRecruiters and
-Workday details are reused, and discovered boards are read until one is not found.
-
-Before the upload a leak check (`npm run collect -- check`) fails the job when the set
-holds a field outside its schema, a secret (tokens, keys) or one of the user's personal
-terms. Those are recognised by keyed hash: `collection-guard.json` lists HMAC-SHA256
-values of their email, phone, full name, street and profile handles, never the terms
-themselves, and without the key they cannot be checked against guesses. The key lives in
-the login Keychain and in the Actions secret `COLLECTION_GUARD_KEY`, which only the leak
-check step receives; without it the check fails and nothing is uploaded. Create the key,
-set the secret and build the guard (again after changing any of those terms; `--replace`
-makes a new key):
-
-```bash
-bash scripts/keychain-setup.sh guard
+```text
+src/            the pipeline: discovery, tailoring, gate, applying, review UI, CLI, accounts, pacing
+web/            the dashboard (React, shadcn/ui)
+runbooks/       one YAML runbook per application system
+hermes/skills/  the run and apply skills every agent reads
+examples/       a fictional user's data directory, to copy
+scripts/        the launcher (scripts/autopilot.sh)
+test/           node:test suites; the mock application site is in src/mock-site
+docs/           guides, reference, decisions
 ```
 
-Before the nightly run, `scripts/fetch-collection.sh` waits for a collection still
-queued or running; when there is none and the newest set is `FETCH_MAX_AGE_HOURS`
-(default 3) or more hours old, it starts one (`gh workflow run`, which takes about 5
-minutes; `FETCH_DISPATCH=0` turns this off) and waits for that, up to
-`FETCH_WAIT_MINUTES` (default 30) in all. Then it downloads the newest set to
-`runs/collected/collected.json.gz` with the user's own `gh` login on the host, so no GitHub
-token reaches the processes the agents use. The launcher then reads on the Mac every source the set
-did not read completely, the skipped Workday boards first among them
-(`npm run collect -- complete FILE --previous FILE`); the set keeps its collection time.
-A default `run_discovery` stores each source the set read
-completely from it (origin `collected`, with the collection's first-seen and last-seen
-times) and reads the rest now (origin `local`): sources the set lacks, skipped or failed
-to read.
-When the set is missing, unreadable or more than 12 hours old, every source is read now;
-`collection` in the result says which. `run_discovery` with given sources always reads
-them now. `AUTOPILOT_COLLECTED` sets the set's path.
-
-Other settings: `AUTOPILOT_GREENHOUSE_API`, `AUTOPILOT_LEVER_API` (both regions),
-`AUTOPILOT_ASHBY_API`, `AUTOPILOT_SMARTRECRUITERS_API`, `AUTOPILOT_WORKDAY_API` (in
-place of each tenant's own origin), `AUTOPILOT_JOIN_API`, `AUTOPILOT_WORKABLE_API` and
-`AUTOPILOT_PERSONIO_API`, `AUTOPILOT_RECRUITEE_API`, `AUTOPILOT_SOFTGARDEN_API`,
-`AUTOPILOT_DVINCI_API` (each a template whose `{board}` is the account name, as in
-`https://{board}.recruitee.com`) and `AUTOPILOT_BUNDESAGENTUR_API` (the Jobsuche
-service base) override the source API base URLs, `AUTOPILOT_REGISTRY_SEEDS` (default
-`registry/seeds`) sets the seed folder, and
-`AUTOPILOT_NOW` fixes the clock to an ISO timestamp (tests use them).
-
-Requires Node 26 (LTS) or later; `nvm use` picks the version from `.nvmrc`. TypeScript
-runs directly through Node's type stripping, with no build step.
-
-```bash
-nvm use
-npm install
-npm run pipeline      # MCP server on stdio (AUTOPILOT_PIPELINE_LISTEN: Streamable HTTP, below)
-npm run collect -- collect --out out/collected.json.gz   # one collection, as the workflow runs it
-npm run typecheck     # tsc --noEmit
-npm test              # node --test, driving the server as an MCP client
-```
-
-### Tailoring
-
-Each selected job is drafted by one agent through the CV commands in `src/cv`, run as
-their own process: `node src/cv/main.ts {command} applications/{folder}` in the user data
-directory (each command may run for `AUTOPILOT_CV_TIMEOUT_MS`, default 300000;
-`AUTOPILOT_CV_SCRIPT` names another script with the same interface). Several agents can work at once, each
-through its own server process on the same state database: `next_job` claims a job
-inside one database transaction, so no job is handed out twice, and every later tool
-call names the agent and is refused for a job another agent holds.
-
-The application folder is `applications/{Company}_{Role}`: the company without its
-legal form and the title without gender markers, in PascalCase, under 40 characters,
-with `_2`, `_3` when the name is taken. `record_job_posting` writes `job_posting.md` in
-the apply skill's format from the agent's reading of the posting and answers the intake
-questions without the user: `cv_lang` follows `posting_language`, `cover_letter` is true
-unless the agent says the form takes no letter, `send_date` is the run's night (the
-German calendar day the run started, the day before when it started between midnight
-and 07:00), `start_date` follows the profile's earliest-start rule from that date, and
-`contact` is the person the posting names or null for a generic greeting.
-
-`run_cv` returns the exit code, stdout and stderr, every file in the folder with whether
-the run wrote it, and `check-truth --json`'s report; a failing script is a result, not a
-tool error. `record_fit` needs a passing `fit` run and a judgement for every "needs
-judgement" row; it writes the agent sections of `fit.md`, which `fit` keeps on a rerun.
-`finish_draft` accepts `drafted` only when the latest run of every command passed, with
-`check-truth` and `build` after the last `select` and `ats-check` after the last `build`.
-
-`propose_provisional` appends an item to `library/provisional.yml` with the job's
-folder as `for_app` and classes it. It is critical, and the job is held for the user, when
-it has a number or a profile skill no approved library item has, makes a company claim
-(a `letter-company` or `letter-custom` line, or the company's name), is a letter
-opening, carries German text, or the agent marks it critical. Item ids must be new to
-the library.
-
-### Overnight gate
-
-`gate_jobs` decides, for every drafted job of the run, whether it may be submitted
-unattended. A job is `released` for the applying phase only when its fit verdict is
-`apply` with no must-have left `missing` (a `partially` row does not hold it), its
-latest `check-truth` and `ats-check` passed, and no critical provisional item was
-proposed for it or used in its CV. Every other job is `queued` for the user with all the
-reasons it failed, which `get_status` shows. Whether every screening question has an
-approved answer is checked later, while applying.
-
-A queued job is written to the tracker (`applications/tracker.yml` and `TRACKER.md`)
-by the tracker module in `src/cv/tracker.ts`: a row with status `Queued`, the verdict,
-channel `autopilot` and the reasons as a note. A dry run queues the job but leaves the tracker alone, so a
-test night does not mark postings as already handled. If the write fails, the job stays
-`drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
-in its own transaction, so several server processes never gate a job twice.
-
-Skipping a queued job in the morning review sets its tracker row to `Skipped` the same way, which rewrites `tracker.yml` and `TRACKER.md`, so the review UI writes only those two files of `applications/`. The row is written before the decision, so if the write fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
-
-### Document staging
-
-`stage_documents` prepares a released job's uploads (also while it is `applying` or
-`needs-you`, for a refill). [`documents.yml`](documents.yml) (`AUTOPILOT_DOCUMENTS_CONFIG`)
-lists each document with its file, its upload name, and when it goes: the CV and cover
-letter come from the job's application folder (the letter only when the job takes one),
-the rest are curated copies in [`documents/`](documents/README.md) (`AUTOPILOT_DOCUMENTS`):
-the transcript, the enrollment certificate for Werkstudent and internship roles, the
-dean's list certificate and the TechStaunch experience letter. The Oracle and Anthropic
-certificates are not listed, since they are on the CV. Each curated document is one
-file (bilingual or English only), sent whatever the posting's language; the upload names
-follow the job's CV language, which follows the posting. (`documents.yml` also takes a
-file per language, `{ en: …, de: … }`; when the job's language has none, the first one
-listed is used.)
-
-The documents are copied under their upload names into `{AUTOPILOT_STAGING}/{job id}/`
-(default `runs/staging`), with `staging.json` recording what was staged. A path that leaves
-the documents folder or the application folder, through `..`, an absolute path or a link,
-is refused, as is a CV or cover letter that is missing or not a readable PDF (built for
-the job, so the job fails at staging). An owner-encrypted PDF (it opens without a
-password but restricts editing, as an enrollment certificate may) is decrypted for the
-merge and copied as it is (#83); one that needs a password, or keeps its objects in
-compressed object streams, cannot be merged. A curated document that is missing or
-cannot be read is not a failure: it is left out of the uploads and the merged PDF, and recorded as a
-warning (`staging.warnings`, `documentWarnings` in `get_application`, and the tracker
-note), so the job goes on with what exists. If the portal then shows an upload slot or
-question that needs a skipped document, the agent flags the job `unknown-page`
-(needs-you) naming the document. Every document is checked before anything is written,
-and staging again replaces the job's folder. Every staged document is also merged into one Anlagen PDF in `anlagen.order`, for
-portals with a single upload slot; the order must list every document, so none is dropped.
-For portals with a text field instead of an upload, the result carries the letter as text
-(salutation, paragraphs, closing and signature), read from the `cover-letter.html` the
-build rendered, so it is the same approved text as the PDF.
-
-### Answers and provenance
-
-`lookup_answer` answers a screening question only from [`answers.yml`](answers.yml)
-(`AUTOPILOT_ANSWERS`), the user's approved answers, each entry with the question variants
-it covers. A question equal to a variant is an exact match (confidence 1); one equal
-once case, accents and umlauts, ß, punctuation, spacing and `*` / `(optional)` markers
-are ignored is a normalised match (0.9), spaces and hyphens inside words included.
-Anything else is `unknown` to the bank: `resolve_questions` lists it in `write` with the
-bank, and the agent writes the answer from the user's facts (an entry asking the same in
-other words, a personal field, the staged letter), recorded with source `written` and
-what it rests on; it flags the job only when a required question needs a fact it was not
-given. The user's bank answers are used for every question they cover,
-diversity and disability questions included, whether the form requires them or not
-(the shipped file holds their gender, disability and ethnicity answers). Only an optional
-diversity or disability question the bank does not cover (veteran status, sexual
-orientation, …) falls back to "Prefer not to say" by rule; a required one stays
-`unknown`. The file is read on every call, and two entries sharing a variant are refused.
-
-`get_personal_field` reads street, postal code, city, country, nationality,
-salutation (per form language), salary expectation (per role type: werkstudent,
-internship, full-time) and date of birth from `application_details` in the profile.
-An empty field is `unknown`; the date of birth is `withheld` unless the form requires it.
-
-`record_form_value` records each value the browser agent writes into a form, for a job
-in `applying`, with its source: `answers`, `profile` and `rule` values are resolved
-again by the pipeline, which records the entry or profile field, the match and the
-confidence, refuses an unknown one, and notes whether the written value equals what the
-source says (`matchesResolved`: a mismatch is recorded, not refused, so a translated or
-reworded option stays visible for the morning review);
-`story` and `document` values carry the agent's reference and confidence.
-`get_form_values` reads them back for a job.
-
-### Applying
-
-The browser agent applies to released jobs one at a time, in phase `applying`.
-`next_application` hands it the best released job (or, after a restart, the one it
-already holds, `resumed`); while another agent applies, it gets `wait` instead. Right
-before a job is handed out, its posting is checked to still be open with one plain
-request: a status the runbook lists as closed (404, 410) or a redirect to the system's
-closed-posting page (Greenhouse's `?error=true`) skips the job, and the next one is tried;
-an inconclusive check (a bot wall, a timeout) is reported with the job and the browser
-sees the page itself. The job comes with its staged documents (as `stage_documents`
-returns them), the personal fields resolved from the profile for its role type and
-language, and its system's runbook.
-
-Runbooks live in [`runbooks/`](runbooks/) (`AUTOPILOT_RUNBOOKS`), one `{system}.yml` per
-application system: Greenhouse, Lever, Ashby, Personio, Recruitee, SmartRecruiters,
-Workday, SuccessFactors and JOIN, plus `board-form` for a job board's own form (#68)
-and `linkedin-easy-apply` for LinkedIn's Easy Apply modal (#71), which name no host.
-Each names the hosts it covers (`*.myworkdayjobs.com` covers every subdomain), the
-closed-posting rules, the success rule (a URL pattern, one or
-more page-state attributes, or `page_text`), the step cap, the upload
-order, the Submit-button rules (ignore hidden duplicates), the demographic questions and
-the CAPTCHA or bot-wall points. A page-state rule matches an attribute's whole value or
-one of its space-separated tokens, so a class such as Ashby's
-`ashby-application-form-success-container` works. `page_text: true` lets the page's
-wording count, for systems whose real confirmation keeps the apply URL and carries no
-marker (Personio, Recruitee, SmartRecruiters, SuccessFactors, JOIN and the generic
-runbook): an English or German confirmation ("Vielen Dank für Ihre Bewerbung", "Your
-application has been received") on a page with no file upload, no send button and no
-"almost complete" or "not yet submitted". Such a submission is recorded `by: page-text`
-and its tracker note says the employer's mail is not in yet; the mail, when it comes,
-is matched as the confirmation. Greenhouse, Lever, Workday, Ashby and the board runbooks
-never count wording, since their decoys (a hidden Submit's thank-you page, a review page
-that thanks before Submit) read the same. A job gets the runbook named after its
-source, else the one whose hosts cover its apply URL (a Bundesagentur posting that
-applies on SuccessFactors gets that runbook); a job with neither is flagged for the user,
-except a job-board posting, which gets the runbook of the page its apply button leads to
-(`classify_landing`, see Job-board discovery).
-
-A page or system no runbook covers is applied to with the generic runbook
-(`runbooks/generic.yml`, #107) instead of going straight to the user: `classify_landing`
-chooses it when the page the apply button opens has an application form, and
-`next_application` when a job's system has none. It is careful: a bot check, a login, a
-required question nothing answers or a page with no form flags the job, and success counts only on a whole
-confirmation path segment (`/danke`, `/thank-you`, `/bestaetigung`, ...), a query flag
-(`?submitted=true`) or confirmation wording once the form is gone (`page_text`);
-otherwise the agent flags "looks submitted" after its one Submit click and the user
-confirms it. A CAPTCHA is never solved, by any runbook.
-
-Each runbook's header says what it was checked against. Greenhouse, Workday and Personio
-are checked against the mock application site's flows (`test/runbooks.test.ts` takes a
-Workday job through the pipeline tools: the review page is refused, the page after its
-Submit is recorded, and the endless questions step hits the step cap); every runbook is
-checked to refuse the mock site's Workday review page and hidden-Submit page. No runbook
-has been checked against a live submission yet. Where a system's real confirmation page
-is not known, the runbook has only the mock site's page-state rule, so a real submission
-there is refused as proof and the agent flags the job (`unknown-page`, "looks
-submitted") without clicking again; the user confirms it in the morning.
-
-`AUTOPILOT_{SYSTEM}_BOARDS` (`AUTOPILOT_GREENHOUSE_BOARDS`, `AUTOPILOT_WORKDAY_BOARDS`,
-...) puts another origin in place of that runbook's hosts in apply URLs, so tests and the
-acceptance run reach the mock application site.
-
-While filling the form the agent calls `record_step` for every page (past the step cap
-the job is flagged, `stop` true), `resolve_questions` with every screening question
-before filling any (any question without an approved answer flags the job with those
-questions; an uncovered optional diversity question is answered by rule), and
-`record_form_value` for every value. `ready_to_submit` clears it to click the real
-Submit button once: the time is stored before the click, a job is never cleared twice,
-and a job handed out again after a crash carries `submitClickedAt`, so the agent checks
-the page instead of submitting again. In a dry run `ready_to_submit` ends the job as
-`skipped` and Submit is never clicked. `record_submission` takes only the job id: the
-pipeline reads the URL and HTML of the page open in the agent's browser and takes a
-full-page PNG itself, through the agent's own session in the browser proxy (the page must
-be on the job's apply host or a runbook host, and the stored HTML has vault passwords
-replaced by `<secret>`). Only the runbook's success rule makes it a submission. The
-screenshot and confirmation page are saved under `{AUTOPILOT_PROOF}/{run}/{job}/` (default
-`runs/proof`), the job is `submitted`, and the tracker row becomes `Submitted` (channel
-`autopilot`) through the tracker script; a tracker failure is reported and the job stays
-submitted. `flag_job` hands a job to the user (`captcha`, `login`, `unknown-question`,
-`unknown-page`, `step-cap`, `error`): it becomes `needs-you` with the reason, the saved
-progress (URL, pages, recorded form values, whether Submit was clicked, the screenshot)
-and a `NeedsYou` tracker row; a dry run leaves the tracker alone. `get_application` reads
-a job's application back.
-
-### Needs-you handoff and the review UI
-
-A flagged job waits in the review UI's needs-you queue (`npm run review`, or the
-`scripts/autopilot.sh up`, on `http://127.0.0.1:6090`) with its reason, the screenshot and the
-page it stopped on. **Resolve** takes the job's browser tab over: when the tab is still
-open (the agent opens every job in a new tab and leaves a flagged one open) it is brought
-to the front in the Chrome window with a "your turn" banner; when it is gone the job is released with
-a refill request, `next_application` hands it out first with `handoff.mode` `refill`, and
-the agent fills the recorded form values up to the blocking page and calls `hand_over`,
-which puts the job back in needs-you with the banner up and the tab held for the user. While
-The user holds a tab, the browser proxy answers every agent browser call with a refusal and
-`next_application` waits (`wait.reason` `held`). A hold blocks the browser for an hour at
-most: after that it lapses (The user walked away), the agents go on with the other jobs, and
-the job stays in needs-you with its tab open for Resolve to take over again. A refill
-asked for more than an hour before `hand_over` holds nothing: nobody is waiting for it,
-so the refilled tab waits with the banner while the night goes on. A job that was
-blocked on a company portal's sign-in, with no account made there yet, is never refilled
-for the user: Resolve (tab gone) and Done both give it to the agent, which signs in itself
-(on that page when its URL names the job, else from the job's own apply URL). **Done** takes the banner down, hands the tab back and
-releases the job with `handoff.mode` `continue` and the page the user left it on; the agent
-takes it first and finishes from that page. The banner in the tab has its own
-**Continue** button, so the user can hand the job back without leaving the tab: the review UI
-checks the held tab every 2 seconds (`AUTOPILOT_BANNER_POLL_MS`), puts the banner back
-after a navigation and treats a Continue click as Done. A note for the agent (at most 500
-characters) is given with Done on the job card and reaches the agent as `handoff.note`.
-The banner takes no note: a page script can write to the page, so text read from it never
-reaches the agent as the user's words; the worst a forged click does is hand the job back early.
-Resolve and Done also work for a job of a run that has finished (#102): the job is handed
-back and waits for the next live run, or for **Apply now**. **Stop** (or `scripts/autopilot.sh stop`,
-which runs `src/review/stop.ts`) stops the run: every run tool and
-every agent browser call is refused until `resume_run`.
-
-When a job needs the user while the run window is not open (The user is likely awake), the
-pipeline server posts a message with the reason, where the browser is and the review link.
-It also announces jobs the gate queued for approval and the end of every run, with its
-counts, outside the run window. Where the message goes, first match wins:
-`AUTOPILOT_CHAT_COMMAND`, a shell command that gets the message on its stdin;
-`AUTOPILOT_CHAT_TARGET`, a `hermes send` target; `AUTOPILOT_NOTIFY=mac`, a macOS
-notification through `terminal-notifier` (arguments only, never a shell string; osascript
-when it is missing), which the launcher sets; else the server's log. Clicking a
-notification opens the review UI on that job (`#job=<id>`).
-
-**Apply now** (#102), at the top of the review UI, applies the jobs the user approved or
-handed back without waiting for the night: with no run open it starts Hermes detached
-(`hermes -p job-autopilot chat -Q -s job-autopilot-run`, pid and log in
-`runs/services/hermes.*` like `scripts/autopilot.sh run`), which calls `start_run` with
-`apply_only` true. An apply-only run is live, starts in phase applying and has no
-discovery rounds; `next_application` hands out only those jobs. With the run stopped the
-button resumes it instead; while a run is running it takes the jobs at its next
-application anyway, so the button is off, as it is while the user holds a tab or Hermes is
-already working.
-
-A resolved job is always finished (#104): whenever the user hands a job back (Done or
-Continue) and no agent will take it, the review UI starts Hermes by itself, as Apply now
-would (`AUTOPILOT_AUTO_APPLY=1`, set by the launcher; checked every 15 seconds). That is
-when the run is over (finished, or reporting: the job is carried over and an apply-only
-run starts once the run has ended), stopped (it is resumed), or running in phase applying
-with nothing moving for 10 minutes (`AUTOPILOT_IDLE_MINUTES`; Hermes is asked to carry
-on with it). Each hand-back starts Hermes once at most, so a Hermes that fails is not
-started over and over. A dry run's job is never carried into a live run, except one the user
-hands back after that dry run is over: handing it back is their go to apply to it for real,
-so it goes out with the next live run (or Apply now) like a live run's. A tab showing a
-handed-back job no agent has finished yet stays open when a run ends, so the next run
-carries on in it. An apply-only
-run works at any hour, outside the run window too. `GET /api/status` gives the live status the UI shows: the run, its
-counts, each job being applied to with its last page and step, and the Apply now state.
-
-The review UI is a small JSON API (`src/review/server.ts`) and a React app built with
-shadcn/ui and Tailwind in [`web/`](web/) (`npm run build:web` builds it into `web/dist`).
-It listens on loopback, answers only to the host names
-it is reached by, takes actions only as same-origin JSON requests and never reads the
-vault.
-
-### Morning review
-
-The review UI's other views are the morning review (issue #25):
-
-- **Run summary.** Every run writes `AUTOPILOT_SUMMARY_DIR/{run id}.md` and `.json`
-  (default `runs/summaries`) whenever it ends: finished, or stopped by `stop_run`, the
-  Stop button, `autopilot stop` or the run window. It lists the submitted
-  jobs with their proof, the queued jobs and flagged jobs with the reasons, errors, form
-  values that differ from their source, and the minutes and LISA tokens used (the LISA
-  proxy counts the `usage` each answer reports). `get_run_summary` gives the agent the
-  same text at any hour, to explain the night.
-- **Documents** (#106). Each drafted job of a run, its state and score, with buttons that
-  open its CV and cover-letter PDFs (every PDF in its application folder) in a new tab.
-  Read only: a serious problem is fixed in the user data directory afterwards. A file is
-  served only when it is a PDF directly in the folder the job's draft names, inside
-  `applications/` of the user data directory (real paths, so a link cannot lead out).
-- **Provisional text.** Each item of `library/provisional.yml` with the reasons it was
-  held. Approve (as it is or edited) moves it into the approved library
-  (`src/cv/provisional.ts`, which puts everything back if a write fails); Reject drops it.
-- **Queued jobs.** Approve or Skip each job the gate queued. An approved job goes out in
-  the next live (not dry) run, or the apply-only run Apply now starts: `next_application`
-  releases it into that run as soon as it is asked, with its draft. A dry run never takes it. A LinkedIn-only job is approved
-  like any other and applied to through Easy Apply (#71).
-- **Answers.** The screening questions flagged jobs asked that `answers.yml` does not
-  answer. An answer is saved into `answers.yml` (as a new entry, or as another wording of
-  an entry) and the next lookup uses it; the file is checked to load before it is written.
-- **Vault.** The review server has no vault key: the view shows
-  `scripts/autopilot.sh vault`, which decrypts the vault on the Mac with the Keychain key
-  and prints it in the terminal.
-- **Tracker history.** The tracker's rows (read only), the employer replies with interview
-  invites called out, and the provisional decisions.
-
-The review UI reads the state database and the user data directory, and writes its
-`library/`, tracker and `answers.yml`; Hermes reads none of them (#52).
-
-### Accounts and verification mail
-
-Sites such as Workday and SuccessFactors need a candidate account per company site. The
-agent creates it itself with the dedicated Mailflare address, never with the user's own:
-`accounts.address` in `pipeline.yml` (default `jobs@example.com`), and
-`accounts.reserve` for a site that blocks the first address (null until the user creates
-that mailbox and allows it for the Mailflare key). The CV, the letters and the email
-field of application forms keep the profile's own address; the account tools never
-touch them. When the user allows their own address for the Mailflare key too,
-`classify_replies` and `record_submission` (which takes an employer's confirmation mail
-as proof when a portal lands on no confirmation page) read it as well, under the same
-rules: only mail from the application's system or the company's domain, after the
-submission; until then it is listed as unreadable.
-
-| Tool | What it does |
-| --- | --- |
-| `get_account` | The account for the site open in the browser: the email to sign up or sign in with, whether it exists yet |
-| `fill_password` | Type the site's password into the focused password field; on first use make a new unique password and store it with the email. Never returns it |
-| `use_reserve_address` | Move a site that refused the address to the reserve address with a new password; once |
-| `get_verification` | The links (to the job's own site only) and codes in mail from the system's sender to the account address since a time at most 30 minutes back; nothing else of the mail |
-| `classify_replies` | Read employer replies in the dedicated mailbox, classify them, set Rejected or Interviewing in the tracker, match confirmations (see Replies) |
-| `get_replies` | The replies read so far, with the interview invites and the replies that need the user |
-
-The site is always the host of the page open in the agent's browser, and it must belong
-to the job the agent holds (the apply URL's host or one of its runbook's hosts), so a
-page elsewhere can never have a password typed into it. `fill_password` also refuses
-unless the focused element is a password field, and checks afterwards that all 24
-characters landed in it.
-
-**The vault** (`AUTOPILOT_VAULT`, `/data/vault/vault.age` in the stack) is an
-age-encrypted YAML file with one entry per site: login email, password and created date.
-It is encrypted to the age identity in `AUTOPILOT_VAULT_KEY` (from the Keychain), so
-The user can read it with `age -d -i <key file> vault.age`. A site's first sign-up takes
-The user's fixed password when they set one (`scripts/autopilot.sh vault set-default`), else
-16 random characters with an upper- and lower-case letter, a digit and a symbol, unique
-per site; either way the site keeps it in its own entry, so a new fixed password applies
-to new sites only. `scripts/autopilot.sh vault set <site>` stores their own password for
-one site (an account they made or reset by hand), and `vault list` names the sites without
-any password. The pipeline reads the vault on every call, so these take effect at once.
-One fixed password everywhere is the user's choice (2026-11-23): one leaked portal exposes
-the others, which share the Mailflare address.
-An entry counts as confirmed only once the site took its password: the agent reports
-every sign-up and sign-in with `account_outcome`, and `vault set` counts as confirmed. A
-rejected sign-in on an unconfirmed entry (a registration that never went through, as on
-Siemens and Mercedes on 2026-11-23) drops the entry so the agent registers again; on a
-confirmed one the agent resets the password through the site's forgot-password mail
-(`fill_password` with `new_password`), and flags the job only when that fails too.
-`fill_password` empties the field before typing and types for one call at a time.
-The server removes the vault key and the mail password or key from its environment once read, and no
-tool result or log line holds a password.
-
-**The browser proxy.** Playwright's page snapshots show the value of every text field,
-password fields included, so the agent would read a password in its first snapshot
-after `fill_password`. The agent harness therefore reaches Playwright MCP only through
-the pipeline server's browser proxy (`AUTOPILOT_BROWSER_PROXY`, default `127.0.0.1:8932`,
-in front of `AUTOPILOT_BROWSER_UPSTREAM`, `http://127.0.0.1:8931`). It passes every request
-through and replaces each vault password with `<secret>` in every answer, event streams
-included. It also remembers the browser session the agent works in, and `fill_password`
-presses the keys in that session, so they go to the agent's own tab and the answers come
-to the server only. Not covered: a password a page prints to the console as an error
-(Playwright logs those to `runs/browser-output`).
-
-- **No snapshot files.** Playwright MCP would write a snapshot file, passwords in plain
-  text, after every action, and answer with a link the agent cannot open. The launcher
-  starts it with `--snapshot-mode none`; the proxy takes the snapshots, which then come
-  back inline. The `filename` arguments are refused, so the agent writes no file either
-  (one in the staging folder could be uploaded).
-- **The page after every action.** An action is answered with the page it led to: a new
-  page in full, otherwise what changed, with the problems the page shows first
-  (`src/accounts/page-view.ts`). Long pages are cut below the 100,000 characters Hermes
-  passes on whole, controls kept.
-- **Checked on the live page.** Before an acting call the proxy reads the page again, so
-  the guards judge the URL and element labels of that moment, parsed as YAML so page text
-  cannot pose as a ref or URL. The agent's calls run one at a time.
-- **Human checks.** A CAPTCHA or "are you human" check is never clicked, typed into or
-  photographed (`src/accounts/human-check.ts`); the agent is told to hand the job over.
-  It is found by its words, and before a screenshot also in the DOM; a check that shows
-  neither is not recognised.
-- **Vision.** `browser_take_screenshot` gives the agent a picture, except while the page
-  holds a vault password or a human check. LISA shows a model no image inside a tool
-  message (it describes one it has not seen), so the LISA proxy moves the last three into
-  user messages (`src/lisa/images.ts`); with no model that can see, the call goes on
-  without them.
-- **Tabs.** `browser_close` is not the agent's (it closes every tab, those left for the user
-  included), nor are tabs in an isolated context.
-
-**Verification mail** is read from the account mailbox (`src/accounts/mail.ts`,
-[`docs/setup/mail.md`](docs/setup/mail.md)): over IMAP (`AUTOPILOT_IMAP_HOST`,
-`AUTOPILOT_IMAP_USER`, the password from the Keychain; the mailbox opened read-only, the
-server asked only for mail to the account address, such as a plus address
-`you+jobs@gmail.com`), or through Mailflare's MCP server (`MAILFLARE_MCP_URL`,
-`MAILFLARE_MCP_KEY`, with a key limited to the dedicated mailbox and to reading). Only
-the metadata of recent mail is listed (inbox and spam); a body is opened only for mail
-to the site's account address, inside the window, from a sender in the runbook's
-`mail_from` (addresses or `@domain`, subdomains included; `AUTOPILOT_{SYSTEM}_MAIL_FROM`
-replaces it, for the mock site). Workday's and SuccessFactors' senders are not yet
-checked against live mail.
-
-`test/accounts.test.ts` takes a Workday job of the mock application site through these
-tools with a fake Playwright MCP behind the proxy and a fake Mailflare server over the
-mock site's mailbox: the account is created and verified with what the tools typed and
-returned, mail from other senders, to other addresses or before the window is never
-opened, and no password appears in any tool result, browser answer or server log.
-
-### Replies
-
-`classify_replies()` reads the dedicated mailbox (the account address, and the reserve
-address when it is set and Mailflare allows it) for replies to submitted applications of
-any run in the last 30 days, and classifies each one:
-
-| Class | Read from | Tracker |
-| --- | --- | --- |
-| `rejection` | "unfortunately we", "not moving forward", "other candidates", "leider müssen wir", "Absage", "andere Bewerber" and similar | `Rejected` |
-| `interview-invite` | "invite you to an interview", "schedule a call", "book a slot", "Einladung zum Gespräch", "Vorstellungsgespräch" and similar; a sentence with "if", "should", "falls", "wenn" is a promise, not an invite | `Interviewing` |
-| `confirmation` | "we received your application", "thank you for applying", "Eingang Ihrer Bewerbung" and similar | unchanged (`Submitted`) |
-| `other` | everything else, and a mail that reads as a rejection and an invite at once (then `needsReview`) | unchanged |
-
-The rules are plain patterns over subject and text in English and German (no model),
-since a class decides a tracker status. The status is set only through the tracker
-module (`src/cv/tracker.ts`); an older reply that arrives late
-never undoes the status a newer rejection or invite set, and a write that failed is
-recorded on the reply and tried again by the next call, without opening the mail again.
-
-A reply is matched to the application it answers: the application was submitted before
-the mail, and the mail comes from a domain carrying the company's name (a recruiter
-writing from `@acme.com`), or from the application system's sender (`mail_from` in the
-runbook, or `AUTOPILOT_{SYSTEM}_MAIL_FROM`) and names the company. Two applications at
-one company are told apart by the role's title in the mail; when that does not settle it,
-the mail matches none and is flagged `needsReview`, and nothing is written. A confirmation
-matched to its application deletes that application's saved confirmation screenshot (the
-confirmation page stays); a confirmation matching none leaves every screenshot alone.
-
-Privacy stays as for verification mail: a body is opened only for mail to the account
-address, inside the window since the earliest submission, from a sender that can be an
-employer of a submitted application, and never twice (the Mailflare mail id is
-recorded). Neither tool returns a mail's text or subject; the store keeps class, sender
-address, times, the application and the tracker result only.
-
-`get_replies` lists what was read, newest first, with `interviewInvites` (never to be
-missed) and `needsReview`; it is the view the review UI shows. Both tools work at any
-hour and without an open run: replies arrive days after a night, and reading the mailbox
-touches neither a job board nor the browser, so they are in the daytime tool list of the
-run window gate.
-
-### Retention
-
-Personal data must not pile up (spec story 79). `run_retention()` deletes what is due
-and lists it (`deleted`, with a `kind` for each: `step-artefact`, `staging`,
-`agent-log`, `failed-draft`, `unselected-job`). The server runs the same sweep when a
-run starts, and `record_submission` deletes the finished application's own artefacts
-right away, so nothing depends on an agent calling the tool.
-
-- **When an application finishes** (submitted, or skipped after the open check or in a
-  dry run): its step screenshots (everything in `{AUTOPILOT_PROOF}/{run}/{job}/` but
-  the two files below) and its staged uploads in `{AUTOPILOT_STAGING}/{job}/`.
-- **After 15 days at the latest**: any step screenshot or flag screenshot in the proof
-  folder, any staged upload folder, any file in `{AUTOPILOT_LOGS}` (default
-  `runs/logs`, where the agent harness writes its logs and step screenshots), the
-  application folder of a job whose draft failed (never started applying, never
-  sent), and the scraped postings of jobs that were never selected (no draft, no
-  application) that no run touched and no board listed for 15 days. A flag screenshot
-  of a job still waiting for the user is kept until then.
-- **Never deleted**: the sent CV and cover letter (the job's application folder in the
-  user data directory), the confirmation page (`confirmation.html`), and the
-  confirmation screenshot (`final.png`) until its confirmation mail is matched;
-  `classify_replies` deletes that one then (see Replies), retention never does.
-
-Age is the file's modification time (a posting's last sighting, a job's last state
-change) against the server clock. Deletion is confined to the proof, staging, agent log
-and `applications` folders: every path is resolved first and refused outside its
-folder, and a link is removed itself, never followed. `run_retention` is in the
-daytime tool list of the run window gate: it touches no job board and no browser, and
-The user may call it in the morning.
-
-### Run window, daily caps and pacing
-
-These live in [`pipeline.yml`](pipeline.yml) (`AUTOPILOT_PIPELINE`, default
-`pipeline.yml`, read on every call); a missing file or key takes the spec's value.
-
-**Run window.** Off by default (`run_window.enabled: false` in `pipeline.yml`), so a run can start at any hour, also when the user is away; the daily caps below still count per night. Set `enabled: true` to restrict tools to 22:00 to 07:00 in `Europe/Berlin`; then, outside it, every
-tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
-`get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
-(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
-re-stage a job the user fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
-arrive days later and are read in the morning); a tool added later is inside the window
-unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
-refused call after the window closes stops the running run with the reason, keeping
-its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
-continues it. `run_window.enabled: false` lets tools work at any hour (acceptance runs,
-tests).
-
-**Daily caps.** Job-board work in the logged-in browser goes through `use_site`, called
-before each job-page view (`view`) or application (`apply`) on a board. It counts the
-action against the board's cap for the night, and is refused once the cap is reached:
-
-| Site | Job-page views | Search-page views | Applications |
-| --- | --- | --- | --- |
-| `linkedin` | 40 | 16 | 5 (Easy Apply, #71) |
-| `xing` | no cap | no cap | 5 |
-| `stepstone` | no cap | no cap | 10 |
-| `indeed` | no cap | no cap | 10 |
-
-Search results pages have a budget of their own (`caps.{site}.searches` in `pipeline.yml`),
-so they cannot use up LinkedIn's job-page views. `use_site` takes `action` `search` for a
-results page, `view` for a job page, or `apply`.
-
-**Opening a page needs a permit.** `use_site` counts the page and gives one permit for one
-page of that kind. The browser proxy takes it when the agent opens a board page by address
-(`browser_navigate`, `browser_tabs new`) and refuses the page without one, so the caps and
-the pacing hold whatever the agent forgets. A page reached by a click inside a page is not
-counted. `AUTOPILOT_BOARD_PERMITS=off` turns the rule off (the tests do).
-
-A night is named by the date its window opens, so 01:30 on the 17th counts for the night
-of the 16th; counts are kept in the state database and hold across restarts and server
-processes.
-
-**Pacing.** Each counted action draws a random gap between `pacing.min_gap_seconds` (20)
-and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
-`use_site` is refused before it, with how long to wait. `AUTOPILOT_PACING_RANDOM` (0 to
-1) fixes where the gap falls, for tests.
-
-**Site stops.** `report_site_warning` (a warning, checkpoint, verification prompt or
-login wall, kind `login`) stops that board for the rest of the night; the first report
-of the night is kept. `get_site_limits` shows the window (open now, when it opens or
-closes, the night) and each board's counts, stop and next allowed time.
-
-### Job-board discovery
-
-LinkedIn, XING, StepStone and Indeed are read by the browser agent in the logged-in
-Chrome, never by `run_discovery` or the scheduled collection. `job_boards` in
-[`search.yml`](search.yml) names the boards and the searches; `get_board_searches` turns
-them into each board's search pages (`AUTOPILOT_{SITE}_BOARDS` replaces a board's origin,
-for the mock site) with the board's budget for the night. The agent reads each board in
-one tab of its own, calls `use_site` before every page it opens there (search and job
-pages: on LinkedIn they count against its 40 views), and hands the job pages to
-`record_board_postings`. Those postings go through the same merge, tracker check, hard
-filters and scoring as any other source's; they never mark a posting removed, since a
-search page shows only part of a board.
-
-Where a board posting is applied to:
-
-- **Company page** when it links to the company's own application page
-  (`company_apply_url`). `next_application` hands it out with that page's runbook (a
-  Greenhouse link gets Greenhouse's), and a company board the registry can read is added
-  to it as discovered.
-- **Where its apply button leads** for a LinkedIn, XING, StepStone or Indeed posting
-  without one, and for a board posting whose company page has no runbook (issue #68). A
-  LinkedIn-only posting is gated like any other job (#71): it is not queued for the user.
-  The button may open the company's careers page, redirect to an ATS, open the board's
-  own form or, on LinkedIn, Easy Apply, so
-  `next_application` hands the job out with `landing.status` `pending` and no runbook. The
-  agent opens the posting, follows the button and calls `classify_landing`, which reads
-  the page in the agent's tab itself (URL and HTML, as `record_submission` does) and
-  decides:
-  - an ATS or company host with a runbook (by its hosts, or under its
-    `AUTOPILOT_{SYSTEM}_BOARDS` origin): the job's system, apply URL and runbook switch to
-    it. A closed-posting redirect skips the job, and so does a page another job of the
-    run already stands for (one of its postings links there, or its own landing switched
-    there), so a posting is applied to once. The proof and account checks (`belongs`)
-    accept the new host only because of this switch.
-  - the board's own form on XING, StepStone or Indeed: the generic
-    [`board-form`](runbooks/board-form.yml) runbook, which fills only what the personal
-    fields, the answer bank, the staged documents and the answers written from them answer,
-    and flags only a required question nothing answers. `ready_to_submit` counts the application against the board's nightly cap
-    and its pacing before clearing Submit; an application on an ATS the board redirects
-    to counts against nothing on the board. While the board is stopped `next_application`
-    passes its postings over (`deferred`); at its cap it still hands out postings not
-    yet followed (their button may lead to an ATS), and a posting whose button led to the
-    board's form goes back to `released` and waits for the next night.
-  - LinkedIn (#71): a posting that links to the company's website is refused with
-    "follow that link", so the employer's own channel is used. One whose only way to apply
-    is Easy Apply, read on its own `/jobs/view/{id}/` page before anything is clicked, gets
-    the [`linkedin-easy-apply`](runbooks/linkedin-easy-apply.yml) runbook on that posting:
-    contact fields from the personal fields, the job's own staged CV uploaded (never a CV
-    LinkedIn has stored) and the letter where the modal asks for one, every screening
-    question through `resolve_questions` (an unknown one flags the job with its text), and
-    the review step checked. `ready_to_submit` reads that review step itself and is refused
-    unless it shows the staged CV's file name; then it counts the application against
-    LinkedIn's cap (5 a night) and pacing (20 to 60 s), as for a board's own form. At the
-    cap, and while LinkedIn is stopped, `next_application` passes LinkedIn postings over
-    before they are opened (`deferred`), so they wait for the next night without spending
-    one of LinkedIn's 40 views. A posting another job of the run already stands for is
-    skipped.
-  - an unusual-activity notice or security check on LinkedIn (kind `site-warning`):
-    flagged `captcha`, and LinkedIn stops for the night. `flag_job` with kind `captcha` or
-    `login` on any job board's page stops that board too, as `report_site_warning` would.
-  - a job board's login page (by URL or a password field): flagged `login`, never logged
-    into, and the board stops for the night, as `report_site_warning` would. That login is
-    the user's own account.
-  - a company portal's sign-in or account page (Taleo, Avature, a company's own candidate
-    portal): applied to with the `generic` runbook. The agent registers or signs in with
-    the dedicated address (`get_account`, `fill_password`), and `get_verification` reads
-    the verification mail from the portal's own domain (`@example.com` for
-    `jobs.example.com`). The sign-in is not handed to the user: `flag_job` refuses kind
-    `login` on a portal until the account was made, so it is flagged `login` only when
-    that account cannot get in, and `apply-by-hand` when the portal has no registration
-    with email and password. Jobs that share a sign-in path are told apart by the posting
-    number in the query; a sign-in page that names no job (Taleo's `flow.jsf`) never
-    makes a job a duplicate of another.
-  - anything else: flagged `unknown-page` with the URL.
-
-  `classify_landing` takes only the job id, and `ready_to_submit`, `record_submission`
-  and the account tools are refused until it has run. Following the button is capped:
-  `record_step` counts each page on the way and `classify_landing` records the page it
-  reads, and past 8 pages the job is flagged `step-cap` with the current URL; the
-  runbook's own step cap then counts from the classified page. No open check is made for
-  such a job: a request from the pipeline to a board could look like a bot, and the agent
-  sees a closed posting on screen. Every board posting is classified: a runbook named
-  after a board is never used for its pages.
-
-**Browser rules.** The browser proxy (`AUTOPILOT_BROWSER_UPSTREAM`) enforces the board
-rules on the agent's own Playwright calls (`src/boards/guard.ts`), judged on a snapshot
-it takes just before each acting call: the page's URL, each element's own label and text,
-and the dialog it sits in. It fails closed: on LinkedIn a selector, a ref the page does
-not show or an element without a label is not clicked, and the agent's own description
-can only get a call refused. In the Easy Apply modal only fields are typed into or
-filled, and there is no double click, Enter or typed tab (each can press Submit).
-LinkedIn is read only: no apply button is clicked except a link to the company's
-website, nothing is typed, uploaded or filled, no connect, message, follow or profile
-button is clicked, messaging, network and profile pages are not opened, no key but
-scrolling and navigation keys is pressed, no script clicks or submits, and the apply flow
-is not opened. The one exception (#71) is the job being applied to through Easy Apply,
-while its landing is `linkedin-easy-apply`, and only on its own posting page: there the
-Easy Apply button may be clicked (or its apply flow opened), elements inside the dialog
-labelled "Apply to …" may be typed into, filled, selected and clicked, and only the job's
-own staged files may be uploaded; the modal's Submit button only after `ready_to_submit`
-cleared it. Other postings, the search box, messaging overlays and anything outside the
-modal stay refused, and so does the job's own posting once it is no longer applied to. A
-board stopped for the night is not opened or used again, and no board's login,
-checkpoint or verification page is typed into.
-
-### Pipelined run
-
-Each job moves through its own states while the run is still discovering (issue #39),
-so discovery, tailoring and applying overlap in one night:
-
-- `start_discovery` reads the default sources in the background of the server process
-  and returns at once; `get_discovery` shows its progress. Boards on different hosts are
-  read at once through the same per-host limiter as before (no more requests per host),
-  and each board is stored and scored as soon as its read finishes.
-- **Running selection.** With `early_select_score` in `search.yml`, a job scoring at
-  least that is selected as soon as it is scored, never more than `batch_size` in all.
-  `select_jobs` at the end gives the slots left to the best of the rest; jobs already
-  selected count wherever they are now. Without the setting, selection is as before.
-- **Drafting and applying during discovery.** The tailoring and applying tools (and
-  `gate_jobs`, `stage_documents`) also work from phase `discovery` on, so jobs selected
-  early are drafted (still bounded by LISA's parallelism limit) and released jobs applied
-  to while discovery reads. The run's phase is the earliest stage still open; a stage's
-  tools never work after its phase is completed. Applying stays one job at a time with
-  the boards' caps and pacing. Before its phase, `next_job` and `next_application` answer
-  `wait` with reason `upstream` while earlier stages may still hand them work, instead of
-  ending the agent's loop; `wait` lets an agent wait without touching the browser.
-- **Stop when the batch is full (#87).** With `early_select_score`, the read stops as
-  soon as `batch_size` jobs are selected while sources are left (`get_discovery` state
-  `batch-full`, `run_discovery` outcome `batch-full`): the unread sources carry over,
-  read first, and the background read completes phases discovery and selection itself, so
-  tailoring and applying never wait for a slow board. `get_board_searches` then returns
-  `stop` and no searches, and `record_board_postings` is refused: the browser agent stops
-  reading the boards.
-- **Rounds (#87).** Once applying has drained the round (no job selected, drafting,
-  drafted, released or applying), `start_round` puts the same run back into phase
-  discovery with a fresh batch of `batch_size`; `start_discovery` reads every source again,
-  the carried-over ones first. Jobs the run already has, whatever their state, are never
-  selected again (in a later round a changed posting reopens only a job still discovered
-  or filtered), so a round selects only new postings. Caps stay per night, and the run
-  keeps one summary. `start_round` answers `started` false when the last round selected
-  nothing, every job board is stopped or out of applications, or `max_rounds`
-  (`pipeline.yml`, default 4) is reached; `get_discovery` and the timings show each
-  round's reads.
-- **Cheaper board reading (#87).** `check_board_listings` takes the cards of a results
-  page (id, title, company, location) and says which job pages to open: a posting known
-  from an earlier page, round or night, and a title failing the title or exclusion
-  filter, is not opened. It opens nothing and counts no view; pacing and the caps are
-  unchanged.
-- **Time budget.** A discovery read stops after `discovery_budget_minutes` (default 75);
-  reads still running are dropped, and the sources not read carry over to the next run,
-  read first. `run_discovery` keeps to the same budget and reports `unread`.
-- **Stop and restart.** `stop_run` halts the background read. Jobs keep their states,
-  and after `resume_run` (also after a restart) `start_discovery` reads only the sources
-  the run has not read yet.
-- `get_run_timings` reports wall-clock times per stage: when each phase began, each
-  discovery read, the first and last job to enter each state, and when the `batch_size`-th
-  job was drafted.
-
-### LISA controller
-
-With `AUTOPILOT_LISA_API` set (LISA's OpenAI-compatible base URL, for example
-`https://chat-1.ki-awz.iisys.de/api`), the server runs a LISA proxy on
-`AUTOPILOT_LISA_PROXY` (default `127.0.0.1:4100`). The agent harness uses the proxy as
-its model provider, so every model call passes the controller, whatever the harness:
-
-- The proxy adds `AUTOPILOT_LISA_KEY` to each call, so the harness needs no LISA key.
-- `start_run` and `resume_run` send a warm-up request, so LISA's cold start (137 s
-  measured) does not fail the first job. Every call to LISA is given up after 300 s.
-- No answer, a timeout or a 502/503/504 marks LISA **down**: `next_job` hands out no new
-  job (`wait.reason` `lisa-down`), and the controller checks LISA after 30 s, then twice
-  as long each time, at most 10 minutes apart. A model call that finds LISA down waits up
-  to 240 s (inside the harness's own 300 s timeout) and is sent again once LISA answers,
-  else it gets 503 with `Retry-After`.
-- An outage pauses the run, however long it lasts, and never stops it: the checks go on
-  every 10 minutes at most, and the run goes on from where it was when LISA answers. The
-  Hermes profile retries a model call that finds LISA down with growing waits
-  (`agent.auto_recovery_cycles` 200: 15 s, 30 s, then 60 s apart, or the proxy's
-  `Retry-After` up to 120 s), so an agent keeps waiting instead of ending its turn. Only
-  the run window (off unless `run_window.enabled`) or the user ends the night.
-- Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
-  burst), and so does a median latency over 30 s across the last calls (at least 5);
-  each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
-  fewer jobs are drafting than the limit (`wait.reason` `parallel-limit`); an agent
-  always gets its own drafting job back.
-- Model chains (#83): text calls go to the first model of `AUTOPILOT_LISA_MODELS` (a
-  comma list, default `lisa-pro,lisa-flash`) that LISA has, image calls to the first of
-  `AUTOPILOT_LISA_VISION_MODELS` (default `lisa-vision`). Without the lists the chains are
-  `AUTOPILOT_LISA_MODEL` (default `lisa-pro`) then `lisa-flash`, and
-  `AUTOPILOT_LISA_VISION_MODEL` (default `lisa-vision`). The launcher passes the two lists. Whatever
-  model the harness names, the proxy sends the call to its chain's working model: the
-  vision chain when the name is in it, the text chain otherwise. When LISA answers a model
-  with 400 or 404 "Model not found", the call goes to the next model, and the run keeps
-  that one; the warm-up at each run start tries the chain from the first model again. A
-  5xx never moves along the chain (it is the busy or down policy above). When no text
-  model exists, LISA counts as down with the reason `no model in the chain exists on
-  LISA`, and the checks go on until one answers; when no vision model exists, an image
-  call gets 400 `vision_model_unavailable` and the session goes on.
-- A call with an image that the text model refuses (an error naming the image) is sent
-  again to the vision chain.
-
-`get_lisa` shows the state, proxy URL, limit, median latency, warm-up, outage and the
-model chains (`models.text` and `models.vision`: chain, active model, models not found);
-the run summary names the models in use.
-Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
-
-### Over HTTP (the pipeline process)
-
-With `AUTOPILOT_PIPELINE_LISTEN` (host:port) the server serves MCP over Streamable HTTP at
-`http://host:port/mcp` instead of stdio (#52). Every request must carry
-`Authorization: Bearer $AUTOPILOT_PIPELINE_TOKEN`, compared in constant time; anything
-else gets 401 before it reaches a tool, and the server refuses to start without a token of
-at least 32 characters. Each MCP session gets its own server over the shared state
-database, LISA controller and browser proxy, as each stdio subprocess did.
-`test/pipeline-http.test.ts` drives it through `PipelineHarness` with
-`{ transport: "http" }`.
-
-## Hermes adapter
-
-`scripts/autopilot.sh up` writes a Hermes profile, `job-autopilot`, into the Mac's own
-Hermes home (`~/.hermes/profiles/job-autopilot`, from `src/hermes/main.ts`; nothing else
-there is touched). The user starts the night with `scripts/autopilot.sh run live` (or from a
-chat in Hermes.app in that profile), and the `job-autopilot-run` skill
-([`hermes/skills/`](hermes/skills/job-autopilot-run/SKILL.md)) drives the run through the
-pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
-time. From a chat it starts a dry run unless the user asks for a live one.
-
-- **Model**: LISA through the pipeline's LISA proxy (the first model of each chain,
-  `lisa-pro` falling back to `lisa-vision`, which the proxy maps to the chain's working
-  model; 300 s per call); the profile holds no key.
-- **Tools**: the pipeline server (its own process over HTTP, with the launcher's bearer
-  token) and Playwright MCP through the pipeline's browser proxy, nothing else. Every
-  built-in Hermes toolset that drives a browser, the desktop, a terminal, files, code, the
-  web, memory or other services is disabled, for delegated agents too; the installer
-  refuses a Playwright URL that bypasses the proxy (over HTTP: anything but the proxy on
-  the pipeline's host) and a model URL that is not the pipeline's LISA proxy.
-- **Approvals**: nothing is approved by default, every terminal command is denied, and
-  a prompt nobody answers is denied after 30 s. Delegated agents auto-approve
-  (`subagent_auto_approve: true`, as the spec says) so none stalls on a prompt; the deny
-  rule and the disabled toolsets bind them just the same.
-- **Skills**: the orchestration skill and the apply skill from `hermes/skills/`,
-  as read-only copies the launcher makes at every `up` (`runs/hermes-skills/`), so
-  Hermes's `skill_manage` cannot change them; edit the originals.
-
-[`docs/hermes.md`](docs/hermes.md) records each setting and what was verified against
-Hermes. `test/hermes-profile.test.ts` checks the profile the installer writes from the
-launcher's environment.
-
-### Other agents
-
-Hermes is the default, not a requirement. The pipeline server owns the run, so any agent
-with its tools and the browser tools runs the same night, and the dashboard shows it the
-same way:
-
-- **The runbook comes from the pipeline.** Its MCP instructions tell every client to call
-  `get_runbook` first; `get_runbook` hands out the same skill files Hermes loads, with a
-  note on what "delegate" and "load the skill" mean in a harness without Hermes's words.
-- **The dashboard names the agent.** Every tool call is noted with the MCP client's own
-  name, per run: Tonight shows who is driving and when it last called, History shows it
-  per night, and a call from any agent counts as activity, so Apply now never starts a
-  second agent next to one that is at work.
-- **Start from the dashboard in another agent.** Settings > Agent, mail and model picks
-  Hermes, Claude Code or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
-  `AUTOPILOT_AGENT_COMMAND` for another command). Start, Resume and Apply now then run that
-  CLI headless with only the two MCP servers connected: Claude Code with `--strict-mcp-config`,
-  `--permission-mode dontAsk` and only the MCP tools allowed; Antigravity CLI is not started
-  headless (it would approve every tool and cannot leave its own file and web tools out;
-  install the plugin and start the night from `agy` itself); Codex in a read-only sandbox. The pipeline token reaches
-  Claude and Antigravity through a 0600 config file and Codex through its environment, never
-  argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
-  These use your own Claude, Google or OpenAI account, not LISA. The commands were checked
-  with stubs (`test/agents.test.ts`); a full night in each CLI has not been run yet.
-- **Or from the agent's own app.** Connect the pipeline (`http://127.0.0.1:8930/mcp`,
-  header `Authorization: Bearer <token>`) and the browser proxy
-  (`http://127.0.0.1:8932/mcp`) to Claude Code, Claude Desktop, Antigravity CLI, Codex, Cursor
-  or any MCP client, then ask it to start tonight's dry run. Settings shows the commands.
-  A token that lasts needs the on-demand stack (`runs/services/pipeline.token`); a plain
-  `up` makes a new one each time.
-
-## Mock application site
-
-`npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows
-and LinkedIn-, XING-, StepStone- and Indeed-style job-board pages (`/boards/{site}`)
-on `http://127.0.0.1:4319` (`MOCK_SITE_PORT`, `MOCK_SITE_HOST`), with a test mailbox at
-`/mailbox` and recorded submissions at `/__mock/submissions`. Each runbook rule (upload
-order, review versus success page, hidden duplicate Submit, step cap) has a flow that
-exercises it. The flows and the inspection API are described in
-[`docs/mock-site.md`](docs/mock-site.md); the acceptance run against it in
-[`docs/acceptance.md`](docs/acceptance.md).
-
-## Running on the Mac
-
-Everything runs as plain processes on the Mac, started by the launcher, all on
-127.0.0.1 only; there is no Docker:
-
-```bash
-scripts/autopilot.sh up        # collected set, start the processes, keep the Mac awake until 07:00 and until the run completes
-scripts/autopilot.sh run live  # start tonight's run through Hermes (or `run dry`)
-scripts/autopilot.sh status    # which processes run
-scripts/autopilot.sh stop      # stop the run now (as the review UI's Stop button)
-scripts/autopilot.sh down      # stop every process; state in runs/ is kept
-scripts/autopilot.sh on-demand install   # or: let the first Hermes chat start everything (below)
-```
-
-| Process | Runs | Secrets |
-| --- | --- | --- |
-| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the CV commands (`src/cv`) | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
-| `browser` | Playwright MCP 0.0.86 on 8931 (selectors match visible elements only, `scripts/playwright-mcp.json`), driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
-| `review` | the review UI on 6090 with the morning review | none |
-| Hermes | the Mac's own Hermes Agent in the `job-autopilot` profile | the pipeline token, in the profile's `.env` (0600) |
-
-Pid files and logs are in `runs/services/`; the state database, run summaries, proof,
-logs, staged uploads and the vault are in `runs/`. The launcher reads the LISA,
-Mailflare and vault secrets from the login Keychain (`security find-generic-password`)
-and exports them to the pipeline process only; each `up` also generates a random
-pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
-get. `AUTOPILOT_DATA` names the user data directory (default `user/` in this repository;
-`AUTOPILOT_RESUMES_DIR` is its older name). Settings such as `AUTOPILOT_DATA`,
-`MAILFLARE_MCP_URL` and the `AUTOPILOT_LISA_*` endpoint can also go in `autopilot.env` in
-the repository root (gitignored; [`examples/autopilot.env`](examples/autopilot.env) shows
-the format), which the launcher reads for whatever the environment leaves unset, so an
-on-demand start by launchd gets them too.
-
-The Mac is kept awake until 07:00 (`up --until`) and, whatever the hour, for as long as a
-run runs: the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
-from the run's start or resume until it finishes or is stopped, or the stack goes down.
-A run that hangs while running keeps the Mac awake until it is stopped. This works on
-power only, and does not stop the sleep that closing the lid causes.
-
-### On-demand start (#105)
-
-With `scripts/autopilot.sh on-demand install` there is nothing to start by hand: launchd
-holds the ports Hermes and the browser use (8930, 8932, 4100, 6090, on 127.0.0.1), and
-the first connection to one (a Hermes.app chat in the job-autopilot profile, the review UI,
-a notification's link) starts the stack (`up --on-demand`, no collection fetch) in a few
-seconds; launchd runs `scripts/on-demand-relay.sh` once per connection, which starts the
-stack when it is down, one start at a time, and relays the bytes with `nc` to the
-service, which then listens 10000 ports higher. The stack stops itself (`down`) once no
-request reached it for `AUTOPILOT_IDLE_DOWN_MINUTES` (default 60; every request touches
-`runs/services/activity`), no run is running and no Hermes the launcher started works.
-While it is down none of its processes run (it uses about 130 MB while up). The review
-UI polls only while its tab is in view, so a tab left open does not keep it up.
-
-- The pipeline token is kept in `runs/services/pipeline.token` (0600) instead of a fresh
-  one per `up`: a Hermes chat reads the profile before the stack it starts is up.
-- The pipeline's servers accept their launchd port as their own Host
-  (`AUTOPILOT_FRONT_PORTS`); every other Host is still refused.
-- Both repositories must be outside `~/Desktop`, `~/Documents` and `~/Downloads`: macOS
-  does not let a launchd job read those folders. They live in `~/Code`.
-- `scripts/autopilot.sh down` stops the stack until the next connection;
-  `scripts/autopilot.sh on-demand uninstall` removes the launchd jobs and the token, and
-  `up` works as before.
-
-Before starting the processes, `up` fetches the newest collected set (dispatching a
-collection first when the newest is 3 or more hours old) and reads the sources it skipped
-or could not read on the Mac (`npm run collect -- complete`); when the set is missing or
-more than 12 hours old (`npm run collect -- fresh FILE`), it reads every public board on
-the Mac with the same adapters (`npm run collect -- collect`) instead. The set the Mac had
-before is kept as `runs/collected/previous.json.gz` for first-seen times and reusable
-details.
-
-The agent's Chrome does not take the focus from what the user is doing (#106,
-`AUTOPILOT_KEEP_FOCUS=1`, set by the launcher): around each agent browser call the browser
-proxy notes the app in front (`lsappinfo`), and when Chrome came to the front during the
-call (its launch, a tab brought forward) the app the user was in is activated again (`open
--b`). Chrome keeps working behind other windows, since Playwright starts it without
-background throttling. When the user was in their own Chrome nothing is done (both Chromes have
-one bundle id). Resolve in the review UI still brings the job's tab to the front.
-
-What keeps the agent contained without Docker: Hermes has no terminal, file, code, web or
-browser tool of its own (every such toolset is disabled and every approval denied), it
-reaches Chrome only through the redacting browser proxy, which uploads only files under
-the staging folder (links followed, on every site) and opens only http(s) pages, its
-skills are read-only copies, and it never holds the LISA, Mailflare or vault keys. The
-pipeline, the LISA proxy and the browser proxy refuse any request from a web page (an
-`Origin` or cross-site `Sec-Fetch-Site` header, or a Host that is not their own address,
-as in DNS rebinding), so no site open in a browser on the Mac can use them. What Docker added and this setup does not have: a network
-allowlist for the pipeline and a Chrome that cannot see the Mac's files.
-
-### Keep going (a loop in the day)
-
-The review UI's **Keep going** runs live again and again with random pauses until you stop it,
-for a computer that stays on while you are out: [`docs/setup/keep-going.md`](docs/setup/keep-going.md).
-A run started from the dashboard reads the newest collected set first.
-
-## Acceptance run
-
-`scripts/autopilot.sh acceptance [--live]` runs Hermes against the mock application site
-instead of real postings, on the same inputs every time: processes of their own on other
-ports (review on 6091), the mock site and a fake Mailflare, its own Chrome profile and
-state, discovery reading the mock site's APIs, a Hermes profile of its own
-(`job-autopilot-acceptance`), and a scratch copy of the fictional user in
-`examples/user-data` under `runs/acceptance`. Your own data is never read and no notification
-is sent. A live run is a night, then the user's morning (solve, answer, hand back) with the
-same agent resuming. It prints pass or fail per criterion, writes a result record, and when
-it passes keeps only that record in `runs/acceptance-results/`; `acceptance clean` removes
-that too. See [`docs/acceptance.md`](docs/acceptance.md).
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers the
+development setup, the conventions (TypeScript run directly by Node, targeted tests) and how to
+add an adapter, a runbook or an agent. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Credits
 
@@ -1339,6 +287,10 @@ that too. See [`docs/acceptance.md`](docs/acceptance.md).
   License 1.1). PDFs are printed with [Playwright](https://github.com/microsoft/playwright)
   (Apache License 2.0) and templates rendered with
   [Nunjucks](https://github.com/mozilla/nunjucks) (BSD 2-Clause License).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
 
 ## License
 

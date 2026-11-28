@@ -111,7 +111,7 @@ instead of per-job guesses:
 - `xing-stop`: an XING job may wait only because the login wall (5008) stopped the board;
   the wall job itself must be handed over as `login`.
 
-The README feature sections are not yet mapped to criteria (#110, still to do).
+The reference's feature sections are not yet mapped to criteria (#110, still to do).
 
 ### The night: only what a live agent run can show
 
@@ -237,10 +237,10 @@ The run keeps your Mac out of it:
 listing, and `test/cli.test.ts` asserts the only commands `init` runs for it are the two listings.
 The full run is never offered by `init`: it is the opt-in `scripts/autopilot.sh acceptance`.
 
-### The README guard
+### The reference guard
 
 [`src/acceptance/features.ts`](../src/acceptance/features.ts) maps each feature section of the
-README's pipeline part to its criteria, or gives a reason and the unit test that covers it.
+docs/reference.md's pipeline part to its criteria, or gives a reason and the unit test that covers it.
 `test/features.test.ts` fails when a section is missing, a criterion belongs to no feature, or a
 reason names a test file that does not exist.
 

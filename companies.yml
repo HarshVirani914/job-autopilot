@@ -4,7 +4,7 @@
 # call), validates it like any other registry board and prunes it after repeated
 # 404s. import_registry also reads this file.
 #
-# Each entry: system, board in the form its adapter reads (see the README's source
+# Each entry: system, board in the form its adapter reads (see docs/reference.md's source
 # table), and optionally company (the name used in place of what the source says)
 # and note. Systems: greenhouse, lever, ashby, smartrecruiters, workday, personio,
 # recruitee, join, workable, softgarden, dvinci.
