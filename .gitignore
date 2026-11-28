@@ -13,3 +13,6 @@ user/
 /answers.yml
 /documents.yml
 /autopilot.env
+
+# Design-tool mocks and review screenshots: local only.
+.impeccable/

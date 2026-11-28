@@ -216,12 +216,14 @@ test("model and effort: Settings saves them for Claude Code and Codex only, refu
 test("a run started from the dashboard first refreshes the collected set, then starts the agent", async (t) => {
   const w = agentWorkspace();
   const launcher = join(w.dir, "launcher.sh");
-  writeFileSync(launcher, `#!/bin/sh\nprintf 'launcher %s\\n' "$1" >> '${w.record}'\n`, { mode: 0o755 });
+  writeFileSync(launcher, `#!/bin/sh\nprintf 'launcher %s\\n' "$1" >> '${w.record}'\n[ -e '${join(w.dir, "services", "preparing")}' ] && printf 'marker present\\n' >> '${w.record}'\n`, { mode: 0o755 });
   const review = await startReviewUi(t, { ...w.env, AUTOPILOT_REFRESH_COLLECTION: "1", AUTOPILOT_LAUNCHER: launcher });
   assert.equal((await review.post("/api/run/start", { mode: "live" })).status, 200);
   await recorded(w.record);
   await new Promise((r) => setTimeout(r, 800));
   const lines = readFileSync(w.record, "utf8").trim().split("\n");
   assert.equal(lines[0], "launcher refresh-collection", "the set is read before the agent starts");
+  assert.ok(lines.includes("marker present"), "Tonight can say the run is fetching while it reads");
   assert.ok(lines.some((l) => l.startsWith("arg ") && l.includes("Start a live run now.")), "then the agent");
+  assert.ok(!existsSync(join(w.dir, "services", "preparing")), "and the marker is gone once the agent starts");
 });

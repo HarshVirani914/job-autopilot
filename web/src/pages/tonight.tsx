@@ -134,6 +134,7 @@ export function TonightPage() {
       </header>
 
       <NoticeAlert notice={notice} />
+      {t.preparing ? <p className="text-sm text-muted-foreground">Fetching the newest postings before the run starts. This can take up to half an hour; the run begins when it is done.</p> : null}
       <BoardSessions boards={t.boards} />
       {t.canStart.ok || running || run?.status === "stopped" ? <KeepGoing busy={busy !== null} onChange={() => void Promise.all([tonight.refresh(), queue.refresh()])} /> : null}
       {!t.canStart.ok && !running && run?.status !== "stopped" && t.canStart.reason ? <p className="text-sm text-muted-foreground">{t.canStart.reason}</p> : null}
