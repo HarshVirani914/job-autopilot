@@ -14,6 +14,11 @@
 </p>
 
 <p align="center">
+  <img src="docs/images/demo.gif" alt="A 30-second tour: a dry night from the terminal, the dashboard's night line, a CAPTCHA handed back to you, and what it will not do" width="760"><br>
+  <sub><a href="docs/media/demo.mp4">Watch the 30-second tour as a video</a></sub>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#use-your-own-agent">Agents</a> ·
