@@ -11,6 +11,9 @@
 // unattended (the instructions are printed: the user starts the night in their own agent).
 
 import { spawnSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { hasModelChoice, modelProblem } from "../agents/models.ts";
@@ -80,13 +83,18 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: { agent: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, dir: { type: "string" }, message: { type: "string" }, profile: { type: "string" }, check: { type: "boolean" } },
   });
+  // --check runs before the stack is up: it only asks whether the choice can run, so it gets stand-in
+  // addresses and a scratch folder, and writes nothing real.
+  const choiceEnv = values.check
+    ? { ...process.env, AUTOPILOT_PIPELINE_MCP_URL: "http://127.0.0.1:1/mcp", PLAYWRIGHT_MCP_URL: "http://127.0.0.1:2/mcp", AUTOPILOT_PIPELINE_TOKEN: "check-only" }
+    : process.env;
   const plan = planLaunch({
     agent: values.agent ?? "hermes",
     model: values.model,
     effort: values.effort,
-    dir: values.dir ?? "runs/acceptance/agent",
+    dir: values.check ? mkdtempSync(join(tmpdir(), "autopilot-launch-check-")) : (values.dir ?? "runs/acceptance/agent"),
     message: values.message ?? "Start a run now.",
-    env: process.env,
+    env: choiceEnv,
     repo: process.cwd(),
     hermesProfile: values.profile ?? "job-autopilot-acceptance",
   });
