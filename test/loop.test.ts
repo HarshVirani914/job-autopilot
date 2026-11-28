@@ -30,7 +30,7 @@ test("on: a run starts at once; when it ends a random pause follows, then the ne
   s.tick();
   assert.equal(s.started(), 1, "nothing while the run works");
   assert.equal(readLoop(s.dir).nextAt, null);
-  s.store.stopRun("ended for the test");
+  s.store.stopRun("run window closed (22:00 to 07:00); unfinished jobs carry over to the next night");
   s.tick(0);
   const paused = readLoop(s.dir);
   assert.ok(paused.nextAt);
@@ -45,7 +45,7 @@ test("a pause is drawn between the minimum and the maximum and doubles after run
   setLoop(s.dir, { enabled: true, pauseMinMinutes: 30, pauseMaxMinutes: 90 }, new Date("2026-11-28T10:00:00.000Z"));
   s.tick();
   s.store.startRun(false);
-  s.store.stopRun("not by the user"); // ends the run without a submission
+  s.store.stopRun("run window closed (test)"); // ends the run without a submission
   s.tick(0.5);
   const first = readLoop(s.dir);
   assert.equal(first.emptyRuns, 1);
@@ -69,6 +69,22 @@ test("stopping the run from the dashboard turns the loop off", () => {
   s.advance(600);
   s.tick();
   assert.equal(s.started(), 1, "no run after the stop");
+  s.store.close();
+});
+
+test("a run stopped for any reason but the window's closing turns the loop off with the reason", () => {
+  const s = setup();
+  setLoop(s.dir, { enabled: true }, new Date("2026-11-28T10:00:00.000Z"));
+  s.tick();
+  s.store.startRun(false);
+  s.store.stopRun("a site warned: checkpoint on linkedin");
+  s.tick();
+  const state = readLoop(s.dir);
+  assert.equal(state.enabled, false);
+  assert.match(state.note ?? "", /checkpoint on linkedin/);
+  s.advance(600);
+  s.tick();
+  assert.equal(s.started(), 1);
   s.store.close();
 });
 
