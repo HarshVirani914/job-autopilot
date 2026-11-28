@@ -247,7 +247,7 @@ export function startRun(store: RunStore, apply: ApplyNowConfig | null, mode: un
   if (mode !== "dry" && mode !== "live") throw new ReviewError(400, "mode is dry or live.");
   const can = startable(store, apply, now);
   if (!can.ok || !apply) throw new StateError(can.reason ?? "A run cannot be started now.");
-  return { mode, pid: startHermes(apply, RUN_MESSAGES[mode]) };
+  return { mode, pid: startHermes(apply, RUN_MESSAGES[mode], { refresh: true }) };
 }
 
 // --- The daily schedule ----------------------------------------------------------------

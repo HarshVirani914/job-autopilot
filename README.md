@@ -1234,6 +1234,12 @@ pipeline, the LISA proxy and the browser proxy refuse any request from a web pag
 as in DNS rebinding), so no site open in a browser on the Mac can use them. What Docker added and this setup does not have: a network
 allowlist for the pipeline and a Chrome that cannot see the Mac's files.
 
+### Keep going (a loop in the day)
+
+The review UI's **Keep going** runs live again and again with random pauses until you stop it,
+for a computer that stays on while you are out: [`docs/setup/keep-going.md`](docs/setup/keep-going.md).
+A run started from the dashboard reads the newest collected set first.
+
 ## Acceptance run
 
 `scripts/autopilot.sh acceptance [--live]` runs Hermes against the mock application site

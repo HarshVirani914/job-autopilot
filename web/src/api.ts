@@ -323,7 +323,20 @@ export type SettingsChange = {
   }
 }
 
+/** Keep going: run after run with pauses until stopped (src/review/loop.ts). */
+export interface LoopView {
+  enabled: boolean
+  pauseMinMinutes: number
+  pauseMaxMinutes: number
+  nextAt: string | null
+  note: string | null
+  runsStarted: number
+  emptyRuns: number
+}
+
 export const control = {
+  loop: () => call<LoopView>("/api/loop"),
+  setLoop: (change: { enabled?: boolean; pauseMinMinutes?: number; pauseMaxMinutes?: number }) => post<LoopView>("/api/loop", change),
   tonight: () => call<TonightView>("/api/tonight"),
   runs: () => call<{ runs: RunLine[] }>("/api/runs"),
   start: (mode: RunMode) => post<{ mode: RunMode; pid: number }>("/api/run/start", { mode }),

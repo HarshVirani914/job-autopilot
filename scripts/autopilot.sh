@@ -456,6 +456,7 @@ start_review() {
       AUTOPILOT_HERMES_NAME="${prefix}hermes" \
       AUTOPILOT_SERVICES_DIR="$services" \
       AUTOPILOT_AUTO_APPLY=1 \
+      AUTOPILOT_REFRESH_COLLECTION="$([ -z "$prefix" ] && echo 1 || echo 0)" \
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_VAULT_KEYCHAIN=1
     # Where an agent other than Hermes (Claude Code, Antigravity CLI, Codex) started from the
@@ -1032,5 +1033,6 @@ case "${1:-}" in
   acceptance-check) shift; cmd_acceptance_check "$@" ;;
   acceptance-morning) cmd_acceptance_morning ;;
   acceptance-down) cmd_acceptance_down ;;
+  refresh-collection) refresh_collection ;;
   *) usage ;;
 esac

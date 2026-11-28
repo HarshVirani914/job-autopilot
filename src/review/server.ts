@@ -11,6 +11,7 @@
 //   GET  /api/documents/:id/:file?run= one of those PDFs, shown inline
 //   POST /api/jobs/:id/resolve         take the job's tab over (see handoff.ts)
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
+//   GET|POST /api/loop                 keep going: run after run, with pauses, until stopped
 //   POST /api/stop                     stop the run
 //
 // The morning review (#25):
@@ -48,6 +49,7 @@ import {
   type MorningConfig,
 } from "./morning.ts";
 import { touchActivity } from "../pipeline/activity.ts";
+import { loopView, setLoop, tickLoop } from "./loop.ts";
 import { applyNow, applyNowState, type ApplyNowConfig, type ApplyNowState } from "./apply-now.ts";
 import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
@@ -189,10 +191,22 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
 
 /** The dashboard's control routes (v2): Tonight, History, run start, schedule and settings. */
 async function controlRoute(opts: ReviewOptions, method: string, path: string, body: Record<string, unknown>): Promise<unknown> {
-  if (!/^\/api\/(tonight|runs|run\/start|schedule|settings)$/.test(path)) return undefined;
+  if (!/^\/api\/(tonight|runs|run\/start|schedule|settings|loop)$/.test(path)) return undefined;
   const now = (opts.now ?? (() => new Date()))();
   if (method === "GET" && path === "/api/runs") return runsView(opts.store, now);
   if (method === "POST" && path === "/api/run/start") return startRun(opts.store, opts.applyNow ?? null, body["mode"], now);
+  if (path === "/api/loop") {
+    const dir = opts.applyNow?.servicesDir;
+    if (!dir) throw new ReviewError(503, "Keep going is not set up on this server.");
+    if (method === "GET") return loopView(dir, now);
+    if (method === "POST") {
+      setLoop(dir, body, now);
+      // Act at once: turning it on starts the first run without waiting for the next tick.
+      if (opts.control) tickLoop({ store: opts.store, apply: opts.applyNow ?? null, dir, pipelinePath: opts.control.pipelinePath, now: () => now });
+      return loopView(dir, now);
+    }
+    return undefined;
+  }
   const cfg = opts.control;
   if (!cfg) throw new ReviewError(503, "Run control is not configured on this server.");
   if (method === "GET" && path === "/api/tonight") return tonightView(opts.store, cfg, opts.applyNow ?? null, now);
