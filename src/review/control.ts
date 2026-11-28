@@ -15,6 +15,7 @@ import { loadBoards } from "../boards/config.ts";
 import { readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
 import { EnvFile } from "../cli/envfile.ts";
 import { mailProvider } from "../cli/context.ts";
+import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
 import { loadSearch } from "../discovery/search.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Phase } from "../pipeline/states.ts";
@@ -328,6 +329,19 @@ export interface SettingsView {
 }
 
 const hhmm = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/**
+ * Whether the model endpoint is a local server (Ollama, llama.cpp) running with too small a
+ * context for a night: the same check init and doctor make, asked of the server now. Null when
+ * the endpoint is not local, the server does not answer, or the context is large enough.
+ */
+export async function modelContext(cfg: ControlConfig, fetcher: typeof fetch = fetch): Promise<{ warning: string | null }> {
+  const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
+  const api = env["AUTOPILOT_LISA_API"] ?? "";
+  const model = (env["AUTOPILOT_LISA_MODELS"] ?? "").split(",")[0]?.trim() ?? "";
+  if (!api || !model || !isLocalEndpoint(api)) return { warning: null };
+  return { warning: contextWarning(await localContext(fetcher, api, model), model) };
+}
 
 export function settingsView(cfg: ControlConfig): SettingsView {
   const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };

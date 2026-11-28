@@ -344,5 +344,6 @@ export const control = {
   start: (mode: RunMode) => post<{ mode: RunMode; pid: number }>("/api/run/start", { mode }),
   setSchedule: (s: Schedule | null) => post<{ schedule: Schedule | null; message: string }>("/api/schedule", s ?? { off: true }),
   settings: () => call<SettingsView>("/api/settings"),
+  modelContext: () => call<{ warning: string | null }>("/api/settings/context"),
   saveSettings: (change: SettingsChange) => post<SettingsView>("/api/settings", change),
 }
