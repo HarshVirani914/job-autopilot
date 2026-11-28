@@ -60,3 +60,12 @@ test("a passed full live run is added to the verified list, a dry or failed one 
   assert.throws(() => appendVerified(file, { ...record, passed: false }), /failed/);
   assert.throws(() => appendVerified(file, { ...record, criteria: [record.criteria[0] as (typeof record.criteria)[0]] }), /morning/);
 });
+
+test("--check works before the stack is up: no addresses or token in the environment", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AUTOPILOT_|PLAYWRIGHT_)/.test(k)));
+  const run = (...args: string[]) => spawnSync(process.execPath, ["src/acceptance/launch.ts", "--check", ...args], { env, encoding: "utf8", cwd: new URL("../", import.meta.url).pathname });
+  assert.equal(run("--agent", "claude", "--model", "sonnet").status, 0);
+  assert.equal(run("--agent", "claude", "--effort", "extreme").status, 2);
+  assert.equal(run("--agent", "gemini").status, 2);
+});
