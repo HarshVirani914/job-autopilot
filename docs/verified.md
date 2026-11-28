@@ -16,5 +16,7 @@ doctor says in one line that nobody has proven it, and `job-autopilot acceptance
                   "commit": "abc1234", "date": "2026-11-30", "durationSeconds": 1500 } ] }
 ```
 
-An entry is copied from a passed run's `result.json` (kept in `runs/acceptance-results/`). Currently
-empty: no full live run has passed since the acceptance run was reshaped (#110).
+An entry is added by `scripts/autopilot.sh acceptance verify <result.json>` from a passed full live run's
+result (kept in `runs/acceptance-results/`); the command refuses a dry, failed or night-only result.
+Hermes on LISA (`lisa-pro`) passed on 2026-11-27. Claude Code, Codex, Antigravity CLI, OpenCode and a
+local model are not verified yet: run `acceptance --live --agent <agent>` for each before a release.
