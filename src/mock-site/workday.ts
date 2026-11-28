@@ -381,7 +381,7 @@ function jobPage(jobId: string, job: Job): Reply {
       title: `${job.title} - ${COMPANY}`,
       kind: "job",
       brand: BRAND,
-      body: `<h1>${esc(job.title)}</h1><p>${COMPANY} · Munich, Germany</p><p><a href="${ROOT}/job/${jobId}/apply">Apply</a></p>`,
+      body: `<h1>${esc(job.title)}</h1><p>${COMPANY} · Nuremberg, Germany</p><p><a href="${ROOT}/job/${jobId}/apply">Apply</a></p>`,
     }),
   );
 }

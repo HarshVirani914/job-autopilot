@@ -142,7 +142,7 @@ function formPage(jobId: string, job: Job, site: Site, values: Record<string, st
     title: `${job.title} - ${COMPANY}`,
     kind: "application-form",
     brand: BRAND,
-    body: `<h1>${esc(job.title)}</h1><p>${COMPANY} · Berlin, Germany</p>
+    body: `<h1>${esc(job.title)}</h1><p>${COMPANY} · Nuremberg, Germany</p>
 ${errorBox(problems)}${again}
 <form id="application_form" method="post" action="${base(jobId)}" enctype="multipart/form-data">
 ${controls}

@@ -332,13 +332,13 @@ function senderIsTenant(address: string, applyUrl: string): boolean {
  * company. Several fits are narrowed by the role's title in the mail; when that does not
  * settle it the mail is ambiguous and matches none.
  */
-function matchApplication(
+export function matchApplication(
   sent: SentApplication[],
   senders: Map<string, string[]>,
   mail: Mail,
 ): { app: SentApplication | null; ambiguous: boolean } {
   const text = nameCore(`${mail.subject} ${mail.text}`);
-  const fits = sent.filter((a) => {
+  const candidates = sent.filter((a) => {
     if (a.submittedAt > mail.receivedAt) return false;
     if (domainNamesCompany(mail.from, a.company)) return true;
     if (!fromSender(senders.get(key(a)) ?? [], mail.from)) return false;
@@ -350,6 +350,9 @@ function matchApplication(
     const lead = leadingWord(a.company);
     return (core.length >= 3 && text.includes(core)) || (lead !== null && text.includes(lead)) || senderIsTenant(mail.from, a.applyUrl);
   });
+  // A name inside a longer one (MockCo in MockCorp) fits that mail too; the longer name is the one it answers.
+  const cores = candidates.map((a) => nameCore(a.company));
+  const fits = candidates.filter((_, i) => !cores.some((other, j) => j !== i && other.length > (cores[i] ?? "").length && other.includes(cores[i] ?? "")));
   if (fits.length <= 1) return { app: fits[0] ?? null, ambiguous: false };
   const named = fits.filter((a) => {
     const role = nameCore(a.role);
