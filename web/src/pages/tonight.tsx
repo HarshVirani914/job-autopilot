@@ -135,6 +135,7 @@ export function TonightPage() {
 
       <NoticeAlert notice={notice} />
       <BoardSessions boards={t.boards} />
+      {t.canStart.ok || running || run?.status === "stopped" ? <KeepGoing busy={busy !== null} onChange={() => void Promise.all([tonight.refresh(), queue.refresh()])} /> : null}
       {!t.canStart.ok && !running && run?.status !== "stopped" && t.canStart.reason ? <p className="text-sm text-muted-foreground">{t.canStart.reason}</p> : null}
 
       <Frame title="Tonight's line" aside={run ? <span className="font-mono text-xs">{run.minutes} min · {t.slots.length} of {t.capacity} jobs</span> : null}>
@@ -227,6 +228,73 @@ function headline(t: TonightView): string {
     return `${phase}, job ${Math.min(done + 1, t.slots.length)} of ${t.slots.length}`
   }
   return phase
+}
+
+/** Keep going: run after run, with pauses, until the user stops it. For a Mac that stays on at home. */
+function KeepGoing({ busy, onChange }: { busy: boolean; onChange: () => void }) {
+  const loop = usePoll(() => control.loop(), 10_000)
+  const [min, setMin] = useState("")
+  const [max, setMax] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const l = loop.data
+  if (!l) return null
+  const change = async (c: { enabled?: boolean; pauseMinMinutes?: number; pauseMaxMinutes?: number }) => {
+    setError(null)
+    try {
+      await control.setLoop(c)
+      await loop.refresh()
+      onChange()
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  return (
+    <Frame title="Keep going" aside={l.enabled ? <Badge>on</Badge> : <span className="font-mono text-xs">off</span>}>
+      <Well className="flex flex-col gap-3">
+        {l.enabled ? (
+          <>
+            <p className="text-sm">{l.note ?? "Running."}</p>
+            <p className="text-xs text-muted-foreground">
+              {l.nextAt ? `Next run at ${clock(l.nextAt)}. ` : ""}
+              {l.runsStarted} run{l.runsStarted === 1 ? "" : "s"} started. Pauses between runs are {l.pauseMinMinutes} to {l.pauseMaxMinutes} minutes, longer after a run that applied to nothing. Stopping the run stops this too.
+            </p>
+            <div>
+              <Button variant="outline" disabled={busy} onClick={() => void change({ enabled: false })}>
+                <SquareIcon data-icon="inline-start" />
+                Stop looping
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Run live again and again while this computer stays on, with a pause between runs, until you stop it. The boards' limits, the random gaps between actions and the rotation across boards still hold. With the run window on, it waits for the window; turn the window off in Settings to run in the day.
+            </p>
+            <FieldGroup className="sm:flex-row">
+              <Field>
+                <FieldLabel htmlFor="loop-min">Shortest pause (minutes)</FieldLabel>
+                <Input id="loop-min" inputMode="numeric" placeholder={String(l.pauseMinMinutes)} value={min} onChange={(e) => setMin(e.target.value)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="loop-max">Longest pause (minutes)</FieldLabel>
+                <Input id="loop-max" inputMode="numeric" placeholder={String(l.pauseMaxMinutes)} value={max} onChange={(e) => setMax(e.target.value)} />
+              </Field>
+            </FieldGroup>
+            <div>
+              <Button
+                disabled={busy}
+                onClick={() => void change({ enabled: true, ...(min ? { pauseMinMinutes: Number(min) } : {}), ...(max ? { pauseMaxMinutes: Number(max) } : {}) })}
+              >
+                <PlayIcon data-icon="inline-start" />
+                Keep going until I stop
+              </Button>
+            </div>
+          </>
+        )}
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      </Well>
+    </Frame>
+  )
 }
 
 function StartLive({ busy, onStart }: { busy: string | null; onStart: () => void }) {

@@ -53,6 +53,7 @@ import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
 import { keychainVaultKey } from "./vault-view.ts";
 import { IDLE_MS, watchAutoApply, type ApplyNowConfig } from "./apply-now.ts";
+import { tickLoop } from "./loop.ts";
 import { chosenAgent } from "./control.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
@@ -93,6 +94,8 @@ const applyNowConfig: ApplyNowConfig = {
   servicesDir: env["AUTOPILOT_SERVICES_DIR"] || "runs/services",
   name: env["AUTOPILOT_HERMES_NAME"] || "hermes",
   cwd: process.cwd(),
+  // A run started from the dashboard reads the newest collected set first (not on the acceptance stack).
+  ...(env["AUTOPILOT_REFRESH_COLLECTION"] === "1" ? { refreshWith: env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/autopilot.sh", import.meta.url).pathname } : {}),
   // Read at each start: Settings writes AUTOPILOT_AGENT into autopilot.env.
   agent: () => chosenAgent(envFilePath, env),
   connection: () => {
@@ -105,6 +108,18 @@ const applyNowConfig: ApplyNowConfig = {
 const idleMs = env["AUTOPILOT_IDLE_MINUTES"] ? Number(env["AUTOPILOT_IDLE_MINUTES"]) * 60_000 : IDLE_MS;
 if (env["AUTOPILOT_AUTO_APPLY"] === "1") {
   watchAutoApply(store, applyNowConfig, Number(env["AUTOPILOT_AUTO_APPLY_MS"] ?? 15_000), { now, idleMs });
+}
+
+// Keep going: a look at the loop every minute (src/review/loop.ts); it does nothing while the loop is off.
+if (env["AUTOPILOT_LOOP"] !== "0") {
+  const look = (): void => {
+    try {
+      tickLoop({ store, apply: applyNowConfig, dir: applyNowConfig.servicesDir, pipelinePath: data.pipelinePath, now });
+    } catch (error) {
+      process.stderr.write(`keep going: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+  };
+  setInterval(look, Number(env["AUTOPILOT_LOOP_MS"] ?? 60_000)).unref();
 }
 
 const server = createReviewServer({

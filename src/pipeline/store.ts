@@ -1492,6 +1492,23 @@ export class RunStore {
            ORDER BY a.handoff IS NULL, j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id`,
         )
         .all(run.id) as unknown as JobRow[];
+      // Another portal than the one the last application was on, when there is one: a board
+      // that sees applications come one after the other from the same account looks like a
+      // bot, and the per-site gaps then also fall on other boards' time. The score order holds
+      // within each part.
+      const last = this.#db
+        .prepare("SELECT job_id FROM applications WHERE run_id = ? ORDER BY claimed_at DESC, rowid DESC LIMIT 1")
+        .get(run.id) as { job_id: string } | undefined;
+      if (last && released.length > 1) {
+        const portalOf = (id: string): string | undefined => this.#toJob(this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(run.id, id) as unknown as JobRow).sources[0]?.source;
+        const lastPortal = portalOf(last.job_id);
+        if (lastPortal !== undefined) {
+          const portals = released.map((row) => this.#toJob(row).sources[0]?.source);
+          const other = released.filter((_, i) => portals[i] !== lastPortal);
+          const same = released.filter((_, i) => portals[i] === lastPortal);
+          released.splice(0, released.length, ...other, ...same);
+        }
+      }
       let next: JobRow | undefined;
       let picked: { system: string; applyUrl: string } | null = null;
       for (const row of released) {

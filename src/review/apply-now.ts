@@ -39,6 +39,12 @@ export interface ApplyNowConfig {
   agent?: () => { kind: AgentKind; command: string; model?: string; effort?: string };
   /** Where an agent other than Hermes reaches the pipeline and the browser proxy; null when the stack did not say. */
   connection?: () => AgentConnection | null;
+  /**
+   * The launcher script (scripts/autopilot.sh). When set, a run started from here first runs its
+   * `refresh-collection` (the newest collected set, as `up` fetches it), so a run in the day
+   * discovers from a fresh set too, not the one the stack started with. Not set for the acceptance stack.
+   */
+  refreshWith?: string;
 }
 
 export type ApplyNowAction = "apply" | "resume" | "continue";
@@ -111,7 +117,7 @@ export function agentName(cfg: ApplyNowConfig): string {
  * pid. Its pid and output go where Hermes's go, so the launcher's status and down and the
  * on-demand stack's idle watch see any agent the same way.
  */
-export function startHermes(cfg: ApplyNowConfig, message: string): number {
+export function startHermes(cfg: ApplyNowConfig, message: string, options: { refresh?: boolean } = {}): number {
   const chosen = cfg.agent?.() ?? { kind: "hermes" as const, command: "" };
   const launch = agentLaunch(
     {
@@ -129,7 +135,12 @@ export function startHermes(cfg: ApplyNowConfig, message: string): number {
   mkdirSync(cfg.servicesDir, { recursive: true });
   const log = openSync(join(cfg.servicesDir, `${cfg.name}.log`), "a");
   try {
-    const child = spawn(launch.command, launch.args, {
+    // A fresh run reads the newest collected set first (a failed fetch is not a failed start: the
+    // launcher says so in the log and discovery reads the boards itself).
+    const refresh = options.refresh === true && cfg.refreshWith !== undefined;
+    const command = refresh ? "bash" : launch.command;
+    const args = refresh ? ["-c", 'script="$1"; shift; bash "$script" refresh-collection || true; exec "$@"', "refresh", cfg.refreshWith as string, launch.command, ...launch.args] : launch.args;
+    const child = spawn(command, args, {
       cwd: launch.cwd,
       env: { ...process.env, ...launch.env },
       detached: true,
