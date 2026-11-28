@@ -1,6 +1,6 @@
 # Acceptance run (issue #73)
 
-Real Hermes on real LISA on the Mac, applying against the mock application site
+A real agent (Hermes on LISA by default; Claude Code, Codex, Antigravity CLI or OpenCode with `--agent`) on the Mac, applying against the mock application site
 ([`docs/mock-site.md`](mock-site.md)) instead of real postings, then a checker that says
 pass or fail per criterion. It is the first step of the staged rollout (#30).
 
@@ -10,7 +10,28 @@ scripts/autopilot.sh acceptance --live     # live: submits, to the mock site onl
 scripts/autopilot.sh acceptance-check      # the table again, while its processes run
 scripts/autopilot.sh acceptance-down       # stop the acceptance processes
 scripts/autopilot.sh acceptance clean      # remove everything an acceptance run leaves, results included
+scripts/autopilot.sh acceptance --live --agent claude --model opus --effort high
+scripts/autopilot.sh acceptance verify runs/acceptance-results/<result>.json   # maintainers: add a pass to verified.json
 ```
+
+### Any agent, any model
+
+`--agent hermes|claude|codex|antigravity|opencode` starts the night in that agent with the
+dashboard's own launch code ([`src/acceptance/launch.ts`](../src/acceptance/launch.ts) calls
+`agentLaunch`, so the flags, the allowed tools and the token handling are a real night's). The
+acceptance review UI is started with the same agent, model and effort, so the morning's
+apply-only run uses them too. `--model` and `--effort` apply to Claude Code and Codex (Hermes
+takes its model from LISA); a model or effort the agent does not offer is refused before
+anything starts. Antigravity CLI and OpenCode cannot be started unattended (it would mean
+approving every tool): the launcher brings the stack up, prints what to say, and waits for you to
+start the night in the agent yourself and press Enter, then runs the same checks. The result
+record names the agent, its version, model and effort.
+
+`acceptance verify <result.json>` adds a result to [`verified.json`](../verified.json) only when
+it is a live run with the morning stage and every criterion passed; a later pass of the same
+agent, version, model and effort replaces the earlier one. The launch of Claude Code, Codex and
+the others has been checked by tests with stand-in agents; run it once for real per agent before
+a release.
 
 `acceptance` needs what `up` needs (Node 26, Google Chrome, Hermes, the apply skill, the Keychain
 secrets for LISA and the vault; not Mailflare's), but no user data of yours: its inputs
@@ -173,7 +194,7 @@ Easy Apply job still waiting for the next window. The night's run is over by the
 the hand-backs are worked on in a later, apply-only run that the review UI starts; the checker
 reads every run, a job's state being the latest run's that has it.
 
-Not in the morning yet: approving a job the overnight gate queued. No posting of the night is
+Not in the night's scenario yet: approving a job the overnight gate queued (`morning.ts` can do it, the `approve` act, and is tested; no posting uses it). No posting of the night is
 held by the gate (the fixed inputs are made so the gate releases them), and a posting
 made to be held would add a tailoring pass to every night.
 

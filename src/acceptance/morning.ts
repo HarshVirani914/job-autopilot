@@ -27,6 +27,8 @@ export interface MorningOptions {
   site: string;
   pipeline: PipelineRecord;
   fetch?: typeof fetch;
+  /** The postings to act on; the scenario's by default. */
+  postings?: readonly ScenarioPosting[];
 }
 
 /** What the user asked the agent to do, in their note with Done (at most 500 characters). */
@@ -66,13 +68,28 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
     return steps;
   }
 
-  for (const p of MORNING_POSTINGS) await actOn(p);
+  for (const p of options.postings ?? MORNING_POSTINGS) await actOn(p);
   return steps;
 
   async function actOn(p: ScenarioPosting): Promise<void> {
     const morning = p.morning;
     if (morning === undefined) return;
     const step = `${p.key}: ${morning.act}`;
+    if (morning.act === "approve") {
+      // A job the gate held: the user approves it from the morning review's queue.
+      const held = options.pipeline.jobs.find((j) => j.state === "queued" && keysOf(j).includes(p.key));
+      if (held === undefined) {
+        did(step, false, "the job is not held in the queue, so there is nothing to approve");
+        return;
+      }
+      try {
+        await call(review, "POST", `/api/queued/${encodeURIComponent(held.jobId)}/approve`);
+        did(step, true, "approved (applied to in the next run)");
+      } catch (error) {
+        did(step, false, error instanceof Error ? error.message : String(error));
+      }
+      return;
+    }
     const job = options.pipeline.jobs.find((j) => j.state === "needs-you" && keysOf(j).includes(p.key));
     const item = queue.items.find((i) => i.id === job?.jobId);
     if (job === undefined && options.pipeline.jobs.some((j) => j.state === "released" && keysOf(j).includes(p.key))) {
