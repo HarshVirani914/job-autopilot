@@ -127,6 +127,17 @@ describe("the morning act", () => {
     assert.match(ask?.detail ?? "", /waits for the next window/);
   });
 
+  test("a job the gate held is approved from the review's queue", async () => {
+    const review = stubReview();
+    const held: PipelineRecord = { ...night(), jobs: [job("j-held", "queued", "http://x/boards/xing/jobs/held-5099")] };
+    const posting = { key: "board:5099", feature: "a held job", morning: { act: "approve", expect: "submitted" } } as unknown as Parameters<typeof actMorning>[0]["postings"] extends readonly (infer P)[] | undefined ? P : never;
+    const steps = await actMorning({ review: REVIEW, site: site.url, pipeline: held, fetch: review.fetchStub, postings: [posting] });
+    assert.deepEqual(steps.at(-1), { step: "board:5099: approve", ok: true, detail: "approved (applied to in the next run)" });
+    assert.ok(review.calls.some((c) => c.method === "POST" && c.path === "/api/queued/j-held/approve"));
+    const none = await actMorning({ review: REVIEW, site: site.url, pipeline: night(), fetch: stubReview().fetchStub, postings: [posting] });
+    assert.match(none.at(-1)?.detail ?? "", /not held in the queue/);
+  });
+
   test("the scenario names a morning act for the CAPTCHA and the question, and each ends submitted", () => {
     assert.deepEqual(MORNING_POSTINGS.map((p) => [p.key, p.morning?.act, p.morning?.expect]), [
       ["greenhouse:1003", "solve-captcha", "submitted"],

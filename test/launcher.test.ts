@@ -41,6 +41,9 @@ case "$1" in
 esac
 exit 0
 `,
+  claude: `#!/bin/bash
+exit 0
+`,
   hermes: `#!/bin/bash
 "$REAL_NODE" -e 'console.log(JSON.stringify({argv:process.argv.slice(1)}))' -- "$@" >> "$HERMES_LOG"
 `,
@@ -478,6 +481,29 @@ test("stop halts the run from the state database, without reading the Keychain o
     assert.deepEqual(run.node[0]?.argv, ["src/review/stop.ts"]);
     assert.equal(run.node[0]?.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(run.caffeinate, "");
+  } finally {
+    cleanup(s);
+  }
+});
+
+test("acceptance --agent claude starts the night with the dashboard's launch code and the same agent for the apply-only run", () => {
+  const s = setup();
+  try {
+    const run = launch(s, ["acceptance", "--agent", "claude", "--model", "opus", "--effort", "high"], { AUTOPILOT_ACCEPTANCE_KEEP: "1" });
+    assert.equal(run.status, 0, run.output);
+    const launched = started(run.node, "src/acceptance/launch.ts");
+    assert.equal(launched.argv[launched.argv.indexOf("--agent") + 1], "claude");
+    assert.equal(launched.argv[launched.argv.indexOf("--model") + 1], "opus");
+    assert.equal(launched.argv[launched.argv.indexOf("--effort") + 1], "high");
+    assert.ok(!launched.argv.some((a) => /^a{64}$/.test(a)), "the token is never an argument");
+    assert.equal(run.hermes.find((h) => h.includes("chat")), undefined, "Hermes is not started");
+    const review = started(run.node, "src/review/main.ts");
+    assert.equal(review.env["AUTOPILOT_AGENT"], "claude");
+    assert.equal(review.env["AUTOPILOT_AGENT_MODEL"], "opus");
+    const check = started(run.node, "src/acceptance/check-main.ts");
+    assert.equal(check.argv[check.argv.indexOf("--agent") + 1], "claude");
+    assert.equal(check.argv[check.argv.indexOf("--model") + 1], "opus");
+    assert.equal(check.argv[check.argv.indexOf("--effort") + 1], "high");
   } finally {
     cleanup(s);
   }

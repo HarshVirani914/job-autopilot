@@ -46,14 +46,19 @@
 #       Hermes. Nothing of ours runs while it is down. The services then listen 10000
 #       ports higher, behind launchd. `down` stops them until the next connection;
 #       uninstall removes the launchd jobs.
-#   scripts/autopilot.sh acceptance [--live] [--yes]
+#   scripts/autopilot.sh acceptance [--live] [--yes] [--agent hermes|claude|codex|antigravity|opencode] [--model M] [--effort E]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
 #       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
 #       (dry unless --live; live submits to the mock site only), waits for it, then runs
 #       acceptance-check; it states the time and cost first and asks to continue on a terminal
 #       (--yes skips the question); a live run then goes on with the user's morning (acceptance-morning)
-#       and checks again. Review on 6091.
+#       and checks again. Review on 6091. --agent starts the run in that agent instead of Hermes,
+#       with the dashboard's own launch code (src/acceptance/launch.ts); Antigravity and OpenCode
+#       are started by you in the agent itself (the launcher waits and then checks). --model and
+#       --effort apply to Claude Code and Codex; the same choice runs the morning's apply-only run.
+#   scripts/autopilot.sh acceptance verify <result.json>
+#       Maintainers: adds a passed full live run's result (runs/acceptance-results/) to verified.json.
 #   scripts/autopilot.sh acceptance-check [--stage morning]
 #       Prints pass or fail per acceptance criterion from the mock site's records and the
 #       acceptance state; exits 1 when one fails.
@@ -117,7 +122,7 @@ mail_provider() {
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,58p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,69p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
@@ -827,19 +832,28 @@ RESULTS="$runs/acceptance-results"
 ACCEPT_META=()
 
 cmd_acceptance() {
-  local live=0 message log yes=0
+  local live=0 message log yes=0 agent=hermes model="" effort=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --live) live=1; shift ;;
       --yes|-y) yes=1; shift ;;
+      --agent) agent="${2:-}"; [ -n "$agent" ] || usage; shift 2 ;;
+      --model) model="${2:-}"; shift 2 ;;
+      --effort) effort="${2:-}"; shift 2 ;;
       clean) cmd_acceptance_clean; return ;;
+      verify) shift; (cd "$root" && node src/acceptance/verify-main.ts "$@"); return ;;
       *) usage ;;
     esac
   done
+  # The choice is checked before anything starts (an unknown model or effort, an agent that is not there).
+  (cd "$root" && node src/acceptance/launch.ts --check --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"}) || return 2
+  if [ "$agent" != hermes ] && ! command -v "${agent/antigravity/agy}" >/dev/null 2>&1; then
+    echo "$agent is not on PATH."; return 2
+  fi
   # Never prompted by init: a full run costs time and the agent's quota or paid tokens.
   if [ "$live" = 1 ]; then
     echo "A live acceptance run takes about 30 to 60 minutes and uses your agent's quota or paid tokens"
-    echo "(Hermes on LISA, about an hour of model calls). Nothing real is applied to: every posting is on the mock site."
+    echo "(${agent}${model:+ with $model}, about an hour of model calls). Nothing real is applied to: every posting is on the mock site."
   else
     echo "A dry acceptance run takes about 20 minutes and uses your agent's quota or paid tokens."
   fi
@@ -889,7 +903,8 @@ cmd_acceptance() {
     AUTOPILOT_NOTIFY=off
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
   # No notification reaches the user's Mac during the run, from either process (#110).
-  start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET=
+  start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET= \
+    AUTOPILOT_AGENT="$agent" AUTOPILOT_AGENT_MODEL="$model" AUTOPILOT_AGENT_EFFORT="$effort"
   wait_up acceptance-review "http://127.0.0.1:$p_review/"
   install_profile
   forget_secrets
@@ -906,16 +921,33 @@ EOF
   fi
   # Keeps the Mac awake while Hermes works, until this script exits.
   (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &)
-  log="$state/hermes-$(date +%Y%m%d-%H%M%S).log"
-  echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through Hermes; its answer goes to $log."
-  (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
-  ACCEPT_META=(--agent hermes --started "$started")
+  log="$state/$agent-$(date +%Y%m%d-%H%M%S).log"
+  echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through ${agent}; its answer goes to $log."
+  if [ "$agent" = hermes ]; then
+    (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
+  else
+    local rc_launch=0
+    (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+      AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN" \
+      node src/acceptance/launch.ts --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"} --dir "$state/agent" --message "$message") 2>&1 | tee "$log" || true
+    rc_launch="${PIPESTATUS[0]}"
+    if [ "$rc_launch" = 3 ]; then
+      echo "Start the night in ${agent} now (the stack is up: pipeline 127.0.0.1:$f_pipeline, browser 127.0.0.1:$f_proxy). Say: $message"
+      if [ -t 0 ]; then read -r -p "Press Enter when the agent has finished the night: " _; fi
+    fi
+  fi
+  ACCEPT_META=(--agent "$agent" --started "$started")
   local version commit
-  version="$(hermes --version 2>/dev/null | head -n 1 || true)"
+  version="$(${agent/antigravity/agy} --version 2>/dev/null | head -n 1 || true)"
   commit="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || true)"
   [ -n "$version" ] && ACCEPT_META+=(--agent-version "$version")
   [ -n "$commit" ] && ACCEPT_META+=(--commit "$commit")
-  [ -n "${LISA_MODELS%%,*}" ] && ACCEPT_META+=(--model "${LISA_MODELS%%,*}")
+  if [ "$agent" = hermes ]; then
+    [ -n "${LISA_MODELS%%,*}" ] && ACCEPT_META+=(--model "${LISA_MODELS%%,*}")
+  else
+    [ -n "$model" ] && ACCEPT_META+=(--model "$model")
+    [ -n "$effort" ] && ACCEPT_META+=(--effort "$effort")
+  fi
   ACCEPT_META+=(--keep-dir "$RESULTS" --answer "$log")
   # The night's verdict first, then (live only: a dry run flags nothing) the user's morning
   # and the verdict after the same agent resumed.
