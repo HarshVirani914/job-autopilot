@@ -1,7 +1,7 @@
 # Profile interview
 
 Instructions for a coding agent (Claude Code, Codex, Gemini CLI, Hermes or another)
-that `job-autopilot init` starts in this repository to fill a new user's data directory.
+that `otium init` starts in this repository to fill a new user's data directory.
 The user is at the keyboard and answers your questions.
 
 ## Goal
@@ -58,4 +58,4 @@ you. `examples/user-data/README.md` explains each file.
    AUTOPILOT_DATA=<the user data directory> node src/cv/main.ts fit applications/<folder>
    ```
 
-   Fix what it reports, then tell the user to run `job-autopilot doctor`.
+   Fix what it reports, then tell the user to run `otium doctor`.

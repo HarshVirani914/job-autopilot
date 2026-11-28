@@ -1,5 +1,5 @@
 // Whether each job board's session in the agent's Chrome profile is still signed in, checked
-// before a night by `job-autopilot login` and stored in runs/board-sessions.json. The agent
+// before a night by `otium login` and stored in runs/board-sessions.json. The agent
 // never logs in (the browser proxy refuses typing on a login page), so a board whose session
 // is gone gives a night nothing: its first page is a login wall. This file lets doctor, the
 // dashboard and the run itself know that beforehand.

@@ -2,7 +2,7 @@
 
 ## Our pledge
 
-We want Job Autopilot to be a project where people can ask questions, report problems and contribute without
+We want Otium to be a project where people can ask questions, report problems and contribute without
 being treated badly. Everyone taking part, in issues, pull requests, discussions and any other space for the
 project, is expected to follow this.
 
@@ -26,7 +26,7 @@ project, is expected to follow this.
 
 Maintainers may edit or remove comments, close issues and pull requests, and block people who break these rules.
 To report a problem, contact the maintainers privately through a
-[GitHub security advisory](https://github.com/HarshVirani914/job-autopilot/security/advisories/new) (choose
+[GitHub security advisory](https://github.com/HarshVirani914/otium/security/advisories/new) (choose
 "conduct" in the title) or by a direct message to a maintainer on GitHub. Reports are handled in confidence.
 
 ## Scope and attribution

@@ -12,14 +12,14 @@ import { fileURLToPath } from "node:url";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-/** The repository's hermes/skills: run (job-autopilot-run) and apply, with apply's references. */
+/** The repository's hermes/skills: run (otium-run) and apply, with apply's references. */
 export const SKILLS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "hermes", "skills");
 
-const SKILL_FOLDERS = { run: "job-autopilot-run", apply: "apply" } as const;
+const SKILL_FOLDERS = { run: "otium-run", apply: "apply" } as const;
 
 /** What the MCP initialize answer tells every client, before it calls anything. */
 export const SERVER_INSTRUCTIONS = [
-  "This server runs Job Autopilot's overnight job-application pipeline: it owns the run and its state.",
+  "This server runs Otium's overnight job-application pipeline: it owns the run and its state.",
   "Before you start, resume or check a run, call get_runbook (skill run) and follow it step by step; it names the other parts to read (skill apply and its references).",
   "Every step is a call to this server's tools. Browse only with the browser tools of the second MCP server the user connected (Playwright through the pipeline's proxy); never write files or run commands for the run.",
   "Start a dry run unless the user asks for a live or real one in so many words.",

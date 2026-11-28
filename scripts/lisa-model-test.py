@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Capability check for the LISA (Open WebUI) models the job pipeline would use.
 
-Reads the API key from the macOS Keychain (service "job-autopilot.lisa", stored by
+Reads the API key from the macOS Keychain (service "otium.lisa", stored by
 scripts/lisa-key-setup.sh) and never prints it.
 
 Tests:
@@ -27,7 +27,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 DEFAULT_BASE = "https://chat-1.ki-awz.iisys.de/api/v1"
-SERVICE = "job-autopilot.lisa"
+SERVICE = "otium.lisa"
 MODELS = ["lisa-pro", "lisa-flash", "lisa-vision"]
 
 WEATHER_TOOL = {

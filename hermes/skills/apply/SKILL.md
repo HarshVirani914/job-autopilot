@@ -1,6 +1,6 @@
 ---
 name: apply
-description: The judgement rules for tailoring one job's CV and cover letter inside the job-autopilot pipeline - reading the posting into its front matter, the fit verdict, and proposing a library sentence the approved library lacks. Load it from the tailoring task of the job-autopilot-run skill; the pipeline tools do everything else.
+description: The judgement rules for tailoring one job's CV and cover letter inside the otium pipeline - reading the posting into its front matter, the fit verdict, and proposing a library sentence the approved library lacks. Load it from the tailoring task of the otium-run skill; the pipeline tools do everything else.
 ---
 
 # Apply: judgement rules for tailoring one job
@@ -16,7 +16,7 @@ rules in the selection config. The pipeline's commands do everything determinist
 | Whether and how the user fits | `record_fit` | "The fit verdict" below |
 | A sentence the library lacks | `propose_provisional` | [references/library.md](references/library.md), [references/company.md](references/company.md) for a company line |
 
-The order, the tool names and what to do when a command fails are in the job-autopilot-run
+The order, the tool names and what to do when a command fails are in the otium-run
 skill, section "Tailoring one job". Nobody is asked anything while you tailor: the intake
 answers (CV language, cover letter, send date, start date, contact) are set by the pipeline
 or read from the posting, and the user reviews in the morning what could not be sent overnight.

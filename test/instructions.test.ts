@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string): string => readFileSync(join(root, path), "utf8");
 
 const SKILLS = "hermes/skills";
-const RUN = `${SKILLS}/job-autopilot-run/SKILL.md`;
+const RUN = `${SKILLS}/otium-run/SKILL.md`;
 const APPLY = `${SKILLS}/apply/SKILL.md`;
 const referenceFiles = (): string[] => readdirSync(join(root, SKILLS, "apply/references")).map((f) => `${SKILLS}/apply/references/${f}`);
 const runbookFiles = (): string[] => readdirSync(join(root, "runbooks")).map((f) => `runbooks/${f}`);

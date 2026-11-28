@@ -1,8 +1,8 @@
 # Prerequisites
 
-The setup only you can do before the pipeline runs for real. `./job-autopilot init` walks
+The setup only you can do before the pipeline runs for real. `./otium init` walks
 through all of it and checks each part as it goes; this page is the same setup by hand.
-`job-autopilot doctor` checks it either way, never prints a secret, and names the fix for
+`otium doctor` checks it either way, never prints a secret, and names the fix for
 each problem.
 
 | Step | What |
@@ -60,7 +60,7 @@ the first.
 Mail keys are personal keys, so create it from your own settings, not from
 **Admin → API keys** (admin keys cannot read mail at all).
 
-1. In Mailflare open **Settings → API keys** and create a key named `job-autopilot`.
+1. In Mailflare open **Settings → API keys** and create a key named `otium`.
 2. Turn on **Allow MCP access**.
 3. Under the MCP permissions, tick only **Read mail** ("List, search, and read
    messages"). Leave these off: **Manage drafts**, **Organize mail**,
@@ -147,16 +147,16 @@ personal cookies, saved passwords or extensions.
 - No password manager, no sync, no Google account sign-in. Passwords come from the
   vault through `fill_password`, never from Chrome.
 - Sign in to the job boards (LinkedIn for discovery and Easy Apply, XING, StepStone,
-  Indeed) with `job-autopilot login`, with the services stopped. It opens the agent's
+  Indeed) with `otium login`, with the services stopped. It opens the agent's
   Chrome profile in a visible window, opens each board's account page, and for a board
   that is signed out waits up to five minutes while you sign in by hand (Enter skips the
   board). The autopilot never logs in itself. Each board's result is stored in
-  `runs/board-sessions.json`: `job-autopilot doctor` and Tonight show it, and when a run
+  `runs/board-sessions.json`: `otium doctor` and Tonight show it, and when a run
   starts, a board that was signed out (or at a security check) when last checked, within
   the last two days, is stopped for the night, so the agent does not open it just to meet
   a login wall. Run it again after a session expires. `login --check` only looks.
   Company portal accounts are created by the agent later, so do not pre-create them.
-- To reset: `scripts/autopilot.sh down`, delete `runs/browser-profile`, sign in again.
+- To reset: `scripts/otium.sh down`, delete `runs/browser-profile`, sign in again.
 
 ## 7. Notifications
 
@@ -167,25 +167,25 @@ brew install terminal-notifier
 The autopilot pokes you with a macOS notification when a job needs you, when the gate
 queues jobs for approval and when a run ends, outside the run window. Clicking one opens
 the review UI on that job. Without `terminal-notifier` the notification still shows
-(through osascript) but does not open anything; `scripts/autopilot.sh up` warns about it.
+(through osascript) but does not open anything; `scripts/otium.sh up` warns about it.
 Allow notifications for terminal-notifier in System Settings, Notifications.
 
 ## 8. On-demand start (optional)
 
 ```bash
-scripts/autopilot.sh on-demand install
+scripts/otium.sh on-demand install
 ```
 
-After this, a chat in Hermes.app (profile job-autopilot) or opening the review UI starts
+After this, a chat in Hermes.app (profile otium) or opening the review UI starts
 everything; it stops itself after an idle hour. Keep the repository and the user data
 directory outside `~/Desktop`, `~/Documents` and `~/Downloads` (for example under
 `~/Code`), since macOS does not let launchd jobs read those folders.
-`scripts/autopilot.sh on-demand uninstall` undoes it.
+`scripts/otium.sh on-demand uninstall` undoes it.
 
 ## Check
 
 ```bash
-job-autopilot doctor
+otium doctor
 ```
 
 It checks the tools, that the profile is no longer the example person, the Keychain

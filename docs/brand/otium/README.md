@@ -51,6 +51,6 @@ The wordmark is **Inter Bold** (SIL Open Font License 1.1), outlined to paths. U
 
 ## A note on the name
 
-"Otium" is also used by other software, among them an AI DevOps tool (Otium Technology). Say "Otium job autopilot" or
-"Otium: job autopilot" where the context is not obviously this project, and check EUIPO and USPTO before registering
+"Otium" is also used by other software, among them an AI DevOps tool (Otium Technology). Say "Otium Otium" or
+"Otium: Otium" where the context is not obviously this project, and check EUIPO and USPTO before registering
 the name as a trademark.

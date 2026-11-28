@@ -1,9 +1,9 @@
-// Writes the Hermes job profile into a Hermes home (issue #27). scripts/autopilot.sh runs
+// Writes the Hermes job profile into a Hermes home (issue #27). scripts/otium.sh runs
 // it at every `up` (and `acceptance`), so the profile is always the one this repository
 // describes; edits made from Hermes.app do not survive the next `up`.
 //
 //   node src/hermes/main.ts install [--home DIR] [--profile NAME]
-//       (defaults: $HERMES_HOME, then ~/.hermes; profile job-autopilot)
+//       (defaults: $HERMES_HOME, then ~/.hermes; profile otium)
 //
 // It writes {home}/profiles/{NAME}/config.yaml, SOUL.md and .env, and nothing else in the
 // Hermes home: The user's own default profile is left alone. Settings, from the environment:
@@ -51,7 +51,7 @@ const PIPELINE_PASSTHROUGH = [
   "HERMES_HOME",
 ];
 
-const HEADER = "# Written by job-autopilot (src/hermes/main.ts) at every scripts/autopilot.sh up;\n# edit the generator, not this file.\n";
+const HEADER = "# Written by otium (src/hermes/main.ts) at every scripts/otium.sh up;\n# edit the generator, not this file.\n";
 
 class InstallError extends Error {}
 

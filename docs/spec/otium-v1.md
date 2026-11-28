@@ -1,4 +1,4 @@
-# Spec: Job Autopilot v1
+# Spec: Otium v1
 
 ## Problem Statement
 
@@ -170,22 +170,22 @@ All capability (files, browser, secrets, mail) lives inside Docker containers ex
 
 ### Repositories and boundaries
 
-- A new repository, `job-autopilot`, holds the Docker setup, the pipeline MCP server, the Hermes profile adapter, the configuration files (`search.yml`, `answers.yml`, `documents.yml`), the curated documents folder and the launcher. It is separate from the `Resumes` repository, whose code it uses as a black box.
-- All code in `job-autopilot` (pipeline MCP server, adapters, review UI, mock application site, launcher scripts where practical) is TypeScript with strict type checking. The `Resumes` repository stays plain JavaScript (`.mjs`); `job-autopilot` calls its scripts as a black box and does not import them.
+- A new repository, `otium`, holds the Docker setup, the pipeline MCP server, the Hermes profile adapter, the configuration files (`search.yml`, `answers.yml`, `documents.yml`), the curated documents folder and the launcher. It is separate from the `Resumes` repository, whose code it uses as a black box.
+- All code in `otium` (pipeline MCP server, adapters, review UI, mock application site, launcher scripts where practical) is TypeScript with strict type checking. The `Resumes` repository stays plain JavaScript (`.mjs`); `otium` calls its scripts as a black box and does not import them.
 - The `Resumes` repository stays the single source of truth for facts and text. Its invariants (facts only from profile, stories and library; generated files never hand-edited; tracker changed only via its script) apply unchanged.
 
 ### Containers
 
 > **Superseded (2026-11-20):** the Docker stack was removed to cut the overhead on an 8 GB
-> Mac. Everything now runs as plain processes on the Mac (`scripts/autopilot.sh`; README,
+> Mac. Everything now runs as plain processes on the Mac (`scripts/otium.sh`; README,
 > "Running on the Mac"). Kept from this section: the secrets reach the pipeline process
 > only, Hermes has no host-acting toolsets and reaches Chrome only through the redacting
 > browser proxy, and the browser proxy uploads only staged files. Given up: the egress
 > allowlist and the container file isolation (stories 72, 75 and 76).
 
-- **Agent container**: runs `hermes serve` with a dedicated `job-autopilot` profile, the pipeline MCP server and Node with the `Resumes/cv/` scripts. It sits on an internal Docker network. An egress proxy container allows outbound traffic only to LISA and Mailflare.
+- **Agent container**: runs `hermes serve` with a dedicated `otium` profile, the pipeline MCP server and Node with the `Resumes/cv/` scripts. It sits on an internal Docker network. An egress proxy container allows outbound traffic only to LISA and Mailflare.
 - **Browser container**: real Chrome on a virtual display (Xvfb) with a persistent profile volume, `@playwright/mcp` exposed over HTTP to the agent network, and noVNC for Harsh. It has open internet access and no bind mounts from the host disk.
-- Mounts into the agent container: `Resumes/{profile, stories, library, config, cv}` read-only; `Resumes/applications/` read-write; `Resumes/library/provisional.yml` read-write; `job-autopilot/documents/` read-only. Docker volumes hold the vault, the run state and logs, and Hermes data.
+- Mounts into the agent container: `Resumes/{profile, stories, library, config, cv}` read-only; `Resumes/applications/` read-write; `Resumes/library/provisional.yml` read-write; `otium/documents/` read-only. Docker volumes hold the vault, the run state and logs, and Hermes data.
 - Nothing else from the host is mounted: in particular not `secrets/`, `Germany/`, `MSc/`, `Bsc/`, `Certificates/`, the rest of Desktop or `~/.ssh`.
 - Hermes.app on the Mac connects to the containerised gateway as a remote gateway and is UI only.
 
@@ -239,7 +239,7 @@ A Node service written in TypeScript (strict mode, type-checked with `tsc` in CI
 ### Secrets and the vault
 
 - The launcher reads the LISA key, the Mailflare key and the vault key from macOS Keychain and passes them to Docker Compose as environment variables. Only the services that need a secret receive it.
-- The vault is an `age`-encrypted YAML file in a Docker volume, one entry per site (login email, password, created date). The password is Harsh's fixed one (`autopilot.sh vault set-default`) when he set it, else a generated 16-character one; `vault set <site>` sets one site's own.
+- The vault is an `age`-encrypted YAML file in a Docker volume, one entry per site (login email, password, created date). The password is Harsh's fixed one (`otium.sh vault set-default`) when he set it, else a generated 16-character one; `vault set <site>` sets one site's own.
 
 ### Accounts and email
 

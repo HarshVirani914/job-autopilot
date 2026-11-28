@@ -1,5 +1,5 @@
 // The Hermes adapter (issue #27) checked through its public seam: the installer
-// scripts/autopilot.sh runs at every `up` (`node src/hermes/main.ts install`), given the
+// scripts/otium.sh runs at every `up` (`node src/hermes/main.ts install`), given the
 // environment the launcher gives it. The tests read only what it writes into the Hermes
 // home: the job profile and the skills.
 
@@ -20,7 +20,7 @@ const INSTALLER = join(root, "src/hermes/main.ts");
 
 type Config = Record<string, any>;
 
-// What scripts/autopilot.sh `up` hands the installer (install_profile).
+// What scripts/otium.sh `up` hands the installer (install_profile).
 function launcherEnv(): Record<string, string> {
   return {
     AUTOPILOT_PIPELINE_MCP_URL: "http://127.0.0.1:8930/mcp",
@@ -62,7 +62,7 @@ before(() => {
   const run = install(home, env);
   installOutput = run.output;
   assert.equal(run.status, 0, run.output);
-  job = parse(readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8")) as Config;
+  job = parse(readFileSync(join(home, "profiles/otium/config.yaml"), "utf8")) as Config;
 });
 
 after(() => rmSync(home, { recursive: true, force: true }));
@@ -150,7 +150,7 @@ test("Hermes reaches Playwright MCP only through the pipeline server's redacting
       const run = install(other, { ...env, ...bypass });
       assert.notEqual(run.status, 0, url);
       assert.match(run.output, /browser proxy/);
-      assert.ok(!existsSync(join(other, "profiles/job-autopilot/config.yaml")), url);
+      assert.ok(!existsSync(join(other, "profiles/otium/config.yaml")), url);
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
@@ -182,7 +182,7 @@ test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling bac
 });
 
 test("the profile's .env holds the variables the profile references, from the launcher's env, readable only by its owner", () => {
-  const path = join(home, "profiles/job-autopilot/.env");
+  const path = join(home, "profiles/otium/.env");
   assert.equal(statSync(path).mode & 0o777, 0o600);
   // Exactly the ${NAME} references of mcp_servers, no other variable.
   assert.equal(readFileSync(path, "utf8"), `AUTOPILOT_PIPELINE_TOKEN=${env["AUTOPILOT_PIPELINE_TOKEN"]}\n`);
@@ -226,7 +226,7 @@ test("Hermes gets no LISA, Mailflare or vault secret; the token is written only 
     const run = install(other, noToken);
     assert.notEqual(run.status, 0);
     assert.match(run.output, /AUTOPILOT_PIPELINE_TOKEN/);
-    assert.ok(!existsSync(join(other, "profiles/job-autopilot/config.yaml")));
+    assert.ok(!existsSync(join(other, "profiles/otium/config.yaml")));
   } finally {
     rmSync(other, { recursive: true, force: true });
   }
@@ -234,22 +234,22 @@ test("Hermes gets no LISA, Mailflare or vault secret; the token is written only 
 
 test("skills: the launcher's read-only copy of hermes/skills (orchestration and apply), nothing in the profile", () => {
   assert.deepEqual(job["skills"]["external_dirs"], ["/repo/runs/hermes-skills/run"]);
-  assert.ok(!existsSync(join(home, "profiles/job-autopilot/skills/apply")), "the apply skill is not copied into the profile");
-  assert.ok(existsSync(join(root, "hermes/skills/job-autopilot-run/SKILL.md")));
-  assert.ok(existsSync(join(home, "profiles/job-autopilot/SOUL.md")));
+  assert.ok(!existsSync(join(home, "profiles/otium/skills/apply")), "the apply skill is not copied into the profile");
+  assert.ok(existsSync(join(root, "hermes/skills/otium-run/SKILL.md")));
+  assert.ok(existsSync(join(home, "profiles/otium/SOUL.md")));
 });
 
 test("the installer writes only its own profile, by name, and rewrites it the same way at every up", () => {
-  const before = readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8");
+  const before = readFileSync(join(home, "profiles/otium/config.yaml"), "utf8");
   assert.equal(install(home, env).status, 0);
-  assert.equal(readFileSync(join(home, "profiles/job-autopilot/config.yaml"), "utf8"), before);
+  assert.equal(readFileSync(join(home, "profiles/otium/config.yaml"), "utf8"), before);
   // The acceptance run gets a profile of its own next to the real one.
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
-    const run = install(other, env, ["--profile", "job-autopilot-acceptance"]);
+    const run = install(other, env, ["--profile", "otium-acceptance"]);
     assert.equal(run.status, 0, run.output);
     assert.deepEqual(readdirSync(other).sort(), ["profiles"]);
-    assert.deepEqual(readdirSync(join(other, "profiles")), ["job-autopilot-acceptance"]);
+    assert.deepEqual(readdirSync(join(other, "profiles")), ["otium-acceptance"]);
     assert.notEqual(install(other, env, ["--profile", "../escape"]).status, 0);
   } finally {
     rmSync(other, { recursive: true, force: true });
@@ -268,7 +268,7 @@ test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a 
     };
     const run = install(other, local);
     assert.equal(run.status, 0, run.output);
-    const config = parse(readFileSync(join(other, "profiles/job-autopilot/config.yaml"), "utf8")) as Config;
+    const config = parse(readFileSync(join(other, "profiles/otium/config.yaml"), "utf8")) as Config;
     const pipeline = config["mcp_servers"]["pipeline"];
     assert.equal(pipeline["command"], "node");
     assert.deepEqual(pipeline["args"], ["/opt/autopilot/src/pipeline/main.ts"]);
@@ -276,7 +276,7 @@ test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a 
     assert.equal(config["providers"]["lisa"]["base_url"], "http://127.0.0.1:4100/v1");
     // The values live only in the profile's .env (0600), where Hermes resolves the references.
     for (const file of files(other).filter((f) => !f.endsWith("/.env"))) assert.ok(!readFileSync(file, "utf8").includes("fake-secret-lisa"));
-    const dotenv = join(other, "profiles/job-autopilot/.env");
+    const dotenv = join(other, "profiles/otium/.env");
     assert.equal(statSync(dotenv).mode & 0o777, 0o600);
     assert.match(readFileSync(dotenv, "utf8"), /^AUTOPILOT_LISA_KEY=fake-secret-lisa$/m);
     assert.ok(!run.output.includes("fake-secret-lisa"));
@@ -286,7 +286,7 @@ test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a 
 });
 
 test("the orchestration skill drives the run only through pipeline tools", async () => {
-  const skill = readFileSync(join(root, "hermes/skills/job-autopilot-run/SKILL.md"), "utf8");
+  const skill = readFileSync(join(root, "hermes/skills/otium-run/SKILL.md"), "utf8");
   const pipeline = new PipelineHarness();
   try {
     await pipeline.start();
@@ -311,11 +311,11 @@ test("the orchestration skill drives the run only through pipeline tools", async
 });
 
 test("no instruction the agents get forbids signing in on company portals: only job boards are never logged into", () => {
-  for (const file of ["../hermes/SOUL.md", "../hermes/skills/job-autopilot-run/SKILL.md", "../runbooks/generic.yml"]) {
+  for (const file of ["../hermes/SOUL.md", "../hermes/skills/otium-run/SKILL.md", "../runbooks/generic.yml"]) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(text, /never log in anywhere/i, file);
   }
-  const skill = readFileSync(new URL("../hermes/skills/job-autopilot-run/SKILL.md", import.meta.url), "utf8");
+  const skill = readFileSync(new URL("../hermes/skills/otium-run/SKILL.md", import.meta.url), "utf8");
   const brief = skill.slice(skill.indexOf("Applying brief"), skill.indexOf("Tailoring brief:")).replace(/\s*\n>?\s*/g, " ");
   assert.match(brief, /company portal/i, "the applying brief, which is what the browser agent reads, says so itself");
   assert.match(brief, /get_account/);

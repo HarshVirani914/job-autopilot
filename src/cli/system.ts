@@ -39,12 +39,12 @@ export interface System {
   user: string;
 }
 
-/** Keychain service names; scripts/autopilot.sh reads the same ones. */
+/** Keychain service names; scripts/otium.sh reads the same ones. */
 export const SERVICES = {
-  lisa: "job-autopilot.lisa",
-  imap: "job-autopilot.imap",
-  mailflare: "job-autopilot.mailflare",
-  vault: "job-autopilot.vault",
+  lisa: "otium.lisa",
+  imap: "otium.imap",
+  mailflare: "otium.mailflare",
+  vault: "otium.vault",
 } as const;
 
 function quote(s: string): string {

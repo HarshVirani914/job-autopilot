@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Job Autopilot launcher for the Mac. Everything runs as plain processes on the Mac, no
+# Otium launcher for the Mac. Everything runs as plain processes on the Mac, no
 # Docker, all listening on 127.0.0.1 only:
 #
 #   pipeline  node src/pipeline/main.ts: the pipeline MCP server (:8930/mcp, bearer token),
@@ -8,45 +8,45 @@
 #   browser   Playwright MCP (:8931) driving the Mac's Google Chrome with a profile of its
 #             own (runs/browser-profile): a normal Chrome window you can watch and take over.
 #   review    node src/review/main.ts: the review UI (:6090), the needs-you queue and Stop.
-#   Hermes    the Mac's own Hermes Agent. `up` writes its job-autopilot profile into
-#             ~/.hermes/profiles/job-autopilot (and nothing else there); Hermes reaches the
+#   Hermes    the Mac's own Hermes Agent. `up` writes its otium profile into
+#             ~/.hermes/profiles/otium (and nothing else there); Hermes reaches the
 #             pipeline with the token and Playwright only through the browser proxy.
 #
 # Usage:
-#   scripts/autopilot.sh up [--until HH:MM] [--no-fetch]
+#   scripts/otium.sh up [--until HH:MM] [--no-fetch]
 #       Fetch the newest collected set (starting a Collect run first when the newest is 3
 #       or more hours old) and read the sources it skipped or could not read here; when it
 #       is missing or more than 12 hours old, read every public board here instead.
 #       --no-fetch skips both. Then start the pipeline, the browser and the review UI,
 #       write the Hermes profile, and keep the Mac awake until 07:00 (or --until) and,
 #       whatever the hour, for as long as a run runs.
-#   scripts/autopilot.sh run live|dry
+#   scripts/otium.sh run live|dry
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
-#       to runs/services/hermes.log. Or start it from Hermes.app in the job-autopilot profile.
-#   scripts/autopilot.sh nightly live|dry
+#       to runs/services/hermes.log. Or start it from Hermes.app in the otium profile.
+#   scripts/otium.sh nightly live|dry
 #       `up` when the stack is not running, then `run`: what the daily schedule starts.
-#   scripts/autopilot.sh schedule HH:MM live|dry | off | status
-#       Start a night by itself every day at HH:MM (a launchd job, dev.job-autopilot.nightly,
+#   scripts/otium.sh schedule HH:MM live|dry | off | status
+#       Start a night by itself every day at HH:MM (a launchd job, dev.otium.nightly,
 #       running `nightly`). The Mac must be awake then; a run missed while it slept starts
 #       when it wakes. off removes the job; status prints it.
-#   scripts/autopilot.sh stop      Stop the run now, as the review UI's Stop button does:
+#   scripts/otium.sh stop      Stop the run now, as the review UI's Stop button does:
 #       every agent tool and browser call is refused until the run is resumed.
-#   scripts/autopilot.sh vault     Print the vault's accounts (site, email, password),
+#   scripts/otium.sh vault     Print the vault's accounts (site, email, password),
 #       decrypted with the Keychain key; the review UI never shows passwords.
-#   scripts/autopilot.sh vault set-default [--email E] | set SITE [--email E] | list
+#   scripts/otium.sh vault set-default [--email E] | set SITE [--email E] | list
 #       Your fixed password for every new portal account, or one site's own password (an
 #       account you made by hand), typed without echo; list names sites, never passwords.
-#   scripts/autopilot.sh down      Stop every process (state is kept) and let the Mac sleep.
-#   scripts/autopilot.sh status    Which processes run, and whether the Mac is kept awake.
-#   scripts/autopilot.sh on-demand install|uninstall|status
+#   scripts/otium.sh down      Stop every process (state is kept) and let the Mac sleep.
+#   scripts/otium.sh status    Which processes run, and whether the Mac is kept awake.
+#   scripts/otium.sh on-demand install|uninstall|status
 #       On-demand start (#105): launchd holds the ports (8930, 8932, 4100, 6090) and the
-#       first connection to one, a Hermes.app chat in the job-autopilot profile or the
+#       first connection to one, a Hermes.app chat in the otium profile or the
 #       review UI, starts the stack (`up --on-demand`); it stops itself after
 #       AUTOPILOT_IDLE_DOWN_MINUTES (default 60) with no request, no run running and no
 #       Hermes. Nothing of ours runs while it is down. The services then listen 10000
 #       ports higher, behind launchd. `down` stops them until the next connection;
 #       uninstall removes the launchd jobs.
-#   scripts/autopilot.sh acceptance [--live] [--yes] [--agent hermes|claude|codex|antigravity|opencode] [--model M] [--effort E]
+#   scripts/otium.sh acceptance [--live] [--yes] [--agent hermes|claude|codex|antigravity|opencode] [--model M] [--effort E]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
 #       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
@@ -57,16 +57,18 @@
 #       with the dashboard's own launch code (src/acceptance/launch.ts); Antigravity and OpenCode
 #       are started by you in the agent itself (the launcher waits and then checks). --model and
 #       --effort apply to Claude Code and Codex; the same choice runs the morning's apply-only run.
-#   scripts/autopilot.sh acceptance verify <result.json>
+#   scripts/otium.sh acceptance verify <result.json>
 #       Maintainers: adds a passed full live run's result (runs/acceptance-results/) to verified.json.
-#   scripts/autopilot.sh acceptance-check [--stage morning]
+#   scripts/otium.sh acceptance-check [--stage morning]
 #       Prints pass or fail per acceptance criterion from the mock site's records and the
 #       acceptance state; exits 1 when one fails.
-#   scripts/autopilot.sh acceptance-morning
+#   scripts/otium.sh acceptance-morning
 #       The user's morning through the review UI's API: reads the review, solves the fake
 #       CAPTCHA, answers the one unknown question, hands both jobs back, and waits until the
 #       same agent (started by the review UI) has finished them.
-#   scripts/autopilot.sh acceptance-down   Stop the acceptance processes.
+#   scripts/otium.sh migrate           Carry Keychain secrets, launchd jobs and the Hermes profile over from
+#                                      the earlier name (job-autopilot).
+#   scripts/otium.sh acceptance-down   Stop the acceptance processes.
 #
 # Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
 # AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
@@ -122,15 +124,15 @@ mail_provider() {
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,69p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,71p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
 SECRETS=(
-  "job-autopilot.lisa:AUTOPILOT_LISA_KEY"
-  "job-autopilot.mailflare:MAILFLARE_MCP_KEY"
-  "job-autopilot.imap:AUTOPILOT_IMAP_PASSWORD"
-  "job-autopilot.vault:AUTOPILOT_VAULT_KEY"
+  "otium.lisa:AUTOPILOT_LISA_KEY"
+  "otium.mailflare:MAILFLARE_MCP_KEY"
+  "otium.imap:AUTOPILOT_IMAP_PASSWORD"
+  "otium.vault:AUTOPILOT_VAULT_KEY"
 )
 
 # Arguments: Keychain services not to read (the acceptance run has no use for the mailbox's).
@@ -139,9 +141,9 @@ read_secrets() {
   local entry service var value missing=() skip=" $* " provider
   provider="$(mail_provider)" || exit 1
   case "$provider" in
-    imap) skip+="job-autopilot.mailflare " ;;
-    mailflare) skip+="job-autopilot.imap " ;;
-    none) skip+="job-autopilot.mailflare job-autopilot.imap " ;;
+    imap) skip+="otium.mailflare " ;;
+    mailflare) skip+="otium.imap " ;;
+    none) skip+="otium.mailflare otium.imap " ;;
   esac
   for entry in "${SECRETS[@]}"; do
     service="${entry%%:*}"; var="${entry#*:}"
@@ -224,7 +226,7 @@ svc_pid() {
 start_svc() {
   local name="$1" dir="$2"; shift 2
   mkdir -p "$services" "$dir"
-  if svc_pid "$name" >/dev/null; then die "$name is already running (scripts/autopilot.sh down first)"; fi
+  if svc_pid "$name" >/dev/null; then die "$name is already running (scripts/otium.sh down first)"; fi
   (cd "$dir" && exec nohup "$@" >>"$services/$name.log" 2>&1 </dev/null) &
   echo "$!" >"$services/$name.pid"
 }
@@ -257,11 +259,11 @@ wait_up() {
 # The ports and folders of a stack: the real one, or the acceptance one (`set_stack acceptance`).
 set_stack() {
   if [ "${1:-}" = acceptance ]; then
-    prefix="acceptance-"; profile="job-autopilot-acceptance"
+    prefix="acceptance-"; profile="otium-acceptance"
     state="$runs/acceptance"; stack_data="$state/data"
     p_pipeline=8940; p_browser=8941; p_proxy=8942; p_lisa=4110; p_review=6091
   else
-    prefix=""; profile="job-autopilot"
+    prefix=""; profile="otium"
     state="$runs"; stack_data="$data"
     p_pipeline=8930; p_browser=8931; p_proxy=8932; p_lisa=4100; p_review=6090
   fi
@@ -285,7 +287,7 @@ ACCEPTANCE_TOKEN="acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac
 # launchd job name and the port it holds.
 ON_DEMAND_JOBS=("pipeline:8930" "browser-proxy:8932" "lisa:4100" "review:6090")
 
-on_demand_installed() { [ -f "$launch_agents/dev.job-autopilot.pipeline.plist" ]; }
+on_demand_installed() { [ -f "$launch_agents/dev.otium.pipeline.plist" ]; }
 
 # The PATH launchd gives the relay: the folders of the tools the stack runs, then the system's.
 on_demand_path() {
@@ -330,7 +332,7 @@ cmd_on_demand() {
       check_data
       set_stack
       for name in pipeline browser review; do
-        if svc_pid "$name" >/dev/null; then die "the stack is running: scripts/autopilot.sh down first"; fi
+        if svc_pid "$name" >/dev/null; then die "the stack is running: scripts/otium.sh down first"; fi
       done
       mkdir -p "$services" "$launch_agents"
       if [ ! -s "$token_file" ]; then
@@ -338,7 +340,7 @@ cmd_on_demand() {
       fi
       chmod 600 "$token_file"
       for entry in "${ON_DEMAND_JOBS[@]}"; do
-        name="${entry%%:*}"; front="${entry#*:}"; label="dev.job-autopilot.$name"
+        name="${entry%%:*}"; front="${entry#*:}"; label="dev.otium.$name"
         "$launchctl_cmd" bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
         on_demand_plist "$label" "$front" "$((front + 10000))" >"$launch_agents/$label.plist"
         "$launchctl_cmd" bootstrap "gui/$(id -u)" "$launch_agents/$label.plist" || die "launchctl could not load $label"
@@ -347,24 +349,24 @@ cmd_on_demand() {
       AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file")"
       install_profile
       unset AUTOPILOT_PIPELINE_TOKEN
-      echo "On-demand start installed. Open a chat in Hermes.app (profile job-autopilot), or the"
+      echo "On-demand start installed. Open a chat in Hermes.app (profile otium), or the"
       echo "review UI at http://127.0.0.1:$f_review/, and the stack starts by itself (a few seconds);"
       echo "it stops itself after ${AUTOPILOT_IDLE_DOWN_MINUTES:-60} idle minutes."
       ;;
     uninstall)
       set_stack
       for entry in "${ON_DEMAND_JOBS[@]}"; do
-        label="dev.job-autopilot.${entry%%:*}"
+        label="dev.otium.${entry%%:*}"
         "$launchctl_cmd" bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
         rm -f "${launch_agents:?}/${label:?}.plist"
       done
       stop_stack
       let_sleep
       rm -f "${token_file:?}"
-      echo "On-demand start removed; start the stack with scripts/autopilot.sh up again."
+      echo "On-demand start removed; start the stack with scripts/otium.sh up again."
       ;;
     status)
-      if on_demand_installed; then echo "On-demand start installed (launchd jobs dev.job-autopilot.*)."
+      if on_demand_installed; then echo "On-demand start installed (launchd jobs dev.otium.*)."
       else echo "On-demand start not installed."; fi
       ;;
     *) usage ;;
@@ -438,7 +440,7 @@ start_pipeline() {
     if [ -n "$front_ports" ]; then
       export AUTOPILOT_ACTIVITY_FILE="$services/activity" \
         AUTOPILOT_IDLE_DOWN_MINUTES="${AUTOPILOT_IDLE_DOWN_MINUTES:-60}" \
-        AUTOPILOT_IDLE_DOWN_COMMAND="'$root/scripts/autopilot.sh' down >>'$services/on-demand.log' 2>&1" \
+        AUTOPILOT_IDLE_DOWN_COMMAND="'$root/scripts/otium.sh' down >>'$services/on-demand.log' 2>&1" \
         AUTOPILOT_HERMES_PID_FILES="$services/hermes.pid"
     fi
     [ $# -gt 0 ] && export "$@"
@@ -596,16 +598,16 @@ cmd_up() {
     if svc_pid "$name" >/dev/null; then running=$((running + 1)); fi
   done
   if [ "$on_demand" = 1 ]; then
-    on_demand_installed || die "--on-demand is for the launchd relay: scripts/autopilot.sh on-demand install"
+    on_demand_installed || die "--on-demand is for the launchd relay: scripts/otium.sh on-demand install"
     [ "$running" = 3 ] && return 0
     # Part of the stack died: start it whole.
     if [ "$running" -gt 0 ]; then stop_stack; fi
     echo "$(date '+%Y-%m-%d %H:%M:%S') on-demand start"
   elif [ "$running" -gt 0 ]; then
-    die "the stack is already running (scripts/autopilot.sh down first)"
+    die "the stack is already running (scripts/otium.sh down first)"
   fi
   read_secrets
-  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in $token_file: scripts/autopilot.sh on-demand install again"
+  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in $token_file: scripts/otium.sh on-demand install again"
 
   if [ "$fetch" = 1 ]; then refresh_collection; fi
 
@@ -623,7 +625,7 @@ cmd_up() {
   keep_awake "$until"
   cat <<EOF
 Running (logs in runs/services).
-  Start the run: scripts/autopilot.sh run live   (or in Hermes.app, profile job-autopilot)
+  Start the run: scripts/otium.sh run live   (or in Hermes.app, profile otium)
   Review (needs-you queue, Stop): http://127.0.0.1:$f_review/
   Browser: the Chrome window Playwright opened on this Mac.
 EOF
@@ -638,7 +640,7 @@ cmd_nightly() {
   cmd_run "$mode"
 }
 
-schedule_label="dev.job-autopilot.nightly"
+schedule_label="dev.otium.nightly"
 
 schedule_plist() {
   local hour="$1" minute="$2" mode="$3"
@@ -649,7 +651,7 @@ schedule_plist() {
 <dict>
   <key>Label</key><string>$schedule_label</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/bash</string><string>$root/scripts/autopilot.sh</string><string>nightly</string><string>$mode</string></array>
+  <array><string>/bin/bash</string><string>$root/scripts/otium.sh</string><string>nightly</string><string>$mode</string></array>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>$(on_demand_path)</string><key>HOME</key><string>$HOME</string></dict>
   <key>StartCalendarInterval</key>
@@ -702,8 +704,8 @@ cmd_run() {
     *) usage ;;
   esac
   set_stack
-  svc_pid pipeline >/dev/null || die "the pipeline is not running: scripts/autopilot.sh up first"
-  start_svc hermes "$root" hermes -p job-autopilot chat -Q -s job-autopilot-run -q "$message"
+  svc_pid pipeline >/dev/null || die "the pipeline is not running: scripts/otium.sh up first"
+  start_svc hermes "$root" hermes -p otium chat -Q -s otium-run -q "$message"
   echo "Started a $mode run through Hermes; follow it in runs/services/hermes.log or the review UI."
 }
 
@@ -721,7 +723,7 @@ cmd_vault() {
   command -v age >/dev/null 2>&1 || die "age is not installed (brew install age)."
   [ -f "$runs/vault.age" ] || die "no vault at $runs/vault.age yet"
   local key
-  key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
+  key="$(security find-generic-password -a "$USER" -s otium.vault -w 2>/dev/null)" ||
     die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
   age -d -i <(printf '%s\n' "$key") "$runs/vault.age"
 }
@@ -730,7 +732,7 @@ cmd_vault() {
 # the key in its environment, never in argv.
 cmd_vault_edit() {
   local key pw pw2
-  key="$(security find-generic-password -a "$USER" -s job-autopilot.vault -w 2>/dev/null)" ||
+  key="$(security find-generic-password -a "$USER" -s otium.vault -w 2>/dev/null)" ||
     die "no vault key in the Keychain (scripts/keychain-setup.sh vault)."
   if [ "$1" != list ]; then
     [ "$1" = set ] && { [ -n "${2:-}" ] || die "vault set needs the site, for example: vault set career55.sapsf.eu"; }
@@ -867,7 +869,7 @@ cmd_acceptance() {
   local started
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   set_stack acceptance
-  read_secrets job-autopilot.mailflare job-autopilot.imap
+  read_secrets otium.mailflare otium.imap
   # A fresh acceptance stack every time: its own processes, state and Chrome profile.
   stop_stack >/dev/null
   acceptance_scratch "$state"
@@ -925,7 +927,7 @@ EOF
   log="$state/$agent-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through ${agent}; its answer goes to $log."
   if [ "$agent" = hermes ]; then
-    (cd "$root" && hermes -p "$profile" chat -Q -s job-autopilot-run -q "$message") 2>&1 | tee "$log" || true
+    (cd "$root" && hermes -p "$profile" chat -Q -s otium-run -q "$message") 2>&1 | tee "$log" || true
   else
     local rc_launch=0
     (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
@@ -1019,7 +1021,36 @@ cmd_acceptance_down() {
   echo "Acceptance processes stopped; the real ones are untouched."
 }
 
+# Moves what the project's earlier name (job-autopilot) left on this Mac to the Otium names:
+# Keychain secrets are copied (the old ones stay until you delete them), the launchd jobs and
+# the Hermes profile are moved. Safe to run again; it does nothing on a fresh install.
+cmd_migrate() {
+  local old new service secret moved=0
+  for service in lisa mailflare imap vault; do
+    old="job-autopilot.$service"; new="otium.$service"
+    security find-generic-password -a "$USER" -s "$new" >/dev/null 2>&1 && continue
+    secret="$(security find-generic-password -a "$USER" -s "$old" -w 2>/dev/null)" || continue
+    security add-generic-password -a "$USER" -s "$new" -w "$secret" -U && { echo "Keychain: copied $old to $new"; moved=1; }
+  done
+  unset secret
+  local plist
+  for plist in "$launch_agents"/dev.job-autopilot.*.plist; do
+    [ -e "$plist" ] || continue
+    "$launchctl_cmd" bootout "gui/$(id -u)" "$plist" >/dev/null 2>&1 || true
+    rm -f "$plist"; echo "launchd: removed $(basename "$plist")"; moved=1
+  done
+  if [ -d "$hermes_home/profiles/job-autopilot" ] && [ ! -e "$hermes_home/profiles/otium" ]; then
+    mv "$hermes_home/profiles/job-autopilot" "$hermes_home/profiles/otium"; echo "Hermes: profile moved to profiles/otium"; moved=1
+  fi
+  if [ "$moved" = 1 ]; then
+    echo "Done. Run 'scripts/otium.sh up' (and the on-demand install or schedule again, if you used them) to start under the new names."
+  else
+    echo "Nothing to migrate."
+  fi
+}
+
 case "${1:-}" in
+  migrate) cmd_migrate ;;
   up) shift; cmd_up "$@" ;;
   run) shift; cmd_run "$@" ;;
   nightly) shift; cmd_nightly "$@" ;;

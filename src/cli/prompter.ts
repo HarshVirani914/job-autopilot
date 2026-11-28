@@ -1,4 +1,4 @@
-// The questions `job-autopilot init` asks, behind one small seam: the terminal adapter
+// The questions `otium init` asks, behind one small seam: the terminal adapter
 // uses Clack (MIT), the tests a scripted one. A cancelled prompt (Ctrl-C, Esc) throws
 // Cancelled, so the wizard stops where it is; every step already finished is saved.
 

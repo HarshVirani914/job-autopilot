@@ -1,8 +1,8 @@
 // The dashboard's control centre (v2 phase 4): what Tonight, History and Settings show, and
 // what they change. Run control moved out of the shell: start a dry or live run, the daily
-// schedule (a launchd job that scripts/autopilot.sh writes), and the settings that live in
+// schedule (a launchd job that scripts/otium.sh writes), and the settings that live in
 // search.yml and pipeline.yml. Mail and model settings are shown, never edited here: they
-// carry Keychain secrets, which `job-autopilot init mail` and `init model` handle.
+// carry Keychain secrets, which `otium init mail` and `init model` handle.
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -35,7 +35,7 @@ export interface ControlConfig {
   env: Record<string, string | undefined>;
   /** Where the schedule's launchd job lives (~/Library/LaunchAgents). */
   launchAgents: string;
-  /** Runs scripts/autopilot.sh with these arguments and waits; the seam tests replace. */
+  /** Runs scripts/otium.sh with these arguments and waits; the seam tests replace. */
   launcher: (args: string[]) => Promise<{ status: number; output: string }>;
 }
 
@@ -105,7 +105,7 @@ export interface TonightView {
   preparing: boolean;
   /** The agent Start runs in (Settings changes it). */
   agent: ChosenAgent;
-  /** The job boards the night reads and what the login preflight last found (job-autopilot login). */
+  /** The job boards the night reads and what the login preflight last found (otium login). */
   boards: BoardSessionLine[];
 }
 
@@ -246,7 +246,7 @@ function startable(store: RunStore, apply: ApplyNowConfig | null, now: Date): { 
   return { ok: true, reason: null };
 }
 
-/** Starts a dry or live night through Hermes, as `scripts/autopilot.sh run` does. */
+/** Starts a dry or live night through Hermes, as `scripts/otium.sh run` does. */
 export function startRun(store: RunStore, apply: ApplyNowConfig | null, mode: unknown, now: Date): { mode: RunMode; pid: number } {
   if (mode !== "dry" && mode !== "live") throw new ReviewError(400, "mode is dry or live.");
   const can = startable(store, apply, now);
@@ -256,7 +256,7 @@ export function startRun(store: RunStore, apply: ApplyNowConfig | null, mode: un
 
 // --- The daily schedule ----------------------------------------------------------------
 
-const SCHEDULE_LABEL = "dev.job-autopilot.nightly";
+const SCHEDULE_LABEL = "dev.otium.nightly";
 
 export function readSchedule(launchAgents: string): Schedule | null {
   const file = join(launchAgents, `${SCHEDULE_LABEL}.plist`);

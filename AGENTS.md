@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Job Autopilot: an overnight pipeline that finds about 15 relevant jobs, tailors a CV and
+Otium: an overnight pipeline that finds about 15 relevant jobs, tailors a CV and
 cover letter for each from the user's own approved facts (`src/cv/`), and applies to them one by
 one, flagging any job that needs the user (CAPTCHA, login, unknown question) for the morning.
 Hermes Agent is the primary harness; everything runs as plain processes on the Mac, started
-by `scripts/autopilot.sh` (no Docker). Everything personal lives in the user data directory (`AUTOPILOT_DATA`,
+by `scripts/otium.sh` (no Docker). Everything personal lives in the user data directory (`AUTOPILOT_DATA`,
 default `./user`, gitignored; see `docs/adr/0001-standalone-user-data-dir.md`). Never
 commit personal data: tests and examples use the fictional user in `examples/user-data`.
 
@@ -12,7 +12,7 @@ commit personal data: tests and examples use the fictional user in `examples/use
 
 ### Issue tracker
 
-Issues and specs live as GitHub issues in HarshVirani914/job-autopilot (gh CLI). See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in HarshVirani914/otium (gh CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

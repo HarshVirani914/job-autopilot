@@ -1,20 +1,20 @@
 # Security Policy
 
-Job Autopilot runs an agent that fills in forms and creates accounts for you, so its security matters in two
+Otium runs an agent that fills in forms and creates accounts for you, so its security matters in two
 ways: protecting your data and accounts, and keeping the agent inside its limits. This document says what we
 treat as a security boundary, what we do not, and how to report a problem.
 
 ## Reporting a vulnerability
 
 Report privately through a
-[GitHub security advisory](https://github.com/HarshVirani914/job-autopilot/security/advisories/new). Please do
+[GitHub security advisory](https://github.com/HarshVirani914/otium/security/advisories/new). Please do
 not open a public issue for a vulnerability.
 
 A useful report has:
 
 - what is wrong and how bad you think it is;
 - the affected file and function, or the tool or route;
-- your environment (`job-autopilot doctor --offline` output with anything personal removed, the commit, macOS and Node versions);
+- your environment (`otium doctor --offline` output with anything personal removed, the commit, macOS and Node versions);
 - steps to reproduce against `main`;
 - which boundary below it crosses.
 
@@ -26,7 +26,7 @@ Only the latest commit on `main` is supported. The project is pre-1.0.
 
 ## Trust model
 
-Job Autopilot is a **single-user, local** tool. The person running it is trusted; the **agent**, the **web
+Otium is a **single-user, local** tool. The person running it is trusted; the **agent**, the **web
 pages it visits** and the **model's output** are not.
 
 ### The boundaries we treat as load-bearing

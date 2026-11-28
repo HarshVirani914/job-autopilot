@@ -1,4 +1,4 @@
-// The user's passwords for the vault, from the terminal (scripts/autopilot.sh vault ...):
+// The user's passwords for the vault, from the terminal (scripts/otium.sh vault ...):
 //
 //   set-default [--email E]    the fixed password every site without an account yet signs
 //                              up with (E defaults to pipeline.yml accounts.address)

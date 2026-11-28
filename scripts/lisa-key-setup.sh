@@ -6,10 +6,10 @@
 # The key is typed at a hidden prompt (macOS asks twice to confirm).
 set -euo pipefail
 
-SERVICE="job-autopilot.lisa"
+SERVICE="otium.lisa"
 
 echo "Paste the NEW LISA API key at the hidden prompt below (it will ask twice)."
-security add-generic-password -U -a "$USER" -s "$SERVICE" -l "job-autopilot LISA API key" -w
+security add-generic-password -U -a "$USER" -s "$SERVICE" -l "otium LISA API key" -w
 
 if security find-generic-password -s "$SERVICE" -w >/dev/null 2>&1; then
   echo "Stored in the login Keychain as service '$SERVICE'. Readback OK."

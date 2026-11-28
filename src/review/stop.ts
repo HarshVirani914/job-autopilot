@@ -1,5 +1,5 @@
 // `autopilot stop` (issue #24): stops the open run from the command line, the same way
-// the review UI's Stop button does; scripts/autopilot.sh stop runs it. Every run tool then refuses until resume_run, and the browser proxy refuses
+// the review UI's Stop button does; scripts/otium.sh stop runs it. Every run tool then refuses until resume_run, and the browser proxy refuses
 // the agent's browser calls. AUTOPILOT_STATE_DB sets the state database (default
 // runs/state.db). Exits 1 when no run is open.
 

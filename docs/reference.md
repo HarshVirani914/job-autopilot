@@ -1,6 +1,6 @@
 # Reference
 
-The detailed reference for every part of Job Autopilot: the pipeline's tools, each phase of a
+The detailed reference for every part of Otium: the pipeline's tools, each phase of a
 night, and how it runs on the Mac. For a first read start with the [README](../README.md) and the
 [documentation index](index.md); this page is what to look up afterwards.
 
@@ -9,20 +9,20 @@ night, and how it runs on the Mac. For a first read start with the [README](../R
 You need a Mac with [Node 26](https://nodejs.org) (`brew install node`) and git. Then:
 
 ```bash
-git clone https://github.com/HarshVirani914/job-autopilot.git
+git clone https://github.com/HarshVirani914/otium.git
 ```
 
 ```bash
-cd job-autopilot
+cd otium
 ```
 
 ```bash
-./job-autopilot init
+./otium init
 ```
 
 `init` asks its questions in the terminal and sets up everything a night needs. Run it
 again at any time: each step shows what is set and offers to keep it, and
-`./job-autopilot init <step>` runs one step.
+`./otium init <step>` runs one step.
 
 | Step | What it does |
 | --- | --- |
@@ -35,22 +35,22 @@ again at any time: each step shows what is set and offers to keep it, and
 | `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
 | `passwords` | Makes the vault key and stores your portal password in the vault |
 | `nights` | Sends a test notification (so macOS asks to allow them) and offers a daily run at a time you choose |
-| `finish` | Offers `npm link` (so `job-autopilot` works anywhere) and the automatic start, then checks everything |
+| `finish` | Offers `npm link` (so `otium` works anywhere) and the automatic start, then checks everything |
 
 Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
 never to a file; the settings go to `autopilot.env`, which git ignores. Then:
 
 ```bash
-job-autopilot login        # with the services stopped: sign in to the job boards once
-job-autopilot start        # start the services
-job-autopilot run dry      # a whole night that stops before every Submit
-job-autopilot open         # the dashboard: what needs you, drafts, results
-job-autopilot run live     # when the dry run looks right
-job-autopilot doctor       # check the setup again, each problem with its fix
+otium login        # with the services stopped: sign in to the job boards once
+otium start        # start the services
+otium run dry      # a whole night that stops before every Submit
+otium open         # the dashboard: what needs you, drafts, results
+otium run live     # when the dry run looks right
+otium doctor       # check the setup again, each problem with its fix
 ```
 
-`job-autopilot help` lists every command; `start`, `stop`, `run` and `status` hand over
-to [`scripts/autopilot.sh`](#running-on-the-mac). The manual setup, step by step, is in
+`otium help` lists every command; `start`, `stop`, `run` and `status` hand over
+to [`scripts/otium.sh`](#running-on-the-mac). The manual setup, step by step, is in
 [`docs/setup/prerequisites.md`](setup/prerequisites.md), and the CV commands work on
 their own without any agent:
 
@@ -522,7 +522,7 @@ a job's application back.
 ### Needs-you handoff and the review UI
 
 A flagged job waits in the review UI's needs-you queue (`npm run review`, or the
-`scripts/autopilot.sh up`, on `http://127.0.0.1:6090`) with its reason, the screenshot and the
+`scripts/otium.sh up`, on `http://127.0.0.1:6090`) with its reason, the screenshot and the
 page it stopped on. **Resolve** takes the job's browser tab over: when the tab is still
 open (the agent opens every job in a new tab and leaves a flagged one open) it is brought
 to the front in the Chrome window with a "your turn" banner; when it is gone the job is released with
@@ -547,7 +547,7 @@ characters) is given with Done on the job card and reaches the agent as `handoff
 The banner takes no note: a page script can write to the page, so text read from it never
 reaches the agent as the user's words; the worst a forged click does is hand the job back early.
 Resolve and Done also work for a job of a run that has finished (#102): the job is handed
-back and waits for the next live run, or for **Apply now**. **Stop** (or `scripts/autopilot.sh stop`,
+back and waits for the next live run, or for **Apply now**. **Stop** (or `scripts/otium.sh stop`,
 which runs `src/review/stop.ts`) stops the run: every run tool and
 every agent browser call is refused until `resume_run`.
 
@@ -563,8 +563,8 @@ notification opens the review UI on that job (`#job=<id>`).
 
 **Apply now** (#102), at the top of the review UI, applies the jobs the user approved or
 handed back without waiting for the night: with no run open it starts Hermes detached
-(`hermes -p job-autopilot chat -Q -s job-autopilot-run`, pid and log in
-`runs/services/hermes.*` like `scripts/autopilot.sh run`), which calls `start_run` with
+(`hermes -p otium chat -Q -s otium-run`, pid and log in
+`runs/services/hermes.*` like `scripts/otium.sh run`), which calls `start_run` with
 `apply_only` true. An apply-only run is live, starts in phase applying and has no
 discovery rounds; `next_application` hands out only those jobs. With the run stopped the
 button resumes it instead; while a run is running it takes the jobs at its next
@@ -619,7 +619,7 @@ The review UI's other views are the morning review (issue #25):
   answer. An answer is saved into `answers.yml` (as a new entry, or as another wording of
   an entry) and the next lookup uses it; the file is checked to load before it is written.
 - **Vault.** The review server has no vault key: the view shows
-  `scripts/autopilot.sh vault`, which decrypts the vault on the Mac with the Keychain key
+  `scripts/otium.sh vault`, which decrypts the vault on the Mac with the Keychain key
   and prints it in the terminal.
 - **Tracker history.** The tracker's rows (read only), the employer replies with interview
   invites called out, and the provisional decisions.
@@ -660,10 +660,10 @@ characters landed in it.
 age-encrypted YAML file with one entry per site: login email, password and created date.
 It is encrypted to the age identity in `AUTOPILOT_VAULT_KEY` (from the Keychain), so
 The user can read it with `age -d -i <key file> vault.age`. A site's first sign-up takes
-The user's fixed password when they set one (`scripts/autopilot.sh vault set-default`), else
+The user's fixed password when they set one (`scripts/otium.sh vault set-default`), else
 16 random characters with an upper- and lower-case letter, a digit and a symbol, unique
 per site; either way the site keeps it in its own entry, so a new fixed password applies
-to new sites only. `scripts/autopilot.sh vault set <site>` stores their own password for
+to new sites only. `scripts/otium.sh vault set <site>` stores their own password for
 one site (an account they made or reset by hand), and `vault list` names the sites without
 any password. The pipeline reads the vault on every call, so these take effect at once.
 One fixed password everywhere is the user's choice (2026-11-23): one leaked portal exposes
@@ -1071,11 +1071,11 @@ database, LISA controller and browser proxy, as each stdio subprocess did.
 
 ## Hermes adapter
 
-`scripts/autopilot.sh up` writes a Hermes profile, `job-autopilot`, into the Mac's own
-Hermes home (`~/.hermes/profiles/job-autopilot`, from `src/hermes/main.ts`; nothing else
-there is touched). The user starts the night with `scripts/autopilot.sh run live` (or from a
-chat in Hermes.app in that profile), and the `job-autopilot-run` skill
-([`hermes/skills/`](../hermes/skills/job-autopilot-run/SKILL.md)) drives the run through the
+`scripts/otium.sh up` writes a Hermes profile, `otium`, into the Mac's own
+Hermes home (`~/.hermes/profiles/otium`, from `src/hermes/main.ts`; nothing else
+there is touched). The user starts the night with `scripts/otium.sh run live` (or from a
+chat in Hermes.app in that profile), and the `otium-run` skill
+([`hermes/skills/`](../hermes/skills/otium-run/SKILL.md)) drives the run through the
 pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
 time. From a chat it starts a dry run unless the user asks for a live one.
 
@@ -1148,12 +1148,12 @@ Everything runs as plain processes on the Mac, started by the launcher, all on
 127.0.0.1 only; there is no Docker:
 
 ```bash
-scripts/autopilot.sh up        # collected set, start the processes, keep the Mac awake until 07:00 and until the run completes
-scripts/autopilot.sh run live  # start tonight's run through Hermes (or `run dry`)
-scripts/autopilot.sh status    # which processes run
-scripts/autopilot.sh stop      # stop the run now (as the review UI's Stop button)
-scripts/autopilot.sh down      # stop every process; state in runs/ is kept
-scripts/autopilot.sh on-demand install   # or: let the first Hermes chat start everything (below)
+scripts/otium.sh up        # collected set, start the processes, keep the Mac awake until 07:00 and until the run completes
+scripts/otium.sh run live  # start tonight's run through Hermes (or `run dry`)
+scripts/otium.sh status    # which processes run
+scripts/otium.sh stop      # stop the run now (as the review UI's Stop button)
+scripts/otium.sh down      # stop every process; state in runs/ is kept
+scripts/otium.sh on-demand install   # or: let the first Hermes chat start everything (below)
 ```
 
 | Process | Runs | Secrets |
@@ -1161,7 +1161,7 @@ scripts/autopilot.sh on-demand install   # or: let the first Hermes chat start e
 | `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the CV commands (`src/cv`) | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
 | `browser` | Playwright MCP 0.0.86 on 8931 (selectors match visible elements only, `scripts/playwright-mcp.json`), driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
 | `review` | the review UI on 6090 with the morning review | none |
-| Hermes | the Mac's own Hermes Agent in the `job-autopilot` profile | the pipeline token, in the profile's `.env` (0600) |
+| Hermes | the Mac's own Hermes Agent in the `otium` profile | the pipeline token, in the profile's `.env` (0600) |
 
 Pid files and logs are in `runs/services/`; the state database, run summaries, proof,
 logs, staged uploads and the vault are in `runs/`. The launcher reads the LISA,
@@ -1183,9 +1183,9 @@ power only, and does not stop the sleep that closing the lid causes.
 
 ### On-demand start (#105)
 
-With `scripts/autopilot.sh on-demand install` there is nothing to start by hand: launchd
+With `scripts/otium.sh on-demand install` there is nothing to start by hand: launchd
 holds the ports Hermes and the browser use (8930, 8932, 4100, 6090, on 127.0.0.1), and
-the first connection to one (a Hermes.app chat in the job-autopilot profile, the review UI,
+the first connection to one (a Hermes.app chat in the otium profile, the review UI,
 a notification's link) starts the stack (`up --on-demand`, no collection fetch) in a few
 seconds; launchd runs `scripts/on-demand-relay.sh` once per connection, which starts the
 stack when it is down, one start at a time, and relays the bytes with `nc` to the
@@ -1201,8 +1201,8 @@ UI polls only while its tab is in view, so a tab left open does not keep it up.
   (`AUTOPILOT_FRONT_PORTS`); every other Host is still refused.
 - Both repositories must be outside `~/Desktop`, `~/Documents` and `~/Downloads`: macOS
   does not let a launchd job read those folders. They live in `~/Code`.
-- `scripts/autopilot.sh down` stops the stack until the next connection;
-  `scripts/autopilot.sh on-demand uninstall` removes the launchd jobs and the token, and
+- `scripts/otium.sh down` stops the stack until the next connection;
+  `scripts/otium.sh on-demand uninstall` removes the launchd jobs and the token, and
   `up` works as before.
 
 Before starting the processes, `up` fetches the newest collected set (dispatching a
@@ -1239,11 +1239,11 @@ A run started from the dashboard reads the newest collected set first.
 
 ## Acceptance run
 
-`scripts/autopilot.sh acceptance [--live]` runs Hermes against the mock application site
+`scripts/otium.sh acceptance [--live]` runs Hermes against the mock application site
 instead of real postings, on the same inputs every time: processes of their own on other
 ports (review on 6091), the mock site and a fake Mailflare, its own Chrome profile and
 state, discovery reading the mock site's APIs, a Hermes profile of its own
-(`job-autopilot-acceptance`), and a scratch copy of the fictional user in
+(`otium-acceptance`), and a scratch copy of the fictional user in
 `examples/user-data` under `runs/acceptance`. Your own data is never read and no notification
 is sent. A live run is a night, then the user's morning (solve, answer, hand back) with the
 same agent resuming. It prints pass or fail per criterion, writes a result record, and when

@@ -1,4 +1,9 @@
-<h1 align="center">Job Autopilot</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/otium/otium-horizontal-on-dark.svg">
+    <img alt="Otium" src="docs/brand/otium/otium-horizontal-on-light.svg" width="320">
+  </picture>
+</p>
 
 <p align="center">
   An overnight job-application pipeline that runs on your own Mac.<br>
@@ -32,7 +37,7 @@
 ## What it is
 
 Applying for jobs is repetitive, and an agent that does it for you must not invent anything
-about you. Job Autopilot is built around that rule:
+about you. Otium is built around that rule:
 
 - **It applies, it does not just track.** Every submission comes from facts you approved, with
   proof kept (the confirmation page, a screenshot, the mail).
@@ -117,9 +122,9 @@ run resumes where it stopped and never submits twice. See the [architecture over
 ## Quick start
 
 ```bash
-git clone https://github.com/HarshVirani914/job-autopilot.git
-cd job-autopilot
-./job-autopilot init
+git clone https://github.com/HarshVirani914/otium.git
+cd otium
+./otium init
 ```
 
 `init` is a guided setup: it installs what is missing, makes your data folder from
@@ -131,21 +136,21 @@ Secrets go to the macOS Keychain, never to a file.
 Then:
 
 ```bash
-job-autopilot login        # sign in to the job boards once, in the agent's Chrome
-job-autopilot start        # start the services
-job-autopilot run dry      # a whole night that stops before every Submit
-job-autopilot open         # the dashboard: what needs you, drafts, results
-job-autopilot run live     # when the dry run looks right
-job-autopilot doctor       # check the setup, each problem with its fix
+otium login        # sign in to the job boards once, in the agent's Chrome
+otium start        # start the services
+otium run dry      # a whole night that stops before every Submit
+otium open         # the dashboard: what needs you, drafts, results
+otium run live     # when the dry run looks right
+otium doctor       # check the setup, each problem with its fix
 ```
 
-Do the dry run first and read the drafts. `job-autopilot help` lists every command. The setup by
+Do the dry run first and read the drafts. `otium help` lists every command. The setup by
 hand is in [docs/setup/prerequisites.md](docs/setup/prerequisites.md).
 
 ## Use your own agent
 
 Hermes is the default, not a requirement. Choose the agent in the dashboard (Settings) or let `init`
-install Job Autopilot into the agents you already use.
+install Otium into the agents you already use.
 
 | Agent | How it runs a night | Notes |
 | --- | --- | --- |
@@ -184,7 +189,7 @@ automatically can breach a job board's terms of service; you are responsible for
 | [Reference](docs/reference.md) | Every tool and phase in detail: discovery, tailoring, gate, applying, review, pacing |
 | [Troubleshooting](docs/troubleshooting.md) and [FAQ](docs/faq.md) | Fixes for common problems, and common questions |
 | [Acceptance run](docs/acceptance.md) and [verified list](docs/verified.md) | How an agent and model are checked |
-| [Product spec](docs/spec/job-autopilot-v1.md) and [decision records](docs/adr) | Why it is built this way |
+| [Product spec](docs/spec/otium-v1.md) and [decision records](docs/adr) | Why it is built this way |
 
 ## Project layout
 
@@ -194,7 +199,7 @@ web/            the dashboard (React, shadcn/ui)
 runbooks/       one YAML runbook per application system
 hermes/skills/  the run and apply skills every agent reads
 examples/       a fictional user's data directory, to copy
-scripts/        the launcher (scripts/autopilot.sh)
+scripts/        the launcher (scripts/otium.sh)
 test/           node:test suites; the mock application site is in src/mock-site
 docs/           guides, reference, decisions
 ```
@@ -225,7 +230,7 @@ Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
   dependencies of `web/` only; the font is bundled, so the page loads nothing from
   elsewhere.
 
-- `job-autopilot init` asks its questions with [Clack](https://github.com/bombshell-dev/clack)
+- `otium init` asks its questions with [Clack](https://github.com/bombshell-dev/clack)
   (`@clack/prompts`, MIT License, Copyright (c) 2025-Present Bombshell contributors); used as a dependency, no code
   copied. Its flow (one prompter seam, keep-or-change on a second run, a doctor with a fix
   per problem) follows the onboarding wizard of [OpenClaw](https://github.com/openclaw/openclaw)

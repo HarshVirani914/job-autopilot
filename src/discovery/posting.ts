@@ -1,5 +1,5 @@
 // The single job shape every discovery adapter normalises into
-// (docs/spec/job-autopilot-v1.md, "Discovery adapters").
+// (docs/spec/otium-v1.md, "Discovery adapters").
 
 import { createHash } from "node:crypto";
 

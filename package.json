@@ -1,5 +1,5 @@
 {
-  "name": "job-autopilot",
+  "name": "otium",
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
@@ -37,6 +37,6 @@
     "typescript": "^7.0.2"
   },
   "bin": {
-    "job-autopilot": "job-autopilot"
+    "otium": "otium"
   }
 }

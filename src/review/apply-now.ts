@@ -10,7 +10,7 @@
 // agent will take it, the review UI starts Hermes for it, once per hand-back, so a
 // resolved job is always finished. Approved jobs go along with it.
 //
-// Hermes runs detached, as `scripts/autopilot.sh run` starts it: its pid in
+// Hermes runs detached, as `scripts/otium.sh run` starts it: its pid in
 // {servicesDir}/{name}.pid and its output appended to {servicesDir}/{name}.log, so the
 // launcher's status and down see it too.
 
@@ -24,7 +24,7 @@ import { AGENT_INFO, agentLaunch, type AgentConnection, type AgentKind } from ".
 export interface ApplyNowConfig {
   /** The hermes command (a name on PATH, or a path). */
   command: string;
-  /** The Hermes profile the run uses: job-autopilot, or job-autopilot-acceptance. */
+  /** The Hermes profile the run uses: otium, or otium-acceptance. */
   profile: string;
   /** Where the hermes pid file and log go: the launcher's runs/services. */
   servicesDir: string;
@@ -40,7 +40,7 @@ export interface ApplyNowConfig {
   /** Where an agent other than Hermes reaches the pipeline and the browser proxy; null when the stack did not say. */
   connection?: () => AgentConnection | null;
   /**
-   * The launcher script (scripts/autopilot.sh). When set, a run started from here first runs its
+   * The launcher script (scripts/otium.sh). When set, a run started from here first runs its
    * `refresh-collection` (the newest collected set, as `up` fetches it), so a run in the day
    * discovers from a fresh set too, not the one the stack started with. Not set for the acceptance stack.
    */
@@ -60,7 +60,7 @@ export interface ApplyNowState {
   reason: string | null;
   /** What the next live run would take over: approved queued jobs and jobs handed back after their run. */
   pending: { approved: number; handedBack: number };
-  /** Hermes started from here (or by `autopilot.sh run`) is still working. */
+  /** Hermes started from here (or by `otium.sh run`) is still working. */
   hermesRunning: boolean;
 }
 
@@ -121,7 +121,7 @@ export function agentName(cfg: ApplyNowConfig): string {
 
 /**
  * Starts the chosen agent detached with `message` (Hermes on its run skill, as
- * `scripts/autopilot.sh run` does, or Claude Code, Antigravity CLI or Codex headless); returns its
+ * `scripts/otium.sh run` does, or Claude Code, Antigravity CLI or Codex headless); returns its
  * pid. Its pid and output go where Hermes's go, so the launcher's status and down and the
  * on-demand stack's idle watch see any agent the same way.
  */

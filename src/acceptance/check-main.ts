@@ -1,5 +1,5 @@
 // The acceptance checker's command line (issue #73), run by
-// `scripts/autopilot.sh acceptance-check` against the acceptance processes' mock site and
+// `scripts/otium.sh acceptance-check` against the acceptance processes' mock site and
 // state:
 //   node src/acceptance/check-main.ts [--site URL] [--state PATH] [--pipeline PATH]
 // --site    the mock site (default MOCK_SITE_URL, else http://127.0.0.1:4319)

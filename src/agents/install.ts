@@ -1,4 +1,4 @@
-// Installs and removes Job Autopilot in an agent with the agent's own commands (issue #109,
+// Installs and removes Otium in an agent with the agent's own commands (issue #109,
 // section 2), so the user can see and undo what was added the same way. This module never
 // edits an agent's config file; where the agent's CLI cannot do a step (Codex's token
 // variable), the result carries the lines for the user to add. Commands run through a seam
@@ -92,7 +92,7 @@ export async function uninstallCodex(t: Pick<InstallTarget, "command" | "scope" 
     if (r.code !== 0 && !/not found|no such|unknown/i.test(r.stderr + r.stdout)) return fail(steps, `codex mcp remove failed: ${firstLine(r)}`);
   }
   const target = skillsTarget({ ...t, work: "" } as InstallTarget);
-  for (const name of ["job-autopilot-run", "apply"]) {
+  for (const name of ["otium-run", "apply"]) {
     const dir = join(target, name);
     if (existsSync(dir)) {
       rmSync(dir, { recursive: true, force: true });
@@ -161,7 +161,7 @@ export async function installOpenCode(t: InstallTarget): Promise<InstallResult> 
 export async function uninstallOpenCode(t: Pick<InstallTarget, "scope" | "project" | "home">): Promise<InstallResult> {
   const steps: string[] = [];
   const target = skillsTarget(t);
-  for (const name of ["job-autopilot-run", "apply"]) {
+  for (const name of ["otium-run", "apply"]) {
     const dir = join(target, name);
     if (existsSync(dir)) {
       rmSync(dir, { recursive: true, force: true });

@@ -66,7 +66,7 @@ Yes: turn the run window off and use **Keep going** ([guide](setup/keep-going.md
 
 ## How do I stop it?
 
-The **Stop the run** button in the dashboard, `job-autopilot run stop`, or `job-autopilot stop` for every service.
+The **Stop the run** button in the dashboard, `otium run stop`, or `otium stop` for every service.
 
 ## How do I add a company or a job board?
 

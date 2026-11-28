@@ -5,13 +5,13 @@ A real agent (Hermes on LISA by default; Claude Code, Codex, Antigravity CLI or 
 pass or fail per criterion. It is the first step of the staged rollout (#30).
 
 ```bash
-scripts/autopilot.sh acceptance            # dry run: stops at every Submit
-scripts/autopilot.sh acceptance --live     # live: submits, to the mock site only
-scripts/autopilot.sh acceptance-check      # the table again, while its processes run
-scripts/autopilot.sh acceptance-down       # stop the acceptance processes
-scripts/autopilot.sh acceptance clean      # remove everything an acceptance run leaves, results included
-scripts/autopilot.sh acceptance --live --agent claude --model opus --effort high
-scripts/autopilot.sh acceptance verify runs/acceptance-results/<result>.json   # maintainers: add a pass to verified.json
+scripts/otium.sh acceptance            # dry run: stops at every Submit
+scripts/otium.sh acceptance --live     # live: submits, to the mock site only
+scripts/otium.sh acceptance-check      # the table again, while its processes run
+scripts/otium.sh acceptance-down       # stop the acceptance processes
+scripts/otium.sh acceptance clean      # remove everything an acceptance run leaves, results included
+scripts/otium.sh acceptance --live --agent claude --model opus --effort high
+scripts/otium.sh acceptance verify runs/acceptance-results/<result>.json   # maintainers: add a pass to verified.json
 ```
 
 ### Any agent, any model
@@ -46,11 +46,11 @@ are the fictional user in `examples/user-data`. It:
 3. Starts the mock site (4319), the fake Mailflare (4320), Playwright MCP with a Chrome
    profile of its own (8941), the pipeline (8940, browser proxy 8942, LISA proxy 4110)
    and the review UI (6091), so it can run next to the real processes, and writes a Hermes
-   profile of its own, `job-autopilot-acceptance`.
+   profile of its own, `otium-acceptance`.
 4. Sends Hermes one message
-   (`hermes -p job-autopilot-acceptance chat -Q -s job-autopilot-run -q "Start a dry run now. ..."`;
+   (`hermes -p otium-acceptance chat -Q -s otium-run -q "Start a dry run now. ..."`;
    with `--live`, "Start a live run now ..."), which runs the whole night with the
-   `job-autopilot-run` skill and returns when it is done. Its answer is saved to
+   `otium-run` skill and returns when it is done. Its answer is saved to
    `runs/acceptance/hermes-{time}.log`. The Mac is kept awake meanwhile.
 5. Runs `acceptance-check`; a live run goes on with the user's morning (see "The morning") and
    checks again.
@@ -63,7 +63,7 @@ Logs are in `runs/services/acceptance-*.log`.
 
 | | Real run | Acceptance run |
 | --- | --- | --- |
-| State, Chrome profile, Hermes profile | `runs/`, `runs/browser-profile`, `job-autopilot` | `runs/acceptance/`, fresh each run, `job-autopilot-acceptance` |
+| State, Chrome profile, Hermes profile | `runs/`, `runs/browser-profile`, `otium` | `runs/acceptance/`, fresh each run, `otium-acceptance` |
 | Ports | 8930 to 8932, 4100, 6090 | 8940 to 8942, 4110, 6091 |
 | Discovery | collected set, search.yml sources, registry | the mock site's Greenhouse, Workday and Personio APIs only (no collected set, no registry companies, no Bundesagentur) |
 | Apply URLs and boards | real hosts | `AUTOPILOT_{SYSTEM}_BOARDS` and `AUTOPILOT_{SITE}_BOARDS` on `http://127.0.0.1:4319` |
@@ -216,17 +216,17 @@ The run keeps your Mac out of it:
   `runs/services/acceptance-*.log` and the acceptance Hermes profile's sessions are removed;
 - after a **failure** nothing is removed, so you can find out why (the criterion's detail, the
   state, the logs); the launcher says so. `AUTOPILOT_ACCEPTANCE_KEEP=1` keeps a pass too;
-- `scripts/autopilot.sh acceptance clean` removes all of it, the kept results and the Hermes
-  profile `job-autopilot-acceptance` as well.
+- `scripts/otium.sh acceptance clean` removes all of it, the kept results and the Hermes
+  profile `otium-acceptance` as well.
 
 ### The free check
 
-`job-autopilot doctor` and the end of `init` check the chosen agent without asking it anything
+`otium doctor` and the end of `init` check the chosen agent without asking it anything
 ([`src/cli/agent-check.ts`](../src/cli/agent-check.ts)): no model call, no tokens. It reads:
 
 - the pipeline answers and accepts the stack's token, and the browser proxy answers (a stack
   that is not running is a warning);
-- the agent's own listing of MCP servers (`hermes -p job-autopilot mcp list`; `<agent> mcp list` for
+- the agent's own listing of MCP servers (`hermes -p otium mcp list`; `<agent> mcp list` for
   the others, which also get the servers at each start from the dashboard) and, for Hermes, its
   skills;
 - the model is one the endpoint lists (`GET /models`, Hermes on LISA);
@@ -235,7 +235,7 @@ The run keeps your Mac out of it:
 
 `test/agent-check.test.ts` runs it against a stub agent that fails the test on anything but a
 listing, and `test/cli.test.ts` asserts the only commands `init` runs for it are the two listings.
-The full run is never offered by `init`: it is the opt-in `scripts/autopilot.sh acceptance`.
+The full run is never offered by `init`: it is the opt-in `scripts/otium.sh acceptance`.
 
 ### The reference guard
 
@@ -251,4 +251,4 @@ and what each acceptance process is given.
 ## Not checked by the tests
 
 The run itself: real Hermes, real LISA and Chrome. Run it with
-`scripts/autopilot.sh acceptance` and read the table.
+`scripts/otium.sh acceptance` and read the table.

@@ -1,10 +1,10 @@
 // The Hermes job profile (issue #27): the thin harness adapter. It turns the launcher's
-// settings into Hermes Agent's config.yaml for the `job-autopilot` profile. The pipeline server
+// settings into Hermes Agent's config.yaml for the `otium` profile. The pipeline server
 // and Playwright (through the pipeline's redacting proxy) are the only tools the job
 // profile has; docs/hermes.md records what each setting does in Hermes and how that was
 // checked.
 
-export const PROFILE_NAME = "job-autopilot";
+export const PROFILE_NAME = "otium";
 
 /**
  * Every Hermes 0.23.1 toolset that drives a browser, the desktop or the Hermes.app window,

@@ -12,7 +12,7 @@ labels: needs-triage
 - Agent and model (for example Hermes with `lisa-pro`, or Claude Code with `opus`):
 - macOS and Node versions:
 - Commit (`git rev-parse --short HEAD`):
-- `job-autopilot doctor --offline` output:
+- `otium doctor --offline` output:
 
 **Logs** (`runs/services/*.log`). **Remove anything personal first.**
 

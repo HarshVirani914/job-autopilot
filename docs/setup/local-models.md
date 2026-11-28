@@ -5,7 +5,7 @@ and no quota. The default path is Hermes plus our proxy pointed at the local ser
 
 ## Hermes with Ollama or llama.cpp (the supported path)
 
-`job-autopilot init model` asks for the endpoint's base URL:
+`otium init model` asks for the endpoint's base URL:
 
 - Ollama: `http://localhost:11434/v1`
 - llama.cpp: `http://localhost:8080/v1` (`llama-server`; tool calls need `--jinja`, which is
@@ -15,7 +15,7 @@ A server on this machine needs no key: init stores the placeholder `local` in th
 and goes on to list the server's models (`/v1/models`) and ping the one you pick.
 
 **Context.** A browser night sends whole pages, forms and the runbook, so the model needs a
-context of 64k tokens or more. Init and `job-autopilot doctor` read what the server runs the
+context of 64k tokens or more. Init and `otium doctor` read what the server runs the
 model with and warn when it is smaller:
 
 - Ollama: `num_ctx` is set per model in a Modelfile. Without it Ollama uses its small
@@ -26,7 +26,7 @@ model with and warn when it is smaller:
 **Reliability.** A long night needs tool calls that hold up over hundreds of steps. A local
 model is not on the verified list (`verified.json`) until the maintainers' acceptance run has
 passed with it; you can run the opt-in check on your own at no cost
-(`scripts/autopilot.sh acceptance --live`), and `doctor` says whether your model has passed.
+(`scripts/otium.sh acceptance --live`), and `doctor` says whether your model has passed.
 
 ## Other agents on a local model
 

@@ -1,6 +1,6 @@
 # Generic tooling lives here, personal data lives in a user data directory
 
-job-autopilot used to drive the tailoring, rendering and tracker scripts of the owner's
+otium used to drive the tailoring, rendering and tracker scripts of the owner's
 private `Resumes` repository as a black box and read their profile, library and tracker
 from it, so nobody else could run it. We port that generic tooling into this repository
 as TypeScript (`src/cv/`) and keep every personal file in one user data directory,
@@ -16,7 +16,7 @@ review UI calls them on every click.
 
 ## Considered options
 
-- Data in `~/.job-autopilot`: rejected because macOS does not let launchd jobs read
+- Data in `~/.otium`: rejected because macOS does not let launchd jobs read
   most of the home folder without extra permissions, and a folder next to the code is
   easier to find.
 - Calling the CV commands in-process: rejected for now; a Playwright build can hang, and

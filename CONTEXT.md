@@ -1,4 +1,4 @@
-# Job Autopilot
+# Otium
 
 An overnight pipeline that finds relevant job postings, tailors a CV and cover letter for
 each from the user's approved text, applies to them one by one, and leaves what needs the

@@ -32,7 +32,7 @@ export class MailflareSource implements MailSource {
   }
 
   async find(query: MailQuery): Promise<Mail[]> {
-    const client = new Client({ name: "job-autopilot", version: "0.1.0" });
+    const client = new Client({ name: "otium", version: "0.1.0" });
     const transport = new StreamableHTTPClientTransport(new URL(this.#url), {
       requestInit: { headers: { authorization: `Bearer ${this.#key}` } },
     });

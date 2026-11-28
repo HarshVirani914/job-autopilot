@@ -1,6 +1,6 @@
 // Settings: what to search for and how much, when runs may work and how fast, with the mail
 // and model shown as they are set. Secrets never come here: the mailbox password and the model
-// key live in the Keychain and change with `job-autopilot init mail` and `init model`.
+// key live in the Keychain and change with `otium init mail` and `init model`.
 
 import { useEffect, useState, type ReactNode } from "react"
 import { SaveIcon } from "lucide-react"
@@ -201,7 +201,7 @@ function Connections() {
         <Well className="flex flex-col gap-3 text-sm">
           <Row label="Reads">{MAIL_LABELS[s.mail.provider] ?? s.mail.provider}</Row>
           <Row label="Account address">{s.mail.address ?? "none: no portal accounts are made"}</Row>
-          <ChangeWith command="job-autopilot init mail" />
+          <ChangeWith command="otium init mail" />
         </Well>
       </Frame>
       <Frame title="Model">
@@ -211,7 +211,7 @@ function Connections() {
           <Row label="Screenshots">{s.model.visionModels.join(", ") || "none"}</Row>
           {context.data?.warning ? <NoticeAlert notice={{ tone: "error", title: "The model's context is too small for a night", text: context.data.warning }} /> : null}
           <p className="text-muted-foreground">Hermes uses this model. Claude Code, Antigravity CLI and Codex use your own account with them.</p>
-          <ChangeWith command="job-autopilot init model" />
+          <ChangeWith command="otium init model" />
         </Well>
       </Frame>
       <AgentFrame agent={s.agent} onSaved={settings.refresh} />
@@ -273,7 +273,7 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
             </ToggleGroup>
             <FieldDescription>
               {current?.note} {agent.choices.some((c) => !c.installed) ? `Not on this Mac: ${agent.choices.filter((c) => !c.installed).map((c) => c.label).join(", ")}.` : ""}
-              {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with scripts/autopilot.sh up." : ""}
+              {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with scripts/otium.sh up." : ""}
             </FieldDescription>
           </Field>
           {agent.options ? (
@@ -314,12 +314,12 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
           </Row>
           <p className="text-muted-foreground">For Claude Code, in a terminal:</p>
           <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">
-            {`claude mcp add --transport http job_autopilot ${pipe} --header "Authorization: Bearer ${token}"\nclaude mcp add --transport http browser ${browser}`}
+            {`claude mcp add --transport http otium ${pipe} --header "Authorization: Bearer ${token}"\nclaude mcp add --transport http browser ${browser}`}
           </pre>
           <p className="text-muted-foreground">
             {agent.tokenFile
               ? "The token in that file lasts while the on-demand stack is installed."
-              : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (scripts/autopilot.sh on-demand install) for a token that lasts."}
+              : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (scripts/otium.sh on-demand install) for a token that lasts."}
           </p>
         </div>
       </Well>

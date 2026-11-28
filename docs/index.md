@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [README](../README.md) for what Job Autopilot is and a five-minute start.
+Start with the [README](../README.md) for what Otium is and a five-minute start.
 Everything else is here, grouped by what you are trying to do.
 
 ## Using it
@@ -27,7 +27,7 @@ Everything else is here, grouped by what you are trying to do.
 | [Acceptance run](acceptance.md) | You want to check an agent and model, or understand the checker |
 | [Verified agents and models](verified.md) | You want to know what has passed the full run |
 | [Context budget](context-budget.md) | You tune how much an agent reads |
-| [Product spec](spec/job-autopilot-v1.md) | You want the original problem, user stories and decisions |
+| [Product spec](spec/otium-v1.md) | You want the original problem, user stories and decisions |
 | [Decision records](adr) | You want to know why a structural choice was made |
 | [Domain vocabulary](../CONTEXT.md) | You want the exact meaning of run, job, posting, story card, library and the rest |
 

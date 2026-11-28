@@ -1,5 +1,5 @@
 // Where the CLI finds things: the repository, autopilot.env merged under the environment
-// (the environment wins, as in scripts/autopilot.sh), and the user data paths.
+// (the environment wins, as in scripts/otium.sh), and the user data paths.
 
 import { join } from "node:path";
 

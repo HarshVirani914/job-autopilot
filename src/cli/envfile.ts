@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-const HEADER = `# Settings for scripts/autopilot.sh, written by \`job-autopilot init\` (examples/autopilot.env
+const HEADER = `# Settings for scripts/otium.sh, written by \`otium init\` (examples/autopilot.env
 # lists them all). One KEY=VALUE per line, no quotes; a leading ~/ is your home folder.
 # A variable set in the environment wins over this file. Secrets never go here: they
 # live in the Keychain.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Store the Job Autopilot secrets in the macOS login Keychain so they never appear
+# Store the Otium secrets in the macOS login Keychain so they never appear
 # in a command line, shell history, or a file on disk. The launcher reads them back
 # from here (spec: "Secrets and the vault").
 #
@@ -17,11 +17,11 @@
 set -euo pipefail
 
 ACCOUNT="$USER"
-SVC_LISA="job-autopilot.lisa"
-SVC_MAILFLARE="job-autopilot.mailflare"
-SVC_IMAP="job-autopilot.imap"
-SVC_VAULT="job-autopilot.vault"
-SVC_GUARD="job-autopilot.collection-guard"
+SVC_LISA="otium.lisa"
+SVC_MAILFLARE="otium.mailflare"
+SVC_IMAP="otium.imap"
+SVC_VAULT="otium.vault"
+SVC_GUARD="otium.collection-guard"
 
 exists() { security find-generic-password -a "$ACCOUNT" -s "$1" >/dev/null 2>&1; }
 
@@ -42,14 +42,14 @@ store_pasted() { # service, label, what
 
 case "${1:-}" in
   lisa)
-    store_pasted "$SVC_LISA" "job-autopilot LISA API key" "NEW LISA API key"
+    store_pasted "$SVC_LISA" "otium LISA API key" "NEW LISA API key"
     ;;
   imap)
     # Gmail and iCloud need an app password (2-Step Verification on); others take the account's.
-    store_pasted "$SVC_IMAP" "job-autopilot IMAP password (read-only use)" "IMAP password or app password"
+    store_pasted "$SVC_IMAP" "otium IMAP password (read-only use)" "IMAP password or app password"
     ;;
   mailflare)
-    store_pasted "$SVC_MAILFLARE" "job-autopilot Mailflare MCP key (read-only, one mailbox)" "Mailflare MCP key"
+    store_pasted "$SVC_MAILFLARE" "otium Mailflare MCP key (read-only, one mailbox)" "Mailflare MCP key"
     ;;
   vault)
     command -v age-keygen >/dev/null || { echo "age-keygen not found. Install it first: brew install age" >&2; exit 1; }
@@ -60,7 +60,7 @@ case "${1:-}" in
     fi
     IDENTITY="$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')"
     [ -n "$IDENTITY" ] || { echo "age-keygen produced no key." >&2; exit 1; }
-    printf 'add-generic-password -U -a "%s" -s "%s" -l "job-autopilot vault age identity" -w "%s"\n' \
+    printf 'add-generic-password -U -a "%s" -s "%s" -l "otium vault age identity" -w "%s"\n' \
       "$ACCOUNT" "$SVC_VAULT" "$IDENTITY" | security -i >/dev/null
     unset IDENTITY
     readback "$SVC_VAULT"
@@ -73,7 +73,7 @@ case "${1:-}" in
     profile="${PROFILE:-${AUTOPILOT_DATA:-user}/profile/personal_profile.yml}"
     if ! exists "$SVC_GUARD" || [ "${2:-}" = "--replace" ]; then
       KEY="$(openssl rand -hex 32)"
-      printf 'add-generic-password -U -a "%s" -s "%s" -l "job-autopilot collection guard key" -w "%s"\n' \
+      printf 'add-generic-password -U -a "%s" -s "%s" -l "otium collection guard key" -w "%s"\n' \
         "$ACCOUNT" "$SVC_GUARD" "$KEY" | security -i >/dev/null
       unset KEY
       readback "$SVC_GUARD"

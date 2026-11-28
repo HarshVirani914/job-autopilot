@@ -3,7 +3,7 @@
 // and optionally the user's fixed password (`default`). A site's first sign-up takes the
 // fixed password when there is one, else a generated one, and keeps it in its own entry,
 // so changing the fixed password later never locks an existing account out. The user sets
-// the fixed password, or one site's own, with `scripts/autopilot.sh vault set-default`
+// the fixed password, or one site's own, with `scripts/otium.sh vault set-default`
 // and `vault set <site>` (src/accounts/vault-cli.ts). It is encrypted to the recipient of the age identity in
 // AUTOPILOT_VAULT_KEY, so the user can open it with `age -d -i <key> vault.age`.
 //

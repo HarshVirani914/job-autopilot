@@ -1,4 +1,4 @@
-// The free check of `job-autopilot init` and `doctor` (issue #110, section 7): is the chosen
+// The free check of `otium init` and `doctor` (issue #110, section 7): is the chosen
 // agent wired to the stack, without asking it anything. It calls no model and uses no
 // tokens: it asks the pipeline and the browser proxy whether they answer, asks the agent's
 // own CLI to list its MCP servers and skills, looks the model up in the endpoint's list, and
@@ -18,14 +18,14 @@ import { SERVICES } from "./system.ts";
 const S = "Agent";
 const TIMEOUT_MS = 8_000;
 
-/** The pipeline and the browser proxy as the launcher starts them (scripts/autopilot.sh). */
+/** The pipeline and the browser proxy as the launcher starts them (scripts/otium.sh). */
 export const DEFAULT_PIPELINE = "http://127.0.0.1:8930/mcp";
 export const DEFAULT_BROWSER = "http://127.0.0.1:8932/mcp";
 
 /** Hermes's profile names its servers `pipeline` and `playwright` (src/hermes/profile.ts). */
 const HERMES_SERVERS = ["pipeline", "playwright"] as const;
-const HERMES_PROFILE = "job-autopilot";
-const HERMES_SKILL = "job-autopilot-run";
+const HERMES_PROFILE = "otium";
+const HERMES_SKILL = "otium-run";
 
 /** The agent the dashboard starts nights in (AUTOPILOT_AGENT), Hermes unless set. */
 export function chosenAgent(ctx: Context): { kind: AgentKind; command: string } {
@@ -74,19 +74,19 @@ async function pipelineAnswers(ctx: Context, url: string): Promise<Line> {
     const res = await ctx.system.fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "job-autopilot-doctor", version: "0" } } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "otium-doctor", version: "0" } } }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     await res.body?.cancel();
     if (res.status === 401 || res.status === 403) {
       return token
-        ? { label, status: "fail", detail: `${url} refused the token (HTTP ${res.status})`, fix: "scripts/autopilot.sh down, then up; an agent that kept its own copy of the token needs restarting too" }
+        ? { label, status: "fail", detail: `${url} refused the token (HTTP ${res.status})`, fix: "scripts/otium.sh down, then up; an agent that kept its own copy of the token needs restarting too" }
         : { label, status: "ok", detail: `${url} answers (it asks for the token, which is not readable here)` };
     }
-    if (!res.ok) return { label, status: "fail", detail: `${url} answered HTTP ${res.status}`, fix: "scripts/autopilot.sh up" };
+    if (!res.ok) return { label, status: "fail", detail: `${url} answered HTTP ${res.status}`, fix: "scripts/otium.sh up" };
     return { label, status: "ok", detail: token ? `${url} answers, token accepted` : `${url} answers` };
   } catch {
-    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "scripts/autopilot.sh up (the on-demand start wakes it on the first connection)" };
+    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "scripts/otium.sh up (the on-demand start wakes it on the first connection)" };
   }
 }
 
@@ -107,14 +107,14 @@ async function browserAnswers(ctx: Context, url: string): Promise<Line> {
     await res.body?.cancel();
     return { label, status: "ok", detail: `${url} answers` };
   } catch {
-    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "scripts/autopilot.sh up" };
+    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "scripts/otium.sh up" };
   }
 }
 
 async function hermesServers(ctx: Context, command: string): Promise<Line> {
   const label = "MCP servers";
   const r = await ctx.system.run(command, ["-p", HERMES_PROFILE, "mcp", "list"]);
-  if (r.code !== 0) return { label, status: "fail", detail: `${command} mcp list failed`, fix: "scripts/autopilot.sh up writes the job-autopilot profile" };
+  if (r.code !== 0) return { label, status: "fail", detail: `${command} mcp list failed`, fix: "scripts/otium.sh up writes the otium profile" };
   const missing: string[] = [];
   const off: string[] = [];
   for (const name of HERMES_SERVERS) {
@@ -122,9 +122,9 @@ async function hermesServers(ctx: Context, command: string): Promise<Line> {
     if (!row) missing.push(name);
     else if (!/enabled|connected/i.test(row)) off.push(name);
   }
-  if (missing.length > 0) return { label, status: "fail", detail: `Hermes's job-autopilot profile lacks ${missing.join(", ")}`, fix: "scripts/autopilot.sh up writes the profile" };
-  if (off.length > 0) return { label, status: "fail", detail: `${off.join(", ")} not enabled in Hermes's job-autopilot profile`, fix: `hermes -p ${HERMES_PROFILE} mcp configure` };
-  return { label, status: "ok", detail: `${HERMES_SERVERS.join(" and ")} enabled in the job-autopilot profile` };
+  if (missing.length > 0) return { label, status: "fail", detail: `Hermes's otium profile lacks ${missing.join(", ")}`, fix: "scripts/otium.sh up writes the profile" };
+  if (off.length > 0) return { label, status: "fail", detail: `${off.join(", ")} not enabled in Hermes's otium profile`, fix: `hermes -p ${HERMES_PROFILE} mcp configure` };
+  return { label, status: "ok", detail: `${HERMES_SERVERS.join(" and ")} enabled in the otium profile` };
 }
 
 /** Claude Code, Antigravity CLI and Codex are given the servers at each start from the dashboard; if the user also connected them by hand, they must be healthy. */
@@ -142,7 +142,7 @@ async function hermesSkill(ctx: Context, command: string): Promise<Line> {
   const label = "Skill";
   const r = await ctx.system.run(command, ["-p", HERMES_PROFILE, "skills", "list"]);
   const row = r.code === 0 ? r.stdout.split("\n").find((l) => l.includes(HERMES_SKILL)) : undefined;
-  if (row === undefined) return { label, status: "fail", detail: `${HERMES_SKILL} is not in Hermes's job-autopilot profile`, fix: "scripts/autopilot.sh up installs it" };
+  if (row === undefined) return { label, status: "fail", detail: `${HERMES_SKILL} is not in Hermes's otium profile`, fix: "scripts/otium.sh up installs it" };
   return /enabled/i.test(row) ? { label, status: "ok", detail: `${HERMES_SKILL} enabled` } : { label, status: "fail", detail: `${HERMES_SKILL} is installed but disabled`, fix: `hermes -p ${HERMES_PROFILE} skills config` };
 }
 
@@ -152,9 +152,9 @@ async function modelKnown(ctx: Context, kind: AgentKind): Promise<Line> {
   if (kind !== "hermes") return { label, status: "ok", detail: `${AGENT_INFO[kind].label} uses the model of your own account` };
   const models = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((m) => m.trim()).filter(Boolean);
   const api = ctx.env["AUTOPILOT_LISA_API"];
-  if (models.length === 0 || !api) return { label, status: "warn", detail: "no model is set", fix: "job-autopilot init" };
+  if (models.length === 0 || !api) return { label, status: "warn", detail: "no model is set", fix: "otium init" };
   const key = (await ctx.system.keychain.get(SERVICES.lisa)) ?? (isLocalEndpoint(api) ? "local" : null);
-  if (!key) return { label, status: "warn", detail: `${SERVICES.lisa} is not in the Keychain, so the model list cannot be read`, fix: "job-autopilot init" };
+  if (!key) return { label, status: "warn", detail: `${SERVICES.lisa} is not in the Keychain, so the model list cannot be read`, fix: "otium init" };
   const listed = await listModels(ctx.system.fetch, api, key);
   if (!listed.ok) return { label, status: "warn", detail: listed.error };
   const unknown = models.filter((m) => !listed.models.includes(m));
@@ -173,5 +173,5 @@ function verifiedNote(ctx: Context, kind: AgentKind): Line {
   const what = `${AGENT_INFO[kind].label}${model ? ` with ${model}` : ""}`;
   return entry
     ? { label, status: "ok", detail: `${what} passed the acceptance run on ${entry.date}${entry.agentVersion ? ` (${entry.agentVersion})` : ""}` }
-    : { label, status: "ok", detail: `${what} has not been through the acceptance run yet: it may work, nobody has proven it (job-autopilot acceptance)` };
+    : { label, status: "ok", detail: `${what} has not been through the acceptance run yet: it may work, nobody has proven it (otium acceptance)` };
 }

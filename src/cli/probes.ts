@@ -83,7 +83,7 @@ export async function mailflareKey(fetcher: typeof fetch, url: string, key: stri
     return { isError: Boolean(r.isError), body: r.content?.[0]?.text ?? "" };
   };
   try {
-    await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "job-autopilot-doctor", version: "0" } });
+    await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "otium-doctor", version: "0" } });
     out.push({ ok: true, message: "Mailflare key accepted" });
     const boxes = await call("list_mailboxes", {});
     if (boxes.isError) {

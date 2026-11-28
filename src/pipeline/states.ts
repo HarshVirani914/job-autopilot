@@ -1,5 +1,5 @@
 // The run state machine and the per-job states, as named in the spec
-// (docs/spec/job-autopilot-v1.md, "Pipeline MCP server").
+// (docs/spec/otium-v1.md, "Pipeline MCP server").
 
 export const PHASES = [
   "warm-up",

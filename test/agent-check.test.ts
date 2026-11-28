@@ -15,7 +15,7 @@ import { loadContext } from "../src/cli/context.ts";
 import type { System } from "../src/cli/system.ts";
 
 const HERMES_LIST = "  pipeline    http://127.0.0.1:8930/mcp   all   ✓ enabled\n  playwright  http://127.0.0.1:8932/mcp   -4 excluded  ✓ enabled\n";
-const HERMES_SKILLS = "│ job-autopilot-run │ external │ local │ enabled │\n";
+const HERMES_SKILLS = "│ otium-run │ external │ local │ enabled │\n";
 
 interface Rig {
   commands: string[];
@@ -43,7 +43,7 @@ function rig(o: {
   if (o.token !== null) writeFileSync(join(root, "runs/services/pipeline.token"), `${o.token ?? "t".repeat(64)}\n`);
   if (o.verified !== undefined) writeFileSync(join(root, "verified.json"), JSON.stringify(o.verified));
   const state: Rig = { commands: [], requests: [], root };
-  const lists = o.lists ?? { "hermes -p job-autopilot mcp list": { stdout: HERMES_LIST }, "hermes -p job-autopilot skills list": { stdout: HERMES_SKILLS } };
+  const lists = o.lists ?? { "hermes -p otium mcp list": { stdout: HERMES_LIST }, "hermes -p otium skills list": { stdout: HERMES_SKILLS } };
   const system: System = {
     which: (c) => ((o.missing ?? []).includes(c) ? null : `/usr/local/bin/${c}`),
     run: async (c, args) => {
@@ -96,7 +96,7 @@ describe("the free check of the agent", () => {
     const checks = await agentChecks(ctx, { online: true });
     assert.deepEqual(statuses(checks), { Hermes: "ok", Pipeline: "ok", "Browser proxy": "ok", "MCP servers": "ok", Skill: "ok", Model: "ok", Verified: "ok" });
     assert.match(by(checks, "Pipeline").detail ?? "", /token accepted/);
-    assert.deepEqual(state.commands, ["hermes -p job-autopilot mcp list", "hermes -p job-autopilot skills list"]);
+    assert.deepEqual(state.commands, ["hermes -p otium mcp list", "hermes -p otium skills list"]);
     assert.ok(state.requests.every((r) => !r.includes("chat/completions")), state.requests.join("; "));
     assert.ok(state.requests.some((r) => r.endsWith("/models")), "only the model list is read");
     for (const c of checks) assert.ok(!/t{20}|model-key/.test(`${c.detail ?? ""}${c.fix ?? ""}`), "no secret is printed");
@@ -115,17 +115,17 @@ describe("the free check of the agent", () => {
     const checks = await agentChecks(rig({ pipeline: "down" }).ctx, { online: false });
     assert.equal(by(checks, "Pipeline").status, "warn");
     assert.equal(by(checks, "Browser proxy").status, "warn");
-    assert.match(by(checks, "Pipeline").fix ?? "", /autopilot\.sh up/);
+    assert.match(by(checks, "Pipeline").fix ?? "", /otium\.sh up/);
   });
 
   test("Hermes's profile lacking a server, with one disabled, or without the skill fails", async () => {
-    const lacking = await agentChecks(rig({ lists: { "hermes -p job-autopilot mcp list": { stdout: "  pipeline  http://x  all  ✓ enabled\n" }, "hermes -p job-autopilot skills list": { stdout: HERMES_SKILLS } } }).ctx, { online: false });
+    const lacking = await agentChecks(rig({ lists: { "hermes -p otium mcp list": { stdout: "  pipeline  http://x  all  ✓ enabled\n" }, "hermes -p otium skills list": { stdout: HERMES_SKILLS } } }).ctx, { online: false });
     assert.match(by(lacking, "MCP servers").detail ?? "", /lacks playwright/);
-    const off = await agentChecks(rig({ lists: { "hermes -p job-autopilot mcp list": { stdout: HERMES_LIST.replace("✓ enabled", "✗ disabled") }, "hermes -p job-autopilot skills list": { stdout: HERMES_SKILLS } } }).ctx, { online: false });
+    const off = await agentChecks(rig({ lists: { "hermes -p otium mcp list": { stdout: HERMES_LIST.replace("✓ enabled", "✗ disabled") }, "hermes -p otium skills list": { stdout: HERMES_SKILLS } } }).ctx, { online: false });
     assert.match(by(off, "MCP servers").detail ?? "", /not enabled/);
-    const noSkill = await agentChecks(rig({ lists: { "hermes -p job-autopilot mcp list": { stdout: HERMES_LIST }, "hermes -p job-autopilot skills list": { stdout: "" } } }).ctx, { online: false });
+    const noSkill = await agentChecks(rig({ lists: { "hermes -p otium mcp list": { stdout: HERMES_LIST }, "hermes -p otium skills list": { stdout: "" } } }).ctx, { online: false });
     assert.equal(by(noSkill, "Skill").status, "fail");
-    const disabled = await agentChecks(rig({ lists: { "hermes -p job-autopilot mcp list": { stdout: HERMES_LIST }, "hermes -p job-autopilot skills list": { stdout: HERMES_SKILLS.replace("enabled", "disabled") } } }).ctx, { online: false });
+    const disabled = await agentChecks(rig({ lists: { "hermes -p otium mcp list": { stdout: HERMES_LIST }, "hermes -p otium skills list": { stdout: HERMES_SKILLS.replace("enabled", "disabled") } } }).ctx, { online: false });
     assert.equal(by(disabled, "Skill").status, "fail");
   });
 
@@ -139,10 +139,10 @@ describe("the free check of the agent", () => {
 
   test("Claude Code: our server connected passes, listed but failed fails, not listed means the dashboard supplies it", async () => {
     const env = { AUTOPILOT_AGENT: "claude" };
-    const ok = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "job_autopilot: http://127.0.0.1:8930/mcp - ✔ Connected\n" } } }).ctx, { online: false });
+    const ok = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "otium: http://127.0.0.1:8930/mcp - ✔ Connected\n" } } }).ctx, { online: false });
     assert.equal(by(ok, "MCP servers").status, "ok");
     assert.match(by(ok, "MCP servers").detail ?? "", /connected in Claude Code/);
-    const bad = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "job_autopilot: http://127.0.0.1:8930/mcp - ✗ Failed to connect\n" } } }).ctx, { online: false });
+    const bad = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "otium: http://127.0.0.1:8930/mcp - ✗ Failed to connect\n" } } }).ctx, { online: false });
     assert.equal(by(bad, "MCP servers").status, "fail");
     const none = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "claude.ai Figma: https://mcp.figma.com/mcp - ✔ Connected\n" } } }).ctx, { online: false });
     assert.equal(by(none, "MCP servers").status, "ok");

@@ -1,4 +1,4 @@
-// The Mac launcher (scripts/autopilot.sh) driven as the user runs it, with stand-ins for
+// The Mac launcher (scripts/otium.sh) driven as the user runs it, with stand-ins for
 // `security`, `node`, `hermes`, `curl` and `caffeinate` on PATH. The `node` stand-in
 // records each process the launcher starts (its arguments and its AUTOPILOT_*, MAILFLARE_*,
 // MOCK_* and PLAYWRIGHT_* environment) and then stays up like a server, so the tests check
@@ -16,9 +16,9 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 const SECRETS: Record<string, string> = {
-  "job-autopilot.lisa": "AUTOPILOT_LISA_KEY",
-  "job-autopilot.mailflare": "MAILFLARE_MCP_KEY",
-  "job-autopilot.vault": "AUTOPILOT_VAULT_KEY",
+  "otium.lisa": "AUTOPILOT_LISA_KEY",
+  "otium.mailflare": "MAILFLARE_MCP_KEY",
+  "otium.vault": "AUTOPILOT_VAULT_KEY",
 };
 const fakeSecret = (service: string): string => `s3cret-${service.replace(/\W/g, "-")}-value`;
 
@@ -61,9 +61,9 @@ type Setup = { repo: string; data: string; stubs: string; tmp: string };
 
 function setup(): Setup {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "autopilot-launcher-")));
-  const repo = join(tmp, "job-autopilot");
+  const repo = join(tmp, "otium");
   mkdirSync(join(repo, "scripts"), { recursive: true });
-  copyFileSync(join(root, "scripts/autopilot.sh"), join(repo, "scripts/autopilot.sh"));
+  copyFileSync(join(root, "scripts/otium.sh"), join(repo, "scripts/otium.sh"));
   cpSync(join(root, "hermes/skills"), join(repo, "hermes/skills"), { recursive: true });
   mkdirSync(join(repo, "node_modules/@playwright/mcp"), { recursive: true });
   writeFileSync(join(repo, "node_modules/@playwright/mcp/cli.js"), "");
@@ -89,7 +89,7 @@ function setup(): Setup {
 function launch(s: Setup, args: string[], env: Record<string, string> = {}) {
   const read = (f: string): string => (existsSync(join(s.tmp, f)) ? readFileSync(join(s.tmp, f), "utf8") : "");
   for (const f of ["node.log", "hermes.log", "caffeinate.log"]) rmSync(join(s.tmp, f), { force: true });
-  const out = spawnSync("bash", [join(s.repo, "scripts/autopilot.sh"), ...args], {
+  const out = spawnSync("bash", [join(s.repo, "scripts/otium.sh"), ...args], {
     encoding: "utf8",
     env: {
       PATH: `${s.stubs}:${process.env["PATH"] ?? "/usr/bin:/bin"}`,
@@ -175,7 +175,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     const token = pipeline.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
     assert.match(token, /^[0-9a-f]{64}$/);
     const profile = started(run.node, "src/hermes/main.ts");
-    assert.deepEqual(profile.argv.slice(1), ["install", "--home", join(s.tmp, ".hermes"), "--profile", "job-autopilot"]);
+    assert.deepEqual(profile.argv.slice(1), ["install", "--home", join(s.tmp, ".hermes"), "--profile", "otium"]);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp");
     assert.equal(profile.env["PLAYWRIGHT_MCP_URL"], "http://127.0.0.1:8932/mcp", "Hermes reaches Playwright only through the browser proxy");
@@ -185,7 +185,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.match(readFileSync(applyCopy, "utf8"), /^---\nname: apply\n/);
     assert.ok(!lstatSync(join(s.repo, "runs/hermes-skills/run")).isSymbolicLink());
     assert.equal(statSync(applyCopy).mode & 0o222, 0, "the apply skill copy is read-only");
-    assert.equal(statSync(join(s.repo, "runs/hermes-skills/run/job-autopilot-run/SKILL.md")).mode & 0o222, 0);
+    assert.equal(statSync(join(s.repo, "runs/hermes-skills/run/otium-run/SKILL.md")).mode & 0o222, 0);
 
     // Every other process gets no secret at all.
     for (const call of run.node.filter((c) => c !== pipeline)) {
@@ -230,7 +230,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
   }
 });
 
-test("run starts tonight's run through Hermes in the job-autopilot profile, live or dry", () => {
+test("run starts tonight's run through Hermes in the otium profile, live or dry", () => {
   const s = setup();
   try {
     const before = launch(s, ["run", "live"]);
@@ -244,7 +244,7 @@ test("run starts tonight's run through Hermes in the job-autopilot profile, live
     const logged = (): boolean => existsSync(join(s.tmp, "hermes.log")) && readFileSync(join(s.tmp, "hermes.log"), "utf8").endsWith("\n");
     for (let i = 0; i < 80 && !logged(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     const hermes = readFileSync(join(s.tmp, "hermes.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]);
-    assert.deepEqual(hermes.at(-1), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q", "Start a live run now."]);
+    assert.deepEqual(hermes.at(-1), ["-p", "otium", "chat", "-Q", "-s", "otium-run", "-q", "Start a live run now."]);
     assert.equal(launch(s, ["run", "tonight"]).status, 2);
   } finally {
     cleanup(s);
@@ -258,7 +258,7 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
   writeFileSync(join(s.stubs, "launchctl"), `#!/bin/bash\necho "$*" >> '${launchctlLog}'\n`);
   chmodSync(join(s.stubs, "launchctl"), 0o755);
   const env = { AUTOPILOT_LAUNCH_AGENTS: agents, AUTOPILOT_CLOCK: "22:30:00" };
-  const plistPath = join(agents, "dev.job-autopilot.nightly.plist");
+  const plistPath = join(agents, "dev.otium.nightly.plist");
   try {
     assert.match(launch(s, ["schedule", "status"], env).output, /No daily run/);
     assert.equal(launch(s, ["schedule", "25:00", "live"], env).status, 1);
@@ -269,9 +269,9 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
     assert.equal(set.status, 0, set.output);
     const plist = readFileSync(plistPath, "utf8");
     assert.match(plist, /<key>Hour<\/key><integer>7<\/integer><key>Minute<\/key><integer>5<\/integer>/);
-    assert.ok(plist.includes(`<string>${join(s.repo, "scripts/autopilot.sh")}</string><string>nightly</string><string>dry</string>`));
+    assert.ok(plist.includes(`<string>${join(s.repo, "scripts/otium.sh")}</string><string>nightly</string><string>dry</string>`));
     assert.match(launch(s, ["schedule", "status"], env).output, /A dry run every day at 07:05\./);
-    assert.match(readFileSync(launchctlLog, "utf8"), /^bootstrap gui\/\d+ .*dev\.job-autopilot\.nightly\.plist$/m);
+    assert.match(readFileSync(launchctlLog, "utf8"), /^bootstrap gui\/\d+ .*dev\.otium\.nightly\.plist$/m);
 
     // The schedule's job: the stack is down, so nightly starts it, then the run.
     fakeCollection(s);
@@ -286,7 +286,7 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
     const off = launch(s, ["schedule", "off"], env);
     assert.equal(off.status, 0, off.output);
     assert.ok(!existsSync(plistPath));
-    assert.match(readFileSync(launchctlLog, "utf8"), /^bootout gui\/\d+\/dev\.job-autopilot\.nightly$/m);
+    assert.match(readFileSync(launchctlLog, "utf8"), /^bootout gui\/\d+\/dev\.otium\.nightly$/m);
   } finally {
     cleanup(s);
   }
@@ -393,27 +393,27 @@ test("the IMAP mailbox gets its password from the Keychain; without a mailbox no
       AUTOPILOT_IMAP_HOST: "imap.gmail.com",
       AUTOPILOT_IMAP_USER: "alex@gmail.com",
       MAILFLARE_MCP_URL: "https://mail.example.test/mcp",
-      KEYCHAIN_MISSING: "job-autopilot.mailflare",
+      KEYCHAIN_MISSING: "otium.mailflare",
     });
     assert.equal(imap.status, 0, imap.output);
     let pipeline = started(imap.node, "src/pipeline/main.ts");
-    assert.equal(pipeline.env["AUTOPILOT_IMAP_PASSWORD"], fakeSecret("job-autopilot.imap"));
+    assert.equal(pipeline.env["AUTOPILOT_IMAP_PASSWORD"], fakeSecret("otium.imap"));
     assert.equal(pipeline.env["AUTOPILOT_IMAP_HOST"], "imap.gmail.com");
     assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], undefined);
     for (const call of imap.node.filter((c) => c !== pipeline)) assert.equal(call.env["AUTOPILOT_IMAP_PASSWORD"], undefined, script(call));
     assert.doesNotMatch(imap.output, /s3cret/);
     launch(s, ["down"]);
 
-    const none = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.imap" });
+    const none = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", KEYCHAIN_MISSING: "otium.mailflare otium.imap" });
     assert.equal(none.status, 0, none.output);
     pipeline = started(none.node, "src/pipeline/main.ts");
     assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], undefined);
     assert.equal(pipeline.env["AUTOPILOT_IMAP_PASSWORD"], undefined);
     launch(s, ["down"]);
 
-    const missing = launch(s, ["up", "--no-fetch"], { AUTOPILOT_IMAP_HOST: "imap.gmail.com", KEYCHAIN_MISSING: "job-autopilot.imap" });
+    const missing = launch(s, ["up", "--no-fetch"], { AUTOPILOT_IMAP_HOST: "imap.gmail.com", KEYCHAIN_MISSING: "otium.imap" });
     assert.equal(missing.status, 1);
-    assert.match(missing.output, /missing from the login Keychain: job-autopilot\.imap/);
+    assert.match(missing.output, /missing from the login Keychain: otium\.imap/);
 
     const bad = launch(s, ["up", "--no-fetch"], { AUTOPILOT_MAIL: "gmail" });
     assert.equal(bad.status, 1);
@@ -428,10 +428,10 @@ test("up refuses to start when a Keychain entry is missing, and names it", () =>
   try {
     const run = launch(s, ["up", "--no-fetch"], {
       MAILFLARE_MCP_URL: "https://mail.example.test/mcp",
-      KEYCHAIN_MISSING: "job-autopilot.mailflare job-autopilot.vault",
+      KEYCHAIN_MISSING: "otium.mailflare otium.vault",
     });
     assert.equal(run.status, 1);
-    assert.match(run.output, /job-autopilot\.mailflare job-autopilot\.vault/);
+    assert.match(run.output, /otium\.mailflare otium\.vault/);
     assert.equal(run.node.length, 0, "nothing started");
     assert.equal(run.caffeinate, "");
   } finally {
@@ -515,14 +515,14 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     writeFileSync(join(s.data, "applications/tracker.yml"), "- company: Real\n");
     writeFileSync(join(s.data, "library/provisional.yml"), "items: [real]\n");
     // The acceptance run never needs the real Mailflare key.
-    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "job-autopilot.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1" });
+    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "otium.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1" });
     assert.equal(run.status, 0, run.output);
     const scratch = join(s.repo, "runs/acceptance");
 
     const pipeline = started(run.node, "src/acceptance/pipeline.ts");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8940");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8942");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_KEY"], fakeSecret("job-autopilot.lisa"));
+    assert.equal(pipeline.env["AUTOPILOT_LISA_KEY"], fakeSecret("otium.lisa"));
     assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], "acceptance-mailflare-key");
     // No notification reaches the user's Mac during the run, from either process.
     assert.equal(pipeline.env["AUTOPILOT_NOTIFY"], "off");
@@ -539,11 +539,11 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(browser.argv[browser.argv.indexOf("--user-data-dir") + 1], join(scratch, "browser-profile"));
     assert.equal(started(run.node, "src/review/main.ts").env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:6091");
     const profile = started(run.node, "src/hermes/main.ts");
-    assert.equal(profile.argv.at(-1), "job-autopilot-acceptance");
+    assert.equal(profile.argv.at(-1), "otium-acceptance");
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8940/mcp");
 
     const hermes = run.hermes.find((h) => h.includes("chat")) ?? [];
-    assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "job-autopilot-acceptance", "chat", "-Q", "-s", "job-autopilot-run"]);
+    assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "otium-acceptance", "chat", "-Q", "-s", "otium-run"]);
     assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
     const check = started(run.node, "src/acceptance/check-main.ts");
     assert.deepEqual(check.argv.slice(1), [
@@ -612,7 +612,7 @@ test("a passed acceptance run keeps only its result: the scratch state, the serv
     assert.ok(readdirSync(join(s.repo, "runs/services")).every((f) => !f.startsWith("acceptance-")), "the services' acceptance logs are removed");
     assert.deepEqual(readdirSync(join(s.repo, "runs/acceptance-results")), ["2026-11-20-hermes-lisa-pro.json"]);
     const prune = run.hermes.find((h) => h.includes("prune")) ?? [];
-    assert.deepEqual(prune.slice(0, 4), ["-p", "job-autopilot-acceptance", "sessions", "prune"], "only the acceptance profile's sessions");
+    assert.deepEqual(prune.slice(0, 4), ["-p", "otium-acceptance", "sessions", "prune"], "only the acceptance profile's sessions");
   } finally {
     cleanup(s);
   }
@@ -640,7 +640,7 @@ test("acceptance clean removes the files, the kept results and the Hermes accept
     const clean = launch(s, ["acceptance", "clean"]);
     assert.equal(clean.status, 0, clean.output);
     assert.deepEqual(readdirSync(join(s.repo, "runs")).filter((f) => f.includes("acceptance")), []);
-    assert.deepEqual(clean.hermes.find((h) => h.includes("delete")), ["profile", "delete", "-y", "job-autopilot-acceptance"]);
+    assert.deepEqual(clean.hermes.find((h) => h.includes("delete")), ["profile", "delete", "-y", "otium-acceptance"]);
   } finally {
     cleanup(s);
   }
@@ -659,7 +659,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     assert.equal(install.status, 0, install.output);
     const jobs: Record<string, [string, string]> = { pipeline: ["8930", "18930"], "browser-proxy": ["8932", "18932"], lisa: ["4100", "14100"], review: ["6090", "16090"] };
     for (const [name, [front, back]] of Object.entries(jobs)) {
-      const plist = readFileSync(join(agents, `dev.job-autopilot.${name}.plist`), "utf8");
+      const plist = readFileSync(join(agents, `dev.otium.${name}.plist`), "utf8");
       assert.match(plist, new RegExp(`<key>SockServiceName</key><string>${front}</string>`));
       assert.match(plist, /<key>SockNodeName<\/key><string>127\.0\.0\.1<\/string>/, "loopback only");
       assert.ok(plist.includes(`<string>${join(s.repo, "scripts/on-demand-relay.sh")}</string><string>${back}</string>`), name);
@@ -688,7 +688,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], token);
     assert.equal(pipeline.env["AUTOPILOT_IDLE_DOWN_MINUTES"], "60");
     assert.equal(pipeline.env["AUTOPILOT_ACTIVITY_FILE"], join(s.repo, "runs/services/activity"));
-    assert.match(pipeline.env["AUTOPILOT_IDLE_DOWN_COMMAND"] ?? "", /scripts\/autopilot\.sh' down/);
+    assert.match(pipeline.env["AUTOPILOT_IDLE_DOWN_COMMAND"] ?? "", /scripts\/otium\.sh' down/);
     const review = started(up.node, "src/review/main.ts");
     assert.equal(review.env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:16090");
     assert.equal(review.env["AUTOPILOT_ACTIVITY_FILE"], join(s.repo, "runs/services/activity"));
@@ -702,7 +702,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
 
     const removed = launch(s, ["on-demand", "uninstall"], env);
     assert.equal(removed.status, 0, removed.output);
-    for (const name of Object.keys(jobs)) assert.ok(!existsSync(join(agents, `dev.job-autopilot.${name}.plist`)), name);
+    for (const name of Object.keys(jobs)) assert.ok(!existsSync(join(agents, `dev.otium.${name}.plist`)), name);
     assert.ok(!existsSync(tokenFile));
     assert.ok(!existsSync(join(s.repo, "runs/services/pipeline.pid")), "the stack is stopped");
     assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootout")).length, 8);

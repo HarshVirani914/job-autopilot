@@ -351,7 +351,7 @@ describe("a resolved job always gets finished (#104)", () => {
     await new Promise((r) => setTimeout(r, 400));
     const starts = readFileSync(argv, "utf8").split("---\n").filter(Boolean);
     assert.equal(starts.length, 1, "started once for the hand-back, not again on every check");
-    assert.match(starts[0] ?? "", /^-p\njob-autopilot\nchat\n-Q\n-s\njob-autopilot-run\n-q\nApply now: start an apply-only run/);
+    assert.match(starts[0] ?? "", /^-p\notium\nchat\n-Q\n-s\notium-run\n-q\nApply now: start an apply-only run/);
 
     // The apply-only run Hermes starts takes it, with the note.
     await kit.restartAt(LATER_MORNING);
@@ -636,7 +636,7 @@ describe("vault and local only", () => {
   test("the vault view says how to open it on the Mac and carries no secret; actions from another site are refused", async (t) => {
     const n = await night(t);
     const vault = await n.review.json<{ command: string; note: string }>("/api/vault");
-    assert.equal(vault.command, "scripts/autopilot.sh vault");
+    assert.equal(vault.command, "scripts/otium.sh vault");
     assert.doesNotMatch(JSON.stringify(vault), /AGE-SECRET-KEY|password":/i);
 
     const listed = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;

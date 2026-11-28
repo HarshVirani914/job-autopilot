@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// `job-autopilot`: the one command for setting up and running the autopilot. The guided
+// `otium`: the one command for setting up and running the autopilot. The guided
 // setup and the checks live here; starting and stopping the services is handed to
-// scripts/autopilot.sh, which stays the process manager.
+// scripts/otium.sh, which stays the process manager.
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ import { macSystem } from "./system.ts";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REVIEW_URL = "http://127.0.0.1:6090";
 
-const HELP = `job-autopilot: finds jobs, tailors your CV and applies overnight.
+const HELP = `otium: finds jobs, tailors your CV and applies overnight.
 
 Setup
   init [step]          guided setup; run again to change anything
@@ -40,14 +40,14 @@ Every day
   stop                 stop every service; state is kept
 
 More
-  vault ...            portal accounts and passwords (scripts/autopilot.sh vault)
+  vault ...            portal accounts and passwords (scripts/otium.sh vault)
   on-demand install|uninstall|status
                        start the services when Hermes or the dashboard is opened
   acceptance [--live]  a whole night against the built-in mock sites
 `;
 
 async function launcher(args: string[]): Promise<number> {
-  return macSystem().interactive("bash", [join(ROOT, "scripts", "autopilot.sh"), ...args], { cwd: ROOT });
+  return macSystem().interactive("bash", [join(ROOT, "scripts", "otium.sh"), ...args], { cwd: ROOT });
 }
 
 async function login(ctx: Context, args: string[]): Promise<number> {
@@ -73,7 +73,7 @@ async function login(ctx: Context, args: string[]): Promise<number> {
   const profile = ctx.env["AUTOPILOT_BROWSER_PROFILE"] ?? join(ctx.root, "runs", "browser-profile");
   const busy = profileInUse(profile);
   if (busy !== null) {
-    process.stderr.write(`The autopilot's Chrome is running (pid ${busy}) and holds the profile. Stop the services first (job-autopilot stop) so no night is interrupted, then run job-autopilot login again.\n`);
+    process.stderr.write(`The autopilot's Chrome is running (pid ${busy}) and holds the profile. Stop the services first (otium stop) so no night is interrupted, then run otium login again.\n`);
     return 1;
   }
   let skip = false;
@@ -125,7 +125,7 @@ async function main(argv: string[]): Promise<number> {
     case "init":
     case "setup": {
       if (!process.stdin.isTTY) {
-        process.stderr.write("job-autopilot init asks questions: run it in a terminal.\n");
+        process.stderr.write("otium init asks questions: run it in a terminal.\n");
         return 1;
       }
       const only = stepId(rest[0]);
@@ -134,7 +134,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       } catch (error) {
         if (error instanceof Cancelled) {
-          process.stdout.write("\nSetup stopped. What you finished is saved; run `job-autopilot init` to go on.\n");
+          process.stdout.write("\nSetup stopped. What you finished is saved; run `otium init` to go on.\n");
           return 130;
         }
         throw error;
@@ -155,7 +155,7 @@ async function main(argv: string[]): Promise<number> {
       const mode = rest[0];
       if (mode === "stop") return launcher(["stop"]);
       if (mode !== "dry" && mode !== "live") {
-        process.stderr.write("job-autopilot run dry|live|stop\n");
+        process.stderr.write("otium run dry|live|stop\n");
         return 2;
       }
       return launcher(["run", mode]);
@@ -180,7 +180,7 @@ async function main(argv: string[]): Promise<number> {
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (error: unknown) => {
-    process.stderr.write(`job-autopilot: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`otium: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
   },
 );

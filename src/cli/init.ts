@@ -1,6 +1,6 @@
-// `job-autopilot init`: the guided setup. It walks through every step a new user needs,
+// `otium init`: the guided setup. It walks through every step a new user needs,
 // in order, and can be run again at any time: each step shows what is set and offers to
-// keep it. `job-autopilot init <step>` runs one step. Every answer is saved as soon as its
+// keep it. `otium init <step>` runs one step. Every answer is saved as soon as its
 // step ends, so a cancelled run keeps what was done.
 //
 // Secrets (the model key, the mailbox password, the vault key, the portal password) go to
@@ -44,7 +44,7 @@ interface Wizard {
 
 export async function runInit(ctx: Context, p: Prompter, processEnv: Record<string, string | undefined>, only?: StepId): Promise<Context> {
   const w: Wizard = { ctx, p, processEnv };
-  p.intro(only ? `job-autopilot setup: ${TITLES[only].toLowerCase()}` : "job-autopilot setup");
+  p.intro(only ? `otium setup: ${TITLES[only].toLowerCase()}` : "otium setup");
   if (!only) {
     p.note(
       [
@@ -100,7 +100,7 @@ async function stepTools(w: Wizard): Promise<void> {
   const formulas = missing.filter((t) => t.brew && !t.brew.startsWith("--cask")).map((t) => t.brew as string);
   const casks = missing.filter((t) => t.brew?.startsWith("--cask")).map((t) => (t.brew as string).replace("--cask ", ""));
   if ((formulas.length || casks.length) && !brew) {
-    p.log("warn", "Homebrew installs the rest. Get it from https://brew.sh, then run `job-autopilot init tools`.");
+    p.log("warn", "Homebrew installs the rest. Get it from https://brew.sh, then run `otium init tools`.");
   }
   if (brew && formulas.length && (await p.confirm({ message: `Install ${formulas.join(", ")} with Homebrew now?` }))) {
     await install(w, "brew", ["install", ...formulas]);
@@ -116,7 +116,7 @@ async function stepTools(w: Wizard): Promise<void> {
     if (await p.confirm({ message: "Run the Hermes installer now?" })) await install(w, "bash", ["-c", HERMES_INSTALL]);
   }
   const still = TOOLS.filter((t) => !t.present(ctx));
-  if (still.length) p.log("warn", `Still missing: ${still.map((t) => `${t.label} (${t.fix})`).join(", ")}. Setup goes on; \`job-autopilot doctor\` checks again.`);
+  if (still.length) p.log("warn", `Still missing: ${still.map((t) => `${t.label} (${t.fix})`).join(", ")}. Setup goes on; \`otium doctor\` checks again.`);
   else p.log("success", "All tools are installed.");
 }
 
@@ -230,7 +230,7 @@ function money(r: Region, amount: string): string {
 async function stepYou(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!existsSync(ctx.paths.profilePath)) {
-    p.log("error", `No profile at ${shown(w, ctx.paths.profilePath)}: run \`job-autopilot init data\` first.`);
+    p.log("error", `No profile at ${shown(w, ctx.paths.profilePath)}: run \`otium init data\` first.`);
     return;
   }
   const profile = new YamlFile(ctx.paths.profilePath);
@@ -358,7 +358,7 @@ async function stepCv(w: Wizard): Promise<void> {
     return;
   }
   if (choice === "later") {
-    p.log("warn", "Until then every CV would describe the example person: `job-autopilot doctor` reminds you.");
+    p.log("warn", "Until then every CV would describe the example person: `otium doctor` reminds you.");
     return;
   }
   const cv = await p.text({
@@ -387,7 +387,7 @@ async function stepCv(w: Wizard): Promise<void> {
     p.log("info", `${agent.label} opens now. Exit it (Ctrl-D or /exit) when the interview is done to come back here.`);
   }
   const code = await ctx.system.interactive(agent.command, args ?? [], { cwd: ctx.root, env: { AUTOPILOT_DATA: ctx.paths.dataDir } });
-  if (code !== 0) p.log("warn", `${agent.label} exited with ${code}. Run \`job-autopilot init cv\` to go on later.`);
+  if (code !== 0) p.log("warn", `${agent.label} exited with ${code}. Run \`otium init cv\` to go on later.`);
   else p.log("success", "Back from the interview.");
 }
 
@@ -478,7 +478,7 @@ const IMAP_KINDS: Record<string, ImapKind> = {
     label: "Gmail",
     host: "imap.gmail.com",
     plus: true,
-    password: "Gmail needs an app password: turn on 2-Step Verification, then create one at\nhttps://myaccount.google.com/apppasswords (name it job-autopilot).",
+    password: "Gmail needs an app password: turn on 2-Step Verification, then create one at\nhttps://myaccount.google.com/apppasswords (name it otium).",
   },
   icloud: { label: "iCloud Mail", host: "imap.mail.me.com", plus: true, password: "iCloud needs an app-specific password: create one at https://account.apple.com\n(Sign-In and Security, App-Specific Passwords)." },
   fastmail: { label: "Fastmail", host: "imap.fastmail.com", plus: true, password: "Create an app password in Fastmail: Settings, Privacy & Security, App passwords\n(access: IMAP only)." },
@@ -532,7 +532,7 @@ async function accountAddress(w: Wizard, suggestion: string): Promise<string> {
 }
 
 async function localKey(w: Wizard): Promise<string> {
-  await w.ctx.system.keychain.set(SERVICES.lisa, "job-autopilot model API key (local server, no real key)", "local");
+  await w.ctx.system.keychain.set(SERVICES.lisa, "otium model API key (local server, no real key)", "local");
   w.p.log("info", "A local server needs no key: stored the placeholder \"local\" in the Keychain.");
   return "local";
 }
@@ -543,7 +543,7 @@ async function storedSecret(w: Wizard, service: string, what: string, note?: str
   if (stored && (await p.confirm({ message: `Keep the ${what} stored in the Keychain?` }))) return stored;
   if (note) p.note(note, what[0]!.toUpperCase() + what.slice(1));
   const value = await p.secret({ message: `Paste the ${what} (hidden)` });
-  await ctx.system.keychain.set(service, `job-autopilot ${what}`, value);
+  await ctx.system.keychain.set(service, `otium ${what}`, value);
   p.log("success", `Stored in the Keychain as ${service}.`);
   return value;
 }
@@ -641,7 +641,7 @@ async function stepModel(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   const agent = ctx.env["AUTOPILOT_AGENT"];
   if (agent && agent !== "hermes") {
-    p.log("info", `Not needed: ${agent === "claude" ? "Claude Code" : agent === "codex" ? "Codex" : agent} uses the model of your own account. Run \`job-autopilot init model\` if you also use Hermes.`);
+    p.log("info", `Not needed: ${agent === "claude" ? "Claude Code" : agent === "codex" ? "Codex" : agent} uses the model of your own account. Run \`otium init model\` if you also use Hermes.`);
     return;
   }
   p.note(
@@ -721,7 +721,7 @@ async function stepPasswords(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!(await ctx.system.keychain.has(SERVICES.vault))) {
     if (!ctx.system.which("age-keygen")) {
-      p.log("error", "age is not installed (brew install age): run `job-autopilot init passwords` after installing it.");
+      p.log("error", "age is not installed (brew install age): run `otium init passwords` after installing it.");
       return;
     }
     p.log("info", "Making the vault key: portal passwords are kept encrypted with it in runs/vault.age.");
@@ -738,14 +738,14 @@ async function stepPasswords(w: Wizard): Promise<void> {
     [
       `The agent signs up on company portals as ${address} with one password of yours.`,
       "Pick one you use nowhere else. It is stored encrypted and typed into the portal for you;",
-      "the agent never sees it. `scripts/autopilot.sh vault` shows the accounts made.",
+      "the agent never sees it. `scripts/otium.sh vault` shows the accounts made.",
     ].join("\n"),
     "Portal password",
   );
   if (!(await p.confirm({ message: vaultExists ? "Set a new portal password (replaces the current one)?" : "Set the portal password now?", initial: !vaultExists }))) return;
-  const code = await ctx.system.interactive("bash", ["scripts/autopilot.sh", "vault", "set-default", "--email", address], { cwd: ctx.root });
+  const code = await ctx.system.interactive("bash", ["scripts/otium.sh", "vault", "set-default", "--email", address], { cwd: ctx.root });
   if (code === 0) p.log("success", "Portal password saved in the vault.");
-  else p.log("error", "The portal password was not saved; run `job-autopilot init passwords` to try again.");
+  else p.log("error", "The portal password was not saved; run `otium init passwords` to try again.");
 }
 
 // --- 9. Finish ---------------------------------------------------------------------------
@@ -760,7 +760,7 @@ async function stepNights(w: Wizard): Promise<void> {
   if (ctx.system.which("terminal-notifier")) {
     if (await p.confirm({ message: "Send a test notification? A job that needs you is announced this way.", initial: true })) {
       const out = await ctx.system.run("terminal-notifier", [
-        "-title", "Job Autopilot", "-message", "Notifications work. A click opens the dashboard.", "-open", DASHBOARD, "-group", "job-autopilot-test",
+        "-title", "Otium", "-message", "Notifications work. A click opens the dashboard.", "-open", DASHBOARD, "-group", "otium-test",
       ]);
       if (out.code === 0) {
         p.note(
@@ -793,14 +793,14 @@ async function stepNights(w: Wizard): Promise<void> {
     });
     if (keep === "keep") return;
     if (keep === "off") {
-      await install(w, "bash", ["scripts/autopilot.sh", "schedule", "off"]);
+      await install(w, "bash", ["scripts/otium.sh", "schedule", "off"]);
       return;
     }
   } else {
     const want = await p.select({
       message: "Start a night by itself every day?",
       options: [
-        { value: "no", label: "No, I start each night myself", hint: "job-autopilot run, or Start on the dashboard" },
+        { value: "no", label: "No, I start each night myself", hint: "otium run, or Start on the dashboard" },
         { value: "yes", label: "Yes, at a time I choose" },
       ],
     });
@@ -819,25 +819,25 @@ async function stepNights(w: Wizard): Promise<void> {
     ],
     initial: current?.mode ?? "dry",
   });
-  await install(w, "bash", ["scripts/autopilot.sh", "schedule", time.trim(), mode]);
+  await install(w, "bash", ["scripts/otium.sh", "schedule", time.trim(), mode]);
   p.log("info", "Your Mac must be awake then (plugged in, with sleep off at night); a run missed while it slept starts when it wakes.");
 }
 
 async function stepFinish(w: Wizard): Promise<void> {
   const { ctx, p } = w;
-  if (!ctx.system.which("job-autopilot") && (await p.confirm({ message: "Add the job-autopilot command to your PATH (npm link)?" }))) {
+  if (!ctx.system.which("otium") && (await p.confirm({ message: "Add the otium command to your PATH (npm link)?" }))) {
     await install(w, "npm", ["link"]);
   }
   const report = await p.spin("Checking everything", () => runChecks(ctx, { online: true }), (c) => {
     const fails = c.filter((x) => x.status === "fail").length;
     return fails ? `${fails} still to fix.` : "Everything is ready.";
   });
-  p.note(formatChecks(report, false), "job-autopilot doctor");
+  p.note(formatChecks(report, false), "otium doctor");
   const ready = !report.some((c) => c.status === "fail");
   if (ready && (await p.confirm({ message: "Start the services automatically when you open Hermes or the dashboard (launchd)?", initial: false }))) {
-    await install(w, "bash", ["scripts/autopilot.sh", "on-demand", "install"]);
+    await install(w, "bash", ["scripts/otium.sh", "on-demand", "install"]);
   }
-  const cmd = ctx.system.which("job-autopilot") ? "job-autopilot" : "./job-autopilot";
+  const cmd = ctx.system.which("otium") ? "otium" : "./otium";
   p.note(
     [
       `${cmd} login       sign in to LinkedIn and the job boards once (services stopped)`,

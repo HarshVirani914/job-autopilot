@@ -5,6 +5,13 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Changed
+
+- **The project is now called Otium** (it was "Job Autopilot"). The command is `./otium` and `scripts/otium.sh`, the
+  Hermes profile, skill and MCP server are `otium`, Keychain services are `otium.*` and launchd jobs `dev.otium.*`. The
+  `AUTOPILOT_*` environment variables keep their names. On a Mac set up under the old name, run
+  `scripts/otium.sh migrate` once: it copies the Keychain secrets, removes the old launchd jobs and moves the Hermes profile.
+
 ### Added
 
 - **Keep going**: a loop of live runs with random pauses, on Tonight, until you stop it. It resumes a run the window closed
@@ -12,7 +19,7 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Fresh collection on every dashboard start**: a run started from the dashboard first fetches the newest collected set; Tonight
   says so while it waits.
 - **Rotation across portals**: the next application goes to a different board than the last one when another is waiting.
-- **Your own agent** (#109): detects and installs Job Autopilot into Claude Code, Codex, Antigravity CLI and OpenCode (macOS, Linux
+- **Your own agent** (#109): detects and installs Otium into Claude Code, Codex, Antigravity CLI and OpenCode (macOS, Linux
   and Windows layouts); model and effort per agent; local models with a context check (init, doctor and Settings).
 - **Acceptance for any agent** (#110): `acceptance --agent --model --effort`, a result record per run, `acceptance verify` and
   `verified.json`; the morning (solve, answer, approve, hand back) and the same agent resuming.
@@ -37,4 +44,4 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 
 The v1 pipeline (discovery, tailoring, overnight gate, applying with runbooks, the review UI, accounts and mail, replies,
 pacing, the LISA controller, the Hermes adapter, the mock application site and the first acceptance run) is described in the
-[v1 spec](docs/spec/job-autopilot-v1.md) and the [reference](docs/reference.md).
+[v1 spec](docs/spec/otium-v1.md) and the [reference](docs/reference.md).

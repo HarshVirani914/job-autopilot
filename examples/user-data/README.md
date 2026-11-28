@@ -1,6 +1,6 @@
 # User data directory (example)
 
-Everything personal that job-autopilot reads or writes lives in one directory, named by
+Everything personal that otium reads or writes lives in one directory, named by
 `AUTOPILOT_DATA` (default `user/` in the repository, which git ignores). This folder is
 a complete one for a fictional person, Alex Muster. Copy it and replace Alex with you:
 

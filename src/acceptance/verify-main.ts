@@ -1,7 +1,7 @@
 // Adds a passed acceptance result to the verified list (issue #110, section 7). The maintainers
 // run it after the full live run on each agent and model, before a release:
 //
-//   scripts/autopilot.sh acceptance verify runs/acceptance-results/<result>.json
+//   scripts/otium.sh acceptance verify runs/acceptance-results/<result>.json
 //
 // The list (verified.json, docs/verified.md) is what `doctor`, `init` and Settings read.
 
