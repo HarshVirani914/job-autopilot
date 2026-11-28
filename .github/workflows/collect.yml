@@ -1,6 +1,6 @@
 # Scheduled collection of public postings (spec, "Scheduled collection").
 #
-# Four times a day, and on manual dispatch, reads the public sources (the ATS boards in
+# Twice a day (kept low for the Actions quota), and on manual dispatch, reads the public sources (the ATS boards in
 # search.yml and companies.yml, the boards earlier collections discovered, and the
 # Bundesagentur searches) headless: no secrets, no logins, no job boards, and none of
 # The user's files (profile, tracker). The normalised set is checked for secrets and
@@ -25,7 +25,7 @@ on:
   # or more hours old at 22:00 in Germany (21:00 UTC in winter, 20:00 in summer). The
   # 17:43 slot usually lands before that. Cron is UTC only.
   schedule:
-    - cron: "43 2,8,14,17 * * *"
+    - cron: "43 8,17 * * *"
   workflow_dispatch:
 
 permissions:
