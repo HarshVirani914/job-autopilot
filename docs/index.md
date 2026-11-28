@@ -37,5 +37,6 @@ Everything else is here, grouped by what you are trying to do.
 | --- | --- |
 | [CONTRIBUTING](../CONTRIBUTING.md) | Setup, conventions, tests, how to add an adapter, a runbook or an agent |
 | [SECURITY](../SECURITY.md) | Trust model and how to report a vulnerability |
+| [Brand kit](brand/otium/README.md) | Otium logo files, colours, favicon set and the GitHub social preview |
 | [Code of Conduct](../CODE_OF_CONDUCT.md) | How we work together |
 | [CHANGELOG](../CHANGELOG.md) | What changed |
