@@ -1030,7 +1030,10 @@ cmd_migrate() {
     old="job-autopilot.$service"; new="otium.$service"
     security find-generic-password -a "$USER" -s "$new" >/dev/null 2>&1 && continue
     secret="$(security find-generic-password -a "$USER" -s "$old" -w 2>/dev/null)" || continue
-    security add-generic-password -a "$USER" -s "$new" -w "$secret" -U && { echo "Keychain: copied $old to $new"; moved=1; }
+    # The secret goes to `security -i` on stdin, never into argv where `ps` would show it.
+    secret="${secret//\\/\\\\}"; secret="${secret//\"/\\\"}"
+    printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" "$new" "$secret" | security -i >/dev/null 2>&1 &&
+      { echo "Keychain: copied $old to $new"; moved=1; }
   done
   unset secret
   local plist
