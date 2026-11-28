@@ -106,6 +106,14 @@ export function applyNow(
   return { action: state.action, pid: startHermes(cfg, MESSAGES[state.action]) };
 }
 
+/** Present while a run's collected set is being fetched, before its agent starts. */
+export const PREPARING_FILE = "preparing";
+
+/** Whether a run started from here is still fetching the newest postings (up to 30 minutes, then a read of the boards here). */
+export function preparingRun(cfg: ApplyNowConfig | null): boolean {
+  return cfg !== null && existsSync(join(cfg.servicesDir, PREPARING_FILE)) && hermesPid(cfg) !== null;
+}
+
 /** The chosen agent's name on screen. */
 export function agentName(cfg: ApplyNowConfig): string {
   return AGENT_INFO[cfg.agent?.().kind ?? "hermes"].label;
@@ -139,7 +147,11 @@ export function startHermes(cfg: ApplyNowConfig, message: string, options: { ref
     // launcher says so in the log and discovery reads the boards itself).
     const refresh = options.refresh === true && cfg.refreshWith !== undefined;
     const command = refresh ? "bash" : launch.command;
-    const args = refresh ? ["-c", 'script="$1"; shift; bash "$script" refresh-collection || true; exec "$@"', "refresh", cfg.refreshWith as string, launch.command, ...launch.args] : launch.args;
+    // A marker file while it reads, so Tonight can say what the wait is (preparingRun).
+    const marker = join(cfg.servicesDir, PREPARING_FILE);
+    const args = refresh
+      ? ["-c", 'marker="$1"; script="$2"; shift 2; : > "$marker"; bash "$script" refresh-collection || true; rm -f "$marker"; exec "$@"', "refresh", marker, cfg.refreshWith as string, launch.command, ...launch.args]
+      : launch.args;
     const child = spawn(command, args, {
       cwd: launch.cwd,
       env: { ...process.env, ...launch.env },
