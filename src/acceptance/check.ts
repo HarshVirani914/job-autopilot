@@ -46,6 +46,8 @@ export interface NightRecord {
 export interface PipelineRecord {
   run: { id: string; dryRun: boolean; status: string; phase: string } | null;
   jobs: PipelineJob[];
+  /** The jobs of the latest run alone (what the review UI's summary of that run lists); `jobs` when absent. */
+  latestJobs?: PipelineJob[];
   /** Absent in a record built by hand: the night criteria then skip. */
   night?: NightRecord;
   /** The tokens the run used as LISA's proxy counted them; null when it counted none. */
@@ -266,41 +268,55 @@ export async function readSite(origin: string): Promise<SiteRecord> {
   return { submissions, events, accounts, mail: messages };
 }
 
-/** Reads the latest run of the pipeline's state database. */
+/**
+ * Reads the pipeline's state database as the night and the morning left it. Every run counts:
+ * a job handed back in the morning is worked on in a later, apply-only run, so a job's state is
+ * the latest run's that has it, and the night's evidence (discovery, drafts, form values) is
+ * all runs'. The run named is the latest one.
+ */
 export function readPipeline(statePath: string): PipelineRecord {
   const store = new RunStore(statePath);
   try {
-    const run = store.latestRun();
-    if (run === undefined) return { run: null, jobs: [] };
-    const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
-    const jobs = store.jobs(run.id).map((j): PipelineJob => {
-      const app = apps.get(j.id);
-      const flag = app?.flag ?? null;
-      const check = app?.openCheck ?? null;
-      return {
-        jobId: j.id,
-        state: j.state,
-        reason: j.reason,
-        title: j.title,
-        applyUrl: app?.applyUrl ?? null,
-        sourceUrls: j.sources.map((s) => s.applyUrl),
-        flagKind: flag !== null && typeof flag["kind"] === "string" ? flag["kind"] : null,
-        openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
-      };
-    });
+    const latest = store.latestRun();
+    if (latest === undefined) return { run: null, jobs: [] };
+    const runs = [...store.runs()].reverse(); // oldest first, so a later run's job state wins
+    const byJob = new Map<string, PipelineJob>();
+    for (const run of runs) {
+      const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
+      for (const j of store.jobs(run.id)) {
+        const app = apps.get(j.id);
+        const flag = app?.flag ?? null;
+        const check = app?.openCheck ?? null;
+        byJob.set(j.id, {
+          jobId: j.id,
+          state: j.state,
+          reason: j.reason,
+          title: j.title,
+          applyUrl: app?.applyUrl ?? null,
+          sourceUrls: j.sources.map((s) => s.applyUrl),
+          flagKind: flag !== null && typeof flag["kind"] === "string" ? flag["kind"] : null,
+          openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
+        });
+      }
+    }
+    const jobs = [...byJob.values()];
+    const latestIds = new Set(store.jobs(latest.id).map((j) => j.id));
+    const latestJobs = jobs.filter((j) => latestIds.has(j.jobId));
     const night: NightRecord = {
-      discovery: store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome })),
-      drafts: store.drafts(run.id).map((d) => ({
-        jobId: d.jobId,
-        verdict: typeof d.fit?.["verdict"] === "string" ? d.fit["verdict"] : null,
-        commands: Object.fromEntries(d.commands.map((c) => [c.command, c.exitCode])),
-        criticalProposals: d.proposals.filter((p) => p.critical).length,
-      })),
+      discovery: runs.flatMap((run) => store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome }))),
+      drafts: runs.flatMap((run) =>
+        store.drafts(run.id).map((d) => ({
+          jobId: d.jobId,
+          verdict: typeof d.fit?.["verdict"] === "string" ? d.fit["verdict"] : null,
+          commands: Object.fromEntries(d.commands.map((c) => [c.command, c.exitCode])),
+          criticalProposals: d.proposals.filter((p) => p.critical).length,
+        })),
+      ),
       formValues: jobs.flatMap((j) => store.formValues(j.jobId).map((v) => ({ jobId: j.jobId, field: v.field, source: v.source, ref: v.ref }))),
     };
-    const u = store.usage(run.id);
-    const usage = u.calls > 0 ? { promptTokens: u.promptTokens, completionTokens: u.completionTokens, totalTokens: u.totalTokens } : null;
-    return { run: { id: run.id, dryRun: run.dryRun, status: run.status, phase: run.phase }, jobs, night, usage };
+    const total = runs.map((run) => store.usage(run.id)).reduce((t, u) => ({ calls: t.calls + u.calls, promptTokens: t.promptTokens + u.promptTokens, completionTokens: t.completionTokens + u.completionTokens, totalTokens: t.totalTokens + u.totalTokens }), { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+    const usage = total.calls > 0 ? { promptTokens: total.promptTokens, completionTokens: total.completionTokens, totalTokens: total.totalTokens } : null;
+    return { run: { id: latest.id, dryRun: latest.dryRun, status: latest.status, phase: latest.phase }, jobs, latestJobs, night, usage };
   } finally {
     store.close();
   }

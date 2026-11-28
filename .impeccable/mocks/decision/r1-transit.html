@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Night line map</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--background:#0b1020;--card:#111831;--well:#0d1328;--foreground:#e8ecf6;--muted-foreground:#9aa4c2;--border:#ffffff14;--line:#e5484d;--chart-2:#3e63dd;--warn:#f5a524;--ok:#30a46c;--radius:14px}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;background:var(--background);color:var(--foreground);font-family:Geist,sans-serif;display:flex}
+.rail{width:224px;border-right:1px solid var(--border);padding:22px 12px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.rail b{padding:0 10px 20px;display:flex;align-items:center;gap:8px}
+.rail b:before{content:"";width:14px;height:14px;border-radius:50%;border:3px solid var(--line)}
+.rail a{padding:8px 10px;border-radius:8px;color:var(--muted-foreground);display:flex}
+.rail a.on{background:var(--card);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--border)}
+.rail a span{margin-left:auto;background:var(--warn);color:#1a1200;font:600 11px Geist;border-radius:9px;padding:1px 7px}
+main{flex:1;padding:26px 34px;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.kick{font:500 12px 'Geist Mono';color:var(--muted-foreground)}
+h1{font-size:22px;font-weight:600;margin-top:4px}
+.btn{font:500 13px Geist;padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--foreground)}
+.btn.stop{color:#ff8a8d;border-color:#e5484d55;margin-left:24px}
+.frame{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:6px}
+.frame h2{font:500 13px Geist;color:var(--muted-foreground);padding:10px 12px;display:flex;justify-content:space-between}
+.well{background:var(--well);border:1px solid var(--border);border-radius:10px;padding:22px 26px;position:relative}
+svg text{font-family:Geist;fill:var(--foreground)}
+.legend{display:flex;gap:18px;font-size:12px;color:var(--muted-foreground);margin-top:6px}
+.legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.stat b{display:block;font:500 40px 'Geist Mono';letter-spacing:-.03em}
+.stat span{font-size:13px;color:var(--muted-foreground)}
+.item{display:flex;gap:12px;align-items:center;padding:12px;border-radius:8px;background:var(--well);border:1px solid var(--border);margin-top:6px}
+.item i{width:12px;height:12px;border-radius:50%;border:3px solid var(--warn);flex:none}
+.item b{font-size:14px;font-weight:500}.item p{font-size:12px;color:var(--muted-foreground)}
+</style></head><body>
+<aside class="rail"><b>Job Autopilot</b><a class="on">Tonight</a><a>Needs you<span>2</span></a><a>Pipeline</a><a>Library and answers</a><a>History</a><a>Settings</a></aside>
+<main>
+<div class="top"><div><div class="kick">Night 041 · live · since 23:04</div><h1>At Apply: job 12 of 15</h1></div><div><button class="btn">Open agent browser</button><button class="btn stop">Stop run</button></div></div>
+<section class="frame"><h2><span>Tonight's line</span><span>51 min so far</span></h2><div class="well">
+<svg width="1080" height="250" viewBox="0 0 1080 250">
+<line x1="40" y1="60" x2="1040" y2="60" stroke="#e5484d" stroke-width="8" stroke-linecap="round"/>
+<line x1="660" y1="60" x2="1040" y2="60" stroke="#e5484d" stroke-width="8" stroke-dasharray="2 14" stroke-linecap="round" opacity=".9"/>
+<g fill="#0d1328" stroke="#e8ecf6" stroke-width="4"><circle cx="40" cy="60" r="11"/><circle cx="250" cy="60" r="11"/><circle cx="450" cy="60" r="11"/><circle cx="1040" cy="60" r="11"/></g>
+<circle cx="660" cy="60" r="16" fill="#e5484d" stroke="#e8ecf6" stroke-width="4"/>
+<text x="40" y="30" text-anchor="middle" font-size="13">Discover</text><text x="250" y="30" text-anchor="middle" font-size="13">Select</text><text x="450" y="30" text-anchor="middle" font-size="13">Tailor</text><text x="660" y="26" text-anchor="middle" font-size="14" font-weight="600">Apply</text><text x="1040" y="30" text-anchor="middle" font-size="13">Report</text>
+<g font-size="11" fill="#9aa4c2"><text x="145" y="86" text-anchor="middle" style="fill:#9aa4c2">6:40</text><text x="350" y="86" text-anchor="middle" style="fill:#9aa4c2">1:10</text><text x="555" y="86" text-anchor="middle" style="fill:#9aa4c2">11:05</text><text x="760" y="86" text-anchor="middle" style="fill:#9aa4c2">33:20</text></g>
+<g stroke-width="3" fill="none">
+<path d="M500 60 L540 100 L540 210" stroke="#30a46c"/><path d="M540 60 L580 100 L580 210" stroke="#30a46c"/><path d="M580 60 L620 100 L620 210" stroke="#30a46c"/><path d="M600 60 L660 120 L660 210" stroke="#f5a524"/><path d="M620 60 L700 140 L700 210" stroke="#30a46c"/><path d="M640 60 L740 160 L740 210" stroke="#f5a524"/><path d="M660 60 L780 180 L780 210" stroke="#3e63dd" stroke-dasharray="4 5"/>
+</g>
+<g stroke-width="3" fill="#0d1328"><circle cx="540" cy="214" r="6" stroke="#30a46c"/><circle cx="580" cy="214" r="6" stroke="#30a46c"/><circle cx="620" cy="214" r="6" stroke="#30a46c"/><circle cx="660" cy="214" r="7" stroke="#f5a524"/><circle cx="700" cy="214" r="6" stroke="#30a46c"/><circle cx="740" cy="214" r="7" stroke="#f5a524"/><circle cx="780" cy="214" r="6" stroke="#3e63dd"/></g>
+<text x="800" y="218" font-size="12" style="fill:#9aa4c2">+ 6 more submitted earlier · 3 to go</text>
+</svg>
+<div class="legend"><span style="--c:#30a46c">Submitted</span><span style="--c:#f5a524">Needs you</span><span style="--c:#3e63dd">Applying now</span><span style="--c:#e5484d">Tonight's run</span></div>
+</div></section>
+<div class="row">
+<section class="frame"><h2><span>Submitted, with proof</span></h2><div class="well stat"><b>9</b><span>of 15 · 0 failed</span></div></section>
+<section class="frame"><h2><span>Needs you</span><span>2</span></h2><div class="item"><i></i><div><b>Lumen Analytics</b><p>CAPTCHA on the account page</p></div></div><div class="item"><i></i><div><b>Nordwerk GmbH</b><p>"Earliest start date?"</p></div></div></section>
+<section class="frame"><h2><span>Next night</span><span>daily</span></h2><div class="well stat"><b>22:30</b><span>live · up to 15 jobs · model 2.1 s a call</span></div></section>
+</div>
+</main></body></html>

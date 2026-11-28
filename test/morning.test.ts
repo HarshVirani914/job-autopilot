@@ -12,7 +12,10 @@ import { after, before, describe, test } from "node:test";
 import type { PipelineJob, PipelineRecord } from "../src/acceptance/check.ts";
 import { checkMorningAct } from "../src/acceptance/check-morning.ts";
 import { checkScenario } from "../src/acceptance/check-scenario.ts";
-import { actMorning } from "../src/acceptance/morning.ts";
+import { actMorning, waitForResume } from "../src/acceptance/morning.ts";
+import { readPipeline } from "../src/acceptance/check.ts";
+import { RunStore } from "../src/pipeline/store.ts";
+import { DatabaseSync } from "node:sqlite";
 import { MORNING_POSTINGS } from "../src/acceptance/scenario.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 
@@ -87,6 +90,20 @@ describe("the morning act", () => {
     assert.ok(!site.recorder.events.some((e) => e.kind === "captcha-missing"), "the CAPTCHA no longer stops it (other fields may)");
   });
 
+  test("once the user solved it the form shows the check as completed, ticked and locked, so the agent sees it is done", async () => {
+    site.reset();
+    const page = async () => (await fetch(`${site.url}/greenhouse/mockco/jobs/1003`)).text();
+    assert.match(await page(), /name="fake_captcha"/);
+    assert.doesNotMatch(await page(), /data-solved/);
+    await fetch(`${site.url}/__mock/captcha-solved?flow=greenhouse&job=1003`, { method: "POST" });
+    const solved = await page();
+    assert.match(solved, /data-solved="true"/);
+    assert.match(solved, /checked disabled/);
+    assert.match(solved, /Verified: you completed the check/);
+    // The browser proxy blocks a page that still shows a check (accounts/page.ts): the completed one names none.
+    assert.doesNotMatch(solved, /data-fake-captcha|fake_captcha|recaptcha/i);
+  });
+
   test("the solve endpoint refuses a flow that has no CAPTCHA", async () => {
     assert.equal((await fetch(`${site.url}/__mock/captcha-solved?flow=workday&job=2001`, { method: "POST" })).status, 400);
     assert.equal((await fetch(`${site.url}/__mock/captcha-solved`, { method: "POST" })).status, 400);
@@ -100,6 +117,14 @@ describe("the morning act", () => {
     assert.match(b.find((s) => s.step.startsWith("board:5007"))?.detail ?? "", /no question/);
     const c = await actMorning({ review: REVIEW, site: site.url, pipeline: night(), fetch: stubReview({ failDone: true }).fetchStub });
     assert.ok(c.filter((s) => s.ok === false).length >= 2);
+  });
+
+  test("a job its board's stop left for the next window needs no act, and is no failure", async () => {
+    const waited: PipelineRecord = { ...night(), jobs: [night().jobs[0] as PipelineJob, job("j-ask", "released", "http://x/boards/xing/jobs/forklift-5007")] };
+    const steps = await actMorning({ review: REVIEW, site: site.url, pipeline: waited, fetch: stubReview().fetchStub });
+    const ask = steps.find((s) => s.step.startsWith("board:5007"));
+    assert.equal(ask?.ok, true);
+    assert.match(ask?.detail ?? "", /waits for the next window/);
   });
 
   test("the scenario names a morning act for the CAPTCHA and the question, and each ends submitted", () => {
@@ -135,6 +160,51 @@ describe("the morning stage of the checker", () => {
       assert.match(checkMorningAct(path).detail, /b: no/);
       writeFileSync(path, JSON.stringify({ steps: [] }));
       assert.equal(checkMorningAct(path).status, "fail");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the morning's run", () => {
+  // The night's run is over by the morning: a hand-back is worked on in a later, apply-only
+  // run. Seeded with SQL because no tool makes two finished runs without a whole night.
+  function twoRuns(dir: string, second: "running" | "finished") {
+    const path = join(dir, "state.db");
+    new RunStore(path).close();
+    const db = new DatabaseSync(path);
+    const run = (id: string, applyOnly: number, status: string, at: string) =>
+      db.prepare("INSERT INTO runs (id, dry_run, phase, status, started_at, updated_at, apply_only) VALUES (?, 0, 'reporting', ?, ?, ?, ?)").run(id, status, at, at, applyOnly);
+    const job = (runId: string, jobId: string, state: string) =>
+      db.prepare("INSERT INTO jobs (run_id, job_id, state, updated_at) VALUES (?, ?, ?, '2026-01-01T00:00:00Z')").run(runId, jobId, state);
+    run("night", 0, "finished", "2026-01-01T00:00:00Z");
+    job("night", "a", "submitted");
+    job("night", "b", "needs-you");
+    run("morning", 1, second, "2026-01-01T09:00:00Z");
+    job("morning", "b", "submitted");
+    db.close();
+    return path;
+  }
+
+  test("a job's state is the latest run's that has it, and the others keep the night's", () => {
+    const dir = mkdtempSync(join(tmpdir(), "morning-runs-"));
+    try {
+      const p = readPipeline(twoRuns(dir, "finished"));
+      assert.equal(p.run?.id, "morning");
+      assert.deepEqual(Object.fromEntries(p.jobs.map((j) => [j.jobId, j.state])), { a: "submitted", b: "submitted" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the wait ends when the apply-only run has ended, even for a job it flagged again, and not while it runs", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "morning-wait-"));
+    try {
+      const ended = await waitForResume(twoRuns(dir, "finished"), 0.01, 10, "night");
+      assert.equal(ended.settled, true);
+      rmSync(join(dir, "state.db"));
+      const running = await waitForResume(twoRuns(dir, "running"), 0.001, 10, "night");
+      assert.equal(running.settled, false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -36,7 +36,7 @@ demographics:
   - An optional question about gender, disability or origin is looked up with resolve_questions like any other; one the answer bank does not cover is answered "Prefer not to say" by rule.
 
 captcha:
-  - A CAPTCHA, a "verify you are human" check or any other bot check is never solved. Flag the job with kind captcha and leave its tab open, so the user can solve it and press Continue.
+  - A CAPTCHA, a "verify you are human" check or any other bot check is never solved. Flag the job with kind captcha and leave its tab open, so the user can solve it and press Continue. When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, flag again.
 
 notes:
   - Read the whole page first (browser_snapshot). Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from the user's facts (source written); flag the job only for a required question nothing you were given answers.

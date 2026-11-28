@@ -169,8 +169,9 @@ acts as the user through the review UI's own API (the dashboard's backend, no cl
 The review UI starts the same agent again for the handed-back jobs (auto apply, #104), and
 `morning.ts` waits for it. `acceptance-check --stage morning` then expects both jobs
 `submitted` (the scenario's `morning` entries), the LinkedIn cap still held, and the deferred
-Easy Apply job still waiting for the next window. The run stays open for that job, so the
-resume works on the same run.
+Easy Apply job still waiting for the next window. The night's run is over by the morning, so
+the hand-backs are worked on in a later, apply-only run that the review UI starts; the checker
+reads every run, a job's state being the latest run's that has it.
 
 Not in the morning yet: approving a job the overnight gate queued. No posting of the night is
 held by the gate (the fixed inputs are made so the gate releases them), and a posting

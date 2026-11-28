@@ -42,16 +42,19 @@ export function checkDashboard(pipeline: PipelineRecord, dashboard: DashboardRec
     return [{ id, name, status: "skip", detail: pipeline.run === null ? "no run in the pipeline state" : "the review UI did not answer" }];
   }
   const problems: string[] = [];
-  const ofState = (state: string): string[] => pipeline.jobs.filter((j) => j.state === state).map((j) => j.jobId);
+  // The UI's summary is of the latest run; a hand-back's apply-only run holds only its own jobs.
+  const latest = pipeline.latestJobs ?? pipeline.jobs;
+  const ofState = (state: string, of = latest): string[] => of.filter((j) => j.state === state).map((j) => j.jobId);
   // A job handed back for a refill is shown in the list while the pipeline calls it released.
-  const listed = dashboard.needsYou.filter((jobId) => !ofState("released").includes(jobId));
-  if (!same(listed, ofState("needs-you"))) problems.push(`needs-you: the UI lists ${listed.length}, the state has ${ofState("needs-you").length}`);
+  const listed = dashboard.needsYou.filter((jobId) => !ofState("released", pipeline.jobs).includes(jobId));
+  const waiting = ofState("needs-you", pipeline.jobs); // the queue spans runs
+  if (!same(listed, waiting)) problems.push(`needs-you: the UI lists ${listed.length}, the state has ${waiting.length}`);
   if (!same(dashboard.submitted, ofState("submitted"))) problems.push(`submitted: the summary lists ${dashboard.submitted.length}, the state has ${ofState("submitted").length}`);
   const tally = new Map<string, number>();
-  for (const j of pipeline.jobs) tally.set(j.state, (tally.get(j.state) ?? 0) + 1);
+  for (const j of latest) tally.set(j.state, (tally.get(j.state) ?? 0) + 1);
   for (const state of new Set([...tally.keys(), ...Object.keys(dashboard.counts)])) {
     const ui = dashboard.counts[state] ?? 0;
     if (ui !== (tally.get(state) ?? 0)) problems.push(`${state}: summary ${ui}, state ${tally.get(state) ?? 0}`);
   }
-  return [{ id, name, status: problems.length === 0 ? "pass" : "fail", detail: problems.join("; ") || `${pipeline.jobs.length} job(s), the same on both` }];
+  return [{ id, name, status: problems.length === 0 ? "pass" : "fail", detail: problems.join("; ") || `${latest.length} job(s), the same on both` }];
 }

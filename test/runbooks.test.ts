@@ -383,3 +383,9 @@ describe("a Workday job through the pipeline", () => {
     assert.equal(site.recorder.submissions.length, 0);
   });
 });
+
+test("every shipped runbook loads: a broken one stops select_jobs for the whole night", () => {
+  const files = readdirSync(RUNBOOKS).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
+  assert.ok(files.length > 0);
+  for (const system of files) assert.doesNotThrow(() => loadRunbook(RUNBOOKS, system), `runbooks/${system}.yml`);
+});

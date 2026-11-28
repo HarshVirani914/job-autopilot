@@ -337,6 +337,7 @@ describe("the acceptance checker", () => {
     assert.deepEqual(readPipeline(path), {
       run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" },
       jobs: [],
+      latestJobs: [],
       night: { discovery: [], drafts: [], formValues: [] },
       usage: null,
     });

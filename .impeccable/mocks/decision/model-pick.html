@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Night departure board</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:Barlow,sans-serif;background:#fff;color:#111;display:flex;flex-direction:column}
+header{background:#ffd400;padding:0 36px;height:132px;display:flex;align-items:center;gap:48px;border-bottom:3px solid #111}
+.title{font:700 46px 'Barlow Condensed';letter-spacing:.01em}
+.sub{font-size:15px;font-weight:500}
+nav{margin-left:auto;display:flex;gap:4px}
+nav a{font-size:15px;font-weight:600;padding:9px 14px;border-radius:4px;color:#111;text-decoration:none}
+nav a.on{background:#111;color:#ffd400}
+nav a .n{background:#e2001a;color:#fff;border-radius:3px;padding:0 6px;margin-left:6px;font-size:12px}
+.wrap{display:grid;grid-template-columns:1fr 380px;flex:1;min-height:0}
+.board{padding:24px 36px;display:flex;flex-direction:column}
+.cols,.row{display:grid;grid-template-columns:90px 1.7fr 1.2fr 2.2fr 140px;gap:18px;align-items:center}
+.cols{font:600 12px Barlow;text-transform:uppercase;letter-spacing:.08em;color:#555;padding-bottom:10px;border-bottom:2px solid #111}
+.row{padding:14px 0;border-bottom:1px solid #e5e5e5;font-size:15px}
+.time{font:700 22px 'Barlow Condensed';font-variant-numeric:tabular-nums}
+.co b{display:block;font-weight:700}
+.co span{color:#555;font-size:14px}
+.stops{display:flex;align-items:center;gap:0;font-size:12px;color:#555}
+.stops i{width:10px;height:10px;border-radius:50%;border:2px solid #111;background:#fff}
+.stops i.d{background:#111}
+.stops s{flex:1;height:2px;background:#111;text-decoration:none}
+.state{font-weight:700;font-size:14px}
+.state.ok{color:#0a3d91}.state.red{color:#e2001a}.state.now{background:#111;color:#ffd400;padding:3px 8px;border-radius:3px;justify-self:start}
+aside{border-left:3px solid #111;padding:24px 28px;display:flex;flex-direction:column;gap:18px;background:#fafafa}
+aside h3{font:700 13px Barlow;text-transform:uppercase;letter-spacing:.08em}
+.big{font:700 72px 'Barlow Condensed';line-height:.9}
+.k{display:flex;justify-content:space-between;font-size:15px;border-bottom:1px solid #e5e5e5;padding:8px 0}
+.k b{font-variant-numeric:tabular-nums}
+.btn{font:600 15px Barlow;padding:12px;border-radius:4px;border:2px solid #111;background:#fff;text-align:center}
+.btn.p{background:#111;color:#ffd400}
+</style></head><body>
+<header><div><div class="title">Abfahrt · Night 041</div><div class="sub">Live run · started 23:04 · applying 12 of 15</div></div>
+<nav><a class="on">Tonight</a><a>Needs you<span class="n">2</span></a><a>Pipeline</a><a>Library</a><a>History</a><a>Settings</a></nav></header>
+<div class="wrap">
+<section class="board">
+<div class="cols"><span>Time</span><span>Company · role</span><span>Stops</span><span>Note</span><span>State</span></div>
+<div class="row"><span class="time">23:12</span><div class="co"><b>Kranich Logistics</b><span>Data Engineer · Hamburg</span></div><div class="stops"><i class="d"></i><s></s><i class="d"></i><s></s><i class="d"></i></div><span>Confirmation page and mail at 23:15</span><span class="state ok">Submitted</span></div>
+<div class="row"><span class="time">23:19</span><div class="co"><b>Brightfold</b><span>Backend Engineer · Berlin</span></div><div class="stops"><i class="d"></i><s></s><i class="d"></i><s></s><i class="d"></i></div><span>Workday portal, account created</span><span class="state ok">Submitted</span></div>
+<div class="row"><span class="time">23:31</span><div class="co"><b>Lumen Analytics</b><span>Data Engineer · Munich</span></div><div class="stops"><i class="d"></i><s></s><i class="d"></i><s></s><i></i></div><span>CAPTCHA on the account page</span><span class="state red">Needs you</span></div>
+<div class="row"><span class="time">23:44</span><div class="co"><b>Nordwerk GmbH</b><span>Backend Engineer (Python) · Remote</span></div><div class="stops"><i class="d"></i><s></s><i class="d"></i><s></s><i></i></div><span>Asks "Earliest start date?"</span><span class="state red">Needs you</span></div>
+<div class="row"><span class="time">23:52</span><div class="co"><b>Halden Energie</b><span>Platform Engineer · Cologne</span></div><div class="stops"><i class="d"></i><s></s><i class="d"></i><s></s><i></i></div><span>Filling step 3 of 5</span><span class="state now">Applying</span></div>
+<div class="row"><span class="time">—</span><div class="co"><b>Vierkant Software</b><span>Data Platform Engineer · Leipzig</span></div><div class="stops"><i class="d"></i><s></s><i></i><s></s><i></i></div><span>CV and letter ready</span><span class="state">Waiting</span></div>
+</section>
+<aside><h3>Tonight</h3><div class="big">9 / 15</div>
+<div class="k">Submitted with proof<b>9</b></div><div class="k">Need you<b>2</b></div><div class="k">Time so far<b>51 min</b></div><div class="k">Model<b>2.1 s a call</b></div>
+<h3>Next departure</h3><div class="big" style="font-size:52px">22:30</div><span>Every day, live, up to 15 jobs</span>
+<div class="btn">Pause</div><div class="btn p">Stop run</div></aside>
+</div>
+</body></html>
