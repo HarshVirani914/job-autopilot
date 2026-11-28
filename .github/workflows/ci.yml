@@ -1,8 +1,21 @@
 name: CI
 
+# Kept light on purpose (the full suite starts a pipeline server per test file and used up the
+# Actions quota): it runs for pull requests and for main, not for every push to a branch, skips
+# changes that touch only docs, and a newer push cancels the run before it. Run the touched
+# test files locally (node --test test/<file>.test.ts) while working; `workflow_dispatch` runs it
+# by hand.
 on:
   push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".impeccable/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**", ".impeccable/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -10,6 +23,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
