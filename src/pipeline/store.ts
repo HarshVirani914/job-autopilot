@@ -1500,14 +1500,17 @@ export class RunStore {
         .prepare("SELECT job_id FROM applications WHERE run_id = ? ORDER BY claimed_at DESC, rowid DESC LIMIT 1")
         .get(run.id) as { job_id: string } | undefined;
       if (last && released.length > 1) {
-        const portalOf = (id: string): string | undefined => this.#toJob(this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(run.id, id) as unknown as JobRow).sources[0]?.source;
-        const lastPortal = portalOf(last.job_id);
+        const portalOf = (row: JobRow): string | undefined => this.#toJob(row).sources[0]?.source;
+        const lastRow = this.#db.prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`).get(run.id, last.job_id) as unknown as JobRow | undefined;
+        const lastPortal = lastRow ? portalOf(lastRow) : undefined;
+        // The user's hand-backs keep their place at the front (ordered first above).
+        const handed = new Set((this.#db.prepare("SELECT job_id FROM applications WHERE run_id = ? AND handoff IS NOT NULL").all(run.id) as { job_id: string }[]).map((r) => r.job_id));
+        const front = released.filter((row) => handed.has(row.job_id));
+        const rest = released.filter((row) => !handed.has(row.job_id));
         if (lastPortal !== undefined) {
-          const portals = released.map((row) => this.#toJob(row).sources[0]?.source);
-          const other = released.filter((_, i) => portals[i] !== lastPortal);
-          const same = released.filter((_, i) => portals[i] === lastPortal);
-          released.splice(0, released.length, ...other, ...same);
+          rest.splice(0, rest.length, ...rest.filter((row) => portalOf(row) !== lastPortal), ...rest.filter((row) => portalOf(row) === lastPortal));
         }
+        released.splice(0, released.length, ...front, ...rest);
       }
       let next: JobRow | undefined;
       let picked: { system: string; applyUrl: string } | null = null;
