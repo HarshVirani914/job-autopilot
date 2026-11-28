@@ -28,7 +28,7 @@ test("the pipeline tells any MCP client to read its runbook, hands it out, and n
   const run = await pipeline.call("get_runbook", { skill: "run" });
   assert.equal(run.isError, false);
   assert.match(run.text, /Read this first if you are not Hermes/);
-  assert.match(run.text, /# Job Autopilot run/);
+  assert.match(run.text, /# Otium run/);
   assert.doesNotMatch(run.text, /References of this skill/, "the run skill has no references");
 
   const apply = await pipeline.call("get_runbook", { skill: "apply" });
@@ -138,14 +138,14 @@ test("Settings picks the agent; Start runs Claude Code headless with only the pi
   const config = args[args.indexOf("--mcp-config") + 1] ?? "";
   assert.ok(args.includes("--strict-mcp-config"));
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
-  assert.equal(args[args.indexOf("--allowedTools") + 1], "mcp__job_autopilot,mcp__browser,Task,TodoWrite");
+  assert.equal(args[args.indexOf("--allowedTools") + 1], "mcp__otium,mcp__browser,Task,TodoWrite");
   assert.match(args[args.indexOf("--disallowedTools") + 1] ?? "", /^Bash,Edit,Write/);
   assert.ok(!lines.some((l) => l.includes(TOKEN) && l.startsWith("arg ")), "the token is not in argv");
   assert.ok(lines.includes("token none"), "nor in Claude's environment");
   assert.equal((statSync(config).mode & 0o777).toString(8), "600");
   const mcp = JSON.parse(readFileSync(config, "utf8")) as { mcpServers: Record<string, { url: string; headers?: Record<string, string> }> };
-  assert.deepEqual(Object.keys(mcp.mcpServers), ["job_autopilot", "browser"]);
-  assert.equal(mcp.mcpServers["job_autopilot"]?.headers?.["Authorization"], `Bearer ${TOKEN}`);
+  assert.deepEqual(Object.keys(mcp.mcpServers), ["otium", "browser"]);
+  assert.equal(mcp.mcpServers["otium"]?.headers?.["Authorization"], `Bearer ${TOKEN}`);
   assert.equal(mcp.mcpServers["browser"]?.url, "http://127.0.0.1:18932/mcp");
 
   const again = await review.post("/api/run/start", { mode: "dry" });
@@ -169,8 +169,8 @@ test("Antigravity CLI is not started headless from the dashboard (it would appro
   const cl = await recorded(c.record);
   const cArgs = argsOf(cl);
   assert.deepEqual(cArgs.slice(0, 4), ["exec", "--skip-git-repo-check", "--sandbox", "read-only"]);
-  assert.ok(cArgs.includes('mcp_servers.job_autopilot.url="http://127.0.0.1:18930/mcp"'));
-  assert.ok(cArgs.includes('mcp_servers.job_autopilot.bearer_token_env_var="AUTOPILOT_PIPELINE_TOKEN"'));
+  assert.ok(cArgs.includes('mcp_servers.otium.url="http://127.0.0.1:18930/mcp"'));
+  assert.ok(cArgs.includes('mcp_servers.otium.bearer_token_env_var="AUTOPILOT_PIPELINE_TOKEN"'));
   assert.ok(!cArgs.some((a) => a.includes(TOKEN)));
   assert.ok(cl.includes(`token ${TOKEN}`), "Codex reads the token from its environment");
 });
@@ -180,7 +180,7 @@ test("Hermes stays the default: Start runs it with the run skill, as before", as
   const review = await startReviewUi(t, w.env);
   assert.equal((await review.post("/api/run/start", { mode: "dry" })).status, 200);
   const lines = await recorded(w.record);
-  assert.deepEqual(argsOf(lines), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q", "Start a dry run now."]);
+  assert.deepEqual(argsOf(lines), ["-p", "otium", "chat", "-Q", "-s", "otium-run", "-q", "Start a dry run now."]);
   assert.ok(lines.includes("token none"), "the review server keeps the token out of Hermes's environment too");
 });
 

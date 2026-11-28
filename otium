@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The job-autopilot command (src/cli/main.ts). Right after cloning, `./job-autopilot init`
+# The otium command (src/cli/main.ts). Right after cloning, `./otium init`
 # works without any other step: this checks Node and installs the npm packages first.
 set -euo pipefail
 
@@ -12,12 +12,12 @@ done
 root="$(cd "$(dirname "$src")" && pwd -P)"
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "job-autopilot needs Node 26 or newer. Install it with: brew install node" >&2
+  echo "otium needs Node 26 or newer. Install it with: brew install node" >&2
   exit 1
 fi
 major="$(node -p 'process.versions.node.split(".")[0]')"
 if [ "$major" -lt 26 ]; then
-  echo "job-autopilot needs Node 26 or newer; this is $(node -v). Update it with: brew upgrade node" >&2
+  echo "otium needs Node 26 or newer; this is $(node -v). Update it with: brew upgrade node" >&2
   exit 1
 fi
 if [ ! -d "$root/node_modules/@clack/prompts" ]; then

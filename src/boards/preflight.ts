@@ -22,7 +22,7 @@ export function stopSignedOutBoards(opts: PreflightOptions): string[] {
   for (const [site, record] of Object.entries(readSessions(opts.sessionsPath))) {
     if (record.status === "logged-in" || sessionAgeHours(record, opts.now) > SESSION_FRESH_HOURS) continue;
     const kind = record.status === "checkpoint" ? "checkpoint" : "login";
-    const detail = `${record.status === "checkpoint" ? "a security check" : "signed out"} when checked ${ago(sessionAgeHours(record, opts.now))}; sign in with job-autopilot login`;
+    const detail = `${record.status === "checkpoint" ? "a security check" : "signed out"} when checked ${ago(sessionAgeHours(record, opts.now))}; sign in with otium login`;
     const { first } = opts.limits.report(opts.config, site as never, kind, detail);
     if (first) stopped.push(site);
   }

@@ -45,7 +45,7 @@ function BoardSessions({ boards }: { boards: TonightView["boards"] }) {
     b.status === null ? "not checked" : b.status === "logged-in" ? "checked long ago" : b.status === "checkpoint" ? "security check" : "signed out"
   return (
     <p className="text-sm text-muted-foreground" role="status">
-      Job boards to sign in to before tonight: {due.map((b) => `${b.site} (${words(b)})`).join(", ")}. Close the agent's Chrome (<span className="font-mono">job-autopilot stop</span>), then run <span className="font-mono">job-autopilot login</span>.
+      Job boards to sign in to before tonight: {due.map((b) => `${b.site} (${words(b)})`).join(", ")}. Close the agent's Chrome (<span className="font-mono">otium stop</span>), then run <span className="font-mono">otium login</span>.
     </p>
   )
 }

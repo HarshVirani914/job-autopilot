@@ -18,7 +18,7 @@ export type AgentKind = (typeof AGENT_KINDS)[number];
 
 /** What each agent is called on screen, and whether its headless start was checked against a real night. */
 export const AGENT_INFO: Record<AgentKind, { label: string; command: string; note: string }> = {
-  hermes: { label: "Hermes", command: "hermes", note: "Runs on LISA with the job-autopilot profile." },
+  hermes: { label: "Hermes", command: "hermes", note: "Runs on LISA with the otium profile." },
   claude: { label: "Claude Code", command: "claude", note: "Runs on your Claude subscription; only the pipeline and browser tools are allowed." },
   antigravity: { label: "Antigravity CLI", command: "agy", note: "Runs on your Google account in agy's sandbox; it cannot leave out its own tools, so the sandbox restricts the terminal." },
   codex: { label: "Codex", command: "codex", note: "Runs on your OpenAI account, read-only sandbox, no approval prompts." },
@@ -50,7 +50,7 @@ export interface LaunchSettings {
   kind: AgentKind;
   /** The command to run (a name on PATH or a path); the kind's own when empty. */
   command: string;
-  /** Hermes's profile (job-autopilot). */
+  /** Hermes's profile (otium). */
   hermesProfile: string;
   /** The repository, where Hermes starts. */
   repo: string;
@@ -63,8 +63,8 @@ export interface LaunchSettings {
   effort?: string;
 }
 
-/** MCP server names every adapter uses, so the tools read mcp__job_autopilot__start_run and so on. */
-export const PIPELINE_SERVER = "job_autopilot";
+/** MCP server names every adapter uses, so the tools read mcp__otium__start_run and so on. */
+export const PIPELINE_SERVER = "otium";
 export const BROWSER_SERVER = "browser";
 const TOKEN_ENV = "AUTOPILOT_PIPELINE_TOKEN";
 
@@ -72,10 +72,10 @@ const TOKEN_ENV = "AUTOPILOT_PIPELINE_TOKEN";
 export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
   const command = s.command || AGENT_INFO[s.kind].command;
   if (s.kind === "hermes") {
-    return { command, args: ["-p", s.hermesProfile, "chat", "-Q", "-s", "job-autopilot-run", "-q", message], env: {}, cwd: s.repo };
+    return { command, args: ["-p", s.hermesProfile, "chat", "-Q", "-s", "otium-run", "-q", message], env: {}, cwd: s.repo };
   }
   const c = s.connection;
-  if (!c) throw new AgentSetupError(`${AGENT_INFO[s.kind].label} needs the pipeline's address and token; start the stack with scripts/autopilot.sh up first.`);
+  if (!c) throw new AgentSetupError(`${AGENT_INFO[s.kind].label} needs the pipeline's address and token; start the stack with scripts/otium.sh up first.`);
   mkdirSync(s.dir, { recursive: true, mode: 0o700 });
   const model = s.model ?? "";
   const effort = s.effort ?? "";
@@ -128,7 +128,7 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
       // approved-everything agy could write files or browse outside our two MCP servers. The
       // user starts a night from agy itself, with its own approvals, once the Antigravity
       // plugin is installed (src/agents/install.ts).
-      throw new AgentSetupError("Antigravity CLI cannot start a night from the dashboard: headless it would approve every tool, and agy cannot leave its own file and web tools out. Install the Job Autopilot plugin into agy and start the night from agy itself.");
+      throw new AgentSetupError("Antigravity CLI cannot start a night from the dashboard: headless it would approve every tool, and agy cannot leave its own file and web tools out. Install the Otium plugin into agy and start the night from agy itself.");
     }
     case "codex": {
       const toml = (v: string) => JSON.stringify(v);

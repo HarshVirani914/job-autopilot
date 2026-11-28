@@ -53,7 +53,7 @@ export function planLaunch(c: LaunchChoice): LaunchPlan {
     const label = c.agent === "antigravity" ? AGENT_INFO.antigravity.label : "OpenCode";
     return {
       mode: "attended",
-      why: `${label} cannot be started unattended from here (it would have to approve every tool without asking). Start the night in ${label} yourself, with the Job Autopilot plugin installed: it is the same night, with your approvals.`,
+      why: `${label} cannot be started unattended from here (it would have to approve every tool without asking). Start the night in ${label} yourself, with the Otium plugin installed: it is the same night, with your approvals.`,
     };
   }
   if (!isAgentKind(c.agent)) return { mode: "refused", why: `Unknown agent "${c.agent}".` };
@@ -96,7 +96,7 @@ if (import.meta.main) {
     message: values.message ?? "Start a run now.",
     env: choiceEnv,
     repo: process.cwd(),
-    hermesProfile: values.profile ?? "job-autopilot-acceptance",
+    hermesProfile: values.profile ?? "otium-acceptance",
   });
   if (plan.mode === "refused") {
     process.stderr.write(`${plan.why}\n`);

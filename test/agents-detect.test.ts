@@ -60,7 +60,7 @@ describe("detecting the agents", () => {
       const codexHome = join(root, "codex-home");
       mkdirSync(codexHome);
       writeFileSync(join(codexHome, "auth.json"), "SECRET-TOKEN-DO-NOT-READ");
-      writeFileSync(join(codexHome, "config.toml"), '[mcp_servers.job_autopilot]\nurl = "http://127.0.0.1:8930/mcp"\n');
+      writeFileSync(join(codexHome, "config.toml"), '[mcp_servers.otium]\nurl = "http://127.0.0.1:8930/mcp"\n');
       const p = realPlatform({ PATH: "", CODEX_HOME: codexHome }, root);
       const codex = detectAgents(p).find((r) => r.kind === "codex")!;
       assert.equal(codex.configDir, codexHome);

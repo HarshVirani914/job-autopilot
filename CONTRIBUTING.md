@@ -1,4 +1,4 @@
-# Contributing to Job Autopilot
+# Contributing to Otium
 
 Thank you for helping. This guide covers how to set up, what the code looks like, how to test, and
 how to add the three things people add most: a job-board adapter, an application runbook and an agent.
@@ -8,7 +8,7 @@ as [SECURITY.md](SECURITY.md) says, not in a public issue.
 
 ## Before you start
 
-- **Search first.** Look at [open issues](https://github.com/HarshVirani914/job-autopilot/issues) and the
+- **Search first.** Look at [open issues](https://github.com/HarshVirani914/otium/issues) and the
   [documentation](docs/index.md). Bigger changes (a new phase, a new tool, a change to what the agent may
   do) are worth an issue before the code, so the design is agreed.
 - **Read the vocabulary** in [CONTEXT.md](CONTEXT.md): run, job, posting, story card, library, provisional
@@ -23,14 +23,14 @@ You need macOS (the launcher uses launchd and the Keychain; most code and tests 
 **Node.js 26 or newer** (`.nvmrc`) and git.
 
 ```bash
-git clone https://github.com/HarshVirani914/job-autopilot.git
-cd job-autopilot
+git clone https://github.com/HarshVirani914/otium.git
+cd otium
 npm ci
 npm --prefix web ci          # the dashboard's own dependencies
 npm run typecheck
 ```
 
-For a full local setup run `./job-autopilot init`. You do not need it to run the tests: they use fixtures and
+For a full local setup run `./otium init`. You do not need it to run the tests: they use fixtures and
 the built-in mock application site.
 
 ## Code conventions
@@ -67,7 +67,7 @@ and prints pass or fail per criterion. A change to applying, runbooks or the age
 It uses a model, so it costs time and tokens; run it for such changes, not for every one.
 
 ```bash
-scripts/autopilot.sh acceptance --live
+scripts/otium.sh acceptance --live
 ```
 
 ## Project layout
@@ -81,8 +81,8 @@ src/pipeline/    the MCP server, the run state machine and the SQLite store
 src/pacing/      run window, caps, pacing, site stops
 src/accounts/    portal accounts, vault, verification mail, the browser proxy
 src/review/      the dashboard's server: Tonight, Needs you, morning review, settings, keep going
-src/agents/      detecting and installing Job Autopilot into the user's agents
-src/cli/         `job-autopilot init`, `doctor`, `login`
+src/agents/      detecting and installing Otium into the user's agents
+src/cli/         `otium init`, `doctor`, `login`
 src/acceptance/  the acceptance run's scenario, checker and morning
 src/mock-site/   the mock application site and mailbox
 web/             the dashboard (React, shadcn/ui)
@@ -116,7 +116,7 @@ Agents are driven through MCP, so most work is detection, install and the headle
 - An agent that cannot be started headless without approving every tool is **attended**: do not add
   `--dangerously-skip-permissions`-style flags to start one unattended.
 - Update [docs/setup/own-agent.md](docs/setup/own-agent.md), and note in [docs/verified.md](docs/verified.md) that it is
-  unverified until a maintainer has run the acceptance run with it (`scripts/autopilot.sh acceptance --agent <agent>`).
+  unverified until a maintainer has run the acceptance run with it (`scripts/otium.sh acceptance --agent <agent>`).
 
 ## Commits and pull requests
 

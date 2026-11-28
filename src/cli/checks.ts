@@ -1,4 +1,4 @@
-// `job-autopilot doctor`: everything a night needs, checked in the order init sets it up,
+// `otium doctor`: everything a night needs, checked in the order init sets it up,
 // each with the command that fixes it. Never prints a secret. The online checks sign in
 // to the mailbox and call the model endpoint; --offline skips them.
 
@@ -125,19 +125,19 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   const S = "Your data";
   const { dataDir, profilePath, pipelinePath } = ctx.paths;
   if (!ctx.system.exists(dataDir)) {
-    add({ section: S, label: "User data directory", status: "fail", detail: `${dataDir} does not exist`, fix: "job-autopilot init" });
+    add({ section: S, label: "User data directory", status: "fail", detail: `${dataDir} does not exist`, fix: "otium init" });
   } else {
     add({ section: S, label: "User data directory", status: "ok", detail: dataDir });
-    if (!ctx.system.exists(profilePath)) add({ section: S, label: "Profile", status: "fail", detail: `no ${profilePath}`, fix: "job-autopilot init" });
+    if (!ctx.system.exists(profilePath)) add({ section: S, label: "Profile", status: "fail", detail: `no ${profilePath}`, fix: "otium init" });
     else {
       try {
         const profile = new YamlFile(profilePath);
         const name = profile.str(["personal", "full_name"]);
-        if (!name || name === EXAMPLE_NAME) add({ section: S, label: "Profile", status: "fail", detail: "still the example person", fix: "job-autopilot init" });
+        if (!name || name === EXAMPLE_NAME) add({ section: S, label: "Profile", status: "fail", detail: "still the example person", fix: "otium init" });
         else add({ section: S, label: "Profile", status: "ok", detail: name });
         const empty = profile.emptyFields(["application_details"]);
         add(empty.length
-          ? { section: S, label: "Form details", status: "warn", detail: `empty, left for you on each form: ${empty.join(", ")}`, fix: "job-autopilot init" }
+          ? { section: S, label: "Form details", status: "warn", detail: `empty, left for you on each form: ${empty.join(", ")}`, fix: "otium init" }
           : { section: S, label: "Form details", status: "ok" });
       } catch (error) {
         add({ section: S, label: "Profile", status: "fail", detail: (error as Error).message });
@@ -155,15 +155,15 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
     address = "";
   }
   if (provider === "none") {
-    add({ section: M, label: "Mailbox", status: "warn", detail: "none: no portal accounts are made and replies are not read", fix: "job-autopilot init" });
+    add({ section: M, label: "Mailbox", status: "warn", detail: "none: no portal accounts are made and replies are not read", fix: "otium init" });
   } else {
     const service = provider === "imap" ? SERVICES.imap : SERVICES.mailflare;
     const where = provider === "imap" ? `${ctx.env["AUTOPILOT_IMAP_USER"] ?? "?"} at ${ctx.env["AUTOPILOT_IMAP_HOST"] ?? "?"}` : (ctx.env["MAILFLARE_MCP_URL"] ?? "MAILFLARE_MCP_URL not set");
     add({ section: M, label: provider === "imap" ? "IMAP" : "Mailflare", status: "ok", detail: where });
-    if (!address || address === EXAMPLE_ACCOUNT) add({ section: M, label: "Account address", status: "fail", detail: address ? "still the example address" : "accounts.address is empty in pipeline.yml", fix: "job-autopilot init" });
+    if (!address || address === EXAMPLE_ACCOUNT) add({ section: M, label: "Account address", status: "fail", detail: address ? "still the example address" : "accounts.address is empty in pipeline.yml", fix: "otium init" });
     else add({ section: M, label: "Account address", status: "ok", detail: address });
     const secret = await ctx.system.keychain.get(service);
-    if (!secret) add({ section: M, label: "Keychain", status: "fail", detail: `${service} missing`, fix: "job-autopilot init" });
+    if (!secret) add({ section: M, label: "Keychain", status: "fail", detail: `${service} missing`, fix: "otium init" });
     else {
       add({ section: M, label: "Keychain", status: "ok", detail: `${service} present` });
       if (options.online && address && address !== EXAMPLE_ACCOUNT) {
@@ -194,15 +194,15 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   // Model
   const L = "Model";
   const api = ctx.env["AUTOPILOT_LISA_API"];
-  if (!api) add({ section: L, label: "Endpoint", status: "fail", detail: "AUTOPILOT_LISA_API is not set", fix: "job-autopilot init" });
+  if (!api) add({ section: L, label: "Endpoint", status: "fail", detail: "AUTOPILOT_LISA_API is not set", fix: "otium init" });
   else {
     add({ section: L, label: "Endpoint", status: "ok", detail: api });
     const key = await ctx.system.keychain.get(SERVICES.lisa);
-    if (!key) add({ section: L, label: "Keychain", status: "fail", detail: `${SERVICES.lisa} missing`, fix: "job-autopilot init" });
+    if (!key) add({ section: L, label: "Keychain", status: "fail", detail: `${SERVICES.lisa} missing`, fix: "otium init" });
     else {
       add({ section: L, label: "Keychain", status: "ok", detail: `${SERVICES.lisa} present` });
       const models = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-      if (!models.length) add({ section: L, label: "Models", status: "fail", detail: "AUTOPILOT_LISA_MODELS is not set", fix: "job-autopilot init" });
+      if (!models.length) add({ section: L, label: "Models", status: "fail", detail: "AUTOPILOT_LISA_MODELS is not set", fix: "otium init" });
       if (options.online && models.length) {
         const listed = await listModels(ctx.system.fetch, api, key);
         if (listed.ok && listed.models.length) {
@@ -221,12 +221,12 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
 
   // Vault
   const vault = await ctx.system.keychain.get(SERVICES.vault);
-  if (!vault) add({ section: "Passwords", label: "Vault key", status: "fail", detail: `${SERVICES.vault} missing`, fix: "job-autopilot init" });
+  if (!vault) add({ section: "Passwords", label: "Vault key", status: "fail", detail: `${SERVICES.vault} missing`, fix: "otium init" });
   else if (!vault.startsWith("AGE-SECRET-KEY-")) add({ section: "Passwords", label: "Vault key", status: "fail", detail: "not an age identity" });
   else add({ section: "Passwords", label: "Vault key", status: "ok" });
 
   // Job boards: the agent never logs in, so each board's session in its Chrome profile must
-  // be signed in before the night (job-autopilot login).
+  // be signed in before the night (otium login).
   const B = "Job boards";
   let sites: string[] = [];
   try {
@@ -238,7 +238,7 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   const now = new Date();
   for (const site of sites) {
     const record = sessions[site as keyof typeof sessions];
-    const fix = "job-autopilot login";
+    const fix = "otium login";
     if (!record) add({ section: B, label: site, status: "warn", detail: "never checked", fix });
     else {
       const hours = sessionAgeHours(record, now);

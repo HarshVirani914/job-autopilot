@@ -5,7 +5,7 @@
 // src/cv/tracker.ts, the one tracker write the review makes. Answers the user gives to flagged questions are saved into
 // answers.yml. Tracker history is read from the tracker file. The vault is
 // not opened here: the review server never holds its key, and the UI shows how to open
-// it on the Mac (scripts/autopilot.sh vault).
+// it on the Mac (scripts/otium.sh vault).
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -373,7 +373,7 @@ export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Reco
 
 /** How the user opens the vault: on the Mac, never through the review server. */
 export const VAULT_VIEW = {
-  command: "scripts/autopilot.sh vault",
-  location: "runs/vault.age in the job-autopilot folder",
+  command: "scripts/otium.sh vault",
+  location: "runs/vault.age in the otium folder",
   note: "The Vault page lists the accounts and shows a password when you ask, reading the key from your Keychain only then. The command decrypts it on your Mac too and prints each site's login email and password in your terminal.",
 } as const;

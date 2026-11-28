@@ -29,7 +29,7 @@ export interface VaultAccountsView {
 /** Reads the vault key from the login Keychain, as the launcher's vault command does. */
 export function keychainVaultKey(): string | null {
   try {
-    const key = execFileSync("security", ["find-generic-password", "-a", process.env["USER"] ?? "", "-s", "job-autopilot.vault", "-w"], {
+    const key = execFileSync("security", ["find-generic-password", "-a", process.env["USER"] ?? "", "-s", "otium.vault", "-w"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 10_000,
@@ -43,7 +43,7 @@ export function keychainVaultKey(): string | null {
 function open(access: VaultAccess | null): Vault {
   const key = access?.key() ?? null;
   if (!access || !key) {
-    throw new ReviewError(503, "No vault key: store it with scripts/keychain-setup.sh vault, or open the vault with scripts/autopilot.sh vault.");
+    throw new ReviewError(503, "No vault key: store it with scripts/keychain-setup.sh vault, or open the vault with scripts/otium.sh vault.");
   }
   return new Vault(access.path, key, () => new Date());
 }

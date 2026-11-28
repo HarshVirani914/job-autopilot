@@ -1,5 +1,5 @@
 // The init step "agents" (issue #109, section 5): which agent runs the nights, and which of
-// the user's agents get Job Autopilot. Hermes is recommended for nights nobody watches, since
+// the user's agents get Otium. Hermes is recommended for nights nobody watches, since
 // it runs unattended on any model endpoint; Claude Code and Codex can be started headless by
 // the dashboard; any other agent (Antigravity, OpenCode, Cursor...) is used attended: the
 // user opens it, asks it to start tonight's run, and it drives the same tools. Installing
@@ -44,7 +44,7 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
 
   p.note(
     [...found.values()]
-      .map((r) => `${r.label}: ${installed(r.kind) ? "installed" : "not found"}${r.connected.pipeline ? ", Job Autopilot connected" : ""}${r.login === "present" ? ", signed in" : r.login === "absent" ? ", not signed in" : ""}`)
+      .map((r) => `${r.label}: ${installed(r.kind) ? "installed" : "not found"}${r.connected.pipeline ? ", Otium connected" : ""}${r.login === "present" ? ", signed in" : r.login === "absent" ? ", not signed in" : ""}`)
       .join("\n"),
     "Your agents",
   );
@@ -63,13 +63,13 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
   });
   if (night === "hermes") w.save({ AUTOPILOT_AGENT: null });
   else if (night !== "own") w.save({ AUTOPILOT_AGENT: night });
-  if (night === "hermes" && !installed("hermes")) p.log("warn", "Hermes is not installed: the Tools step offers its installer (`job-autopilot init tools`).");
+  if (night === "hermes" && !installed("hermes")) p.log("warn", "Hermes is not installed: the Tools step offers its installer (`otium init tools`).");
   if ((night === "claude" || night === "codex") && !installed(night)) p.log("warn", `${AGENT_INFO[night].label} is not installed yet; install it before the first run.`);
 
   // The night agent's model and effort (flags on each start; the agent's own defaults stay).
   if (night === "claude" || night === "codex") await askModel(w, night);
 
-  // 2. Which agents get Job Autopilot.
+  // 2. Which agents get Otium.
   const candidates = INSTALLABLE.filter(installed);
   if (candidates.length === 0) {
     p.log("info", "No Claude Code, Codex, Antigravity CLI or OpenCode found, so there is nothing to install into. Connect an agent by hand with the commands in Settings > Agent.");
@@ -80,18 +80,18 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
       ...(found.get(k)?.connected.pipeline ? { hint: "already connected" } : {}),
     }));
     const initial = candidates.filter((k) => k === night);
-    const chosen = await p.multiselect<DetectedKind>({ message: "Which of your agents should get Job Autopilot?", options, initial });
+    const chosen = await p.multiselect<DetectedKind>({ message: "Which of your agents should get Otium?", options, initial });
     for (const kind of chosen) await installInto(w, kind);
   }
 
   // 3. Using it from the agent itself.
   p.note(
     [
-      "Start a night from any agent that has Job Autopilot, with your own model and settings:",
-      "  1. start the services:  job-autopilot start",
-      "  2. open the agent and say: \"Start tonight's dry run with Job Autopilot.\"",
+      "Start a night from any agent that has Otium, with your own model and settings:",
+      "  1. start the services:  otium start",
+      "  2. open the agent and say: \"Start tonight's dry run with Otium.\"",
       "     It reads how from the pipeline's own instructions (the get_runbook tool).",
-      "  3. watch it in the dashboard (job-autopilot open); decide there or in the agent.",
+      "  3. watch it in the dashboard (otium open); decide there or in the agent.",
       "The agent asks before using its own tools as it normally does; only an unattended",
       "start needs Hermes, Claude Code or Codex. Details: docs/setup/own-agent.md",
     ].join("\n"),
@@ -149,7 +149,7 @@ async function installInto(w: AgentsStepEnv, kind: DetectedKind): Promise<void> 
   const work = join(ctx.root, "runs", "services", "agent-install", kind);
   const options = { version: version(ctx), pipelineUrl: ctx.env["AUTOPILOT_PIPELINE_MCP_URL"] ?? DEFAULT_PIPELINE, browserUrl: ctx.env["PLAYWRIGHT_MCP_URL"] ?? DEFAULT_BROWSER };
   const base = { command: ctx.env["AUTOPILOT_AGENT_COMMAND"] && kind === "claude" ? ctx.env["AUTOPILOT_AGENT_COMMAND"] : label, scope, ...(project ? { project } : {}), work, home: ctx.system.home, run: ctx.system.run, options };
-  const result: InstallResult = await p.spin(`Installing into ${displayName(kind)}`, () => run(ctx, kind, base), (r) => (r.ok ? `${displayName(kind)} has Job Autopilot.` : `${displayName(kind)}: ${r.error}`));
+  const result: InstallResult = await p.spin(`Installing into ${displayName(kind)}`, () => run(ctx, kind, base), (r) => (r.ok ? `${displayName(kind)} has Otium.` : `${displayName(kind)}: ${r.error}`));
   for (const step of result.steps) p.log("info", `$ ${step}`);
   for (const line of result.todo) p.log("info", line);
 }
@@ -159,7 +159,7 @@ async function run(ctx: Context, kind: DetectedKind, base: Parameters<typeof ins
   if (kind === "codex") return installCodex(base);
   if (kind === "opencode") return installOpenCode(base);
   const token = await pipelineToken(ctx);
-  if (!token) return { ok: false, steps: [], todo: [], error: "the pipeline's token is not there yet: run `job-autopilot start` (or install the on-demand start), then `job-autopilot init agents`" };
+  if (!token) return { ok: false, steps: [], todo: [], error: "the pipeline's token is not there yet: run `otium start` (or install the on-demand start), then `otium init agents`" };
   return installAntigravity({ ...base, token });
 }
 

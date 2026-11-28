@@ -4,7 +4,7 @@
     {
       "name": "dashboard-demo",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["/private/tmp/claude-501/-Users-harsh-Code-job-autopilot/b6554086-6681-44d8-b17b-bd135bd4d025/scratchpad/demo/serve.sh"],
+      "runtimeArgs": ["/private/tmp/claude-501/-Users-harsh-Code-otium/b6554086-6681-44d8-b17b-bd135bd4d025/scratchpad/demo/serve.sh"],
       "port": 6190
     }
   ]

@@ -35,7 +35,7 @@ describe("Claude Code", () => {
       const res = await installClaude(t);
       assert.equal(res.ok, true, res.error ?? "");
       assert.match(r.calls[0] ?? "", /^claude plugin marketplace add .*work @\/work\/proj$/);
-      assert.equal(r.calls[1], "claude plugin install job-autopilot@job-autopilot --scope project @/work/proj");
+      assert.equal(r.calls[1], "claude plugin install otium@otium --scope project @/work/proj");
       assert.match(res.todo.join(" "), /pipeline token/);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -58,7 +58,7 @@ describe("Claude Code", () => {
     const r = recorder();
     const res = await uninstallClaude({ command: "claude", scope: "user", run: r.run });
     assert.equal(res.ok, true);
-    assert.deepEqual(r.calls, ["claude plugin uninstall job-autopilot@job-autopilot --scope user"]);
+    assert.deepEqual(r.calls, ["claude plugin uninstall otium@otium --scope user"]);
   });
 });
 
@@ -69,13 +69,13 @@ describe("Codex", () => {
     try {
       const res = await installCodex(t);
       assert.equal(res.ok, true, res.error ?? "");
-      assert.ok(existsSync(join(root, "home", ".agents", "skills", "job-autopilot-run", "SKILL.md")));
-      assert.deepEqual(r.calls, ["codex mcp add job_autopilot --url http://p/mcp", "codex mcp add browser --url http://b/mcp"]);
+      assert.ok(existsSync(join(root, "home", ".agents", "skills", "otium-run", "SKILL.md")));
+      assert.deepEqual(r.calls, ["codex mcp add otium --url http://p/mcp", "codex mcp add browser --url http://b/mcp"]);
       assert.match(res.todo[0] ?? "", /bearer_token_env_var = "AUTOPILOT_PIPELINE_TOKEN"/);
       const gone = await uninstallCodex({ ...t });
       assert.equal(gone.ok, true);
-      assert.ok(!existsSync(join(root, "home", ".agents", "skills", "job-autopilot-run")));
-      assert.ok(r.calls.includes("codex mcp remove job_autopilot"));
+      assert.ok(!existsSync(join(root, "home", ".agents", "skills", "otium-run")));
+      assert.ok(r.calls.includes("codex mcp remove otium"));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -102,11 +102,11 @@ describe("Antigravity", () => {
     try {
       const res = await installAntigravity({ ...t, token: "TOK" });
       assert.equal(res.ok, true, res.error ?? "");
-      assert.match(r.calls[0] ?? "", /^agy plugin validate .*job-autopilot$/);
-      assert.match(r.calls[1] ?? "", /^agy plugin install .*job-autopilot$/);
+      assert.match(r.calls[0] ?? "", /^agy plugin validate .*otium$/);
+      assert.match(r.calls[1] ?? "", /^agy plugin install .*otium$/);
       assert.ok(!existsSync(t.work), "the folder with the token is gone");
       assert.equal((await uninstallAntigravity({ command: "agy", run: r.run })).ok, true);
-      assert.equal(r.calls[2], "agy plugin uninstall job-autopilot");
+      assert.equal(r.calls[2], "agy plugin uninstall otium");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -134,11 +134,11 @@ describe("OpenCode", () => {
       const res = await installOpenCode(t);
       assert.equal(res.ok, true, res.error ?? "");
       assert.deepEqual(r.calls, []);
-      assert.ok(existsSync(join(root, "home", ".agents", "skills", "job-autopilot-run", "SKILL.md")));
+      assert.ok(existsSync(join(root, "home", ".agents", "skills", "otium-run", "SKILL.md")));
       assert.match(res.todo[0] ?? "", /"type": "remote"[\s\S]*\{env:AUTOPILOT_PIPELINE_TOKEN\}/);
       const gone = await uninstallOpenCode(t);
-      assert.ok(!existsSync(join(root, "home", ".agents", "skills", "job-autopilot-run")));
-      assert.match(gone.todo[0] ?? "", /Remove the job_autopilot/);
+      assert.ok(!existsSync(join(root, "home", ".agents", "skills", "otium-run")));
+      assert.match(gone.todo[0] ?? "", /Remove the otium/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

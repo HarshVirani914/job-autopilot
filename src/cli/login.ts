@@ -1,4 +1,4 @@
-// `job-autopilot login [board ...]`: the login preflight. Opens the agent's Chrome profile in
+// `otium login [board ...]`: the login preflight. Opens the agent's Chrome profile in
 // a visible window, looks at each job board's account page, and for a board that is signed
 // out waits while the user signs in by hand (the autopilot never logs in). The result of each
 // board goes to runs/board-sessions.json, which doctor, the dashboard and the run read.

@@ -1,5 +1,5 @@
 // Starts the review UI (issue #24), a process of its own next to the pipeline server
-// (scripts/autopilot.sh up), reading the same state database.
+// (scripts/otium.sh up), reading the same state database.
 //
 // AUTOPILOT_STATE_DB sets the state database (default runs/state.db).
 // AUTOPILOT_REVIEW_LISTEN sets where it listens, host:port (default 127.0.0.1:6090);
@@ -18,9 +18,9 @@
 //   (default $AUTOPILOT_DATA/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
 //   answers to flagged questions are saved into (default $AUTOPILOT_DATA/answers.yml).
 // Apply now (#102): AUTOPILOT_HERMES_COMMAND (default hermes) is started detached with the
-//   Hermes profile AUTOPILOT_HERMES_PROFILE (default job-autopilot); its pid and log go to
+//   Hermes profile AUTOPILOT_HERMES_PROFILE (default otium); its pid and log go to
 //   AUTOPILOT_SERVICES_DIR (default runs/services) as AUTOPILOT_HERMES_NAME.pid and .log
-//   (default hermes), where scripts/autopilot.sh status and down find them.
+//   (default hermes), where scripts/otium.sh status and down find them.
 // AUTOPILOT_AUTO_APPLY=1 (#104, set by the launcher) starts Hermes by itself, as Apply now
 //   does, whenever a job the user handed back waits and no agent will take it; checked every
 //   AUTOPILOT_AUTO_APPLY_MS (default 15000). AUTOPILOT_IDLE_MINUTES (default 10): how long
@@ -30,7 +30,7 @@
 // The dashboard's control centre (v2): AUTOPILOT_SEARCH (default search.yml) and the data
 //   directory's pipeline.yml are what Settings reads and saves; AUTOPILOT_ENV_FILE (default
 //   autopilot.env in the repository) is read for the mail and model shown there. The daily
-//   schedule is written by AUTOPILOT_LAUNCHER (default scripts/autopilot.sh) into
+//   schedule is written by AUTOPILOT_LAUNCHER (default scripts/otium.sh) into
 //   AUTOPILOT_LAUNCH_AGENTS (default ~/Library/LaunchAgents).
 // The agent a start from here runs in (v2): AUTOPILOT_AGENT in autopilot.env or the
 //   environment, hermes (default), claude, antigravity or codex, with AUTOPILOT_AGENT_COMMAND for a
@@ -90,12 +90,12 @@ const pipelineToken = (): string => {
 };
 const applyNowConfig: ApplyNowConfig = {
   command: env["AUTOPILOT_HERMES_COMMAND"] || "hermes",
-  profile: env["AUTOPILOT_HERMES_PROFILE"] || "job-autopilot",
+  profile: env["AUTOPILOT_HERMES_PROFILE"] || "otium",
   servicesDir: env["AUTOPILOT_SERVICES_DIR"] || "runs/services",
   name: env["AUTOPILOT_HERMES_NAME"] || "hermes",
   cwd: process.cwd(),
   // A run started from the dashboard reads the newest collected set first (not on the acceptance stack).
-  ...(env["AUTOPILOT_REFRESH_COLLECTION"] === "1" ? { refreshWith: env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/autopilot.sh", import.meta.url).pathname } : {}),
+  ...(env["AUTOPILOT_REFRESH_COLLECTION"] === "1" ? { refreshWith: env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/otium.sh", import.meta.url).pathname } : {}),
   // Read at each start: Settings writes AUTOPILOT_AGENT into autopilot.env.
   agent: () => chosenAgent(envFilePath, env),
   connection: () => {
@@ -142,7 +142,7 @@ const server = createReviewServer({
     envFile: envFilePath,
     env,
     launchAgents: env["AUTOPILOT_LAUNCH_AGENTS"] ?? join(homedir(), "Library", "LaunchAgents"),
-    launcher: (args) => launch(env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/autopilot.sh", import.meta.url).pathname, args),
+    launcher: (args) => launch(env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/otium.sh", import.meta.url).pathname, args),
   },
   hosts: (env["AUTOPILOT_REVIEW_HOSTS"] ?? "").split(",").map((h) => h.trim()).filter(Boolean),
   // The vault key is read from the Keychain each time the user opens the Vault page

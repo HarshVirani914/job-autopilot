@@ -1,6 +1,6 @@
 # The dashboard
 
-The review UI at `http://127.0.0.1:6090` (`job-autopilot open`). It is local: nothing in it is reachable
+The review UI at `http://127.0.0.1:6090` (`otium open`). It is local: nothing in it is reachable
 from another site, and it polls only while its tab is visible, so a tab left open does not keep the
 on-demand stack running. The screenshots show a night against the built-in mock site.
 

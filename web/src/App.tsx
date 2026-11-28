@@ -214,8 +214,10 @@ export function App() {
     <div className="flex min-h-svh flex-col bg-background text-foreground md:flex-row">
       <aside className="flex shrink-0 flex-col gap-4 border-b bg-sidebar p-3 md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0 md:p-4">
         <a href="#tonight" className="flex items-center gap-2.5 px-2 py-1">
-          <span aria-hidden className="size-3.5 rounded-full border-[3px] border-line" />
-          <span className="text-sm font-semibold">Job Autopilot</span>
+          <svg aria-hidden viewBox="0 0 256 256" className="size-5">
+            <path fill="#ff4d1f" d="M12.02 145.77A116 116 0 1 1 243.98 145.77ZM12.54 159.15H243.46A116 116 0 0 1 236.83 188.15H19.17A116 116 0 0 1 12.54 159.15ZM25.09 201.54H230.91A116 116 0 0 1 215.77 223.85H40.23A116 116 0 0 1 25.09 201.54Z" />
+          </svg>
+          <span className="text-sm font-semibold">Otium</span>
         </a>
         <nav ref={navRef} aria-label="Dashboard" className="flex gap-1 overflow-x-auto md:flex-col">
           {VIEWS.map((v) => (

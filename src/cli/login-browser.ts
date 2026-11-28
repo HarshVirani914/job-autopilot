@@ -1,4 +1,4 @@
-// The Playwright side of `job-autopilot login`: the agent's Chrome profile in a visible
+// The Playwright side of `otium login`: the agent's Chrome profile in a visible
 // window. Chrome holds one process per profile, so this cannot run while the autopilot's own
 // browser is up; profileInUse says so before a window is opened.
 

@@ -12,8 +12,8 @@ import { HARNESS_NOTE } from "../pipeline/runbook.ts";
 import { PIPELINE_SERVER, BROWSER_SERVER } from "../review/agents.ts";
 import { readSkills, type Skill } from "./skills.ts";
 
-export const PLUGIN_NAME = "job-autopilot";
-export const MARKETPLACE_NAME = "job-autopilot";
+export const PLUGIN_NAME = "otium";
+export const MARKETPLACE_NAME = "otium";
 
 export interface PackageOptions {
   /** The skills folder (hermes/skills by default). */
@@ -42,7 +42,7 @@ const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
 /**
  * A Claude Code marketplace holding one plugin: `claude plugin marketplace add <out>` then
- * `claude plugin install job-autopilot@job-autopilot --scope user|project|local`.
+ * `claude plugin install otium@otium --scope user|project|local`.
  */
 export function buildClaudePlugin(out: string, o: PackageOptions): { marketplace: string; plugin: string } {
   const skills = readSkills(o.skillsDir);
@@ -51,14 +51,14 @@ export function buildClaudePlugin(out: string, o: PackageOptions): { marketplace
   mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
   writeFileSync(
     join(out, ".claude-plugin", "marketplace.json"),
-    json({ name: MARKETPLACE_NAME, owner: { name: "Job Autopilot" }, plugins: [{ name: PLUGIN_NAME, source: "./plugin", description: "Runs Job Autopilot's overnight pipeline from Claude Code." }] }),
+    json({ name: MARKETPLACE_NAME, owner: { name: "Otium" }, plugins: [{ name: PLUGIN_NAME, source: "./plugin", description: "Runs Otium's overnight pipeline from Claude Code." }] }),
   );
   writeFileSync(
     join(plugin, ".claude-plugin", "plugin.json"),
     json({
       name: PLUGIN_NAME,
       version: o.version,
-      description: "Runs Job Autopilot's overnight job-application pipeline through its MCP tools.",
+      description: "Runs Otium's overnight job-application pipeline through its MCP tools.",
       userConfig: { pipeline_token: { description: "The pipeline's bearer token (runs/services/pipeline.token)", sensitive: true } },
     }),
   );
@@ -110,7 +110,7 @@ export const AGY_SKILL_BODY_LIMIT = 24_000;
 export function buildAntigravityPlugin(out: string, o: PackageOptions, token: string): { plugin: string } {
   const plugin = join(out, PLUGIN_NAME);
   mkdirSync(plugin, { recursive: true, mode: 0o700 });
-  writeFileSync(join(plugin, "plugin.json"), json({ name: PLUGIN_NAME, version: o.version, description: "Runs Job Autopilot's overnight job-application pipeline through its MCP tools." }));
+  writeFileSync(join(plugin, "plugin.json"), json({ name: PLUGIN_NAME, version: o.version, description: "Runs Otium's overnight job-application pipeline through its MCP tools." }));
   writeFileSync(
     join(plugin, "mcp_config.json"),
     json({ mcpServers: { [PIPELINE_SERVER]: { serverUrl: o.pipelineUrl, headers: { Authorization: `Bearer ${token}` } }, [BROWSER_SERVER]: { serverUrl: o.browserUrl } } }),

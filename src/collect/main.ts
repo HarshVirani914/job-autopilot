@@ -16,7 +16,7 @@
 //   fresh FILE
 //       Exits 0 when FILE is a readable set at most 12 hours old, as run_discovery
 //       would use it, and 1 when it is missing, unreadable or stale. The launcher
-//       (scripts/autopilot.sh) runs a collection on the Mac when it is not fresh.
+//       (scripts/otium.sh) runs a collection on the Mac when it is not fresh.
 //   guard --profile FILE [--out FILE]
 //       Writes the guard: keyed hashes of the personal terms in the user's profile
 //       (default out: collection-guard.json). Run it locally after changing them.

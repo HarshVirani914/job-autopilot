@@ -378,7 +378,7 @@ export function createPipelineServer(
   // HTTP (#52) main.ts passes one set to the server of every MCP session.
   processState: ProcessState = newProcessState(),
 ): McpServer {
-  const server = new McpServer({ name: "job-autopilot-pipeline", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "otium-pipeline", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
   // Before any tool is registered: outside the run window every tool but a few is refused.
   gateByRunWindow(server, store, pacing);
   // Outermost: every call, refused ones too, notes which agent harness is at work (any MCP client).

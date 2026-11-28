@@ -248,7 +248,7 @@ describe("needs-you queue", () => {
     assert.match(index.body.toString("utf8"), /<div id="root">/);
     assert.match((await n.review.get("/assets/app.js")).type, /javascript/);
     assert.match((await n.review.get("/queue/anything")).body.toString("utf8"), /<div id="root">/);
-    assert.equal((await n.review.get("/../package.json")).body.toString("utf8").includes("job-autopilot"), false);
+    assert.equal((await n.review.get("/../package.json")).body.toString("utf8").includes("otium"), false);
   });
 });
 
@@ -767,7 +767,7 @@ describe("apply now (#102)", () => {
     writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${argv}'; done\nsleep 5\n`, { mode: 0o755 });
     const services = join(bin, "services");
     const n = await night(t, {
-      reviewEnv: { AUTOPILOT_HERMES_COMMAND: stub, AUTOPILOT_HERMES_PROFILE: "job-autopilot-test", AUTOPILOT_SERVICES_DIR: services, AUTOPILOT_HERMES_NAME: "hermes" },
+      reviewEnv: { AUTOPILOT_HERMES_COMMAND: stub, AUTOPILOT_HERMES_PROFILE: "otium-test", AUTOPILOT_SERVICES_DIR: services, AUTOPILOT_HERMES_NAME: "hermes" },
     });
     type Status = { applyNow: { action: string | null; reason: string | null } };
 
@@ -788,7 +788,7 @@ describe("apply now (#102)", () => {
     assert.equal(readFileSync(join(services, "hermes.pid"), "utf8").trim(), String(started.data["pid"]));
     await until(() => existsSync(argv) && readFileSync(argv, "utf8").includes("Resume"), "Hermes to start");
     const args = readFileSync(argv, "utf8").trimEnd().split("\n");
-    assert.deepEqual(args.slice(0, 7), ["-p", "job-autopilot-test", "chat", "-Q", "-s", "job-autopilot-run", "-q"]);
+    assert.deepEqual(args.slice(0, 7), ["-p", "otium-test", "chat", "-Q", "-s", "otium-run", "-q"]);
     assert.match(args[7] ?? "", /^Resume the stopped run/);
 
     // While that Hermes works, Apply now does not start a second one.
@@ -810,9 +810,9 @@ describe("Mac notifications (#102)", () => {
     await until(() => existsSync(calls) && readFileSync(calls, "utf8").includes("#job="), "the flag notification");
     const first = (readFileSync(calls, "utf8").split("---\n")[0] ?? "").trimEnd().split("\n");
     const arg = (name: string): string | undefined => first[first.indexOf(name) + 1];
-    assert.equal(arg("-title"), "Job Autopilot");
+    assert.equal(arg("-title"), "Otium");
     assert.equal(arg("-open"), `http://127.0.0.1:6090/#job=${n.job.id}`);
-    assert.equal(arg("-group"), `job-autopilot-${n.job.id}`);
+    assert.equal(arg("-group"), `otium-${n.job.id}`);
     assert.match(arg("-message") ?? "", /captcha: hCaptcha on the form/);
 
     await kit.ok("stop_run", { reason: "The user asked to stop" });
@@ -845,7 +845,7 @@ describe("a resolved job always gets finished (#104)", () => {
     assert.deepEqual([done.data["waits"], done.data["next"]], [false, "this-run"]);
     await until(() => existsSync(argv) && readFileSync(argv, "utf8").includes("lost its agent"), "Hermes to be started");
     const args = readFileSync(argv, "utf8").trimEnd().split("\n");
-    assert.deepEqual(args.slice(0, 7), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q"]);
+    assert.deepEqual(args.slice(0, 7), ["-p", "otium", "chat", "-Q", "-s", "otium-run", "-q"]);
     assert.match(args[7] ?? "", /^The running run lost its agent: carry on with it/);
   });
 

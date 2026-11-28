@@ -99,7 +99,7 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     const path = new URL(req.url ?? "/", "http://pipeline").pathname;
     if (path !== MCP_PATH) return reply(res, 404, "not found");
     if (!authorized(req.headers.authorization, expected)) {
-      res.setHeader("WWW-Authenticate", 'Bearer realm="job-autopilot-pipeline"');
+      res.setHeader("WWW-Authenticate", 'Bearer realm="otium-pipeline"');
       return reply(res, 401, "a valid bearer token is required");
     }
 

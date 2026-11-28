@@ -1,7 +1,7 @@
 # What fills the agent's context, and how to keep it small
 
 Measured 2026-11-24 from Hermes's request dumps of the job profile
-(`~/.hermes/profiles/job-autopilot/sessions/request_dump_*.json`, sizes only) and the run
+(`~/.hermes/profiles/otium/sessions/request_dump_*.json`, sizes only) and the run
 store (`run_usage`: the last real run made 10 model calls with 324,327 prompt tokens, about
 32,000 per call).
 

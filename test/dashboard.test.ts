@@ -83,14 +83,14 @@ test("Tonight shows the night's number, phase and time per stage; a night cannot
   assert.deepEqual(runs.runs.map((r) => [r.number, r.minutes]), [[1, 20]]);
 });
 
-test("Start runs a dry or live night through Hermes in the job-autopilot profile", async (t) => {
+test("Start runs a dry or live night through Hermes in the otium profile", async (t) => {
   const w = workspace();
   const review = await startReviewUi(t, w.env);
   assert.equal((await review.post("/api/run/start", { mode: "tonight" })).status, 400);
   const started = await review.post("/api/run/start", { mode: "dry" });
   assert.equal(started.status, 200, JSON.stringify(started.data));
   for (let i = 0; i < 60 && !(existsSync(w.argv) && readFileSync(w.argv, "utf8").includes("now.")); i++) await new Promise((r) => setTimeout(r, 50));
-  assert.deepEqual(readFileSync(w.argv, "utf8").trimEnd().split("\n"), ["-p", "job-autopilot", "chat", "-Q", "-s", "job-autopilot-run", "-q", "Start a dry run now."]);
+  assert.deepEqual(readFileSync(w.argv, "utf8").trimEnd().split("\n"), ["-p", "otium", "chat", "-Q", "-s", "otium-run", "-q", "Start a dry run now."]);
   const again = await review.post("/api/run/start", { mode: "live" });
   assert.equal(again.status, 409, "Hermes is still working");
 });
@@ -104,7 +104,7 @@ test("the daily schedule is set, shown with the next start, and turned off, thro
   const set = await review.post("/api/schedule", { time: "22:30", mode: "live" });
   assert.equal(set.status, 200, JSON.stringify(set.data));
   assert.deepEqual(set.data["schedule"], { time: "22:30", mode: "live" });
-  assert.ok(existsSync(join(w.dir, "LaunchAgents/dev.job-autopilot.nightly.plist")));
+  assert.ok(existsSync(join(w.dir, "LaunchAgents/dev.otium.nightly.plist")));
   const tonight = await review.json<Tonight>("/api/tonight");
   assert.deepEqual(tonight.schedule, { time: "22:30", mode: "live" });
   assert.ok(tonight.nextAt && Date.parse(tonight.nextAt) > at(20).getTime(), "the next start is ahead");
@@ -113,7 +113,7 @@ test("the daily schedule is set, shown with the next start, and turned off, thro
   const off = await review.post("/api/schedule", { off: true });
   assert.equal(off.status, 200, JSON.stringify(off.data));
   assert.equal(off.data["schedule"], null);
-  assert.match(readFileSync(join(w.dir, "launchctl.log"), "utf8"), /bootout gui\/\d+\/dev\.job-autopilot\.nightly/);
+  assert.match(readFileSync(join(w.dir, "launchctl.log"), "utf8"), /bootout gui\/\d+\/dev\.otium\.nightly/);
 });
 
 test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles and caps keeping comments, and refuses an invalid change whole", async (t) => {

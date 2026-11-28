@@ -2,7 +2,7 @@
 
 The adapter is the only Hermes-specific part of the repository: the profile generator
 ([`src/hermes/`](../src/hermes/)), the profile's identity ([`hermes/SOUL.md`](../hermes/SOUL.md))
-and the orchestration skill ([`hermes/skills/job-autopilot-run/`](../hermes/skills/job-autopilot-run/SKILL.md)).
+and the orchestration skill ([`hermes/skills/otium-run/`](../hermes/skills/otium-run/SKILL.md)).
 Another harness would replace these three and drive the same two MCP servers.
 
 Checked against **Hermes Agent 0.23.1** (source checkout `3b4215785882`); the Mac runs
@@ -12,14 +12,14 @@ that version: `website/docs/...` is its published documentation, the rest is its
 
 ## How the profile gets into Hermes
 
-1. `scripts/autopilot.sh up` runs `node src/hermes/main.ts install --home ~/.hermes
-   --profile job-autopilot` once the pipeline, the browser and the review UI answer.
-2. It writes `~/.hermes/profiles/job-autopilot/config.yaml`, `SOUL.md` and `.env`, and
+1. `scripts/otium.sh up` runs `node src/hermes/main.ts install --home ~/.hermes
+   --profile otium` once the pipeline, the browser and the review UI answer.
+2. It writes `~/.hermes/profiles/otium/config.yaml`, `SOUL.md` and `.env`, and
    nothing else in the Hermes home: The user's own default profile is left alone. Edits made
    from Hermes.app to the job profile are lost at the next `up`; change the generator
-   instead. The acceptance run writes a second profile, `job-autopilot-acceptance`.
-3. `scripts/autopilot.sh run live|dry` starts `hermes -p job-autopilot chat -Q -s
-   job-autopilot-run -q "Start a live run now."` in the background; Hermes.app shows the
+   instead. The acceptance run writes a second profile, `otium-acceptance`.
+3. `scripts/otium.sh run live|dry` starts `hermes -p otium chat -Q -s
+   otium-run -q "Start a live run now."` in the background; Hermes.app shows the
    same profile, so the night can be started from a chat there as well.
 4. It refuses to write the profile when `PLAYWRIGHT_MCP_URL` is not the pipeline's
    browser proxy (`AUTOPILOT_BROWSER_PROXY`), is Playwright MCP itself
@@ -86,7 +86,7 @@ Residual points:
 
 ## Keychain secrets never reach Hermes
 
-- `scripts/autopilot.sh` reads the LISA, Mailflare and vault keys from the Keychain into
+- `scripts/otium.sh` reads the LISA, Mailflare and vault keys from the Keychain into
   shell variables it never exports, and exports them only in the subshell that starts the
   pipeline process. The browser, the review UI and Hermes never get them.
 - The pipeline is an HTTP MCP server of its own (`http://127.0.0.1:8930/mcp`). The profile
@@ -94,7 +94,7 @@ Residual points:
   (`website/docs/reference/mcp-config-reference.md`, "Environment variable references").
   The token is random for each `up`, not a Keychain secret.
 - Hermes 0.23.1 resolves `${NAME}` in `mcp_servers` from the profile's own `.env`
-  (`$HERMES_HOME/profiles/job-autopilot/.env`, dotenv `NAME=value`) or a secret manager, and
+  (`$HERMES_HOME/profiles/otium/.env`, dotenv `NAME=value`) or a secret manager, and
   fails the server with "is not set in this profile's .env or secret source" otherwise
   (`tools/mcp_tool_config.py`). The installer therefore writes that file (mode 0600) at
   every `up`, for exactly the variables the profile references (the token), and never
@@ -154,7 +154,7 @@ list Hermes builds; the agent never sees or calls it.
 ## How it was checked
 
 - `test/hermes-profile.test.ts` runs the installer with the environment
-  `scripts/autopilot.sh` gives it and checks what it writes; `test/launcher.test.ts`
+  `scripts/otium.sh` gives it and checks what it writes; `test/launcher.test.ts`
   checks which process gets which secret.
 - Against Hermes 0.23.1 (2026-11-18), with the generated profile, when it still ran in a
   container:
@@ -163,7 +163,7 @@ list Hermes builds; the agent never sees or calls it.
     `model_tools.get_tool_definitions`) gives exactly the tools listed above for the job
     profile, and the same with every toolset enabled.
   - `providers.lisa` resolves to the proxy URL with a 300 s request timeout.
-  - `hermes -p job-autopilot mcp test pipeline` starts the pipeline server from the
+  - `hermes -p otium mcp test pipeline` starts the pipeline server from the
     profile and lists its 39 tools; `mcp list` shows Playwright at the proxy with 3 tools
     excluded.
 - #52 (pipeline as its own server): `test/pipeline-http.test.ts` drives the real server
@@ -173,8 +173,8 @@ list Hermes builds; the agent never sees or calls it.
 
 ## Apply now (#102)
 
-The review UI's Apply now button starts Hermes itself, the way `scripts/autopilot.sh run`
-does: `hermes -p <profile> chat -Q -s job-autopilot-run -q <message>`, detached, with its
+The review UI's Apply now button starts Hermes itself, the way `scripts/otium.sh run`
+does: `hermes -p <profile> chat -Q -s otium-run -q <message>`, detached, with its
 pid in `runs/services/hermes.pid` and its output appended to `runs/services/hermes.log`
 (`AUTOPILOT_HERMES_PROFILE`, `AUTOPILOT_HERMES_NAME` and `AUTOPILOT_SERVICES_DIR`, set by
 the launcher; the acceptance stack uses its own profile and names). The message asks for
@@ -196,7 +196,7 @@ retries (about 7 seconds), then parks it and probes every 5 minutes
 model calls go to the LISA proxy in the pipeline. So the stack cannot be started from
 inside a chat; launchd holds the ports instead (the reference, On-demand start), and a connection
 waits while the stack starts, well inside Hermes's 60-second connect timeout. Checked on
-the Mac (2026-11-21): with no process running, one `hermes -p job-autopilot chat -Q -q`
+the Mac (2026-11-21): with no process running, one `hermes -p otium chat -Q -q`
 message started the stack and got its `get_status` answer in 21 seconds. The profile's
 token is the kept one in `runs/services/pipeline.token`, and an on-demand start leaves
 the profile alone.

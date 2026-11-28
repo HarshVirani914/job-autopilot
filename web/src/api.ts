@@ -279,7 +279,7 @@ export interface TonightView {
   /** A run was started and is fetching the newest postings first. */
   preparing: boolean
   agent: { kind: AgentKind; label: string }
-  /** What the login preflight (job-autopilot login) last found, per job board. */
+  /** What the login preflight (otium login) last found, per job board. */
   boards: { site: string; status: "logged-in" | "logged-out" | "checkpoint" | null; checkedAt: string | null; stale: boolean }[]
 }
 

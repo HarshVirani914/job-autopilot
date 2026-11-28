@@ -1,6 +1,6 @@
 # Architecture
 
-A short map of Job Autopilot: the processes, the phases of a night, and where things live.
+A short map of Otium: the processes, the phases of a night, and where things live.
 Each phase is described in full in the [reference](reference.md); the vocabulary is in
 [CONTEXT.md](../CONTEXT.md).
 
@@ -14,7 +14,7 @@ crash resumes from the saved state instead of starting again.
 ## Processes
 
 Everything runs on one Mac as plain processes, started by the launcher
-([`scripts/autopilot.sh`](../scripts/autopilot.sh)), all on `127.0.0.1`.
+([`scripts/otium.sh`](../scripts/otium.sh)), all on `127.0.0.1`.
 
 | Process | What it is |
 | --- | --- |

@@ -11,7 +11,7 @@ web
 People looking for a job who let an agent apply for them overnight. Two audiences with equal weight:
 
 - The author, who runs it every night in Germany: starts the night run before bed, reviews in the morning.
-- Someone who just cloned the repository and ran `job-autopilot init`: needs to understand what each page is for, what an empty page means, and what to do next, without reading the docs.
+- Someone who just cloned the repository and ran `otium init`: needs to understand what each page is for, what an empty page means, and what to do next, without reading the docs.
 
 They use it in a desktop browser on their Mac (`http://127.0.0.1:6090`), and sometimes on a phone on the same network for Tonight and Needs you.
 

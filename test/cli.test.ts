@@ -1,4 +1,4 @@
-// `job-autopilot init` and `doctor`, driven through their seams: a scripted prompter that
+// `otium init` and `doctor`, driven through their seams: a scripted prompter that
 // answers each question in order (and checks it is the question expected) and a fake Mac
 // (programs, Keychain, network, mailbox). Files are written to a scratch repository copy.
 
@@ -85,27 +85,27 @@ function fakeMac(home: string, o: FakeOptions = {}) {
   const missing = new Set(o.missing ?? []);
   mkdirSync(join(home, "Library/Caches/ms-playwright/chromium-1200"), { recursive: true });
   const system: System = {
-    which: (c) => (missing.has(c) || c === "job-autopilot" ? null : `/usr/local/bin/${c}`),
+    which: (c) => (missing.has(c) || c === "otium" ? null : `/usr/local/bin/${c}`),
     run: async (c, args) => {
       const line = [c, ...args].join(" ");
       ran.push(line);
       // The agent's own listings, which the free check reads: Hermes's profile is wired.
-      if (line === "hermes -p job-autopilot mcp list") return { code: 0, stdout: "  pipeline    http://127.0.0.1:8930/mcp   all   ✓ enabled\n  playwright  http://127.0.0.1:8932/mcp   -4 excluded  ✓ enabled\n", stderr: "" };
-      if (line === "hermes -p job-autopilot skills list") return { code: 0, stdout: "│ job-autopilot-run │ external │ local │ enabled │\n", stderr: "" };
+      if (line === "hermes -p otium mcp list") return { code: 0, stdout: "  pipeline    http://127.0.0.1:8930/mcp   all   ✓ enabled\n  playwright  http://127.0.0.1:8932/mcp   -4 excluded  ✓ enabled\n", stderr: "" };
+      if (line === "hermes -p otium skills list") return { code: 0, stdout: "│ otium-run │ external │ local │ enabled │\n", stderr: "" };
       return { code: 0, stdout: "", stderr: "" };
     },
     interactive: async (c, args) => {
       ran.push([c, ...args].join(" "));
       // The launcher's schedule writes its launchd job; init reads it back on the next run.
-      const sched = /^scripts\/autopilot\.sh schedule (\d\d):(\d\d) (dry|live)$/.exec(args.join(" "));
+      const sched = /^scripts\/otium\.sh schedule (\d\d):(\d\d) (dry|live)$/.exec(args.join(" "));
       if (sched) {
         mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
         writeFileSync(
-          join(home, "Library/LaunchAgents/dev.job-autopilot.nightly.plist"),
+          join(home, "Library/LaunchAgents/dev.otium.nightly.plist"),
           `<key>Hour</key><integer>${Number(sched[1])}</integer><key>Minute</key><integer>${Number(sched[2])}</integer><string>nightly</string><string>${sched[3]}</string>`,
         );
       }
-      if (args.join(" ") === "scripts/keychain-setup.sh vault") keychain.set("job-autopilot.vault", "AGE-SECRET-KEY-1FAKE");
+      if (args.join(" ") === "scripts/keychain-setup.sh vault") keychain.set("otium.vault", "AGE-SECRET-KEY-1FAKE");
       return 0;
     },
     exists: (p) => p.endsWith("Google Chrome.app") || existsSync(p),
@@ -149,7 +149,7 @@ function scratchRepo() {
 const FIRST_RUN: Answer[] = [
   // Your agents
   [/Which agent runs your nights/, "hermes"],
-  [/Which of your agents should get Job Autopilot/, []],
+  [/Which of your agents should get Otium/, []],
   // Your data folder
   [/Where should your profile/, "new"],
   [/Folder for your data/, "~/jobs-data"],
@@ -194,7 +194,7 @@ const FIRST_RUN: Answer[] = [
   [/Start time/, "22:30"],
   [/Which kind of run/, "dry"],
   // Finish
-  [/Add the job-autopilot command to your PATH/, false],
+  [/Add the otium command to your PATH/, false],
   [/Start the services automatically/, false],
 ];
 
@@ -236,19 +236,19 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   assert.deepEqual(search.titles, { en: ["Data Engineer", "Backend"], de: ["Dateningenieur"] });
   assert.ok(search.rate_limit, "the rest of search.yml is kept");
 
-  assert.equal(mac.keychain.get("job-autopilot.imap"), "app-password");
-  assert.equal(mac.keychain.get("job-autopilot.lisa"), "model-key");
-  assert.equal(mac.keychain.get("job-autopilot.vault"), "AGE-SECRET-KEY-1FAKE");
+  assert.equal(mac.keychain.get("otium.imap"), "app-password");
+  assert.equal(mac.keychain.get("otium.lisa"), "model-key");
+  assert.equal(mac.keychain.get("otium.vault"), "AGE-SECRET-KEY-1FAKE");
   assert.deepEqual(mac.signIns.slice(0, 1), ["mira.b@gmail.com@imap.gmail.com for mira.b+jobs@gmail.com"]);
   assert.deepEqual(mac.ran.filter((c) => !c.startsWith("terminal-notifier")), [
     "bash scripts/keychain-setup.sh vault",
-    "bash scripts/autopilot.sh vault set-default --email mira.b+jobs@gmail.com",
-    "bash scripts/autopilot.sh schedule 22:30 dry",
+    "bash scripts/otium.sh vault set-default --email mira.b+jobs@gmail.com",
+    "bash scripts/otium.sh schedule 22:30 dry",
     // The free check at the end of init reads the agent's own listings, and asks it nothing.
-    "hermes -p job-autopilot mcp list",
-    "hermes -p job-autopilot skills list",
+    "hermes -p otium mcp list",
+    "hermes -p otium skills list",
   ]);
-  assert.ok(mac.ran.some((c) => c.startsWith("terminal-notifier -title Job Autopilot")), "a test notification was sent");
+  assert.ok(mac.ran.some((c) => c.startsWith("terminal-notifier -title Otium")), "a test notification was sent");
   assert.ok(p.logs.includes("outro: Setup done."), p.logs.join("\n"));
 });
 
@@ -293,7 +293,7 @@ test("a second run keeps every answer when the user keeps them", async () => {
   const envBefore = readFileSync(join(root, "autopilot.env"), "utf8");
   const p = scripted([
     [/Which agent runs your nights/, "hermes"],
-    [/Which of your agents should get Job Autopilot/, []],
+    [/Which of your agents should get Otium/, []],
     [/Your data is in ~\/jobs-data/, "keep"],
     [/Your details are set \(Mira Beispiel, Berlin, Germany/, "keep"],
     [/How do you want to fill them/, "later"],
@@ -311,7 +311,7 @@ test("a second run keeps every answer when the user keeps them", async () => {
     [/Set the portal password now/, false],
     [/Send a test notification/, false],
     [/A dry run starts every day at 22:30/, "keep"],
-    [/Add the job-autopilot command/, false],
+    [/Add the otium command/, false],
     [/Start the services automatically/, false],
   ]);
   await runInit(loadContext(root, mac.system, {}), p.prompter, {});
@@ -335,7 +335,7 @@ test("a refused IMAP password is asked again, and only the new one is kept", asy
   ]);
   await runInit(loadContext(root, mac.system, {}), p.prompter, {}, "mail");
   assert.equal(p.left(), 0);
-  assert.equal(mac.keychain.get("job-autopilot.imap"), "app-password");
+  assert.equal(mac.keychain.get("otium.imap"), "app-password");
   assert.ok(p.logs.some((l) => /Gmail needs an app password/.test(l)));
   assert.ok(p.notes.some((n) => /apppasswords/.test(n)), "the app password page is shown");
 });
@@ -354,7 +354,7 @@ test("no mailbox: the account address is cleared and doctor warns that no portal
 
 test("doctor on a fresh clone lists what is missing, each with its fix, and never a secret", async () => {
   const { root, home } = scratchRepo();
-  const mac = fakeMac(home, { missing: ["hermes", "pdftotext", "terminal-notifier"], keychain: { "job-autopilot.lisa": "model-key" } });
+  const mac = fakeMac(home, { missing: ["hermes", "pdftotext", "terminal-notifier"], keychain: { "otium.lisa": "model-key" } });
   writeFileSync(join(root, "autopilot.env"), "AUTOPILOT_LISA_API=https://llm.example.com/v1\nAUTOPILOT_LISA_MODELS=big,gone\n");
   const checks = await runChecks(loadContext(root, mac.system, {}), { online: true });
   const by = (label: string) => checks.find((c) => c.label === label);
@@ -389,7 +389,7 @@ test("autopilot.env keeps its comments: a key is replaced, a commented one is fi
   const fresh = new EnvFile(join(dir, "new.env"));
   fresh.set("AUTOPILOT_DATA", "~/c");
   fresh.save();
-  assert.match(readFileSync(join(dir, "new.env"), "utf8"), /^# Settings for scripts\/autopilot.sh[\s\S]*\nAUTOPILOT_DATA=~\/c\n$/);
+  assert.match(readFileSync(join(dir, "new.env"), "utf8"), /^# Settings for scripts\/otium.sh[\s\S]*\nAUTOPILOT_DATA=~\/c\n$/);
 });
 
 test("doctor lists each job board with what the login preflight last found", async () => {
@@ -405,7 +405,7 @@ test("doctor lists each job board with what the login preflight last found", asy
   assert.match(boards[0]?.detail ?? "", /signed in, checked 2 h ago/);
   assert.match(boards[1]?.detail ?? "", /signed out 3 h ago: the run leaves it alone/);
   assert.equal(boards[2]?.detail, "never checked");
-  assert.ok(boards.every((c) => c.status === "ok" || c.fix === "job-autopilot login"));
+  assert.ok(boards.every((c) => c.status === "ok" || c.fix === "otium login"));
   // A result older than a night can rely on is only a reminder.
   writeFileSync(join(root, "runs", "board-sessions.json"), JSON.stringify({ linkedin: { status: "logged-in", checkedAt: at(100) } }));
   const old = (await runChecks(loadContext(root, mac.system, {}), { online: false })).find((c) => c.section === "Job boards" && c.label === "linkedin");
@@ -420,7 +420,7 @@ test("the agents step saves the night agent, skips the model step for a non-Herm
     [/Which agent runs your nights/, "claude"],
     [/Model for Claude Code/, "sonnet"],
     [/Reasoning effort for Claude Code/, "high"],
-    [/Which of your agents should get Job Autopilot/, ["claude", "codex"]],
+    [/Which of your agents should get Otium/, ["claude", "codex"]],
     [/Where should Claude Code get it/, "project"],
     [/Project folder for Claude Code/, "/work/proj"],
     [/Where should Codex get it/, "user"],
@@ -431,10 +431,10 @@ test("the agents step saves the night agent, skips the model step for a non-Herm
   assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT=claude$/m);
   assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT_MODEL=sonnet$/m);
   assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT_EFFORT=high$/m);
-  assert.ok(mac.ran.some((l) => l === "claude plugin install job-autopilot@job-autopilot --scope project"), mac.ran.join("\n"));
-  assert.ok(mac.ran.includes("codex mcp add job_autopilot --url http://127.0.0.1:8930/mcp"));
+  assert.ok(mac.ran.some((l) => l === "claude plugin install otium@otium --scope project"), mac.ran.join("\n"));
+  assert.ok(mac.ran.includes("codex mcp add otium --url http://127.0.0.1:8930/mcp"));
   assert.ok(p.notes.some((n) => /Using your own agent[\s\S]*Start tonight's dry run/.test(n)));
-  assert.ok(existsSync(join(home, ".agents", "skills", "job-autopilot-run", "SKILL.md")));
+  assert.ok(existsSync(join(home, ".agents", "skills", "otium-run", "SKILL.md")));
   // The model step is not needed for Claude Code.
   const model = scripted([]);
   await runInit(loadContext(root, mac.system, {}), model.prompter, {}, "model");
@@ -444,7 +444,7 @@ test("the agents step saves the night agent, skips the model step for a non-Herm
 test("choosing my own agent changes nothing in the settings and still explains how to start a night from it", async () => {
   const { root, home } = scratchRepo();
   const mac = fakeMac(home);
-  const p = scripted([[/Which agent runs your nights/, "own"], [/Which of your agents should get Job Autopilot/, []]]);
+  const p = scripted([[/Which agent runs your nights/, "own"], [/Which of your agents should get Otium/, []]]);
   await runInit(loadContext(root, mac.system, {}), p.prompter, {}, "agents");
   assert.doesNotMatch(existsSync(join(root, "autopilot.env")) ? readFileSync(join(root, "autopilot.env"), "utf8") : "", /AUTOPILOT_AGENT/);
   assert.ok(p.notes.some((n) => /Using your own agent/.test(n)));

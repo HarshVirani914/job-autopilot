@@ -58,7 +58,7 @@ function deps(page: FakePage, file: string, hooks: { onSleep?: (n: number) => vo
   };
 }
 
-describe("job-autopilot login", () => {
+describe("otium login", () => {
   const dirs: string[] = [];
   const file = () => {
     const dir = mkdtempSync(join(tmpdir(), "autopilot-login-"));
@@ -161,7 +161,7 @@ describe("what the stored result does to a night", () => {
     const sites = (await kit.ok("get_board_searches"))["sites"] as { site: string; stopped: { kind: string; detail: string } | null; searches: unknown[] }[];
     const by = (s: string) => sites.find((x) => x.site === s);
     assert.equal(by("linkedin")?.stopped?.kind, "login");
-    assert.match(by("linkedin")?.stopped?.detail ?? "", /signed out when checked \d+ h ago; sign in with job-autopilot login/);
+    assert.match(by("linkedin")?.stopped?.detail ?? "", /signed out when checked \d+ h ago; sign in with otium login/);
     assert.equal(by("xing")?.stopped?.kind, "checkpoint");
     assert.equal(by("stepstone")?.stopped, null);
     assert.equal(by("indeed")?.stopped, null);

@@ -1,5 +1,5 @@
 // Starts the pipeline MCP server: on stdio, or over Streamable HTTP when it runs as its own
-// process (#52; scripts/autopilot.sh up).
+// process (#52; scripts/otium.sh up).
 // AUTOPILOT_PIPELINE_LISTEN (host:port, for example 0.0.0.0:8930) serves MCP at
 //   http://host:port/mcp instead of stdio; every request must carry
 //   `Authorization: Bearer $AUTOPILOT_PIPELINE_TOKEN` (at least 32 characters, made by the
@@ -83,7 +83,7 @@
 // AUTOPILOT_KEEP_AWAKE=1 keeps the Mac awake while a run runs (src/pipeline/awake.ts).
 // On-demand start (#105): AUTOPILOT_ACTIVITY_FILE is touched by every request the local
 //   servers answer; with AUTOPILOT_IDLE_DOWN_MINUTES (or _SECONDS, for tests) the pipeline
-//   runs AUTOPILOT_IDLE_DOWN_COMMAND (scripts/autopilot.sh down) once the file is that old,
+//   runs AUTOPILOT_IDLE_DOWN_COMMAND (scripts/otium.sh down) once the file is that old,
 //   no run is running and no pid file in AUTOPILOT_HERMES_PID_FILES (comma list) names a
 //   live process. AUTOPILOT_FRONT_PORTS: see src/pipeline/loopback.ts.
 // AUTOPILOT_KEEP_FOCUS=1 (the launcher sets it on the Mac) gives the focus back to the app

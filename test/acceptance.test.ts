@@ -351,7 +351,7 @@ describe("the acceptance answers", () => {
   test("appended to the shipped example bank they load without a clash", () => {
     const dir = mkdtempSync(join(tmpdir(), "acceptance-answers-"));
     try {
-      const script = readFileSync(join(ROOT, "scripts/autopilot.sh"), "utf8");
+      const script = readFileSync(join(ROOT, "scripts/otium.sh"), "utf8");
       const start = script.indexOf("acceptance_scratch() {");
       const end = script.indexOf("\n}\n", start) + 3;
       const result = spawnSync("bash", ["-c", `${script.slice(start, end)}\nacceptance_scratch "$2" "$1"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch")], { encoding: "utf8" });

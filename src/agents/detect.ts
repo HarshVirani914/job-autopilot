@@ -25,7 +25,7 @@ interface AgentEntry {
 }
 
 const TABLE: Record<DetectedKind, AgentEntry> = {
-  hermes: { label: "Hermes", command: "hermes", configEnv: "HERMES_HOME", configDefault: [".hermes"], loginFiles: [], mcpFiles: ["profiles/job-autopilot/config.yaml"] },
+  hermes: { label: "Hermes", command: "hermes", configEnv: "HERMES_HOME", configDefault: [".hermes"], loginFiles: [], mcpFiles: ["profiles/otium/config.yaml"] },
   claude: { label: "Claude Code", command: "claude", configEnv: "CLAUDE_CONFIG_DIR", configDefault: [".claude"], loginFiles: [".credentials.json"], mcpFiles: ["settings.json", "plugins/installed_plugins.json"] },
   codex: { label: "Codex", command: "codex", configEnv: "CODEX_HOME", configDefault: [".codex"], loginFiles: ["auth.json"], mcpFiles: ["config.toml"] },
   antigravity: { label: "Antigravity CLI", command: "agy", configEnv: null, configDefault: [".gemini", "config"], loginFiles: [], mcpFiles: ["mcp_config.json"] },
@@ -44,7 +44,7 @@ export interface AgentReport {
 }
 
 /** The marker our MCP entries carry in an agent's config. */
-const OUR_SERVER = /job[_-]autopilot/;
+const OUR_SERVER = /(?:job[_-]autopilot|otium)/;
 
 function mentions(p: Platform, file: string): boolean {
   if (!p.exists(file)) return false;

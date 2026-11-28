@@ -16,7 +16,7 @@ const scratch = (): string => mkdtempSync(join(tmpdir(), "pkg-"));
 describe("the skill source", () => {
   test("the repository's skills follow the Agent Skills standard", () => {
     assert.deepEqual(checkSkills(), []);
-    assert.deepEqual(readSkills().map((s) => s.name), ["apply", "job-autopilot-run"]);
+    assert.deepEqual(readSkills().map((s) => s.name), ["apply", "otium-run"]);
   });
 
   test("a wrong name, a missing description and an over-long file are each named", () => {
@@ -49,14 +49,14 @@ describe("the Claude Code package", () => {
       const market = JSON.parse(readFileSync(join(out, ".claude-plugin", "marketplace.json"), "utf8"));
       assert.equal(market.plugins[0].source, "./plugin");
       const manifest = JSON.parse(readFileSync(join(plugin, ".claude-plugin", "plugin.json"), "utf8"));
-      assert.equal(manifest.name, "job-autopilot");
+      assert.equal(manifest.name, "otium");
       assert.equal(manifest.version, "1.2.3");
       assert.equal(manifest.userConfig.pipeline_token.sensitive, true);
       const mcp = JSON.parse(readFileSync(join(plugin, ".mcp.json"), "utf8"));
-      assert.equal(mcp.mcpServers.job_autopilot.headers.Authorization, "Bearer ${user_config.pipeline_token}");
+      assert.equal(mcp.mcpServers.otium.headers.Authorization, "Bearer ${user_config.pipeline_token}");
       assert.equal(mcp.mcpServers.browser.url, opts.browserUrl);
-      const run = readFileSync(join(plugin, "skills", "job-autopilot-run", "SKILL.md"), "utf8");
-      assert.match(run, /^---\nname: job-autopilot-run\n/);
+      const run = readFileSync(join(plugin, "skills", "otium-run", "SKILL.md"), "utf8");
+      assert.match(run, /^---\nname: otium-run\n/);
       assert.match(run, /Read this first if you are not Hermes/);
       assert.ok(existsSync(join(plugin, "skills", "apply", "references", "job-posting.md")));
       assert.deepEqual(checkSkills(join(plugin, "skills")), []);
@@ -82,8 +82,8 @@ describe("the Codex package", () => {
     const out = scratch();
     try {
       const p = buildCodexPackage(out, opts);
-      assert.ok(existsSync(join(p.skillsDir, "job-autopilot-run", "SKILL.md")));
-      assert.deepEqual(p.mcpAdd[0], ["mcp", "add", "job_autopilot", "--url", opts.pipelineUrl]);
+      assert.ok(existsSync(join(p.skillsDir, "otium-run", "SKILL.md")));
+      assert.deepEqual(p.mcpAdd[0], ["mcp", "add", "otium", "--url", opts.pipelineUrl]);
       assert.match(p.tokenConfig, /bearer_token_env_var = "AUTOPILOT_PIPELINE_TOKEN"/);
       assert.deepEqual(checkSkills(p.skillsDir), []);
     } finally {
@@ -98,10 +98,10 @@ describe("the Antigravity package", () => {
     try {
       const { plugin } = buildAntigravityPlugin(out, opts, "TOKEN123");
       const mcp = JSON.parse(readFileSync(join(plugin, "mcp_config.json"), "utf8"));
-      assert.equal(mcp.mcpServers.job_autopilot.serverUrl, opts.pipelineUrl);
-      assert.equal(mcp.mcpServers.job_autopilot.headers.Authorization, "Bearer TOKEN123");
+      assert.equal(mcp.mcpServers.otium.serverUrl, opts.pipelineUrl);
+      assert.equal(mcp.mcpServers.otium.headers.Authorization, "Bearer TOKEN123");
       assert.equal(statSync(join(plugin, "mcp_config.json")).mode & 0o777, 0o600);
-      const run = readFileSync(join(plugin, "skills", "job-autopilot-run", "SKILL.md"), "utf8");
+      const run = readFileSync(join(plugin, "skills", "otium-run", "SKILL.md"), "utf8");
       assert.ok(Buffer.byteLength(run) < AGY_SKILL_BODY_LIMIT, "within what agy loads");
       assert.match(run, /get_runbook[\s\S]*skill run/);
       assert.match(readFileSync(join(plugin, "skills", "apply", "SKILL.md"), "utf8"), /Reading a posting|fit verdict|Apply/i);

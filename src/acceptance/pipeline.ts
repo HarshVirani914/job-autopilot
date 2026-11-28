@@ -1,4 +1,4 @@
-// The pipeline's entry point in the acceptance run (scripts/autopilot.sh acceptance,
+// The pipeline's entry point in the acceptance run (scripts/otium.sh acceptance,
 // issues #73 and #110): writes the acceptance configs (src/acceptance/config.ts) into
 // AUTOPILOT_ACCEPTANCE_DIR (default runs/acceptance/config), points AUTOPILOT_SEARCH,
 // AUTOPILOT_PIPELINE and AUTOPILOT_COMPANIES at them, and starts the pipeline server

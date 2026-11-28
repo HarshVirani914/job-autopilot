@@ -1,9 +1,9 @@
 ---
-name: job-autopilot-run
+name: otium-run
 description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery, selection that finds each job's application form, parallel tailoring with one-at-a-time applying overlapping it, the overnight gate, and the closing report. Also applies right away to the jobs the user approved or handed back (apply now). Use when the user asks to start, resume, stop or check tonight's run, a dry run, apply now, or the autopilot.
 ---
 
-# Job Autopilot run
+# Otium run
 
 The pipeline server owns the run. Every step below is a pipeline tool call; you never
 write files, run commands or browse on your own. The `apply` skill holds the judgement rules
@@ -79,8 +79,8 @@ new jobs, caps used up or max_rounds reached), `complete_phase` applying and rep
 
 Selection brief:
 
-> You are the one agent using the Chrome window for the job-autopilot pipeline, as agent
-> `browser-1`. Load the `job-autopilot-run` skill, sections "Job boards" and "Following a
+> You are the one agent using the Chrome window for the otium pipeline, as agent
+> `browser-1`. Load the `otium-run` skill, sections "Job boards" and "Following a
 > job to its application form".
 > 1. Read the job boards.
 > 2. `get_discovery` until its `state` is not reading (wait `retryAfterSeconds`, or 60
@@ -96,8 +96,8 @@ window at a time.
 
 Applying brief (pass it on word for word; add no rule of your own about signing in):
 
-> You are the one agent using the Chrome window for the job-autopilot pipeline, as agent
-> `browser-1`. Load the `job-autopilot-run` skill, section "Applying to one job". Loop:
+> You are the one agent using the Chrome window for the otium pipeline, as agent
+> `browser-1`. Load the `otium-run` skill, section "Applying to one job". Loop:
 > 1. `gate_jobs`, then `next_application` with `agent` `browser-1`.
 > 2. A job: apply to it, then go to 1. A company portal's sign-in or registration is your
 >    job, never the user's: `get_account` for the email, `fill_password` for the password,
@@ -109,8 +109,8 @@ Applying brief (pass it on word for word; add no rule of your own about signing 
 
 Tailoring brief:
 
-> You tailor jobs for the job-autopilot pipeline, as agent `<name>`. Load the
-> `job-autopilot-run` skill, section "Tailoring one job", and the `apply` skill
+> You tailor jobs for the otium pipeline, as agent `<name>`. Load the
+> `otium-run` skill, section "Tailoring one job", and the `apply` skill
 > for the judgement rules. Loop: `next_job` with `agent` `<name>`; when `job` is null
 > and `wait` is null, stop and report how many jobs you finished; when `wait` is set,
 > follow "Waiting" in the skill and ask `next_job` again. Never stop while `wait` is set,
@@ -299,7 +299,7 @@ Moving around a page:
    email and `fill_password`: the password is the same. When the site refuses the
    password itself (too long, too short, a missing character class), flag the job with
    kind `login` and the site's rule in `detail`: The user sets one for it with
-   `scripts/autopilot.sh vault set <site>`, and the next try uses it.
+   `scripts/otium.sh vault set <site>`, and the next try uses it.
 4. On every page `record_step` comes first, before `resolve_questions` or anything else
    on it: the step cap is checked there. Before filling anything, `resolve_questions` with every screening question on the
    form, each worded exactly as the page shows it (numbers, prefixes and brackets

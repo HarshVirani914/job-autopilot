@@ -1,5 +1,5 @@
 ---
-name: Job Autopilot
+name: Otium
 description: A night's run drawn as a line on a midnight-blue rail map.
 colors:
   midnight-ground: "oklch(0.17 0.035 268)"
@@ -118,7 +118,7 @@ components:
     height: "32px"
 ---
 
-# Design System: Job Autopilot
+# Design System: Otium
 
 ## Overview
 

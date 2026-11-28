@@ -98,11 +98,11 @@ export class MacNotifier implements ChatNotifier {
   }
 
   post(text: string, notice?: Notice): void {
-    const n = notice ?? { title: "Job Autopilot", message: text.split("\n")[0] ?? text, jobId: null };
+    const n = notice ?? { title: "Otium", message: text.split("\n")[0] ?? text, jobId: null };
     const open = n.jobId ? `${this.#review.replace(/#.*$/, "")}#job=${encodeURIComponent(n.jobId)}` : this.#review;
     const args = [
-      "-title", "Job Autopilot", "-subtitle", clip(n.title, 120), "-message", clip(n.message, 240),
-      "-sound", "default", "-group", `job-autopilot-${n.jobId ?? "run"}`, "-open", open,
+      "-title", "Otium", "-subtitle", clip(n.title, 120), "-message", clip(n.message, 240),
+      "-sound", "default", "-group", `otium-${n.jobId ?? "run"}`, "-open", open,
     ];
     const child = spawn(this.#command, args, { stdio: "ignore" });
     child.on("error", () => osascript(n));
@@ -112,7 +112,7 @@ export class MacNotifier implements ChatNotifier {
 /** osascript's notification; the text reaches AppleScript as run arguments, never as code. */
 function osascript(n: Notice): void {
   const script = ["on run argv", 'display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv) sound name "default"', "end run"];
-  const child = spawn("osascript", [...script.flatMap((l) => ["-e", l]), "Job Autopilot", clip(n.title, 120), clip(n.message, 240)], { stdio: "ignore" });
+  const child = spawn("osascript", [...script.flatMap((l) => ["-e", l]), "Otium", clip(n.title, 120), clip(n.message, 240)], { stdio: "ignore" });
   child.on("error", (error) => process.stderr.write(`notification not shown: ${error.message}\n`));
 }
 

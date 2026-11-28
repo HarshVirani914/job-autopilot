@@ -1,7 +1,7 @@
 // On-demand start (#105): when launchd starts the stack on the first connection, it must
 // also go away once nobody uses it. Every request a local server answers marks the stack
 // as in use by touching AUTOPILOT_ACTIVITY_FILE (at most every 30 seconds per process),
-// and the pipeline's idle watch runs `scripts/autopilot.sh down` once nothing has touched
+// and the pipeline's idle watch runs `scripts/otium.sh down` once nothing has touched
 // it for a while, no run is running and no Hermes started by the launcher works.
 
 import { spawn } from "node:child_process";
@@ -44,7 +44,7 @@ export interface IdleDownOptions {
   idleMs: number;
   /** The launcher's Hermes pid files: while one names a live process, the stack stays up. */
   hermesPidFiles: string[];
-  /** The shell command that stops the stack (scripts/autopilot.sh down). */
+  /** The shell command that stops the stack (scripts/otium.sh down). */
   command: string;
   checkMs?: number;
   log?: (line: string) => void;

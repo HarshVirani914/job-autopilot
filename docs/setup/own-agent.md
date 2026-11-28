@@ -1,6 +1,6 @@
-# Using Job Autopilot from your own agent
+# Using Otium from your own agent
 
-Job Autopilot does not need a particular agent. The pipeline server owns the run and its
+Otium does not need a particular agent. The pipeline server owns the run and its
 state; any agent that has the pipeline's tools and the browser tools drives the same night.
 So you can keep the agent, model and settings you already use and start the night from it.
 
@@ -18,9 +18,9 @@ as it does for any work.
 
 ## Set it up
 
-1. `job-autopilot init agents` finds the agents on your machine and installs Job Autopilot
+1. `otium init agents` finds the agents on your machine and installs Otium
    into the ones you pick, using each agent's own commands (so you can see and undo them):
-   - Claude Code: a plugin (`claude plugin install job-autopilot@job-autopilot`), which asks
+   - Claude Code: a plugin (`claude plugin install otium@otium`), which asks
      for the pipeline token once and keeps it in the OS secure store.
    - Codex: the skills in `~/.agents/skills` and `codex mcp add`; init shows the one line
      for `config.toml` (the token's environment variable) because the command has none.
@@ -33,15 +33,15 @@ as it does for any work.
      `Authorization: Bearer <token>`) and the browser proxy (`http://127.0.0.1:8932/mcp`)
      with its own MCP settings. The token is in `runs/services/pipeline.token` with the
      on-demand start installed.
-2. `job-autopilot start` starts the services (or install the on-demand start once).
+2. `otium start` starts the services (or install the on-demand start once).
 
 ## Start a night
 
-Open your agent and say: **"Start tonight's dry run with Job Autopilot."** It reads how from
+Open your agent and say: **"Start tonight's dry run with Otium."** It reads how from
 the pipeline itself (the `get_runbook` tool) and follows it step by step. The first run is
-always a dry run: it stops before every Submit. Watch it in the dashboard (`job-autopilot
+always a dry run: it stops before every Submit. Watch it in the dashboard (`otium
 open`), where each night shows the agent's name. Everything you decide there also works from
 the agent, through the same tools.
 
-`job-autopilot doctor` has an Agent section that checks, with no model call, that the stack
+`otium doctor` has an Agent section that checks, with no model call, that the stack
 answers and the agent sees our servers.
