@@ -10,6 +10,11 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Changed
 
+- **The tracker is one module and lives in `otium.db`** (#130). Every application row is read and written through
+  `src/tracker/tracker.ts` (SQLite in the user data directory), so two processes writing at once no longer lose an update
+  and a crash cannot leave a half-written file. An existing `applications/tracker.yml` is imported once and renamed
+  `tracker.yml.imported`; `TRACKER.md` and `AUTOPILOT_TRACKER` are gone (`tracker list` and the dashboard show the rows).
+  `node src/cv/main.ts tracker ...` works as before.
 - **The project is now called Otium** (it was "Job Autopilot"). The command is `./otium` and `scripts/otium.sh`, the
   Hermes profile, skill and MCP server are `otium`, Keychain services are `otium.*` and launchd jobs `dev.otium.*`. The
   `AUTOPILOT_*` environment variables keep their names. On a Mac set up under the old name, run

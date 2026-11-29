@@ -33,7 +33,7 @@ import { extname, join, normalize, resolve as resolvePath, sep } from "node:path
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { AgentSetupError } from "./agents.ts";
-import { setStatus } from "../gate/tracker.ts";
+import { setStatus } from "../tracker/tracker.ts";
 import { done, queue, remove, resolve, screenshotPath, stop } from "./handoff.ts";
 import {
   answersView,
@@ -159,7 +159,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "POST" && job?.[2] === "remove") {
       const cfg = opts.morning;
       const skip = cfg?.dataDir
-        ? (folder: string) => setStatus({ dataDir: cfg.dataDir as string }, folder, "Skipped")
+        ? (folder: string) => setStatus(cfg.dataDir as string, folder, "Skipped")
         : null;
       return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
     }

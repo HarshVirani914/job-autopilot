@@ -17,6 +17,7 @@ import { EnvFile } from "../src/cli/envfile.ts";
 import { runInit } from "../src/cli/init.ts";
 import type { Prompter } from "../src/cli/prompter.ts";
 import type { System } from "../src/cli/system.ts";
+import { Tracker } from "../src/tracker/tracker.ts";
 
 const REPO = join(import.meta.dirname, "..");
 
@@ -231,7 +232,8 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
 
   assert.equal(parse(readFileSync(join(data, "pipeline.yml"), "utf8")).accounts.address, "mira.b+jobs@gmail.com");
   assert.ok(!existsSync(join(data, "applications", "ExampleCorp_WerkstudentAI")), "the example application is not copied");
-  assert.deepEqual(parse(readFileSync(join(data, "applications", "tracker.yml"), "utf8")), []);
+  assert.ok(!existsSync(join(data, "applications", "tracker.yml")), "the example tracker.yml is not copied");
+  assert.deepEqual(Tracker.use(data, (t) => t.list({ all: true })), [], "the tracker starts empty");
   const search = parse(readFileSync(join(data, "search.yml"), "utf8"));
   assert.deepEqual(search.titles, { en: ["Data Engineer", "Backend"], de: ["Dateningenieur"] });
   assert.ok(search.rate_limit, "the rest of search.yml is kept");
