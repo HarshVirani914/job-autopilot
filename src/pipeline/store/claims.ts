@@ -1,4 +1,4 @@
-// Handing a job to an agent to draft, and finding the one it already holds. RunStore delegates here (#131).
+// Handing a job to an agent to draft, and finding the one it already holds. RunStore delegates here.
 
 import { type Job, type Draft, StateError } from "./types.ts";
 import { type JobRow } from "./rows.ts";
@@ -8,6 +8,7 @@ import type { DraftStore } from "./drafts.ts";
 import type { JobStore } from "./jobs.ts";
 import type { RunLookup } from "./run-lookup.ts";
 
+/** Hands jobs to agents for drafting. */
 export class TailoringClaims {
   readonly core: StoreCore;
   readonly lookup: RunLookup;

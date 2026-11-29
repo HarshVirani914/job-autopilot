@@ -28,6 +28,7 @@ import { UsageStore } from "./store/usage.ts";
 export * from "./store/types.ts";
 export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
+/** The run state database: opens it and exposes one module per aggregate. */
 export class RunStore {
   readonly #core: StoreCore;
   /** Finding runs: the newest, the open one, one by id, and the run a tool may work in. */

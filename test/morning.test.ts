@@ -1,7 +1,6 @@
-// The acceptance run's morning (issue #110, section 3): the user's acts go through the
-// review UI's API and the mock site's solve endpoint, and the checker's morning stage
-// expects the outcomes after the agent resumed. The review UI is a stub that records its
-// calls (its own routes are tested in review.test.ts); the mock site is the real one.
+// The acceptance run's morning: the user's acts go through the review UI's API and the mock site's solve
+// endpoint, and the checker's morning stage expects the outcomes after the agent resumed. The review UI
+// is a stub that records its calls (its routes are tested in review.test.ts); the mock site is the real one.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

@@ -19,6 +19,7 @@ const BOARD_HOSTS: Record<string, "us" | "eu"> = { "jobs.lever.co": "us", "jobs.
 const PAGE = 100;
 const MAX_PAGES = 50;
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchLeverBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const parsed = parseBoard(board);

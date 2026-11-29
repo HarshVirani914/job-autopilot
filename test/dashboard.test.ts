@@ -1,7 +1,7 @@
-// The dashboard's control centre (v2 phase 4): Tonight, History, starting a night, the daily
-// schedule and the settings, driven over the review UI's HTTP API as the web app drives it.
-// The review UI runs as its own process; the schedule goes through the real launcher with a
-// stand-in launchctl, and Hermes is a stub that records its arguments.
+// The dashboard's control centre: Tonight, History, starting a night, the daily schedule and the
+// settings, driven over the review UI's HTTP API as the web app drives it. The review UI runs as its
+// own process; the schedule goes through the real launcher with a stand-in launchctl, and Hermes is a
+// stub that records its arguments.
 
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

@@ -33,7 +33,7 @@ const stagingOutput = {
     }),
   ),
   skipped: z.array(z.object({ id: z.string(), reason: z.string() })),
-  /** Curated documents left out (missing or unreadable), see #78. */
+  /** Curated documents left out (missing or unreadable). */
   warnings: z.array(z.string()).optional(),
   anlagen: z.object({ name: z.string(), path: z.string(), pages: z.number().int(), order: z.array(z.string()) }),
   letter: z
@@ -48,6 +48,7 @@ const stagingOutput = {
     .nullable(),
 };
 
+/** Registers the applying tools. */
 export function registerApplyTools(server: McpServer, deps: ToolDeps): void {
   const { store, discovery, tailoring, answers, staging, applyingDeps } = deps;
   server.registerTool(

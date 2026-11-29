@@ -1,8 +1,12 @@
+// Init step "you": the user's identity, contact and application-form details written to
+// their profile. Replaces the example person's values; does not touch stories or the library.
+
 import { existsSync } from "node:fs";
 import { EXAMPLE_NAME, YamlFile } from "../yamlfile.ts";
 import { type Wizard, shown, email } from "./shared.ts";
 import { region, DISCOVERY_COUNTRIES } from "./region.ts";
 
+/** Fills the profile from the user's answers; requires the profile made by the data step. */
 export async function stepYou(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!existsSync(ctx.paths.profilePath)) {

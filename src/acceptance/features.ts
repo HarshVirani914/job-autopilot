@@ -1,4 +1,4 @@
-// Which acceptance criteria cover which reference feature section (issue #110, section 2).
+// Which acceptance criteria cover which reference feature section.
 // test/features.test.ts fails when a section of the reference's pipeline part is missing
 // here, when a criterion the checker can report is listed under no feature, or when a
 // feature names a criterion that does not exist. A feature the night cannot show says why

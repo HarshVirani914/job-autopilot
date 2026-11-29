@@ -1,44 +1,6 @@
-// Serves recorded job board responses from test/fixtures over HTTP, so the real
-// server fetches them exactly as it fetches the live APIs. The discovery tests start
-// one fixture server per source system, so each system has a host of its own, as the
-// live APIs do, and the per-host limiter keeps them apart.
-//
-// Routes (every server answers all of them; `{dir}` is the system's fixture folder):
-//
-// - Greenhouse: GET /v1/boards/{board}/jobs?page=N serves greenhouse/{board}.json for
-//   every page (the live API ignores page), or greenhouse/{board}.page{N}.json for a
-//   paged board, with an empty page after the last file.
-// - Lever: GET /v0/postings/{board}?mode=json&skip=S&limit=L serves the slice
-//   [S, S+L) of the array in lever/{board}.json.
-// - Ashby: GET /posting-api/job-board/{board} serves ashby/{board}.json.
-// - SmartRecruiters: GET /v1/companies/{board}/postings?offset=O&limit=L serves the
-//   slice of `content` in smartrecruiters/{board}.json with totalFound; GET
-//   /v1/companies/{board}/postings/{id} serves `details[id]` from the same file.
-// - Workday: POST /wday/cxs/{company}/{site}/jobs with { offset, limit } serves the
-//   slice of `jobPostings` in workday/{company}.json with total; GET
-//   /wday/cxs/{company}/{site}{externalPath} serves `details[externalPath]`.
-// - Personio: GET /tenant/{board}/xml serves personio/{board}.xml as XML.
-// - Recruitee: GET /tenant/{board}/api/offers/ serves recruitee/{board}.json.
-// - softgarden: GET /tenant/{board}/jobs.feed.json serves softgarden/{board}.json.
-// - d.vinci: GET /tenant/{board}/jobPublication/list.json serves dvinci/{board}.json.
-// - Workable: GET /api/v1/widget/accounts/{board} serves workable/{board}.json.
-// - Join: GET /companies/{board} serves an HTML company page that embeds `company`
-//   of join/{board}.json the way the live page does; POST /candidate-api/graphql
-//   serves the page of `items` asked for, from the file whose company has the
-//   requested companyId.
-//
-// - Bundesagentur: GET /pc/v6/jobs and GET /pc/v4/app/jobs serve the page asked for
-//   (page, size) of the `v6` or `v4` entries in bundesagentur/{slug}.json, where the
-//   slug is the `was` keywords lowercased with dashes for spaces; a file without the
-//   version answers 404, and `filler: N` adds N entries with titles no search keeps.
-//   v6 leaves out its list when it found nothing, as the live API does. GET
-//   /pc/v4/jobdetails/{base64(refnr)} serves `details[refnr]` from any of the files
-//   (board "details").
-//
-// Board "wall" answers every request with an HTML bot-wall page. A board without a
-// file answers 404 like the live APIs. serve() swaps the file behind a board, to show
-// the board's next state; script() queues responses (403, 429, a challenge page)
-// that the next requests for a board get before the file.
+// Serves recorded job board responses from test/fixtures over HTTP, so the real server fetches them
+// exactly as it fetches the live APIs. The discovery tests start one fixture server per source system,
+// so each system has a host of its own, as the live APIs do, and the per-host limiter keeps them apart.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -66,6 +28,42 @@ export interface RecordedRequest {
   body: string;
 }
 
+/**
+ * Routes (every server answers all of them; `{dir}` is the system's fixture folder):
+ * - Greenhouse: GET /v1/boards/{board}/jobs?page=N serves greenhouse/{board}.json for
+ *   every page (the live API ignores page), or greenhouse/{board}.page{N}.json for a
+ *   paged board, with an empty page after the last file.
+ * - Lever: GET /v0/postings/{board}?mode=json&skip=S&limit=L serves the slice
+ *   [S, S+L) of the array in lever/{board}.json.
+ * - Ashby: GET /posting-api/job-board/{board} serves ashby/{board}.json.
+ * - SmartRecruiters: GET /v1/companies/{board}/postings?offset=O&limit=L serves the
+ *   slice of `content` in smartrecruiters/{board}.json with totalFound; GET
+ *   /v1/companies/{board}/postings/{id} serves `details[id]` from the same file.
+ * - Workday: POST /wday/cxs/{company}/{site}/jobs with { offset, limit } serves the
+ *   slice of `jobPostings` in workday/{company}.json with total; GET
+ *   /wday/cxs/{company}/{site}{externalPath} serves `details[externalPath]`.
+ * - Personio: GET /tenant/{board}/xml serves personio/{board}.xml as XML.
+ * - Recruitee: GET /tenant/{board}/api/offers/ serves recruitee/{board}.json.
+ * - softgarden: GET /tenant/{board}/jobs.feed.json serves softgarden/{board}.json.
+ * - d.vinci: GET /tenant/{board}/jobPublication/list.json serves dvinci/{board}.json.
+ * - Workable: GET /api/v1/widget/accounts/{board} serves workable/{board}.json.
+ * - Join: GET /companies/{board} serves an HTML company page that embeds `company`
+ *   of join/{board}.json the way the live page does; POST /candidate-api/graphql
+ *   serves the page of `items` asked for, from the file whose company has the
+ *   requested companyId.
+ * - Bundesagentur: GET /pc/v6/jobs and GET /pc/v4/app/jobs serve the page asked for
+ *   (page, size) of the `v6` or `v4` entries in bundesagentur/{slug}.json, where the
+ *   slug is the `was` keywords lowercased with dashes for spaces; a file without the
+ *   version answers 404, and `filler: N` adds N entries with titles no search keeps.
+ *   v6 leaves out its list when it found nothing, as the live API does. GET
+ *   /pc/v4/jobdetails/{base64(refnr)} serves `details[refnr]` from any of the files
+ *   (board "details").
+ *
+ * Board "wall" answers every request with an HTML bot-wall page. A board without a
+ * file answers 404 like the live APIs. serve() swaps the file behind a board, to show
+ * the board's next state; script() queues responses (403, 429, a challenge page)
+ * that the next requests for a board get before the file.
+ */
 export class FixtureServer {
   #server: Server | undefined;
   /** Paths requested, in order, for asserting on paging. */

@@ -1,10 +1,11 @@
 // Scraped postings: adding or updating one (merged with its twin), reading it, and marking it removed.
-// RunStore delegates here (#131).
+// RunStore delegates here.
 
 import { type Change, type NormalisedPosting, type Posting } from "../../discovery/posting.ts";
 import { type PostingRow, toPosting } from "./rows.ts";
 import type { StoreCore } from "./core.ts";
 
+/** Stored postings, merged across boards by their twin key. */
 export class PostingStore {
   readonly core: StoreCore;
 

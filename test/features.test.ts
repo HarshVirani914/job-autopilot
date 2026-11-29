@@ -1,6 +1,5 @@
-// The guard of issue #110, section 2: every feature section of the reference's pipeline part
-// is covered by an acceptance criterion or says why not, and every criterion the checker
-// can report belongs to a feature. Pure: no server, no model.
+// Every feature section of the reference's pipeline part is covered by an acceptance criterion or says
+// why not, and every criterion the checker can report belongs to a feature. Pure: no server, no model.
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

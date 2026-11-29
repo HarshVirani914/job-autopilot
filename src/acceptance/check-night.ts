@@ -1,17 +1,18 @@
-// The night criteria of the acceptance checker (issue #110, section 4): what discovery,
-// tailoring and applying recorded for the run beyond each posting's outcome. Pure, so
-// test/night-criteria.test.ts runs it against hand-built records.
+// Acceptance criteria for what discovery, tailoring and applying recorded for the run,
+// beyond each posting's outcome. Pure, so test/night-criteria.test.ts runs it against
+// hand-built records.
 
 import type { Criterion, PipelineRecord } from "./check.ts";
 
 /** The commands tailoring runs after the fit verdict; each must have passed for a job that was applied to. */
 const BUILD_COMMANDS = ["select", "check-truth", "build", "ats-check"] as const;
 
-/** Form fields the user's own answer must give; the agent never writes one (the written-answers decision, 2026-11-24). */
+/** Form fields only the user's own answer may fill; the agent never writes a diversity answer. */
 const DIVERSITY = /gender|geschlecht|ethnic|race|disabilit|behinderung|veteran|sexual|orientation|diversity/i;
 
 const ABOUT_THE_STATE = "the state was recorded by a build before the night criteria";
 
+/** Criteria for discovery, tailoring and answers; each skips when the state holds no run or predates these records. */
 export function checkNight(pipeline: PipelineRecord): Criterion[] {
   const out: Criterion[] = [];
   const add = (id: string, name: string, ok: boolean | null, detail: string): void => {

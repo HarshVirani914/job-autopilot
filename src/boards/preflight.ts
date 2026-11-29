@@ -8,6 +8,7 @@ import type { PipelineConfig } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { ago, readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "./session.ts";
 
+/** Where the stored sessions are, the pacing state to stop boards in, and the clock. */
 export interface PreflightOptions {
   /** runs/board-sessions.json. */
   sessionsPath: string;

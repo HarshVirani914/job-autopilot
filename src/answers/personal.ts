@@ -1,8 +1,7 @@
-// Personal form fields (spec user story 37): address, nationality, salutation, salary
-// expectation per role type and date of birth, read from the application_details block
-// of the user's profile (profile/personal_profile.yml in the user data directory), the single source of truth.
-// A field left "" (or null) is unknown and the form field is left for the user; the date of
-// birth is given only when the form requires it.
+// Personal form fields: address, contact, education, job, languages, salary expectation and
+// date of birth, read from the user's profile (application_details and the blocks beside it).
+// A field the profile leaves empty is unknown and stays for the user. It does not write the
+// form; provenance.ts records what the agent wrote.
 
 import { readFileSync } from "node:fs";
 
@@ -12,6 +11,7 @@ import { JD_ENUMS } from "../tailoring/application.ts";
 import { AnswersError, CONFIDENCE } from "./bank.ts";
 import { errorMessage } from "../util/error.ts";
 
+/** Every field get_personal_field can resolve. */
 export const PERSONAL_FIELDS = [
   "street",
   "postal_code",
@@ -21,35 +21,35 @@ export const PERSONAL_FIELDS = [
   "salutation",
   "salary_expectation",
   "date_of_birth",
-  // Contact details, from the profile's `personal` block (every form asks for them).
+  // Contact details from `personal` (every form asks for them).
   "first_name",
   "last_name",
   "email",
   "phone",
-  // The current, in-progress degree, from the profile's `education` block.
+  // The degree in progress, from `education`.
   "school",
   "degree",
   "field_of_study",
   "graduation_date",
   "study_start_date",
   "current_grade",
-  // The completed degree that ended last (the Bachelor), from the `education` block.
+  // The completed degree that ended last, from `education`.
   "previous_school",
   "previous_degree",
   "previous_start_date",
   "previous_end_date",
   "previous_grade",
   "previous_grade_de",
-  // The main job: the first entry of the profile's `experience` block.
+  // The main job, the first entry of `experience`.
   "employer",
   "job_title",
   "job_start_date",
   "job_end_date",
-  // CEFR levels from the `languages` block, and the notice period from `logistics`.
+  // CEFR levels from `languages` and the notice period from `logistics`.
   "german_level",
   "english_level",
   "notice_period_days",
-  // Working hours and how long they can work as a student, from `logistics`.
+  // Weekly hours and how long they can work as a student, from `logistics`.
   "weekly_hours_semester",
   "weekly_hours_breaks",
   "available_until",
@@ -85,6 +85,7 @@ export interface PersonalValue {
   reason: string | null;
 }
 
+/** Reads application_details plus derived blocks from the profile; throws AnswersError when the file or the block is missing. */
 export function loadApplicationDetails(profilePath: string): Record<string, unknown> {
   let doc: unknown;
   try {
@@ -254,6 +255,7 @@ function refOf(path: string[], details: Record<string, unknown>): string {
   return ["application_details", ...path].join(".");
 }
 
+/** Resolves one field. Unknown when empty; withheld for an optional date of birth; throws AnswersError on a missing lang or role type or a non-scalar value. */
 export function personalField(details: Record<string, unknown>, req: PersonalRequest): PersonalValue {
   const path = pathOf(req);
   const ref = refOf(path, details);

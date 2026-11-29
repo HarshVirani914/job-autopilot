@@ -57,7 +57,7 @@ function changePage(update: () => void) {
   else update()
 }
 
-// A notification's click opens #job=<id> (#102): that job's card, in the needs-you view.
+// A notification's click opens #job=<id>: that job's card, in the needs-you view.
 const jobFromHash = (): string | null => {
   const m = /^#job=(.+)$/.exec(window.location.hash)
   return m?.[1] ? decodeURIComponent(m[1]) : null
@@ -110,7 +110,7 @@ export function App() {
   }, [focus, queue])
 
   // Only while the page is in view: a tab left open in the background must not keep the
-  // on-demand stack up, or start it again after it went idle (#105).
+  // on-demand stack up, or start it again after it went idle.
   useEffect(() => {
     void refresh()
     const timer = window.setInterval(() => {

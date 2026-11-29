@@ -1,6 +1,6 @@
-// The dashboard criterion of the acceptance checker (issue #110, section 4): the review
-// UI's API shows the same jobs as the pipeline's state. The UI reads the same database,
-// so a difference means a view is wired wrong, not that the run went wrong.
+// Acceptance criterion: the review UI's API lists the same jobs as the pipeline's state.
+// The UI reads the same database, so a difference means a view is wired wrong, not that
+// the run went wrong. Does not judge outcomes (check-scenario.ts does).
 
 import type { Criterion, PipelineRecord } from "./check.ts";
 
@@ -35,6 +35,7 @@ export async function readDashboard(origin: string): Promise<DashboardRecord | n
 
 const same = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
 
+/** One criterion comparing the UI's needs-you list, submitted list and counts with the state; skips when the run or the UI is missing. */
 export function checkDashboard(pipeline: PipelineRecord, dashboard: DashboardRecord | null): Criterion[] {
   const id = "dashboard-agrees";
   const name = "The review UI shows the same jobs as the state";

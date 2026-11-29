@@ -118,6 +118,7 @@ const draftShape = z.object({
   ),
 });
 
+/** Registers the tools that hand out a job to draft, record its draft and gate it. */
 export function registerTailoringTools(server: McpServer, deps: ToolDeps): void {
   const { store, discovery, tailoring, pacing, modelProxy, chat } = deps;
   const agent = z.string().min(1).describe("The calling agent's own name; a job is worked on only by the agent it was handed to.");
@@ -339,7 +340,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
     () =>
       guarded(() => {
         const jobs = gateJobs(store, tailoring.dataDir);
-        // A live run's queued jobs wait for the user's approval: tell them now (#102), not only in the morning.
+        // A live run's queued jobs wait for the user's approval: tell them now, not only in the morning.
         const run = store.latestRun();
         if (run && !run.dryRun) {
           const byId = new Map(store.jobs.inRun(run.id).map((j) => [j.id, j]));

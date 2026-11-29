@@ -1,3 +1,7 @@
+// Init step "cv": gets the user's experience and stories into the user data directory,
+// by hand or by an agent interview. Does not write library sentences itself and does not
+// judge the stories; the CV tools check them.
+
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { YamlFile } from "../yamlfile.ts";
@@ -11,6 +15,7 @@ const AGENTS: { command: string; label: string; args: (prompt: string) => string
   { command: "opencode", label: "OpenCode", args: () => null },
 ];
 
+/** Offers the by-hand or interviewed way to replace the example person's stories; a non-zero exit of the agent is reported, not thrown. */
 export async function stepCv(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!existsSync(ctx.paths.profilePath)) return;

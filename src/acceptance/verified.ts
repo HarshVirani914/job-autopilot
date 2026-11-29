@@ -1,6 +1,6 @@
-// The agents and models a full acceptance run passed on (issue #110, section 7): the
-// maintainers run it before each release and put the passes in verified.json, which the
-// free check and the agent report (#109) read, so the badge costs the user nothing.
+// The agents and models a full acceptance run passed on. The maintainers run it before
+// each release and put the passes in verified.json, which the free check and the agent
+// report read, so the badge costs the user nothing.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 

@@ -1251,3 +1251,53 @@ is sent. A live run is a night, then the user's morning (solve, answer, hand bac
 same agent resuming. It prints pass or fail per criterion, writes a result record, and when
 it passes keeps only that record in `runs/acceptance-results/`; `acceptance clean` removes
 that too. See [`docs/acceptance.md`](acceptance.md).
+
+## More settings
+
+Settings that the sections above do not cover. Defaults are in the code that reads them; the file header of each module only points here.
+
+- `AUTOPILOT_MODEL_TIME_SCALE` (default `1`): runs the controller's clock faster, for tests.
+- `AUTOPILOT_LINKEDIN_BOARDS`, `AUTOPILOT_XING_BOARDS`, `AUTOPILOT_STEPSTONE_BOARDS`, `AUTOPILOT_INDEED_BOARDS`: replace a job board's origin in its search pages (the mock site's `/boards/{site}`).
+- `AUTOPILOT_MAIL` (`imap`, `mailflare`, `none`): chooses the mailbox when both are set (`src/accounts/mail.ts`).
+- `AUTOPILOT_NOVNC_URL` (default: no noVNC link, since Chrome runs on the Mac) and `AUTOPILOT_REVIEW_URL` (default `http://127.0.0.1:6090/`): the links the message carries. While the user holds a tab (review UI Resolve) or after the run was stopped, the browser proxy refuses every call.
+- `AUTOPILOT_KEEP_AWAKE=1` (set by the launcher): while the latest run is running, the pipeline holds `caffeinate` (`src/pipeline/awake.ts`), whatever the hour, and lets go when the run finishes or is stopped. `-w` ties it to the pipeline, so `down` or a crash lets the Mac sleep too. `-s` holds only on AC power.
+- `AUTOPILOT_ACTIVITY_FILE`: touched by every request a local server answers (at most every 30 seconds per process), so the stack counts as in use.
+- `AUTOPILOT_KEEP_FOCUS=1` (set by the launcher on the Mac): gives the focus back to the app the user was in whenever an agent browser call brought Chrome to the front.
+- `AUTOPILOT_CLOSE_TABS=0`: keeps every browser tab when a run ends. By default the tabs no job needs any more are closed (the needs-you and applying ones stay), to keep Chrome's memory down.
+- `AUTOPILOT_TAILOR_GONE_SECONDS` (default `180`): how long selected jobs may wait with nothing drafting before the tailors are taken to be gone.
+- `AUTOPILOT_LONG_POLL_SECONDS` (default `45`; `0` answers at once): how long `next_job` and `next_application` hold an empty answer before returning it.
+- `AUTOPILOT_GUARD_KEY`: no default. The key of the collection leak check (src/collect/guard.ts). At least 32 characters; in GitHub Actions it is the secret `COLLECTION_GUARD_KEY`, given only to the leak check step. `collect check` and `collect guard` hash personal terms with it and fail without it.
+- `PLAYWRIGHT_MCP_URL`: required, no default. Playwright MCP as the pipeline's browser proxy serves it. Refused unless it is `AUTOPILOT_BROWSER_PROXY`, and refused over HTTP unless it is on the pipeline's host.
+- `AUTOPILOT_MODEL_URL`: the model base URL in full; used instead of `AUTOPILOT_MODEL_PROXY`.
+- `AUTOPILOT_PIPELINE_MCP_URL`: the pipeline server over HTTP, with the bearer token in `AUTOPILOT_PIPELINE_TOKEN`, which must then be set (the launcher's way). Unset: Hermes starts the pipeline as a stdio subprocess (development).
+- Hermes adapter: `AUTOPILOT_APP`: default this checkout. Where this repository is installed; the pipeline server and the orchestration skill are there.
+- Hermes adapter: `AUTOPILOT_RUN_SKILLS`: default `hermes/skills` in the app. The skills folder with the orchestration and apply skills; the launcher passes a read-only copy, `runs/hermes-skills/run`.
+- Review UI: `AUTOPILOT_REVIEW_LISTEN`: default `127.0.0.1:6090`. Where it listens, `host:port`; port 0 picks a free one.
+- Review UI: `AUTOPILOT_REVIEW_HOSTS`: further host names it answers to, comma-separated.
+- Review UI: `AUTOPILOT_REVIEW_STATIC`: default `web/dist` next to `src/`. The built web app.
+- Apply now: `AUTOPILOT_HERMES_COMMAND`: default `hermes`. Started detached by Apply now.
+- Apply now: `AUTOPILOT_HERMES_PROFILE`: default `otium`. The Hermes profile Apply now starts it with.
+- Apply now: `AUTOPILOT_SERVICES_DIR`: default `runs/services`. Where the pid and log of that process go, as `AUTOPILOT_HERMES_NAME.pid` and `.log`, where `scripts/otium.sh status` and `down` find them.
+- Apply now: `AUTOPILOT_HERMES_NAME`: default `hermes`. The launcher's name for the process.
+- Apply now (auto-apply check interval in ms): `AUTOPILOT_AUTO_APPLY_MS`: default 15000. How often that is checked.
+- Review UI settings page: `AUTOPILOT_ENV_FILE`: default `autopilot.env` in the repository. Read for the mail and model Settings shows.
+- Review UI schedule: `AUTOPILOT_LAUNCHER`: default `scripts/otium.sh`. Writes the daily schedule.
+- Review UI schedule: `AUTOPILOT_LAUNCH_AGENTS`: default `~/Library/LaunchAgents`. Where the schedule's launchd job is written.
+- `AUTOPILOT_NOTIFY=mac`: the launcher's default. Posts a macOS notification instead, which opens the job in the review UI when clicked.
+- `AUTOPILOT_TERMINAL_NOTIFIER`: with `AUTOPILOT_NOTIFY=mac`, names the terminal-notifier command (a name on PATH, or a path).
+- `MOCK_SITE_LIST_UNLISTED=1`: list every job-board posting in the search results. The acceptance run sets it (`docs/acceptance.md`).
+- `MOCK_SITE_LOCAL_LINKS=1`: point job-board links to a mocked ATS at the mock site's own flows. The acceptance run sets it.
+- `MOCK_SITE_ONLY=scenario`: list only the postings the acceptance scenario runs (`src/acceptance/scenario.ts`); the others are still served at their own addresses.
+- `MOCK_SITE_URL` (default `http://127.0.0.1:4319`): the mock site's origin, read by the fake Mailflare server.
+- `MOCK_MAILFLARE_PORT` (default `4320`), `MOCK_MAILFLARE_HOST` (default `127.0.0.1`): where the fake Mailflare MCP server listens.
+- `MOCK_MAILFLARE_KEY` (required): the bearer key the fake Mailflare accepts; the pipeline's `MAILFLARE_MCP_KEY`.
+- `MOCK_MAILFLARE_MAILBOXES` (required): comma-separated addresses the key may read.
+- `AUTOPILOT_LISA_<name>`: the earlier names of the model settings, from when the author's university model was the only endpoint. Still read when the `AUTOPILOT_MODEL_<name>` one is not set.
+- `AUTOPILOT_BOARD_SESSIONS`: default `runs/board-sessions.json`. The login preflight's result; start_run stops the boards it says are signed out.
+- `acceptance-check` options (`node src/acceptance/check-main.ts`, run by `scripts/otium.sh acceptance-check`): `--site URL`; `--state PATH`; `--pipeline PATH` the acceptance pipeline.yml, for the LinkedIn cap (default `runs/acceptance/config/pipeline.yml`; the default config's cap when missing); `--review URL` the review UI, for the dashboard criterion (default `http://127.0.0.1:6091`); `--stage night|morning` (default night; morning is after `morning.ts` acted and the agent resumed); `--morning PATH` what morning.ts wrote (default `runs/acceptance/morning.json`); `--result PATH` where to write the result record, the stage's criteria merged into it; `--agent`, `--agent-version`, `--model`, `--effort`, `--commit`, `--started` what the record says ran it; `--keep-dir DIR` a folder the record is also copied to, named by date, agent and model, with the agent's final answer (`--answer FILE`) beside it. Prints one line per criterion; exits 1 when any fails.
+- `AUTOPILOT_ACCEPTANCE_DIR` (acceptance pipeline): where `src/acceptance/pipeline.ts` writes the acceptance configs; default `runs/acceptance/config`. It then points `AUTOPILOT_SEARCH`, `AUTOPILOT_PIPELINE` and `AUTOPILOT_COMPANIES` at the files it wrote and starts the pipeline server as usual. The inputs are fixed ones from the repository (the frozen `src/acceptance/fixtures/search.yml` and `examples/user-data/pipeline.yml`); the user's own search.yml and pipeline.yml are never read.
+- `launch.ts` usage: `node src/acceptance/launch.ts --agent claude --model opus --effort high --dir <folder> --message <text>`; `--check` only checks the choice. Exit codes: 0 the agent finished, 2 the choice cannot be run, 3 the agent cannot be started unattended (the instructions are printed so the user starts the night in their own agent).
+- `morning.ts` usage: `node src/acceptance/morning.ts [--review URL] [--site URL] [--state PATH] [--wait MINUTES]`. Writes its steps to `runs/acceptance/morning.json`; exits 1 when a step failed.
+- `HERMES_HOME`: Hermes home directory. Default `~/.hermes`; `otium.sh up` writes the otium profile into `profiles/otium` there.
+- `AUTOPILOT_CLOCK`: `HH:MM:SS`. Fixes "now" for the seconds-until-HH:MM calculation in `scripts/otium.sh`, for tests.
+- `AUTOPILOT_ACCEPTANCE_KEEP`: set to `1` to keep an acceptance run's scratch state, Chrome profile, service logs and Hermes profile sessions even when the run passed (a failed run keeps them anyway).

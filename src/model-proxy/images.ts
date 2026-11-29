@@ -1,7 +1,7 @@
 // The model endpoint does not pass an image inside a tool message on to the model: the model gets only
-// the text and describes a page it has not seen (tested 2026-11-22: 0 of 5 colours named,
-// on main-model and vision-model). The same image in a user message is seen (5 of 5). Hermes
-// puts screenshots in tool messages, so the model proxy moves them.
+// the text and describes a page it has not seen (in a test, 0 of 5 colours were named, on main-model
+// and vision-model). The same image in a user message is seen (5 of 5). Hermes puts screenshots in
+// tool messages, so the model proxy moves them.
 
 /** How many moved screenshots a call keeps: each is sent again on every later turn. */
 export const IMAGES_KEPT = 3;

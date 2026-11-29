@@ -1,8 +1,7 @@
-// The skills for working by hand (#137): tailoring an application, the tracker and profile syncs with the
-// `otium cv` and `otium tracker` commands, in the user's own agent and with no pipeline, browser or model
-// proxy. They live in cv-skills/, apart from hermes/skills (which drive the overnight pipeline), and are
-// copied into the folder the agent reads skills from. Claude Code reads .claude/skills; Codex, Antigravity,
-// OpenCode and the other agents that follow the Agent Skills standard read .agents/skills.
+// Installs the manual skills (tailoring by hand, tracker and profile syncs through the `otium cv` and
+// `otium tracker` commands) into the folder an agent reads skills from. They work in the user's own agent
+// with no pipeline, browser or model proxy, so they live in cv-skills/, apart from hermes/skills.
+// Claude Code reads .claude/skills; agents that follow the Agent Skills standard read .agents/skills.
 
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { readSkills } from "./skills.ts";
 
+/** The repository folder holding the manual skills. */
 export const CV_SKILLS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "cv-skills");
 
 export type SkillsHome = "claude" | "agents";

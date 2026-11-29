@@ -55,7 +55,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body: unknown = {}) =>
   call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
 
-// ---- the morning review (#25) ----
+// ---- the morning review ----
 
 export interface SummaryJob {
   id: string
@@ -170,7 +170,7 @@ export interface DocumentsView {
   items: DocumentItem[]
 }
 
-/** The address of one application PDF, opened in a new tab (read only, #106). */
+/** The address of one application PDF, opened in a new tab (read only). */
 export const documentUrl = (runId: string, jobId: string, file: string) =>
   `/api/documents/${encodeURIComponent(jobId)}/${encodeURIComponent(file)}?run=${encodeURIComponent(runId)}`
 

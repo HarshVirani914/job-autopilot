@@ -1,5 +1,5 @@
 // The board registry: which job boards Otium reads, where each came from, and how healthy it is.
-// RunStore delegates its registry methods here (#131).
+// RunStore delegates its registry methods here.
 
 import {
   boardKey,
@@ -13,6 +13,7 @@ import type { StoreCore } from "./core.ts";
 import { type RegistryRow } from "./rows.ts";
 import type { BoardCheck, RegistryEntry, RegistryFilter } from "./types.ts";
 
+/** The board registry: entries, their sources and their health. */
 export class RegistryStore {
   readonly core: StoreCore;
 

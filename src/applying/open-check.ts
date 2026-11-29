@@ -1,11 +1,12 @@
-// The open check (spec, "Open check"): right before a job enters the applying phase, a
-// deterministic request checks its posting is still open, by status code and by the
-// system's known closed-posting redirects (Greenhouse sends a closed posting to the
-// board with ?error=true).
+// The open check: right before a job enters the applying phase, a deterministic request
+// checks its posting is still open, by status code and by the system's known closed-posting
+// redirects (Greenhouse sends a closed posting to the board with ?error=true). It does not
+// read the page.
 
 import type { Runbook } from "./runbook.ts";
 import { errorMessage } from "../util/error.ts";
 
+/** The outcome of the check; unknown never blocks applying. */
 export interface OpenCheck {
   /** open: apply. closed: the posting is gone. unknown: the check could not tell (network error, bot wall, 5xx). */
   status: "open" | "closed" | "unknown";
@@ -18,6 +19,7 @@ export interface OpenCheck {
 const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 20_000;
 
+/** Requests `url` without following redirects blindly (at most five, 20 s each); never throws, a network failure is reported as unknown. */
 export async function checkOpen(url: string, runbook: Runbook): Promise<OpenCheck> {
   let at = url;
   try {

@@ -38,4 +38,10 @@ Every ticket implementation follows the setup from issue #2:
   `test/harness.ts`, which starts the real server and calls its tools as an MCP client.
   Assert only on tool results and resulting state. Seed state through the store only when
   no tool can create it yet, and say so in the test.
+- Comments: each file starts with a 2 to 5 line header saying what the module is for, what it
+  owns and what it does not do. Comments say why (a constraint, a trap, a decision), not what
+  the code already says. No issue numbers, dates or history in code comments: write the reason
+  itself (keep a reference only when the link is the explanation, such as an ADR or a vendor
+  bug). Environment variables and settings go in `docs/reference.md`, not in file headers.
+  Exported functions get a one-line summary of behaviour and failure. Use the CONTEXT.md terms.
 - When porting code from another project, credit it in the README with its licence.

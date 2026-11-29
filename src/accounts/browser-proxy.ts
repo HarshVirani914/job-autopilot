@@ -1,34 +1,6 @@
-// The browser proxy: the Playwright MCP endpoint the agent harness uses. Every request
-// is passed through to Playwright MCP, and every answer comes
-// back with the vault's passwords replaced by <secret>. Playwright's page snapshots
-// show the value of every text field, password fields included, so without this the
-// agent would read a password in the first snapshot after fill_password.
-//
-// Playwright MCP answers an action with a link to a snapshot file, which would hold the
-// passwords in plain text and which the agent cannot read. So the launcher starts it with
-// --snapshot-mode none, and the proxy takes snapshots itself (an asked-for snapshot comes
-// back inline and writes no file): one before every acting call, for the guards to judge by,
-// and one after it, which it gives the agent redacted, as what changed on the page. The
-// arguments that name a file to write are refused: they would put a page, passwords
-// included, where browser_file_upload could send it.
-//
-// Screenshots cannot be redacted, so none is taken while the page shows a vault password
-// or a human check (human-check.ts). The agent's calls run one after another, so no check
-// is made on a page another call is changing.
-//
-// The proxy also remembers the browser session the agent works in, so fill_password
-// can press keys in that session (its tab, its focused field) without the agent ever
-// holding the password. Applications run one at a time (next_application), so the
-// session that called a tool last is the applying agent's.
-//
-// While the user holds a tab (Resolve in the review UI, issue #24) or after the run was
-// stopped, the hold check answers every tool call itself and nothing reaches the
-// browser: Playwright MCP acts on the current tab, which is then the user's. It comes before
-// the job-board guard (#26) and also covers the pipeline's own calls (fill_password).
-//
-// Not covered: an agent told by a page to read a password field and transform it (say,
-// reverse it) in browser_evaluate would get past the replacement. The browser has no
-// access to the vault, and get_verification only reads the dedicated mailbox.
+// The browser proxy: the Playwright MCP endpoint the agent harness uses. It passes every request
+// to Playwright MCP and gives back every answer with the vault's passwords replaced by <secret>.
+// It owns snapshots, redaction, the hold check and the guards; it never reads mail or the vault's files.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -117,6 +89,37 @@ interface Session {
   protocolVersion: string | null;
 }
 
+/**
+ * Playwright's page snapshots show the value of every text field, password fields included,
+ * so without redaction the agent would read a password in the first snapshot after
+ * fill_password.
+ *
+ * Playwright MCP answers an action with a link to a snapshot file, which would hold the
+ * passwords in plain text and which the agent cannot read. So the launcher starts it with
+ * --snapshot-mode none, and the proxy takes snapshots itself (an asked-for snapshot comes
+ * back inline and writes no file): one before every acting call, for the guards to judge by,
+ * and one after it, which it gives the agent redacted, as what changed on the page. The
+ * arguments that name a file to write are refused: they would put a page, passwords
+ * included, where browser_file_upload could send it.
+ *
+ * Screenshots cannot be redacted, so none is taken while the page shows a vault password
+ * or a human check (human-check.ts). The agent's calls run one after another, so no check
+ * is made on a page another call is changing.
+ *
+ * The proxy remembers the browser session the agent works in, so fill_password can press
+ * keys in that session (its tab, its focused field) without the agent holding the password.
+ * Applications run one at a time (next_application), so the session that called a tool
+ * last is the applying agent's.
+ *
+ * While the user holds a tab (Resolve in the review UI) or after the run was stopped, the
+ * hold check answers every tool call itself and nothing reaches the browser: Playwright MCP
+ * acts on the current tab, which is then the user's. It comes before the job-board guard and
+ * also covers the pipeline's own calls (fill_password).
+ *
+ * Not covered: an agent told by a page to read a password field and transform it (say,
+ * reverse it) in browser_evaluate would get past the replacement. The browser has no
+ * access to the vault, and get_verification only reads the dedicated mailbox.
+ */
 export class BrowserProxy {
   readonly #upstream: string;
   #lister: PlaywrightTabs | null = null;
@@ -186,11 +189,6 @@ export class BrowserProxy {
   }
 
   /**
-   * Calls a Playwright MCP tool in the agent's own browser session. The answer comes to
-   * the pipeline only; the agent never sees it. `redact: false` leaves the text as it is,
-   * for an answer the caller decodes and redacts itself (a base64 payload).
-   */
-  /**
    * The browser's open tabs. From the agent's session when it has one (so `current` is the
    * agent's current tab), else from a session of the pipeline's own, which only lists: it
    * opens no tab and none is current in it.
@@ -205,6 +203,11 @@ export class BrowserProxy {
     return (await this.#lister.list()).map((t) => ({ ...t, current: false }));
   }
 
+  /**
+   * Calls a Playwright MCP tool in the agent's own browser session. The answer comes to
+   * the pipeline only; the agent never sees it. `redact: false` leaves the text as it is,
+   * for an answer the caller decodes and redacts itself (a base64 payload).
+   */
   async callTool(name: string, args: Record<string, unknown>, options: { redact?: boolean } = {}): Promise<ToolCallResult> {
     const blocked = this.#hold();
     if (blocked) throw new AccountsError(blocked);

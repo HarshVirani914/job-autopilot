@@ -1,7 +1,6 @@
-// Runbooks per application system (spec, "Runbooks per application system"): one data
-// file per system under runbooks/, handed to the browser agent with each job. The
-// pipeline itself reads the closed-posting rules (open check), the success pattern and
-// the step cap; the rest is guidance for the agent.
+// Runbooks per application system: one data file per system under runbooks/, handed to the
+// browser agent with each job. The pipeline itself reads the closed-posting rules (open check),
+// the success pattern and the step cap; the rest is guidance for the agent.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +17,7 @@ export interface PageState {
   value: string;
 }
 
+/** One system's runbook as loaded from runbooks/{system}.yml. */
 export interface Runbook {
   system: string;
   /** Hosts whose apply URLs the runbook covers; "*.example.com" covers every subdomain. */
@@ -43,7 +43,7 @@ export interface Runbook {
 }
 
 /**
- * The runbook for a page no other runbook covers (#107): a careers form or an ATS the
+ * The runbook for a page no other runbook covers: a careers form or an ATS the
  * autopilot has not met yet, applied to with care instead of flagged at once.
  */
 export const GENERIC = "generic";
@@ -156,7 +156,7 @@ export type SuccessBy = "url" | "page-state" | "page-text";
  * matches its pattern, or the page carries one of its page-state attributes. Wording
  * counts only where the runbook allows it (success.page_text): systems whose real
  * confirmation keeps the apply URL and has no marker (Personio, SmartRecruiters, rexx and
- * other company portals; run of 2026-11-24). Systems with a known confirmation URL never
+ * other company portals). Systems with a known confirmation URL never
  * accept wording, since their decoys (a thank-you page from a hidden button, a review
  * page that thanks before Submit) read the same.
  */

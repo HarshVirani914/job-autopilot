@@ -1,8 +1,7 @@
-// Installs and removes Otium in an agent with the agent's own commands (issue #109,
-// section 2), so the user can see and undo what was added the same way. This module never
-// edits an agent's config file; where the agent's CLI cannot do a step (Codex's token
-// variable), the result carries the lines for the user to add. Commands run through a seam
-// the tests fake.
+// Installs and removes Otium in an agent with the agent's own commands, so the user can see and
+// undo what was added the same way. It never edits an agent's config file; where the agent's CLI
+// cannot do a step (Codex's token variable), the result carries the lines for the user to add.
+// Commands run through the `Run` seam, which tests fake.
 
 import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -41,6 +40,7 @@ function needsProject(t: InstallTarget): string | null {
   return t.scope !== "user" && !t.project ? `the ${t.scope} scope needs a project folder` : null;
 }
 
+/** Adds the marketplace, then installs the plugin at `scope`; an already-added marketplace is fine. */
 export async function installClaude(t: InstallTarget): Promise<InstallResult> {
   const steps: string[] = [];
   const missing = needsProject(t);
@@ -56,6 +56,7 @@ export async function installClaude(t: InstallTarget): Promise<InstallResult> {
   return { ok: true, steps, todo: ["Claude Code asks for the pipeline token the first time the plugin loads (runs/services/pipeline.token); it keeps it in the OS secure store."] };
 }
 
+/** Uninstalls the plugin at `scope`; a failing command is returned as an error result. */
 export async function uninstallClaude(t: Pick<InstallTarget, "command" | "scope" | "project" | "run">): Promise<InstallResult> {
   const steps: string[] = [];
   const r = await t.run(t.command, ["plugin", "uninstall", `${PLUGIN_NAME}@${MARKETPLACE_NAME}`, "--scope", t.scope], { cwd: t.project });
@@ -84,6 +85,7 @@ export async function installCodex(t: InstallTarget): Promise<InstallResult> {
   return { ok: true, steps, todo };
 }
 
+/** Removes both MCP servers (not-found is fine) and our skill folders; fails on any other CLI error. */
 export async function uninstallCodex(t: Pick<InstallTarget, "command" | "scope" | "project" | "home" | "run" | "options">): Promise<InstallResult> {
   const steps: string[] = [];
   for (const name of [PIPELINE_SERVER, BROWSER_SERVER]) {
@@ -119,6 +121,7 @@ export async function installAntigravity(t: InstallTarget & { token: string }): 
   }
 }
 
+/** Uninstalls the plugin through the agent's CLI. */
 export async function uninstallAntigravity(t: Pick<InstallTarget, "command" | "run">): Promise<InstallResult> {
   const r = await t.run(t.command, ["plugin", "uninstall", PLUGIN_NAME]);
   const steps = [`${t.command} plugin uninstall ${PLUGIN_NAME}`];
@@ -158,6 +161,7 @@ export async function installOpenCode(t: InstallTarget): Promise<InstallResult> 
   };
 }
 
+/** Removes our skill folders; the opencode.json entries are left for the user, since we never edit that file. */
 export async function uninstallOpenCode(t: Pick<InstallTarget, "scope" | "project" | "home">): Promise<InstallResult> {
   const steps: string[] = [];
   const target = skillsTarget(t);

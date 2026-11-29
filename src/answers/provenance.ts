@@ -1,10 +1,7 @@
-// Answer provenance (spec, "Answer provenance" and user story 40d): every value the
-// browser agent writes into a form is recorded with its source and a confidence. For
-// the answer bank, the profile and the diversity rule the pipeline resolves the value
-// again itself, so the record names the entry or profile field it really came from and
-// an unknown question cannot be recorded as answered; for a story card, a generated
-// document or an answer the agent wrote itself (a question the bank has no wording for)
-// the agent names the reference and its confidence.
+// Answer provenance: every value the browser agent writes into a form is recorded with its
+// source and confidence. Bank, profile and diversity-rule values are resolved again here,
+// so the record names the real entry and an unknown question cannot be recorded as answered.
+// Story, document and written values carry the agent's own reference and confidence.
 
 import { dataPaths } from "../config/data-dir.ts";
 import { StateError, type FormValue, type RunStore } from "../pipeline/store.ts";
@@ -21,9 +18,11 @@ import {
 } from "./bank.ts";
 import { loadApplicationDetails, personalField, type FormLang, type PersonalField, type RoleType } from "./personal.ts";
 
+/** Where a written value came from; written means the agent wrote it for a question the bank lacks. */
 export const VALUE_SOURCES = ["answers", "profile", "rule", "story", "document", "written"] as const;
 export type ValueSource = (typeof VALUE_SOURCES)[number];
 
+/** The files provenance reads: answers.yml and the profile. */
 export interface AnswersConfig {
   /** the user's approved screening answers. */
   answersPath: string;
@@ -31,8 +30,10 @@ export interface AnswersConfig {
   profilePath: string;
 }
 
+/** Default config; the profile path is filled in by the server. */
 export const defaultAnswersConfig: Omit<AnswersConfig, "profilePath"> = { answersPath: dataPaths({}).answersPath };
 
+/** What the agent reports about one value it wrote into a form. */
 export interface WrittenValue {
   jobId: string;
   /** The form field's label or question as the form shows it. */
@@ -48,6 +49,7 @@ export interface WrittenValue {
 }
 
 /** Records a value written into the form of a job being applied to, with its provenance. */
+/** Records a value written into the form of a job being applied to, with its provenance. Throws StateError unless the job is applying, AnswersError when the source does not back the value. */
 export function recordFormValue(store: RunStore, config: AnswersConfig, w: WrittenValue): FormValue {
   store.lookup.runningIn("applying");
   const state = store.jobs.jobState(w.jobId);

@@ -1,3 +1,6 @@
+// Country facts the init steps need (currency, dial code, DACH flag), and the countries
+// discovery searches today. Pure data and formatting.
+
 export interface Region {
   currency: string;
   dial: string;

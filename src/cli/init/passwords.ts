@@ -1,3 +1,6 @@
+// Init step "passwords": the vault key and the portal password the pipeline uses for
+// accounts it creates. Never prints or stores a secret outside the Keychain and the vault.
+
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { mailProvider } from "../context.ts";
@@ -5,6 +8,7 @@ import { SERVICES } from "../system.ts";
 import { YamlFile } from "../yamlfile.ts";
 import type { Wizard } from "./shared.ts";
 
+/** Makes the vault key if missing and stores the portal password; needs age installed. */
 export async function stepPasswords(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!(await ctx.system.keychain.has(SERVICES.vault))) {

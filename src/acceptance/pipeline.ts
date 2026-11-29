@@ -1,10 +1,7 @@
-// The pipeline's entry point in the acceptance run (scripts/otium.sh acceptance,
-// issues #73 and #110): writes the acceptance configs (src/acceptance/config.ts) into
-// AUTOPILOT_ACCEPTANCE_DIR (default runs/acceptance/config), points AUTOPILOT_SEARCH,
-// AUTOPILOT_PIPELINE and AUTOPILOT_COMPANIES at them, and starts the pipeline server
-// (src/pipeline/main.ts) as usual. The inputs are fixed ones from this repository (the
-// frozen src/acceptance/fixtures/search.yml and examples/user-data/pipeline.yml); the
-// user's own search.yml and pipeline.yml are never read.
+// The pipeline's entry point in the acceptance run (scripts/otium.sh acceptance): writes the
+// acceptance configs (config.ts), points the pipeline's config settings at them and starts
+// the pipeline server (src/pipeline/main.ts) as usual. The user's own search.yml and
+// pipeline.yml are never read. Settings: see docs/reference.md.
 
 import { writeAcceptanceConfigs } from "./config.ts";
 

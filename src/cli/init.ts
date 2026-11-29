@@ -26,6 +26,7 @@ import { stepYou } from "./init/you.ts";
 export { CV_TOOLS, STEPS };
 export type { StepId };
 
+/** Runs one step, or all of them in order; each step saves on finish, so a cancelled prompt keeps earlier steps. Returns the refreshed context. */
 export async function runInit(ctx: Context, p: Prompter, processEnv: Record<string, string | undefined>, only?: StepId | typeof CV_TOOLS): Promise<Context> {
   const w: Wizard = { ctx, p, processEnv };
   if (only === CV_TOOLS) return runCvTools(w);
@@ -65,6 +66,7 @@ const STEP: Record<StepId, (w: Wizard) => Promise<void>> = {
   finish: stepFinish,
 };
 
+/** The step named by `value`, or undefined when it names none. */
 export function stepId(value: string | undefined): StepId | typeof CV_TOOLS | undefined {
   if (!value) return undefined;
   if (value === CV_TOOLS) return CV_TOOLS;

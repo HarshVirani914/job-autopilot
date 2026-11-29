@@ -1,20 +1,18 @@
-// The review UI's server (issue #24): a small JSON API over the state database, plus the
-// built web app (web/dist) as static files. Local only: it listens on loopback or the
-// internal Docker network, answers only to the host names it is reached by, and takes
-// actions only from its own page (JSON bodies, same origin), so a website open in
-// The user's browser cannot press Stop or Done for them. It never reads the vault and holds
-// no secret.
+// The review UI's server: a small JSON API over the state database, plus the built web app (web/dist)
+// as static files. Local only: it listens on loopback, answers only to the host names it is reached
+// by, and takes actions only from its own page (JSON bodies, same origin), so a website open in the
+// user's browser cannot press Stop or Done for them. It never reads the vault and holds no secret.
 //
 //   GET  /api/queue                    the run, the held job and the needs-you queue
 //   GET  /api/jobs/:id/screenshot      the flag's screenshot (PNG)
-//   GET  /api/documents?run=           each drafted job of a run with its PDFs (#106), read only
+//   GET  /api/documents?run=           each drafted job of a run with its PDFs, read only
 //   GET  /api/documents/:id/:file?run= one of those PDFs, shown inline
 //   POST /api/jobs/:id/resolve         take the job's tab over (see handoff.ts)
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
 //   GET|POST /api/loop                 keep going: run after run, with pauses, until stopped
 //   POST /api/stop                     stop the run
 //
-// The morning review (#25):
+// The morning review:
 //   GET  /api/summary[?run=id]         a run's summary (the latest by default) and the runs
 //   GET  /api/provisional              provisional library items waiting for the user
 //   POST /api/provisional/:id          {action: approve|reject, en?, de?}: the promote module (src/cv/provisional.ts)
@@ -75,9 +73,9 @@ export interface ReviewOptions {
   morning?: MorningConfig;
   /** The portal accounts' vault, opened only when the user asks; without it the Vault page answers 503. */
   vault?: VaultAccess;
-  /** How Apply now starts Hermes (#102); without it Apply now is refused. */
+  /** How Apply now starts Hermes; without it Apply now is refused. */
   applyNow?: ApplyNowConfig;
-  /** The dashboard's run control, schedule and settings (v2); without it those routes answer 503. */
+  /** The dashboard's run control, schedule and settings; without it those routes answer 503. */
   control?: ControlConfig;
   now?: () => Date;
   /** How long a running run must show no movement before Apply now may carry it on (default 10 minutes). */
@@ -193,7 +191,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
   return serveStatic(opts.staticDir, path, res);
 }
 
-/** The dashboard's control routes (v2): Tonight, History, run start, schedule and settings. */
+/** The dashboard's control routes: Tonight, History, run start, schedule and settings. */
 async function controlRoute(opts: ReviewOptions, method: string, path: string, body: Record<string, unknown>): Promise<unknown> {
   if (!/^\/api\/(tonight|runs|run\/start|schedule|settings|settings\/context|loop)$/.test(path)) return undefined;
   const now = (opts.now ?? (() => new Date()))();
@@ -222,7 +220,7 @@ async function controlRoute(opts: ReviewOptions, method: string, path: string, b
   return undefined;
 }
 
-/** The morning review's routes (#25): the answer, or undefined when no route matches. */
+/** The morning review's routes: the answer, or undefined when no route matches. */
 async function morningRoute(
   opts: ReviewOptions,
   method: string,
@@ -363,7 +361,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   return value as Record<string, unknown>;
 }
 
-/** What the review UI shows live (#102): the run, its job counts, the job being applied to, and Apply now. */
+/** What the review UI shows live: the run, its job counts, the job being applied to, and Apply now. */
 export interface LiveStatus {
   run: { id: string; phase: string; status: string; dryRun: boolean; applyOnly: boolean; stopReason: string | null } | null;
   counts: Record<string, number>;

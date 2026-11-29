@@ -33,6 +33,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   szlig: "ß",
 };
 
+/** Decodes numeric and the common named HTML entities; unknown ones stay as written. */
 export function decodeEntities(value: string): string {
   return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
     if (code[0] === "#") {
@@ -61,6 +62,7 @@ export function idOf(value: unknown): string | null {
   return typeof value === "number" || (typeof value === "string" && value.trim() !== "") ? String(value).trim() : null;
 }
 
+/** A short JSON excerpt of a value, for error messages. */
 export function preview(value: unknown): string {
   return JSON.stringify(value)?.slice(0, 80) ?? String(value);
 }

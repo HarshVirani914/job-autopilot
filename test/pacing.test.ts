@@ -1,7 +1,7 @@
-// Issue #18: per-site daily caps, the 22:00 to 07:00 run window with carry-over of
-// unfinished jobs, human-speed pacing, and a site stopped for the night at its first
-// warning. The clock is injected with AUTOPILOT_NOW; moving it means restarting the
-// server on the same state database, as the next tool call after a restart would see.
+// Per-site daily caps, the 22:00 to 07:00 run window with carry-over of unfinished
+// jobs, human-speed pacing, and a site stopped for the night at its first warning.
+// The clock is injected; moving it means restarting the server on the same state
+// database, as the next tool call after a restart would see.
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -55,7 +55,7 @@ afterEach(async () => {
   h = undefined;
 });
 
-/** Starts a server at `now` with `config` as its pipeline.yml; no config means no file, so the spec's values. */
+/** Starts a server at `now` with `config` as its pipeline.yml; no config means no file, so the built-in defaults. */
 async function serverAt(now: string, config?: string, env: Record<string, string> = {}): Promise<PipelineHarness> {
   h = new PipelineHarness();
   const path = join(h.dir, "pipeline.yml");

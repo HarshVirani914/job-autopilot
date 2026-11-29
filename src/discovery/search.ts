@@ -1,6 +1,5 @@
-// Reads search.yml: what discovery searches for and how it scores (spec user stories
-// 8, 9 and 16). An unreadable or invalid file stops the tool with an error naming
-// the problem, the same way unanswered profile logistics do.
+// Reads search.yml: what discovery searches for and how it scores. An unreadable or
+// invalid file stops the tool with an error naming the problem, the same way unanswered profile logistics do.
 
 import { readFileSync } from "node:fs";
 
@@ -102,7 +101,7 @@ export interface SearchConfig {
   earlySelectScore: number | null;
   /**
    * Selection follows each top job found on a job board to its application form before it
-   * is selected (#108), so only jobs that can be applied to are tailored. Off by default.
+   * is selected, so only jobs that can be applied to are tailored. Off by default.
    */
   routeBoardJobs: boolean;
   /** Wall-clock minutes a discovery read may take; sources not read by then carry over to the next run. */
@@ -121,6 +120,7 @@ export interface SearchConfig {
 
 export class SearchConfigError extends Error {}
 
+/** Reads search.yml; throws SearchConfigError naming the problem when it is unreadable or invalid. */
 export function loadSearch(path: string): SearchConfig {
   let doc: unknown;
   try {

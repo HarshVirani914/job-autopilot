@@ -43,6 +43,7 @@ function answer<T>(value: T): Exclude<T, symbol> {
   return value as Exclude<T, symbol>;
 }
 
+/** The terminal prompter; a cancelled prompt throws Cancelled. */
 export function clackPrompter(): Prompter {
   let n = 0;
   return {

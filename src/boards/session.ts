@@ -1,14 +1,9 @@
 // Whether each job board's session in the agent's Chrome profile is still signed in, checked
-// before a night by `otium login` and stored in runs/board-sessions.json. The agent
-// never logs in (the browser proxy refuses typing on a login page), so a board whose session
-// is gone gives a night nothing: its first page is a login wall. This file lets doctor, the
-// dashboard and the run itself know that beforehand.
-//
-// The check opens one page that only a signed-in user can see (ACCOUNT_URL) and looks at
-// where the board sent the browser: still on the account page means signed in; a login or
-// authwall page, or a password field, means signed out; a security check means the board
-// wants a human. The pages and the markers are the boards' as of November 2026, checked by
-// hand only; src/boards/sites.ts says the same of the search URLs.
+// before a night by `otium login` and stored in runs/board-sessions.json. The agent never logs
+// in, so a signed-out board gives a night nothing but a login wall.
+// The check opens one page only a signed-in user sees (ACCOUNT_URL): staying on it means signed
+// in, a login or authwall page or a password field means signed out, a security check means
+// the board wants a human. The markers were checked by hand only and can drift.
 
 import { existsSync, readFileSync } from "node:fs";
 
@@ -23,6 +18,7 @@ export const ACCOUNT_URL: Record<Site, string> = {
   indeed: "https://de.indeed.com/account/view",
 };
 
+/** Signed in, signed out, or stopped at a security check. */
 export type SessionStatus = "logged-in" | "logged-out" | "checkpoint";
 
 /** What the browser shows after opening ACCOUNT_URL. */
@@ -38,6 +34,7 @@ const LOGIN_PATH = /\/(login|signin|sign-in|uas|checkpoint|challenge|auth|authwa
 /** A page that asks for a human, whatever its URL. */
 const HUMAN_CHECK = /captcha|are you a human|verify you are (a )?human|security check|unusual activity|sicherheitsüberprüfung|sicherheitsabfrage|bestätigen sie, dass sie kein roboter/i;
 
+/** Judges where the browser ended up after opening the board's ACCOUNT_URL. */
 export function classifySession(site: Site, page: PageSnapshot): SessionStatus {
   if (HUMAN_CHECK.test(page.text) && !page.hasPasswordField) return "checkpoint";
   if (page.hasPasswordField || LOGIN_PATH.test(page.url)) return "logged-out";
@@ -48,12 +45,14 @@ export function classifySession(site: Site, page: PageSnapshot): SessionStatus {
   return at !== null && at.hostname.replace(/^www\./, "") === account.hostname.replace(/^www\./, "") && at.pathname.startsWith(account.pathname.replace(/\/+$/, "")) ? "logged-in" : "logged-out";
 }
 
+/** One board's stored check: its status and when it was made. */
 export interface SessionRecord {
   status: SessionStatus;
   /** ISO time of the check. */
   checkedAt: string;
 }
 
+/** Stored results by board; a board never checked is absent. */
 export type Sessions = Partial<Record<Site, SessionRecord>>;
 
 /** The stored result; a missing or unreadable file is no result. */
@@ -84,6 +83,7 @@ export function writeSession(path: string, site: Site, record: SessionRecord): v
 /** A result older than this says nothing about tonight. */
 export const SESSION_FRESH_HOURS = 48;
 
+/** Hours from the check to `now`. */
 export function sessionAgeHours(record: SessionRecord, now: Date): number {
   return Math.max(0, (now.getTime() - Date.parse(record.checkedAt)) / 3_600_000);
 }

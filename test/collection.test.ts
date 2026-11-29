@@ -1,7 +1,6 @@
-// Issue #12: the scheduled collection. The collector and the leak check are driven
-// through their command line (npm run collect), the way the workflow runs them, and
-// read through the set file they write; the nightly merge is driven through
-// run_discovery of the pipeline server.
+// The scheduled collection. The collector and the leak check are driven through their command line
+// (npm run collect), the way the workflow runs them, and read through the set file they write; the
+// nightly merge is driven through run_discovery of the pipeline server.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";

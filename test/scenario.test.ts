@@ -1,4 +1,4 @@
-// The acceptance scenario (issue #110): every mock posting has exactly one expectation,
+// The acceptance scenario: every mock posting has exactly one expectation,
 // the order-dependent combinations are group rules, and the scenario checker gives the
 // same verdict whatever order the agent took the jobs in. Pure: no server, no model.
 

@@ -1,4 +1,4 @@
-// Issue #13: the tailoring tools. Agents take selected jobs, write job_posting.md with the
+// The tailoring tools. Agents take selected jobs, write job_posting.md with the
 // intake answers defaulted, run the Resumes/cv commands (fakes with the real command line,
 // in test/fixtures/resumes), record fit rows and provisional proposals, and finish drafts.
 

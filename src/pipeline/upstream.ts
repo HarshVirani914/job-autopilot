@@ -1,8 +1,9 @@
-// The pipelined run (issue #39): a stage that runs ahead of the run's phase waits while
+// The pipelined run: a stage that runs ahead of the run's phase waits while
 // an earlier stage may still hand it work, instead of ending its loop.
 
 import type { RunStore } from "./store.ts";
 
+/** The answer for an agent that must ask again later because an earlier stage may still hand it work. */
 export interface UpstreamWait {
   reason: "upstream";
   detail: string;
@@ -68,8 +69,8 @@ function tailorGoneMs(): number {
 
 /**
  * In phase tailoring, selected jobs wait and no job is drafting: the tailors stopped, and the
- * applying agent would wait for them for ever while the caller, blocked on that agent, never
- * delegates new ones (the run that stalled for 75 minutes, #30). Once that has lasted
+ * applying agent would wait for them forever while the caller, blocked on that agent, never
+ * delegates new ones (a night run once stalled for 75 minutes this way). Once that has lasted
  * tailorGoneMs() (seen by this process, on the wall clock), answering "nothing upstream" ends
  * the applying agent's loop; the caller then delegates tailors again (skill, section 3).
  */

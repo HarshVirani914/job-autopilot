@@ -1,4 +1,4 @@
-// Removing a job from the pipeline at the user's request, with its application. RunStore delegates here (#131).
+// Removing a job from the pipeline at the user's request, with its application. RunStore delegates here.
 
 import { type Job, StateError } from "./types.ts";
 import type { StoreCore } from "./core.ts";
@@ -6,6 +6,7 @@ import type { ApplicationStore } from "./applications.ts";
 import type { JobStore } from "./jobs.ts";
 import type { RunLookup } from "./run-lookup.ts";
 
+/** Removes a job at the user's request. */
 export class JobRemoval {
   readonly core: StoreCore;
   readonly lookup: RunLookup;

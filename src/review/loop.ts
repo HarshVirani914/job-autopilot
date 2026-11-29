@@ -1,4 +1,4 @@
-// Keep going (v2): the pipeline loop for a Mac that stays on at home. Nights are unattended
+// Keep going: the pipeline loop for a Mac that stays on at home. Nights are unattended
 // runs on a schedule; with the loop on, the review UI starts a live run, waits when it ends
 // for a pause of random length, and starts the next one, until the user stops it. The pauses
 // and the boards' own limits are what keep a board from seeing a bot:

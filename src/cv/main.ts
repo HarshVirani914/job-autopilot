@@ -1,5 +1,5 @@
 // The CV commands, run from the repository root against the user data directory
-// (AUTOPILOT_DATA, default user/; see src/config/data-dir.ts):
+// (see src/config/data-dir.ts):
 //
 //   node src/cv/main.ts tracker list [--status Rejected] [--all]
 //   node src/cv/main.ts tracker add --company "X" --role "Y" --folder applications/X_Y [--url U] [--status Drafting] [--verdict apply] [--channel manual|autopilot]

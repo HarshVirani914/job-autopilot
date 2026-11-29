@@ -1,29 +1,24 @@
-// The job-board rules the browser proxy enforces on the agent's own browser calls
-// (issue #26, spec 47a, 49 and 50, and issue #71), so they hold whatever the agent is told
-// by a page:
+// The job-board rules the browser proxy enforces on the agent's own browser calls, so they
+// hold whatever a page tells the agent. Owns the LinkedIn, board-stop, permit, login-page,
+// local-file and review-UI rules; it does not decide what to apply to.
 //
-// - LinkedIn is for reading, with one exception: the Easy Apply modal of the job being
-//   applied to, while classify_landing has classified that job's landing as
-//   linkedin-easy-apply (#71). There, on that posting's own page only, the agent may open
-//   the modal with the Easy Apply button, type, fill, select and click inside the modal,
-//   and upload the job's own staged files; its Submit button only after ready_to_submit
-//   cleared it. Everything else on LinkedIn stays refused: other postings, the search box,
-//   messaging, connection requests, profile edits, any form outside the modal, and any
-//   apply button but a link to the company's own page.
+// - LinkedIn is for reading, except the Easy Apply modal of the job being applied to (its
+//   landing classified as linkedin-easy-apply): on that posting's own page the agent may
+//   open the modal, type, fill, select, click inside it and upload the job's staged files;
+//   Submit only after ready_to_submit cleared it. Everything else on LinkedIn stays refused:
+//   other postings, search, messaging, connection requests, profile edits, and any apply
+//   button but a link to the company's own page.
 // - A board stopped for the night (report_site_warning) is not opened or used again.
-// - A board page is opened only with a permit: use_site counts the page against the board's
-//   caps and pacing and gives one permit for one search page or one job page, which the
-//   proxy takes when the agent navigates (a page reached by a click inside the page is not
-//   counted: only opening by address is). Without one the navigation is refused, so the
-//   views cap and the pacing hold whatever the agent does or forgets.
-// - No board's login, checkpoint or verification page is typed into: logging in and
-//   CAPTCHAs are always left to the user.
+// - A board page is opened only with a permit from use_site, which counts the page against
+//   the board's caps and pacing. A page reached by a click is not counted, only opening by
+//   address is, so the caps hold whatever the agent does or forgets.
+// - No board's login, checkpoint or verification page is typed into: logging in and CAPTCHAs
+//   are always left to the user.
 //
-// The proxy reads the page afresh just before each acting call (src/accounts/page.ts), so
-// a click is judged by what the element says on the page now. It fails closed: on LinkedIn
-// an element the page does not show by that ref (a selector, a stale ref), or one with no
-// label, is not clicked. The agent's own description of an element can only get a call
-// refused, never allowed.
+// The proxy reads the page afresh before each acting call (src/accounts/page.ts), so a click
+// is judged by what the element says now. It fails closed: on LinkedIn an element the page
+// does not show by that ref, or one with no label, is not clicked. The agent's own
+// description of an element can only get a call refused, never allowed.
 
 import { realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -36,7 +31,7 @@ import { pageKind, siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
 /** Decides a browser tool call: a refusal to give the agent instead of calling the browser, or null to pass it on. */
 export type BrowserGuard = (tool: string, args: Record<string, unknown>, page: Page) => string | null;
 
-/** The job being applied to through LinkedIn's Easy Apply (#71), as the guard needs it. */
+/** The job being applied to through LinkedIn's Easy Apply, as the guard needs it. */
 export interface EasyApplyHold {
   /** The job's LinkedIn posting page (its apply URL since classify_landing). */
   postingUrl: string;
@@ -46,6 +41,7 @@ export interface EasyApplyHold {
   submitCleared: boolean;
 }
 
+/** What the guard reads: the pipeline config, whether permits are required, and the Easy Apply job. */
 export interface BoardGuardOptions {
   limits: SiteLimits;
   /** pipeline.yml, read on every call. */
@@ -106,6 +102,7 @@ const MOVING_KEYS = new Set(["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Arro
 /** Scripts that act on a page rather than read it. */
 const ACTING_SCRIPT = /\.click\s*\(|\.submit\s*\(|requestSubmit|dispatchEvent|\.value\s*=|\bfetch\s*\(|XMLHttpRequest|location\s*(\.href\s*)?=/;
 
+/** Builds the guard for the board rules: a refusal reason for a call, or null to pass it on. */
 export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
   const stopped = (site: Site): string | null => {
     const view = opts.limits.view(loadPipelineConfig(opts.configPath), site);
@@ -147,7 +144,7 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
     }
     if (site !== "linkedin") return null;
 
-    // The held job's Easy Apply modal, on its own posting page (#71).
+    // The held job's Easy Apply modal, on its own posting page.
     const hold = opts.easyApply?.() ?? null;
     if (hold !== null && onPosting(page.url, hold.postingUrl)) return easyApplyRule(tool, args, page, hold);
 
@@ -317,8 +314,8 @@ export function noLocalFiles(stagingDir: string, next: BrowserGuard): BrowserGua
 }
 
 /**
- * Keeps the agent's browser off the review UI (2026-11-24: its Vault page shows portal
- * passwords on request). A page on a loopback host at one of the review UI's ports is
+ * Keeps the agent's browser off the review UI, whose Vault page shows portal passwords
+ * on request. A page on a loopback host at one of the review UI's ports is
  * never opened, and when the agent's tab shows it anyway (reached by a link, a redirect
  * or a script), no call acts on it: no click on Show or Copy, no typing, no script.
  * The proxy reads the page before every acting call, so `page.url` is where the tab is

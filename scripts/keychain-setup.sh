@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Store the Otium secrets in the macOS login Keychain so they never appear
 # in a command line, shell history, or a file on disk. The launcher reads them back
-# from here (spec: "Secrets and the vault").
+# from here.
 #
 # Usage:
 #   bash scripts/keychain-setup.sh model       # paste the model API key at a hidden prompt

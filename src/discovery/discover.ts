@@ -94,6 +94,7 @@ export interface DiscoveryContext {
 
 type Context = DiscoveryContext;
 
+/** Reads the profile and search.yml and opens the tracker for one evaluation pass; throws when a file is unusable. */
 export function discoveryContext(config: DiscoveryConfig): DiscoveryContext {
   const search = loadSearch(config.searchPath);
   return {
@@ -144,7 +145,7 @@ export function configuredBatchSize(config: DiscoveryConfig): number {
   return loadSearch(config.searchPath).batchSize;
 }
 
-/** Whether selection routes job-board jobs to their application form first (#108; route_board_jobs in search.yml). */
+/** Whether selection routes job-board jobs to their application form first (route_board_jobs in search.yml). */
 export function routesBoardJobs(config: DiscoveryConfig): boolean {
   return loadSearch(config.searchPath).routeBoardJobs;
 }
@@ -156,7 +157,7 @@ export interface DiscoveryResult {
   unread: SourceRef[];
   /**
    * done: every source was read; out-of-time: the budget ran out first; batch-full:
-   * early selection reached batch_size with sources left, so the read stopped there (#87).
+   * early selection reached batch_size with sources left, so the read stopped there.
    */
   outcome: "done" | "out-of-time" | "batch-full";
   budgetMinutes: number;
@@ -185,7 +186,7 @@ export interface DiscoveryOptions {
  * or failed there) are read now.
  *
  * The read stops after discovery_budget_minutes of wall-clock time, and as soon as early
- * selection has selected batch_size jobs (#87): reads still running are dropped, and
+ * selection has selected batch_size jobs: reads still running are dropped, and
  * every source not read by then is carried over, so the next round or run reads it first.
  */
 export async function runDiscovery(
@@ -325,7 +326,7 @@ export function storeBoard(
     rejected: board.rejected,
     error: board.error,
   };
-  // In a later round (#87) a job an earlier round skipped stays handled, changed or not.
+  // In a later round a job an earlier round skipped stays handled, changed or not.
   const reopenable = store.jobs.round().round > 1 ? LATER_ROUND_REOPENABLE : REOPENABLE;
   store.transaction(() => {
     for (const normalised of board.postings) {

@@ -1,45 +1,51 @@
-// The answer bank (spec, "Answers and personal data"): The user's approved answers.yml,
-// matched by an exact or a normalised match of one of an entry's question variants. A
-// question no variant matches is unknown to the bank: the agent writes its answer itself
-// from the user's facts (source written, see provenance.ts) and flags the job only when no
-// fact it was given backs one (decided 2026-11-24).
-// The user's own answers win for every question the bank covers, demographic ones included,
-// whether the form requires them or not (their decision on PR #49, in place of user story
-// 38). Only an optional diversity or disability question the bank does not cover falls
-// back to "prefer not to say"; a required one it does not cover stays unknown.
+// The answer bank: the user's approved answers.yml, looked up by screening question.
+// Owns matching (exact, then normalised) and the optional-diversity fallback. It does not
+// write answers or record them (provenance.ts) and never invents one.
 //
-// The file is read on every lookup, so an answer the user saves takes effect without a
-// restart.
+// The file is read on every lookup, so a saved answer applies without a restart.
 
 import { readFileSync } from "node:fs";
 
 import { parse } from "yaml";
 import { errorMessage } from "../util/error.ts";
 
+/** Thrown for an unreadable or invalid answers.yml or profile; the tools report it as a tool error. */
 export class AnswersError extends Error {}
 
+/** One approved answer with the question wordings it covers. */
 export interface AnswerEntry {
   id: string;
   questions: string[];
   answer: string;
 }
 
+/** How a question matched an entry: identical wording, or identical once normalised. */
 export type AnswerMatch = "exact" | "normalised";
 
 /** Confidence of each kind of resolution; story cards and documents carry the agent's own. */
 export const CONFIDENCE = { exact: 1, normalised: 0.9, rule: 1, profile: 1 } as const;
 
+/** The answer given to an optional diversity question the bank does not cover. */
 export const PREFER_NOT_TO_SAY = "Prefer not to say";
+/** The `ref` recorded for an answer given by the optional-diversity rule. */
 export const DIVERSITY_RULE = "optional-diversity";
 
+/**
+ * The result of a lookup. A question no entry words is unknown, not an error: the agent
+ * writes its own answer. The user's entries win for every question they cover, demographic
+ * ones included, whether or not the form requires them. Only an optional diversity question
+ * the bank does not cover falls back to "Prefer not to say"; a required one stays unknown.
+ */
 export type Lookup =
   | { status: "answered"; answer: string; source: "answers"; ref: string; match: AnswerMatch; confidence: number; reason: null }
   | { status: "answered"; answer: string; source: "rule"; ref: typeof DIVERSITY_RULE; match: null; confidence: number; reason: null }
   | { status: "unknown"; answer: null; source: null; ref: null; match: null; confidence: null; reason: string };
 
+/** Why a question is unknown, worded as instructions to the agent. */
 export const UNKNOWN_REASON =
   "No entry in answers.yml has this wording. Write the answer yourself from the user's facts (an answers.yml entry that asks the same in other words or another language, the personal fields, the staged letter text) and record it with source written; flag the job only when the question is required and nothing you were given answers it.";
 
+/** Reads and validates answers.yml; throws AnswersError on a bad file, a repeated id or ambiguous wordings. */
 export function loadAnswers(path: string): AnswerEntry[] {
   let doc: unknown;
   try {
@@ -155,6 +161,7 @@ const DIVERSITY_STEMS = [
   "gleichgestellt",
 ];
 
+/** Whether the question asks about gender, ethnicity, disability or another equal-opportunity matter. */
 export function isDiversityQuestion(question: string): boolean {
   return normalise(question)
     .split(" ")

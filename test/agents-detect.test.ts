@@ -1,5 +1,5 @@
-// Detection of the user's agents (issue #109, section 1): the platform differences are the
-// seam, faked here with a set of files that exist; the module only reads.
+// Detection of the user's agents: the platform differences are the seam, faked here with a set of files
+// that exist; the module only reads.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";

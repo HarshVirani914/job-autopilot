@@ -1,19 +1,7 @@
-// The acceptance checker's command line (issue #73), run by
-// `scripts/otium.sh acceptance-check` against the acceptance processes' mock site and
-// state:
-//   node src/acceptance/check-main.ts [--site URL] [--state PATH] [--pipeline PATH]
-// --site    the mock site (default MOCK_SITE_URL, else http://127.0.0.1:4319)
-// --state   the pipeline's state database (default AUTOPILOT_STATE_DB, else runs/state.db)
-// --pipeline the acceptance pipeline.yml, for the LinkedIn cap (default
-//           runs/acceptance/config/pipeline.yml; the spec's cap when it is missing)
-// --review  the review UI (default http://127.0.0.1:6091), for the dashboard criterion
-// --stage   night (default), or morning: after `morning.ts` acted and the agent resumed
-// --morning what morning.ts wrote (default runs/acceptance/morning.json), for the morning stage
-// --result  where to write the result record (result.ts); the stage's criteria are merged into it
-// --agent --agent-version --model --effort --commit --started   what the record says ran it
-// --keep-dir  a folder the record is also copied to, named by date, agent and model, with
-//             the agent's final answer (--answer FILE) beside it
-// Prints one line per criterion; exits 1 when any fails.
+// Command line of the acceptance checker, run by `scripts/otium.sh acceptance-check`.
+// Gathers the mock site, state, dashboard and morning record, prints one line per
+// criterion and exits 1 when any fails. Owns no criteria itself.
+// Options and defaults: see docs/reference.md.
 
 import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";

@@ -1,10 +1,8 @@
-// A fake Playwright MCP server for the account tests: one shared page (as with
-// --shared-browser-context) with a URL and a focused field, served over Streamable HTTP
-// with event-stream answers like the real one. Its answers follow Playwright MCP's:
-// browser_snapshot shows the focused field's value (the real snapshot shows the value
-// of every text field, password fields included), browser_evaluate runs the function
-// against the fake page and prints the result as JSON, and browser_press_key names the
-// key it pressed. So a test sees what the agent would see through the proxy.
+// A fake Playwright MCP server for the account tests: one shared page (as with --shared-browser-context)
+// with a URL and a focused field, served over Streamable HTTP with event-stream answers like the real
+// one. Its answers follow Playwright MCP's: browser_snapshot shows the focused field's value (the real
+// snapshot shows the value of every text field, password fields included), browser_evaluate prints the
+// result as JSON, and browser_press_key names the key it pressed, so a test sees what the agent would.
 
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";

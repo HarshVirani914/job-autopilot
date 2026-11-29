@@ -1,20 +1,6 @@
-// The model proxy: the OpenAI-compatible endpoint the agent harness uses as its model
-// provider. Every model call goes through it to the model endpoint, so the controller sees each
-// call's latency and errors, and the policy holds whatever the harness is:
-//
-// - each call to the model endpoint is given up after 300 s;
-// - while the model endpoint is down a call waits for it to recover (up to 240 s, inside the
-//   harness's own 300 s timeout) and is then sent again, or answered 503 with
-//   Retry-After when the model endpoint is still down;
-// - every call goes to the working model of a model chain (models.ts): the vision chain
-//   when it names a vision model, the text chain otherwise; a model the endpoint says does not
-//   exist is skipped for the rest of the run (#83), and when no model in the text chain
-//   exists the model endpoint counts as down;
-// - an image in a tool result moves into a user message (images.ts): the model endpoint shows the model
-//   none inside a tool message;
-// - a call with an image that the text model refuses is sent again to the vision model;
-// - the model key is added here, so the harness never holds it;
-// - the token use the model endpoint reports with each answer is counted for the run summary (#25).
+// The model proxy: the OpenAI-compatible endpoint the agent harness uses as its model provider.
+// It forwards every model call to the model endpoint and owns the timeout, retry, model-chain,
+// image and token-count rules below; it holds the model key so the harness never does.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -75,6 +61,22 @@ export function probeModel(upstream: ModelUpstream, clock: Clock, timeoutMs: num
   };
 }
 
+/**
+ * Every call goes through here to the model endpoint, so the controller sees each call's latency
+ * and errors and the policy holds whatever the harness is:
+ * - each call to the model endpoint is given up after 300 s;
+ * - while the endpoint is down a call waits for it to recover (up to 240 s, inside the harness's
+ *   own 300 s timeout) and is then sent again, or answered 503 with Retry-After;
+ * - every call goes to the working model of a model chain (models.ts): the vision chain when it
+ *   names a vision model, the text chain otherwise; a model the endpoint says does not exist is
+ *   skipped for the rest of the run, and when no model in the text chain exists the endpoint
+ *   counts as down;
+ * - an image in a tool result moves into a user message (images.ts), since the endpoint shows the
+ *   model none inside a tool message;
+ * - a call with an image that the text model refuses is sent again to the vision model;
+ * - the model key is added here, so the harness never holds it;
+ * - the token use the endpoint reports with each answer is counted for the run summary.
+ */
 export class ModelProxy {
   readonly #controller: ModelController;
   readonly #upstream: ModelUpstream;

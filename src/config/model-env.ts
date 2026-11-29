@@ -1,7 +1,6 @@
-// The model endpoint settings. The names are neutral (AUTOPILOT_MODEL_API, ...); the earlier
-// AUTOPILOT_LISA_* names, from when the author's university model was the only endpoint,
-// are still read when the new one is not set. Nothing here has a built-in endpoint or model
-// name: the user chooses them (`otium init model`).
+// Reads the model endpoint settings from the environment, under the neutral names or the
+// older ones. Has no built-in endpoint or model name: the user chooses them (`otium init model`).
+// Settings: see docs/reference.md.
 
 export type ModelSetting = "API" | "PROXY" | "MODELS" | "VISION_MODELS" | "MODEL" | "VISION_MODEL" | "TIME_SCALE" | "KEY";
 

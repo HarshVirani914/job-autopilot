@@ -54,6 +54,7 @@ function quote(s: string): string {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** The real System: programs on PATH, the login Keychain through `security`, and the network. */
 export function macSystem(): System {
   const user = process.env["USER"] ?? "";
   const run: System["run"] = (command, args, options = {}) =>

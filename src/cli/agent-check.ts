@@ -1,10 +1,7 @@
-// The free check of `otium init` and `doctor` (issue #110, section 7): is the chosen
-// agent wired to the stack, without asking it anything. It calls no model and uses no
-// tokens: it asks the pipeline and the browser proxy whether they answer, asks the agent's
-// own CLI to list its MCP servers and skills, looks the model up in the endpoint's list, and
-// reads the maintainers' verified list. The only commands it runs are `mcp list` and
-// `skills list`; test/agent-check.test.ts fails the run of any other (a stub agent that
-// fails on a prompt).
+// The free check of `otium init` and `doctor`: is the chosen agent wired to the stack,
+// without asking it anything. It calls no model and uses no tokens. The only commands it
+// runs on the agent are `mcp list` and `skills list`; test/agent-check.test.ts fails the
+// run of any other (a stub agent that fails on a prompt).
 
 import { join } from "node:path";
 
@@ -35,6 +32,7 @@ export function chosenAgent(ctx: Context): { kind: AgentKind; command: string } 
   return { kind: agent, command: ctx.env["AUTOPILOT_AGENT_COMMAND"] || AGENT_INFO[agent].command };
 }
 
+/** The checks for the chosen agent; online ones skip with --offline. Asks the agent nothing but its `mcp list` and `skills list`. */
 export async function agentChecks(ctx: Context, options: { online: boolean }): Promise<Check[]> {
   const out: Check[] = [];
   const add = (c: Omit<Check, "section">): void => void out.push({ section: S, ...c });

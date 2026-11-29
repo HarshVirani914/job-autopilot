@@ -2,7 +2,7 @@
 // ValidationError (nothing is built from a bad file); non-fatal issues go into the
 // caller's `warnings`.
 //
-// Ported from the owner's Resumes repository (cv/lib/schema.mjs, MIT; see README).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import type { Profile } from "./types.ts";
 

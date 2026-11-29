@@ -1,11 +1,15 @@
+// The shapes the store modules return and accept: runs, jobs, applications, replies and the registry.
+// Types only (plus a few constants); no database access.
+
 import { type JobState, type Phase, type RunStatus } from "../states.ts";
 import { type BoardStatus, type BoardSystem, type RegistrySource } from "../../discovery/registry.ts";
 import { type Change } from "../../discovery/posting.ts";
 
+/** A run as stored. */
 export interface Run {
   id: string;
   dryRun: boolean;
-  /** An apply-only run (#102): it starts in phase applying and applies the approved and handed-back jobs only. */
+  /** An apply-only run: it starts in phase applying and applies the approved and handed-back jobs only. */
   applyOnly: boolean;
   phase: Phase;
   status: RunStatus;
@@ -14,6 +18,7 @@ export interface Run {
   stopReason: string | null;
 }
 
+/** A job of a run joined with its posting, as listing tools show it. */
 export interface Job {
   id: string;
   state: JobState;
@@ -47,6 +52,7 @@ export interface DiscoverySession {
   outcome: string | null;
 }
 
+/** One board posting merged into a job. */
 export interface JobSource {
   id: string;
   source: string;
@@ -78,6 +84,7 @@ export interface RegistryEntry {
 /** What one read of a registry board showed. */
 export type BoardCheck = { kind: "live" } | { kind: "not-found"; error: string } | { kind: "failed"; error: string };
 
+/** Narrows a registry listing; unset fields match everything. */
 export interface RegistryFilter {
   system?: BoardSystem;
   source?: RegistrySource;
@@ -102,6 +109,7 @@ export interface Draft {
   proposals: Proposal[];
 }
 
+/** One run of a CV command for a job. */
 export interface CvRun {
   /** Increases with every command run, so the order of runs is known even with a fixed clock. */
   seq: number;
@@ -111,6 +119,7 @@ export interface CvRun {
   result: Record<string, unknown>;
 }
 
+/** A provisional library item proposed while tailoring a job. */
 export interface Proposal {
   id: string;
   kind: string;
@@ -119,7 +128,7 @@ export interface Proposal {
   at: string;
 }
 
-/** A value written into a job's application form, with where it came from (issue #15). */
+/** A value written into a job's application form, with where it came from. */
 export interface FormValue {
   jobId: string;
   field: string;
@@ -136,7 +145,7 @@ export interface FormValue {
 }
 
 /**
- * One job's application in the browser (issue #21): which agent holds it, the open
+ * One job's application in the browser: which agent holds it, the open
  * check, the pages it went through, when Submit was clicked, and how it ended.
  */
 export interface Application {
@@ -160,20 +169,20 @@ export interface Application {
   flag: Record<string, unknown> | null;
   /** The last tracker write for the job: written, dry-run or failed with the error. */
   tracker: Record<string, unknown> | null;
-  /** Since when the user holds the job's browser tab (issue #24); agents leave the browser alone meanwhile. */
+  /** Since when the user holds the job's browser tab; agents leave the browser alone meanwhile. */
   heldSince: string | null;
   /** How the agent takes the job back from the user: continue from their page, or refill up to the blocking step. */
   handoff: Handoff | null;
   /**
-   * A job-board posting's landing (issue #68): pending until classify_landing has read
+   * A job-board posting's landing: pending until classify_landing has read
    * where the apply button led, then what it found there.
    */
   landing: Landing | null;
-  /** Curated documents missing when the job's uploads were staged: left out, with a warning each (issue #78). */
+  /** Curated documents missing when the job's uploads were staged: left out, with a warning each. */
   documentWarnings: string[];
 }
 
-/** Where a job-board posting's apply button led, as classify_landing read it from the page (issue #68). */
+/** Where a job-board posting's apply button led, as classify_landing read it from the page. */
 export interface Landing {
   status: "pending" | "classified";
   /** The page the agent was sent to: the posting, before its apply button was followed. */
@@ -193,7 +202,7 @@ export interface Landing {
 
 /**
  * Where a job found on a job board is applied to, found in selection before it is
- * tailored (#108): the browser agent follows the posting to the employer's application
+ * tailored: the browser agent follows the posting to the employer's application
  * form. pending: being looked for. found: url is the application page (kind says what it
  * is). none: there is no way to apply the autopilot can use (detail says why); the job is
  * skipped and the next candidate takes its place.
@@ -209,13 +218,14 @@ export interface Route {
   at: string;
 }
 
-/** What the user's Resolve or Done left for the agent (issue #24). */
+/** What the user's Resolve or Done left for the agent. */
 /**
- * How long the user's hold on a tab blocks the browser (#24): after an hour without Done the
+ * How long the user's hold on a tab blocks the browser: after an hour without Done the
  * hold lapses, so a tab they left at night cannot stop every other application.
  */
 export const HOLD_LAPSE_MS = 60 * 60_000;
 
+/** What the user left for the agent when handing a needs-you job back. */
 export interface Handoff {
   /** continue: carry on from the page the user left the tab on. refill: fill the form up to the blocking page, then hand_over. */
   mode: "continue" | "refill";
@@ -223,12 +233,12 @@ export interface Handoff {
   url: string | null;
   /** The flag the job had when the user took it, restored by hand_over after a refill. */
   flag: Record<string, unknown> | null;
-  /** What the user asks the agent to do for this job when they hand it back (#102), or null. */
+  /** What the user asks the agent to do for this job when they hand it back, or null. */
   note?: string | null;
   at: string;
 }
 
-/** A submitted application, from any run: what an employer's reply is matched against (issue #28). */
+/** A submitted application, from any run: what an employer's reply is matched against. */
 export interface SentApplication {
   runId: string;
   jobId: string;
@@ -244,6 +254,7 @@ export interface SentApplication {
   screenshot: string | null;
 }
 
+/** What classify_replies can decide a reply is. */
 export const REPLY_CLASSES = ["confirmation", "rejection", "interview-invite", "other"] as const;
 
 export type ReplyClass = (typeof REPLY_CLASSES)[number];
@@ -275,7 +286,7 @@ export interface Reply {
   at: string;
 }
 
-/** Model calls and tokens a run used, as the model proxy counted them (issue #25). */
+/** Model calls and tokens a run used, as the model proxy counted them. */
 export interface RunUsage {
   calls: number;
   promptTokens: number;
@@ -291,6 +302,7 @@ export interface RunAgent {
   calls: number;
 }
 
+/** The user's morning-review decision on a queued job. */
 export type QueueDecision = "approved" | "skipped";
 
 /** A job being applied to, with where its last step is (the review UI's live view). */
@@ -304,7 +316,7 @@ export interface ApplyingJob {
   handedBack: boolean;
 }
 
-/** A job the overnight gate queued for the user, with their morning-review decision (issue #25). */
+/** A job the overnight gate queued for the user, with their morning-review decision. */
 export interface QueuedJob {
   runId: string;
   job: Job;

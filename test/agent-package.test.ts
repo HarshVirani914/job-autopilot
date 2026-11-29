@@ -1,5 +1,5 @@
-// The shared skill source and the packages built from it (issue #109, section 2). The check
-// on the real hermes/skills is the one CI runs: a skill that breaks the standard fails here.
+// The shared skill source and the packages built from it. The check on the real hermes/skills is the one
+// CI runs: a skill that breaks the standard fails here.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";

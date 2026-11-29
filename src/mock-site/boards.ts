@@ -1,21 +1,7 @@
-// Job-board pages (issue #26): LinkedIn-, XING-, StepStone- and Indeed-style search and
-// job pages under /boards/{site}, at the paths the real boards use, so the
-// AUTOPILOT_{SITE}_BOARDS origins can point at them. LinkedIn and XING list postings;
-// StepStone answers every page with a security checkpoint and Indeed with a login wall,
-// so stopping a board at its first warning can be exercised.
-//
-// Each job page carries its data on elements (data-field), its canonical URL on the real
-// board, and its apply control as data-apply: company (a link to the company's own
-// application page), easy-apply (LinkedIn's Easy Apply) or board (XING's own apply
-// button). LinkedIn's Easy Apply (issue #71) opens a modal on the posting's own page,
-// at /jobs/view/{id}/apply/: contact details, the résumé (an upload, or a CV LinkedIn
-// keeps from an earlier application, which the autopilot never picks), the posting's
-// screening questions, a review step, and the success page at /jobs/view/{id}/post-apply/.
-// As on the real boards, XING's apply button does not say where it leads
-// (issue #68): /jobs/{slug}/apply is the board's own application form for some postings
-// and a redirect to an ATS, a company page or the board's login for others. Postings
-// marked unlisted have job pages but are not in the search results, so the #26 tests
-// read the boards as before.
+// Job-board pages: LinkedIn-, XING-, StepStone- and Indeed-style search and job pages under
+// /boards/{site}, at the paths the real boards use. LinkedIn and XING list postings; StepStone
+// answers every page with a security checkpoint and Indeed with a login wall, so stopping a board
+// at its first warning can be exercised. The page details are described on `boards` below.
 
 import { randomUUID } from "node:crypto";
 
@@ -53,7 +39,7 @@ export const BOARD_FORM_QUESTION = "Are you legally authorized to work in German
  */
 export const XING_UNANSWERABLE_QUESTION = "Besitzen Sie einen Gabelstaplerschein (Klasse 6)?";
 
-/** A screening question in LinkedIn's Easy Apply that the test answer bank does not cover (issue #71). */
+/** A screening question in LinkedIn's Easy Apply that the test answer bank does not cover. */
 export const EASY_APPLY_UNKNOWN_QUESTION = "How many years of work experience do you have with LangChain?";
 
 /** The CV LinkedIn keeps from an earlier application, offered (and ticked) in the résumé step. Never picked. */
@@ -88,7 +74,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       apply: { kind: "easy-apply", questions: [BOARD_FORM_QUESTION], coverLetter: true },
     },
     {
-      // Its "company website" is a careers page whose only way to apply is LinkedIn's Easy Apply (#68).
+      // Its "company website" is a careers page whose only way to apply is LinkedIn's Easy Apply.
       id: "4003",
       title: "Werkstudent KI-Engineering (m/w/d)",
       company: "Lindo Analytics GmbH",
@@ -99,7 +85,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       unlisted: true,
     },
     {
-      // Easy Apply with a screening question the test answer bank does not cover (#71).
+      // Easy Apply with a screening question the test answer bank does not cover.
       id: "4004",
       title: "Werkstudent LLM Engineering (m/w/d)",
       company: "Quanta Labs GmbH",
@@ -109,7 +95,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       apply: { kind: "easy-apply", questions: [BOARD_FORM_QUESTION, EASY_APPLY_UNKNOWN_QUESTION] },
       unlisted: true,
     },
-    // Five more Easy Apply postings, so a night's LinkedIn cap (5) can be used up (#71).
+    // Five more Easy Apply postings, so a night's LinkedIn cap (5) can be used up.
     ...["Data Science", "Machine Learning", "AI Engineering", "Data Engineering", "ML Engineering"].map(
       (focus, i): BoardPosting => ({
         id: String(4010 + i),
@@ -151,7 +137,7 @@ export const BOARD_POSTINGS: { linkedin: BoardPosting[]; xing: BoardPosting[] } 
       description: DESCRIPTION,
       apply: { kind: "company", url: "https://job-boards.greenhouse.io/mockco/jobs/1003" },
     },
-    // Issue #68: the same apply button, leading somewhere else for each posting.
+    // The same apply button, leading somewhere else for each posting.
     {
       id: "5004",
       title: "Werkstudent ML Engineering (m/w/d)",
@@ -241,6 +227,18 @@ interface EasyApplyDraft {
   coverLetter: UploadedFile | null;
 }
 
+/**
+ * Each job page carries its data on elements (data-field), its canonical URL on the real board,
+ * and its apply control as data-apply: company (a link to the company's own application page),
+ * easy-apply (LinkedIn's Easy Apply) or board (XING's own apply button). Easy Apply opens a modal
+ * on the posting's own page, at /jobs/view/{id}/apply/: contact details, the résumé (an upload, or
+ * a CV LinkedIn keeps from an earlier application, which the autopilot never picks), the
+ * posting's screening questions, a review step, and the success page at /jobs/view/{id}/post-apply/.
+ * As on the real boards, XING's apply button does not say where it leads: /jobs/{slug}/apply is
+ * the board's own application form for some postings and a redirect to an ATS, a company page or
+ * the board's login for others. Postings marked unlisted have job pages but are not in the search
+ * results, so tests of the search results see the boards unchanged.
+ */
 export async function boards(req: Request, mock: Site, rest: string[], linkedin: LinkedInState): Promise<Reply> {
   const [site, ...path] = rest;
   if (site === "xing" && path[0] === "jobs" && path[2] === "apply") return xingApply(req, mock, path.slice(1));
@@ -352,7 +350,7 @@ function signIn(site: string, action: string): Reply {
   );
 }
 
-/** XING's apply button (issue #68): the board's own form, or a redirect elsewhere. */
+/** XING's apply button: the board's own form, or a redirect elsewhere. */
 async function xingApply(req: Request, mock: Site, path: string[]): Promise<Reply> {
   const [slug, , action, ...extra] = path;
   const posting = BOARD_POSTINGS.xing.find((p) => slug === xingSlug(p));
@@ -416,7 +414,7 @@ const EASY_APPLY_STEPS = ["contact", "resume", "questions", "review"] as const;
 type EasyApplyStep = (typeof EASY_APPLY_STEPS)[number];
 
 /**
- * LinkedIn's Easy Apply modal (issue #71), one step per page under the posting's own
+ * LinkedIn's Easy Apply modal, one step per page under the posting's own
  * /apply/ path, as the real flow keeps the posting's URL: contact, résumé, screening
  * questions, review. Opening /apply/ starts a draft; each step posts to itself and
  * redirects to the next with the draft id. Submit on the review step records a

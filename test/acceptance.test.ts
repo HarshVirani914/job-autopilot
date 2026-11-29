@@ -1,7 +1,7 @@
-// The acceptance run (issue #73): the mock site's discovery APIs read by the real
-// adapters through the pipeline, the acceptance configs derived from the real ones, the
-// fake Mailflare over the site's mailbox by HTTP, the mock-site options the acceptance
-// stack turns on, and the checker's criteria against a session recorded on the mock site.
+// The acceptance stack's parts: the mock site's discovery APIs read by the real adapters through the
+// pipeline, the acceptance configs derived from the real ones, the fake Mailflare over the site's mailbox
+// by HTTP, the mock-site options the stack turns on, and the checker's criteria against a session
+// recorded on the mock site.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

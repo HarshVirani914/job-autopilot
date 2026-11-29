@@ -1,14 +1,7 @@
-// Starts the acceptance run in the agent the user chose (issue #110, section 5), with the same
-// launch code a night from the dashboard uses (src/review/agents.ts), so "this agent with this
-// model runs a night" is what gets checked, not a launch of the acceptance run's own.
-//
-//   node src/acceptance/launch.ts --agent claude --model opus --effort high --dir <folder> --message <text>
-//   node src/acceptance/launch.ts --check --agent codex --model gpt-5 ...     (only checks the choice)
-//
-// The stack's addresses and token come from the environment the launcher sets
-// (AUTOPILOT_PIPELINE_MCP_URL, PLAYWRIGHT_MCP_URL, AUTOPILOT_PIPELINE_TOKEN), never from argv.
-// Exit codes: 0 the agent finished, 2 the choice cannot be run, 3 the agent cannot be started
-// unattended (the instructions are printed: the user starts the night in their own agent).
+// Starts the acceptance run in the agent the user chose, with the same launch code a night
+// from the dashboard uses (src/review/agents.ts), so "this agent with this model runs a
+// night" is what gets checked, not a launch of the acceptance run's own.
+// Usage, exit codes and environment: see docs/reference.md.
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -23,6 +16,7 @@ import { AGENT_INFO, AGENT_KINDS, agentLaunch, AgentSetupError, isAgentKind, typ
 export const ACCEPTANCE_AGENTS = [...AGENT_KINDS, "opencode"] as const;
 export type AcceptanceAgent = (typeof ACCEPTANCE_AGENTS)[number];
 
+/** The agent, model and effort to check, with the folder, first message and environment to launch it in. */
 export interface LaunchChoice {
   agent: string;
   model?: string;
@@ -34,6 +28,7 @@ export interface LaunchChoice {
   hermesProfile: string;
 }
 
+/** The result of planning a launch: run it, leave it to the user (attended), or refuse with a reason. */
 export type LaunchPlan =
   | { mode: "run"; launch: AgentLaunch }
   | { mode: "attended"; why: string }

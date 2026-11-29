@@ -1,8 +1,7 @@
 // Renders a CV or cover letter to HTML (Nunjucks templates and hand-written CSS in
 // src/cv/templates and src/cv/styles), and prints HTML to an A4 PDF with Chromium.
 //
-// Ported from the owner's Resumes repository (cv/lib/render.mjs and cv/lib/pdf.mjs, MIT;
-// see README).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";

@@ -1,4 +1,4 @@
-// A fake Mailflare MCP server over the mock site's mailbox (issues #23, #73): the read
+// A fake Mailflare MCP server over the mock site's mailbox: the read
 // tools a mailbox-limited key may call (list_mailboxes, list_emails, get_email), with
 // Mailflare's result shapes and its paging (newest first, nextCursor). It refuses a wrong
 // key, shows only the mailboxes the key is limited to, and records every mail whose body

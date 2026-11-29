@@ -1,3 +1,5 @@
+// Hashing helper. Owns SHA-256 hex digests only.
+
 import { createHash } from "node:crypto";
 
 /** The SHA-256 of text or bytes as lowercase hex. */

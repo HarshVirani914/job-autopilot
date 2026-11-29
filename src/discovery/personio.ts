@@ -14,6 +14,7 @@ import { childText, childrenOf, parseXml, type XmlElement } from "./xml.ts";
 
 export const PERSONIO_API = "https://{board}.jobs.personio.de";
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchPersonioBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const base = accountBase(ctx.apis.personio, board);

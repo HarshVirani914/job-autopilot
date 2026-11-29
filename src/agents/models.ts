@@ -1,8 +1,7 @@
-// Model and reasoning effort per agent (issue #109, section 3). Each agent offers its own
-// documented values; a model can also be typed (a full id, an Ollama name). The choice goes on
-// the night's command line as flags, so the agent's own defaults stay as the user set them.
-// Hermes is not here: its model comes from the endpoint's list (init model) and its effort
-// is mapped by the model proxy.
+// Model and reasoning effort choices per agent. Each agent offers its own documented values; a model
+// can also be typed (a full id, an Ollama name). The choice goes on the night's command line as flags,
+// so the agent's own defaults stay as the user set them. Hermes is not here: its model comes from the
+// endpoint's list (init model) and its effort is mapped by the model proxy.
 
 export type ModelAgent = "claude" | "codex";
 
@@ -12,11 +11,13 @@ export interface ModelOptions {
   efforts: string[];
 }
 
+/** The values offered per agent; Codex has no model aliases, so its model is always typed. */
 export const MODEL_OPTIONS: Record<ModelAgent, ModelOptions> = {
   claude: { models: ["opus", "sonnet", "haiku", "fable", "best", "opusplan"], efforts: ["low", "medium", "high", "xhigh", "max"] },
   codex: { models: [], efforts: ["minimal", "low", "medium", "high", "xhigh"] },
 };
 
+/** Whether this agent kind takes a model and effort choice (Hermes does not). */
 export function hasModelChoice(kind: string): kind is ModelAgent {
   return kind === "claude" || kind === "codex";
 }

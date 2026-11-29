@@ -1,13 +1,14 @@
-// The shared skill text (issue #109, section 2): one source folder, hermes/skills, that every
-// agent's package is built from. Each skill follows the open Agent Skills standard
-// (agentskills.io): a SKILL.md with `name` (lowercase, hyphens, equal to its folder) and a
-// `description`, optional references/, under 500 lines. `checkSkills` is what CI runs.
+// Reads the shared skill text: one source folder, hermes/skills, that every agent's package is built
+// from. Each skill follows the Agent Skills standard (agentskills.io): a SKILL.md with `name`
+// (lowercase, hyphens, equal to its folder) and a `description`, optional references/, under
+// 500 lines. `checkSkills` enforces that.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { SKILLS_DIR } from "../pipeline/runbook.ts";
 
+/** The line limit the Agent Skills standard sets for a SKILL.md. */
 export const MAX_SKILL_LINES = 500;
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -33,6 +34,7 @@ export function parseSkill(text: string): { name: string | null; description: st
   return { name: field("name"), description: field("description"), body: m[2] ?? "" };
 }
 
+/** Reads every skill folder under `dir`; folders without a SKILL.md are skipped. */
 export function readSkills(dir: string = SKILLS_DIR): Skill[] {
   return readdirSync(dir)
     .filter((f) => statSync(join(dir, f)).isDirectory() && existsSync(join(dir, f, "SKILL.md")))

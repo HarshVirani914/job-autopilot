@@ -1,6 +1,10 @@
+// Init step "finish": offers to put `otium` on the PATH, runs the doctor checks online and
+// says whether the first night can run. Owns no checks itself (checks.ts does).
+
 import { formatChecks, runChecks } from "../checks.ts";
 import { type Wizard, install } from "./shared.ts";
 
+/** Runs the online checks and prints the report; failures are listed, not thrown. */
 export async function stepFinish(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   if (!ctx.system.which("otium") && (await p.confirm({ message: "Add the otium command to your PATH (npm link)?" }))) {

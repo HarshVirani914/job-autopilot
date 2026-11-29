@@ -1,4 +1,4 @@
-// The account tools of the pipeline server (issue #23): the account for the page the
+// The account tools of the pipeline server: the account for the page the
 // applying agent is on, typing its password, switching a blocked site to the reserve
 // address, and reading the verification link or code. No tool returns a password.
 

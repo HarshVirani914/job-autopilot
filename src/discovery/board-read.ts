@@ -7,6 +7,7 @@ import { contentHash, type AdapterContext, type BoardResult } from "./posting.ts
 import { type SearchConfig } from "./search.ts";
 import type { DiscoveryConfig } from "./discover.ts";
 
+/** The context every adapter reads a board with, built from the run's store, search.yml and limiter. */
 export function adapterContext(store: RunStore, search: SearchConfig, config: DiscoveryConfig, limiter: HostLimiter, now: Date): AdapterContext {
   return {
     limiter,

@@ -1,10 +1,11 @@
 // One run's jobs joined with their application record, as plain rows. The review summary and the
-// acceptance checker both read this view (#135), so a change to the store's job or application tables
+// acceptance checker both read this view, so a change to the store's job or application tables
 // breaks one place, and acceptance asserts what the user sees.
 
 import type { JobState } from "./states.ts";
 import type { RunStore } from "./store.ts";
 
+/** One job of a run with the fields of its application the review summary and acceptance read. */
 export interface JobView {
   id: string;
   state: JobState;
@@ -21,6 +22,7 @@ export interface JobView {
   tracker: Record<string, unknown> | null;
 }
 
+/** The jobs of `runId` joined with their application records; empty for an unknown run. */
 export function jobViews(store: RunStore, runId: string): JobView[] {
   const apps = new Map(store.applications.inRun(runId).map((a) => [a.jobId, a]));
   return store.jobs.inRun(runId).map((j) => {

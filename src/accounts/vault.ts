@@ -1,16 +1,9 @@
-// The vault (spec "Secrets and the vault"): an age-encrypted YAML file (runs/vault.age)
-// with one entry per site, the login email, its password and the date it was created,
-// and optionally the user's fixed password (`default`). A site's first sign-up takes the
-// fixed password when there is one, else a generated one, and keeps it in its own entry,
-// so changing the fixed password later never locks an existing account out. The user sets
-// the fixed password, or one site's own, with `scripts/otium.sh vault set-default`
-// and `vault set <site>` (src/accounts/vault-cli.ts). It is encrypted to the recipient of the age identity in
-// AUTOPILOT_VAULT_KEY, so the user can open it with `age -d -i <key> vault.age`.
-//
-// Nothing here returns or logs a password: the only ways out are `secrets()`, which the
-// browser proxy uses to remove passwords from what the agent reads, and `password()`,
-// which fill_password hands straight to the browser's key presses. Errors name the file,
-// never its contents.
+// The vault: an age-encrypted YAML file with one entry per site (login email, password, creation
+// date) and optionally the user's fixed password (`default`). A site's first sign-up takes the fixed
+// password, else a generated one, kept in its own entry so changing the fixed password never locks an
+// existing account out. The user sets passwords with vault-cli.ts (`scripts/otium.sh vault ...`).
+// Nothing here returns or logs a password: the only ways out are `secrets()` (the browser proxy
+// removes them from what the agent reads) and `password()` (fill_password types it). Errors name the file only.
 
 import { randomInt } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -143,7 +136,7 @@ export class Vault {
 
   /**
    * The password for a reset: on the first call it replaces the site's password with
-   * The user's fixed one (when it is not the one that failed) or a new one, and marks the
+   * the user's fixed one (when it is not the one that failed) or a new one, and marks the
    * reset; later calls in the same reset keep it, for the confirmation field.
    */
   async newPassword(site: string, email: string): Promise<{ entry: VaultEntry; created: boolean }> {

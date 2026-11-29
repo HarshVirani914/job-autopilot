@@ -1,5 +1,5 @@
 // Applications: the one record of a job's attempt to apply (claim, route, landing, steps, flag, hand-back,
-// held browser tab). RunStore delegates here (#131).
+// held browser tab). RunStore delegates here.
 
 import { type Job, type Application, type Landing, type Route, HOLD_LAPSE_MS, type Handoff, type ApplyingJob, StateError } from "./types.ts";
 import { type ApplicationRow, type JobRow, toApplication } from "./rows.ts";
@@ -8,6 +8,7 @@ import type { StoreCore } from "./core.ts";
 import type { JobStore } from "./jobs.ts";
 import type { RunLookup } from "./run-lookup.ts";
 
+/** The application record of each job in a run: claims, routes, landing, steps, hand-backs and tab holds. */
 export class ApplicationStore {
   readonly core: StoreCore;
   readonly lookup: RunLookup;
@@ -189,8 +190,8 @@ export class ApplicationStore {
     return Number(res.changes) === 1;
   }
 
-  /** Sets or clears a job-board posting's landing (issue #68). */
-  /** Sets (or updates) the open run's route of a job (#108); fields left out keep their value. */
+  /** Sets or clears a job-board posting's landing. */
+  /** Sets (or updates) the open run's route of a job; fields left out keep their value. */
   setRoute(
     jobId: string,
     route: Partial<Omit<Route, "jobId" | "at">> & Pick<Route, "status">,
@@ -224,13 +225,13 @@ export class ApplicationStore {
     return this.route(jobId) as Route;
   }
 
-  /** A job's route in the open run (#108), if it needed one. */
+  /** A job's route in the open run, if it needed one. */
   route(jobId: string): Route | undefined {
     const run = this.lookup.open();
     return this.routes(run.id).find((r) => r.jobId === jobId);
   }
 
-  /** A run's routes (#108), oldest first. */
+  /** A run's routes, oldest first. */
   routes(runId: string): Route[] {
     const rows = this.core.db
       .prepare(
@@ -272,7 +273,7 @@ export class ApplicationStore {
 
   /**
    * Moves an application to another system and apply URL: the page a job-board posting's
-   * apply button led to, as classify_landing read it (issue #68). The proof and account
+   * apply button led to, as classify_landing read it. The proof and account
    * checks (belongs) follow the job's system and apply URL, so only this switch lets them
    * accept the new site.
    */
@@ -335,7 +336,7 @@ export class ApplicationStore {
   }
 
   /**
-   * The user hands a needs-you job of the latest run back (#24, #102): its tab is released, the
+   * The user hands a needs-you job of the latest run back: its tab is released, the
    * handoff recorded and the job released. In an open run the agent takes it next; in a
    * finished run it is recorded as a handback, and the next live run takes it over with its
    * draft and application (releaseApproved), so Apply now can finish it the same morning.
@@ -372,9 +373,9 @@ export class ApplicationStore {
         .run(run.id, jobId, ts);
       // The run can no longer hand the job out once it is finished or past applying (in
       // reporting, about to finish): carry it into the next live run, or the apply-only run
-      // Apply now starts. A job handed back from a dry run is carried too (The user,
-      // 2026-11-24): handing it back is their go to apply to it for real. Every other job of a
-      // dry run still never reaches a live run.
+      // Apply now starts. A job handed back from a dry run is carried too: handing it back is
+      // the user's go to apply to it for real. Every other job of a dry run still never
+      // reaches a live run.
       if (run.status === "finished" || run.phase === "reporting") {
         this.core.db
           .prepare(
@@ -478,7 +479,7 @@ export class ApplicationStore {
   }
 
   /** What the next live run would take over now: approved queued jobs and jobs handed back after their run finished. */
-  /** The hand-backs waiting for a later run (#102), oldest first: job, its run and when the user handed it back. */
+  /** The hand-backs waiting for a later run, oldest first: job, its run and when the user handed it back. */
   pendingHandbacks(): { jobId: string; runId: string; at: string }[] {
     const rows = this.core.db
       .prepare(

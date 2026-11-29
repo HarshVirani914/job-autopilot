@@ -1,4 +1,4 @@
-// Company careers pages without a runbook (issue #68), where a job-board posting's apply
+// Company careers pages without a runbook, where a job-board posting's apply
 // button can lead: one that asks for an application by email (an unknown page for the
 // autopilot), and one whose only way to apply is LinkedIn's Easy Apply.
 

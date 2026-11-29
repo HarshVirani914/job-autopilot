@@ -15,6 +15,7 @@ import type { TailoringConfig } from "../../tailoring/tailor.ts";
 import type { BackgroundDiscovery } from "../flow.ts";
 import type { RunStore } from "../store.ts";
 
+/** What every tool group needs, built once per MCP session by createPipelineServer. */
 export interface ToolDeps {
   store: RunStore;
   discovery: DiscoveryConfig;

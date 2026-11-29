@@ -10,6 +10,7 @@ import { SearchConfigError } from "../discovery/search.ts";
 import { SITES, type BoardSearch, type Site } from "./sites.ts";
 import { errorMessage } from "../util/error.ts";
 
+/** The boards to read and the searches to run on each. */
 export interface BoardsConfig {
   /** The boards to read, in the order given. */
   sites: Site[];
@@ -27,6 +28,7 @@ const schema = z.object({
     .optional(),
 });
 
+/** Reads job_boards from search.yml; an absent section reads no board. Throws SearchConfigError on a bad file. */
 export function loadBoards(searchPath: string): BoardsConfig {
   let doc: unknown;
   try {

@@ -65,6 +65,7 @@ const statusOutput = {
   ),
 };
 
+/** Registers the tools that start, stop, resume and report on a run. */
 export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   const { store, discovery, pacing, modelProxy, background, retention, applyingDeps } = deps;
   server.registerTool(

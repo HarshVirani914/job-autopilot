@@ -84,6 +84,7 @@ function agentsSeen(store: RunStore, runId: string): AgentSeen[] {
 const RUN_MESSAGES: Record<RunMode, string> = { live: "Start a live run now.", dry: "Start a dry run now." };
 const SELECTED = new Set(["selected", "drafting", "drafted", "released", "queued", "applying", "needs-you", "submitted", "failed"]);
 
+/** The run's phases in order with seconds spent in each; a repeated discovery round adds to its phase. */
 export function stages(store: RunStore, run: Run, now: Date): Stage[] {
   const marks = store.lifecycle.runPhases(run.id);
   const end = run.status === "running" ? now.getTime() : Date.parse(run.updatedAt);

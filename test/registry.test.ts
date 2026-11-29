@@ -1,4 +1,4 @@
-// Issue #11: the company registry, driven through import_registry, validate_registry,
+// The company registry, driven through import_registry, validate_registry,
 // get_registry and run_discovery against the seed fixtures (test/fixtures/registry/)
 // and the fixture board servers.
 

@@ -48,6 +48,7 @@ const selectionOutput = {
   routing: z.array(z.string()),
 };
 
+/** Registers the tools that read the job boards and select the jobs to tailor. */
 export function registerDiscoveryTools(server: McpServer, deps: ToolDeps): void {
   const { store, discovery, limiters, background, applyingDeps } = deps;
   server.registerTool(

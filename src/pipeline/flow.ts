@@ -1,4 +1,4 @@
-// The pipelined overnight run (issue #39): discovery reads in the background of this
+// The pipelined overnight run: discovery reads in the background of this
 // server process while agents draft and apply, a run's stage timings, and a plain wait
 // for agents that must ask again later.
 
@@ -23,12 +23,13 @@ import { JOB_STATES, type JobState } from "./states.ts";
 import { StateError, type RunStore } from "./store.ts";
 import { errorMessage } from "../util/error.ts";
 
+/** The states of the background discovery read, as get_status reports them. */
 export const DISCOVERY_STATES = ["idle", "reading", "done", "out-of-time", "batch-full", "stopped", "failed"] as const;
 export type DiscoveryState = (typeof DISCOVERY_STATES)[number];
 
 interface Reading {
   runId: string;
-  /** The run's discovery round this read belongs to (#87). */
+  /** The run's discovery round this read belongs to. */
   round: number;
   state: DiscoveryState;
   startedAt: string;
@@ -42,9 +43,10 @@ interface Reading {
   controller: AbortController;
 }
 
+/** What get_status says about the background discovery read of a run. */
 export interface DiscoveryView {
   runId: string | null;
-  /** The run's discovery round (#87); null without a run. */
+  /** The run's discovery round; null without a run. */
   round: number | null;
   state: DiscoveryState;
   /** Wall-clock times of this read: when it started and when its time budget runs out. */
@@ -186,7 +188,7 @@ export class BackgroundDiscovery {
 }
 
 /**
- * Once the batch is full (#87) discovery is complete: phases discovery and selection are
+ * Once the batch is full discovery is complete: phases discovery and selection are
  * completed (select_jobs skips the jobs left over), so the board reading stops and
  * tailoring and applying go on. A stop that came meanwhile wins: then nothing moves.
  */
@@ -242,6 +244,7 @@ interface StageTiming {
   lastSeconds: number | null;
 }
 
+/** Per-stage wall-clock timings of a run, for the summary and the dashboard. */
 export interface RunTimings {
   runId: string | null;
   startedAt: string | null;
@@ -314,6 +317,7 @@ const timingsShape = {
 /** Job states that still belong to the round in hand: a new round waits until none is left. */
 const IN_HAND: readonly JobState[] = ["selected", "drafting", "drafted", "released", "applying"];
 
+/** The result of asking for another discovery round: started, or why not. */
 export interface RoundStart {
   started: boolean;
   round: number;
@@ -322,7 +326,7 @@ export interface RoundStart {
 }
 
 /**
- * Starts the next discovery round of the running run (#87) once applying has drained
+ * Starts the next discovery round of the running run once applying has drained
  * the round in hand, or says why the run has no more rounds: max_rounds reached, the
  * last round selected nothing new, or every job board is out of applications tonight.
  */
@@ -357,11 +361,12 @@ export function startRound(store: RunStore, deps: { discovery: DiscoveryConfig; 
 }
 
 /**
- * The longest single wait (#81): a longer wait is several calls, so no blocking pipeline call
+ * The longest single wait: a longer wait is several calls, so no blocking pipeline call
  * comes near the tool timeout Hermes uses (400 s), whose failures trip its circuit breaker.
  */
 export const MAX_WAIT_SECONDS = 60;
 
+/** Registers the tools that start and watch discovery, wait, and start further rounds. */
 export function registerFlowTools(
   server: McpServer,
   store: RunStore,
@@ -372,7 +377,7 @@ export function registerFlowTools(
     {
       title: "Start another discovery round",
       description:
-        "In phase applying, once no job of the round is left selected, drafting, drafted, released or applying: start the next discovery round of the same run (#87). The run goes back to phase discovery with a fresh batch of batch_size; start_discovery then reads every source again, the ones left unread first. Jobs the run already has (selected, drafted, applied to, queued, flagged, failed or skipped in an earlier round) are never selected again; only new postings are. started false says why the night has no more rounds: max_rounds (pipeline.yml, default 4) reached, the last round selected nothing new, or every job board is stopped or out of applications; then complete_phase applying and report.",
+        "In phase applying, once no job of the round is left selected, drafting, drafted, released or applying: start the next discovery round of the same run. The run goes back to phase discovery with a fresh batch of batch_size; start_discovery then reads every source again, the ones left unread first. Jobs the run already has (selected, drafted, applied to, queued, flagged, failed or skipped in an earlier round) are never selected again; only new postings are. started false says why the night has no more rounds: max_rounds (pipeline.yml, default 4) reached, the last round selected nothing new, or every job board is stopped or out of applications; then complete_phase applying and report.",
       outputSchema: { started: z.boolean(), round: z.number().int(), maxRounds: z.number().int(), detail: z.string() },
     },
     () => guarded(() => result({ ...startRound(store, deps) })),

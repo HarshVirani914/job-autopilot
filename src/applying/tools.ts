@@ -1,6 +1,6 @@
-// The applying tools of the pipeline server (issue #21): hand the browser agent the
-// next released job, count its pages, resolve its screening questions, clear it to
-// click Submit once, and record the submission proof or a flag for the user.
+// The applying tools of the pipeline server: hand the browser agent the next released job,
+// count its pages, resolve its screening questions, clear it to click Submit once, and record
+// the submission proof or a flag for the user.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -74,7 +74,7 @@ const stagingShape = z.object({
     }),
   ),
   skipped: z.array(z.object({ id: z.string(), reason: z.string() })),
-  /** Curated documents left out (missing or unreadable), see #78. */
+  /** Curated documents left out (missing or unreadable). */
   warnings: z.array(z.string()).optional(),
   anlagen: z.object({ name: z.string(), path: z.string(), pages: z.number().int(), order: z.array(z.string()) }),
   letter: z
@@ -151,6 +151,7 @@ const applicationShape = z.object({
 const trackerShape = z.object({ status: z.enum(["written", "dry-run", "failed"]), error: z.string().nullable() });
 const screenshot = z.string().min(1).describe("A PNG screenshot of the page, base64.");
 
+/** Registers the applying and route tools on the pipeline server. */
 export function registerApplyingTools(server: McpServer, store: RunStore, deps: ApplyingDeps): void {
   server.registerTool(
     "next_application",
@@ -371,8 +372,8 @@ async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<CallTool
 }
 
 /**
- * The route tools (#108): in phase selection the browser agent follows each top job found
- * on a job board to its application form before it is tailored.
+ * The route tools: in phase selection the browser agent follows each top job found on a job
+ * board to its application form before it is tailored.
  */
 export function registerRouteTools(server: McpServer, store: RunStore, deps: ApplyingDeps, selection: () => { limit: number; routing: boolean }): void {
   server.registerTool(

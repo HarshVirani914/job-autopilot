@@ -1,5 +1,5 @@
 // YAML as the CV files are written: read like js-yaml 4 (the core schema plus
-// timestamps and merge keys, so an unquoted 2026-11-24 is a Date and `yes` stays text),
+// timestamps and merge keys, so an unquoted date is a Date and `yes` stays text),
 // written so YAML 1.1 readers take dates and yes/no as text.
 
 import { readFileSync } from "node:fs";
@@ -17,7 +17,7 @@ export function dumpYaml(value: unknown, lineWidth = 110): string {
   return stringify(value, { version: "1.1", lineWidth, aliasDuplicateObjects: false });
 }
 
-/** A value that YAML may have turned into a Date, as text (2026-11-24 for a date). */
+/** A value that YAML may have turned into a Date, as text (an ISO date for a date). */
 export function text(v: unknown): string {
   if (v === undefined || v === null) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);

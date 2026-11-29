@@ -1,4 +1,4 @@
-// The reply tools of the pipeline server (issue #28): classify_replies reads the
+// The reply tools of the pipeline server: classify_replies reads the
 // dedicated mailbox and updates the tracker, get_replies lists what was read (the
 // review UI's view, with the interview invites). Neither returns a mail's text.
 

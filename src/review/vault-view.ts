@@ -1,11 +1,9 @@
-// The Vault page of the review UI (decided 2026-11-24): the portal accounts the agent made,
-// with their login email, and each password on request, so the user can sign in to a portal
-// themselves. The review server holds no vault key: it reads it from the Keychain at the
-// moment the user asks (AUTOPILOT_VAULT_KEYCHAIN=1, set by the launcher) and drops it again.
-// The list never carries a password; one password is sent only for a POST naming its site,
-// which the server's cross-site check guards like every other action. The agent's browser
-// cannot open the review UI (src/boards/guard.ts), and the browser proxy removes every
-// vault password from what the agent sees in any case.
+// The Vault page of the review UI: the portal accounts the agent made, with their login email, and each
+// password on request, so the user can sign in to a portal themselves. The review server holds no vault
+// key: it reads it from the Keychain at the moment the user asks and drops it again. The list never
+// carries a password; one is sent only for a POST naming its site, guarded like every other action by the
+// server's cross-site check. The agent's browser cannot open the review UI (src/boards/guard.ts), and the
+// browser proxy removes every vault password from what the agent sees in any case.
 
 import { execFileSync } from "node:child_process";
 

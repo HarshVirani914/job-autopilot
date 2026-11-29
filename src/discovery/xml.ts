@@ -44,6 +44,7 @@ export function parseXml(source: string): XmlElement | null {
   return end === source.length && open.length === 0 ? root : null;
 }
 
+/** The child elements called `name`, in document order. */
 export function childrenOf(element: XmlElement | undefined, name: string): XmlElement[] {
   return element?.children.filter((c) => c.name === name) ?? [];
 }

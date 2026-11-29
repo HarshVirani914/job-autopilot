@@ -1,5 +1,5 @@
-// Adds a passed acceptance result to the verified list (issue #110, section 7). The maintainers
-// run it after the full live run on each agent and model, before a release:
+// Adds a passed acceptance result to the verified list. The maintainers run it after the
+// full live run on each agent and model, before a release:
 //
 //   scripts/otium.sh acceptance verify runs/acceptance-results/<result>.json
 //

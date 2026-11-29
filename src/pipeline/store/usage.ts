@@ -1,9 +1,10 @@
-// Model token use and the agents that worked on a run. RunStore delegates here (#131).
+// Model token use and the agents that worked on a run. RunStore delegates here.
 
 import { type RunUsage, type RunAgent } from "./types.ts";
 import type { StoreCore } from "./core.ts";
 import type { RunLookup } from "./run-lookup.ts";
 
+/** Model token use and the agents that called tools in a run. */
 export class UsageStore {
   readonly core: StoreCore;
   readonly lookup: RunLookup;

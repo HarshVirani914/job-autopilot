@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 /**
  * Loads `load` now and every `ms` while the page is visible. A tab left open in the background
- * must not keep the on-demand stack up (#105), so a hidden page asks for nothing.
+ * must not keep the on-demand stack up, so a hidden page asks for nothing.
  */
 export function usePoll<T>(load: () => Promise<T>, ms = 5000): { data: T | null; error: string | null; refresh: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null)

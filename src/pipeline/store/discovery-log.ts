@@ -1,9 +1,10 @@
 // What a run read and when: sources read, jobs carried over from earlier runs, and discovery sessions.
-// RunStore delegates here (#131).
+// RunStore delegates here.
 
 import { type DiscoverySession } from "./types.ts";
 import type { StoreCore } from "./core.ts";
 
+/** Records the sources and discovery reads of a run. */
 export class DiscoveryLog {
   readonly core: StoreCore;
 

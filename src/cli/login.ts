@@ -47,6 +47,7 @@ function settled(site: Site, page: PageSnapshot): boolean {
   return classifySession(site, { ...page, url: page.url }) !== "checkpoint" && !page.hasPasswordField && !/\/(login|signin|sign-in|uas|checkpoint|challenge|auth|authwall)(\/|\?|$)|^https?:\/\/(login|secure|auth)\./i.test(page.url);
 }
 
+/** Looks at each board and waits for the user to sign in on the ones signed out; the user can skip a board. */
 export async function runLogin(sites: Site[], deps: LoginDeps, options: LoginOptions): Promise<LoginResult[]> {
   const account = options.accountUrl ?? ((site: Site) => ACCOUNT_URL[site]);
   const results: LoginResult[] = [];

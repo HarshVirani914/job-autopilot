@@ -1,10 +1,11 @@
 // Classified mail replies: one row per reply, tied to an application when one matched.
-// RunStore delegates its reply methods here (#131).
+// RunStore delegates its reply methods here.
 
 import type { StoreCore } from "./core.ts";
 import { type ReplyRow, toReply } from "./rows.ts";
 import type { Reply, ReplyTracker } from "./types.ts";
 
+/** Classified employer replies. */
 export class ReplyStore {
   readonly core: StoreCore;
 

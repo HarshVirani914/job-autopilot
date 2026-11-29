@@ -1,6 +1,5 @@
-// Issue #106: the agent's Chrome must not take the Mac's focus. MacFocusKeeper is driven
-// with a stand-in for lsappinfo and open: the app in front before and after a call, and
-// the open commands it runs.
+// The agent's Chrome must not take the Mac's focus. MacFocusKeeper is driven with a stand-in for
+// lsappinfo and open: the app in front before and after a call, and the open commands it runs.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

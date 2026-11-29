@@ -1,7 +1,7 @@
-// The job-board discovery tools (issue #26): get_board_searches hands the browser agent
-// the search pages to read on each board with the board's budget for the night, and
-// record_board_postings takes what it read. They stand apart from run_discovery, so the
-// boards can be read while the company boards are fetched (#39).
+// The job-board discovery tools: get_board_searches hands the browser agent the search pages
+// to read on each board with the board's budget for the night, and record_board_postings takes
+// what it read. They stand apart from run_discovery so the boards can be read while the
+// company boards are fetched.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -23,15 +23,16 @@ import { loadBoards } from "./config.ts";
 import { recordBoardPostings } from "./record.ts";
 import { searchUrl, SITES, type SiteOrigins } from "./sites.ts";
 
+/** What the board tools need: discovery config, pacing state and origins. */
 export interface BoardToolsOptions {
   discovery: DiscoveryConfig;
   pacing: PacingOptions;
-  /** AUTOPILOT_{SITE}_BOARDS: origins in place of the boards' own. */
+  /** Origins in place of the boards' own; settings: see docs/reference.md. */
   origins: SiteOrigins;
 }
 
 /**
- * Why the browser agent should stop reading the boards now (#87), or null while the run
+ * Why the browser agent should stop reading the boards now, or null while the run
  * is still discovering: once the batch is full the background read completes phase
  * discovery, and record_board_postings works only in that phase.
  */
@@ -83,13 +84,14 @@ const recordOutput = {
   ),
 };
 
+/** Registers get_board_searches and record_board_postings. */
 export function registerBoardTools(server: McpServer, store: RunStore, opts: BoardToolsOptions): void {
   server.registerTool(
     "get_board_searches",
     {
       title: "Get job-board searches",
       description:
-        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Sites come with the board read longest ago first (lastAt) and a stopped board last: take turns between the boards, one search on the first board listed, then ask again, so every board is read in a round; while use_site says one board is too soon, read another. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site before every page you open on a board (action search for a search results page, action view for a job page; the browser refuses a page opened without it) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full, #87): then there are no searches; stop reading the boards and go on with applying.",
+        "The job boards to read tonight in the logged-in browser (job_boards in search.yml: LinkedIn, XING, StepStone, Indeed) with the search pages to open on each, and each board's budget for the night: views and applications used against the caps, whether it is stopped after a warning, and nextAt, the earliest time pacing allows its next page. Sites come with the board read longest ago first (lastAt) and a stopped board last: take turns between the boards, one search on the first board listed, then ask again, so every board is read in a round; while use_site says one board is too soon, read another. Read the boards at human speed: one browser tab per board (browser_tabs new, then keep using that tab for the board), call use_site before every page you open on a board (action search for a search results page, action view for a job page; the browser refuses a page opened without it) and only open it when that succeeds, and never type into a login form or solve a CAPTCHA. A login wall, a security checkpoint, a CAPTCHA, a verification prompt or an unusual-activity notice: call report_site_warning (kind login, checkpoint, verification or warning) and leave the board for the night. A stopped board has no searches. Read the search results from the listing pages first: hand each page's cards (id, title, company, location) to check_board_listings and open only the job pages it says to open; read several result pages before recording. Hand what you read to record_board_postings. stop is set once discovery is complete (the batch is full): then there are no searches; stop reading the boards and go on with applying.",
       outputSchema: searchesOutput,
       annotations: { readOnlyHint: true },
     },
@@ -100,7 +102,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
         const stop = readingStop(store);
         // The board read longest ago first and a stopped one last, so the agent, taking the
         // first board with a search left each time, takes turns between them: pacing is per
-        // board, and in their fixed order the first board took the whole round (2026-11-23).
+        // board, and in their fixed order the first board took the whole round.
         const views = boards.sites.map((site) => opts.pacing.limits.view(config, site));
         const order = views
           .map((view, i) => ({ view, i }))

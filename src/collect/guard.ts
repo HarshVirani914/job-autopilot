@@ -1,14 +1,13 @@
 // The leak check the scheduled collection runs on its set before uploading it: the
-// set must hold only normalised public posting data, with no secret and none of
-// The user's personal data (spec, "Scheduled collection").
+// set must hold only normalised public posting data, no secret and none of the
+// user's personal data.
 //
 // Personal data is recognised by keyed hash, so the repository never holds it in a
 // form anyone can check guesses against: collection-guard.json lists HMAC-SHA256
-// values of the user's email, phone, full name, street and profile handles, keyed with
-// AUTOPILOT_GUARD_KEY (the Actions secret COLLECTION_GUARD_KEY, given only to the leak
-// check step) and built from their profile with `npm run collect -- guard`. The check
-// hashes every email address, phone-like number and run of one to four words in the
-// set with the same key and fails on a match.
+// values of the user's email, phone, full name, street and profile handles, built from
+// their profile with `npm run collect -- guard`. The check hashes every email address,
+// phone-like number and run of one to four words in the set with the same key and
+// fails on a match. Settings: see docs/reference.md.
 
 import { createHmac } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -106,10 +105,12 @@ export function guardFromProfile(profilePath: string, key: string): Guard {
   return { version: GUARD_VERSION, hmacSha256: [...hashes].sort() };
 }
 
+/** Reads a guard file; throws when it is missing or does not match the guard schema. */
 export function readGuard(path: string): Guard {
   return guardSchema.parse(JSON.parse(readFileSync(path, "utf8"))) as Guard;
 }
 
+/** Writes the guard as pretty JSON. */
 export function writeGuard(path: string, guard: Guard): void {
   writeFileSync(path, `${JSON.stringify(guard, null, 2)}\n`);
 }

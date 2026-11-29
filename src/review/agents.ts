@@ -165,6 +165,7 @@ function secretFile(path: string, text: string): void {
   chmodSync(path, 0o600);
 }
 
+/** Thrown when an agent cannot be started for a reason the user can fix, such as a missing token or URL. */
 export class AgentSetupError extends Error {
   override name = "AgentSetupError";
 }

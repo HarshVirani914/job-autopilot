@@ -1,10 +1,5 @@
-// Starts the mock application site: `npm run mock-site`. MOCK_SITE_PORT (default 4319)
-// and MOCK_SITE_HOST (default 127.0.0.1) set where it listens.
-// MOCK_SITE_LIST_UNLISTED=1 lists every job-board posting in the search results, and
-// MOCK_SITE_LOCAL_LINKS=1 points job-board links to a mocked ATS at the site's own flows;
-// the acceptance run (docs/acceptance.md) sets both. MOCK_SITE_ONLY=scenario lists only the
-// postings the acceptance scenario runs (src/acceptance/scenario.ts); the others are still
-// served at their own addresses.
+// Starts the mock application site: `npm run mock-site`. Where it listens and which postings
+// it lists are settings: see docs/reference.md.
 
 import { SCENARIO_RUN_KEYS } from "../acceptance/scenario.ts";
 import { FLOWS, startMockSite } from "./server.ts";

@@ -104,6 +104,7 @@ function playwrightChromium(ctx: Context): boolean {
   }
 }
 
+/** Every check in the order init sets things up; `online` adds the mailbox and model calls. Output never holds a secret. */
 export async function runChecks(ctx: Context, options: { online: boolean }): Promise<Check[]> {
   const out: Check[] = [];
   const add = (c: Check) => out.push(c);

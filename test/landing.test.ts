@@ -1,13 +1,8 @@
-// Issue #68: a job-board posting is applied to where its apply button leads, decided from
-// the page on screen at apply time. The test plays the browser agent: it records postings
-// read from the mock site's XING and LinkedIn pages, takes the job from next_application,
-// opens the posting in its tab (the fake Playwright MCP behind the real proxy), follows
-// the apply button the way the mock site answers it, and calls classify_landing, which
-// reads the page through the proxy itself. Each landing is covered: an ATS redirect, a
-// company careers page with a runbook, XING's own form (under its cap and pacing), an
-// unknown page, a login wall, and a company page that leads to a LinkedIn posting whose
-// only way to apply is Easy Apply (applied to there since #71; test/easy-apply.test.ts
-// walks the modal).
+// A job-board posting is applied to where its apply button leads, decided from the page on screen at
+// apply time. The test plays the browser agent through a fake Playwright MCP behind the real proxy and
+// calls classify_landing, which reads the page through the proxy itself. Each landing is covered: an
+// ATS redirect, a company careers page with a runbook, XING's own form (under its cap and pacing), an
+// unknown page, a login wall, and a company page that leads to a LinkedIn Easy Apply posting.
 
 import assert from "node:assert/strict";
 import { openAsBlob, writeFileSync } from "node:fs";
@@ -451,7 +446,7 @@ describe("classify_landing", () => {
     await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "apply-by-hand", detail: "Google sign-in only", url: "https://jobs.nordlicht-portal.test/login" });
   });
 
-  // The portals seen on 2026-11-21: every Siemens job signs in at one path with the job in
+  // Portals seen live: every Siemens job signs in at one path with the job in
   // the query, every Mercedes job at one Taleo page that names no job at all.
   for (const [name, firstUrl, secondUrl, skipped] of [
     ["two jobs at one sign-in path, told apart by the query", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=529810", "https://jobs.portal.test/externaljobs/ApplicationMethods?folderId=530222", false],

@@ -1,12 +1,13 @@
-// The morning criterion of the acceptance checker (issue #110, section 3): every step the
-// user's morning took (src/acceptance/morning.ts) went through. The jobs' outcomes after
-// the agent resumed are the scenario's `morning` entries (check-scenario.ts, stage morning).
+// Acceptance criterion: every step the user's morning took (morning.ts) went through.
+// The jobs' outcomes after the agent resumed are the scenario's `morning` entries,
+// checked in check-scenario.ts, not here.
 
 import { existsSync, readFileSync } from "node:fs";
 
 import type { Criterion } from "./check.ts";
 import type { MorningStep } from "./morning.ts";
 
+/** Reads the record morning.ts wrote; fails when it is missing, unreadable, empty or holds a failed step. */
 export function checkMorningAct(path: string): Criterion {
   const id = "morning-act";
   const name = "The user's morning: read the review, solved, answered, handed back, the agent resumed";

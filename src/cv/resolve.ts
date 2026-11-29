@@ -1,7 +1,7 @@
 // Turns the profile and an application's content files into the view models the
 // Nunjucks templates render.
 //
-// Ported from the owner's Resumes repository (cv/lib/resolve.mjs, MIT; see README).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";

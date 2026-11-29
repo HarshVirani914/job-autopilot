@@ -1,13 +1,9 @@
-// Issue #71: a LinkedIn posting whose only way to apply is Easy Apply is applied to there.
-// The test plays the browser agent against the mock site's LinkedIn pages: it records
-// postings read from the job pages, takes the job from next_application, opens the
-// posting in its tab (the fake Playwright MCP behind the real proxy), calls
-// classify_landing, and walks the Easy Apply modal step by step (contact, résumé,
-// screening questions, review), posting each step to the mock site as the browser would
-// and showing the next one in its tab. The proxy's narrow relaxation is checked from both
-// sides on the way: inside the held job's modal the agent may type, upload its staged
-// files and, after ready_to_submit, click Submit; outside it (the search box, messaging,
-// other postings, any file not staged, any job not held) everything stays refused.
+// A LinkedIn posting whose only way to apply is Easy Apply is applied to there. The test plays the
+// browser agent against the mock site's LinkedIn pages, through a fake Playwright MCP behind the real
+// proxy, and walks the Easy Apply modal step by step (contact, résumé, screening questions, review).
+// The proxy's narrow relaxation is checked from both sides: inside the held job's modal the agent may
+// type, upload its staged files and, after ready_to_submit, click Submit; outside it (search box,
+// messaging, other postings, unstaged files, jobs not held) everything stays refused.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -55,7 +51,7 @@ type HandedJob = Handed & {
   deferred: { id: string; site: string; reason: string }[];
 };
 
-/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml after the run window (the spec's caps). */
+/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml after the run window (the shipped caps). */
 function env(t: TestContext, pipeline = NO_PACING): Record<string, string> {
   const dir = tempDir(t, "autopilot-easy-apply-");
   const path = join(dir, "pipeline.yml");

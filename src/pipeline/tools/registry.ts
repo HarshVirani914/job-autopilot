@@ -52,6 +52,7 @@ const registryOutput = {
   entries: z.array(z.object(registryEntryShape)),
 };
 
+/** Registers the tools that import, validate and read the company registry. */
 export function registerRegistryTools(server: McpServer, deps: ToolDeps): void {
   const { store, discovery, limiters } = deps;
   server.registerTool(

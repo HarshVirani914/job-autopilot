@@ -1,9 +1,10 @@
 // Jobs that still need the user when a run ends are taken over by the next run of the same kind.
-// RunStore delegates here (#131).
+// RunStore delegates here.
 
 import { TAKEN_OVER } from "./schema.ts";
 import type { StoreCore } from "./core.ts";
 
+/** Carries unfinished jobs and their records into the next run. */
 export class Takeover {
   readonly core: StoreCore;
 

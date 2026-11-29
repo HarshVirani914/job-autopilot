@@ -6,7 +6,7 @@ export interface SelectionReport {
   limit: number;
   selected: string[];
   skipped: string[];
-  /** Jobs whose application page the browser agent finds before they are selected (#108): next_route hands them out. */
+  /** Jobs whose application page the browser agent finds before they are selected: next_route hands them out. */
   routing: string[];
 }
 
@@ -23,7 +23,7 @@ export function rankJobs<J extends { score: number | null; postedAt: string | nu
  * discovery, or by an earlier call), wherever they are now, count toward the limit, so a
  * repeated call changes nothing and the run never selects more than the limit.
  *
- * With `needsRoute` (#108), a top job found on a job board is not selected yet: its route
+ * With `needsRoute`, a top job found on a job board is not selected yet: its route
  * is set pending, and it is selected once the browser agent has found its application
  * page (record_route). Pending routes hold their place in the top `limit`; while any is
  * pending the jobs below stay discovered as spares, so a job without an application page

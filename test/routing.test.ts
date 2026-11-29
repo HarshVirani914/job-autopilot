@@ -1,4 +1,4 @@
-// Routing decisions of the applying module, tested with plain values: no store, no server (#133).
+// Routing decisions of the applying module, tested with plain values: no store, no server.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -13,6 +13,7 @@ import { isRecord } from "../util/record.ts";
 
 export const ASHBY_API = "https://api.ashbyhq.com";
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchAshbyBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const res = await ctx.limiter.json(`${ctx.apis.ashby}/posting-api/job-board/${encodeURIComponent(board)}?includeCompensation=true`);

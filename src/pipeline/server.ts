@@ -42,10 +42,12 @@ export interface ProcessState {
   background: BackgroundDiscovery;
 }
 
+/** Creates the state one server process shares across its MCP sessions. */
 export function newProcessState(): ProcessState {
   return { limiters: new RunLimiters(), background: new BackgroundDiscovery() };
 }
 
+/** Builds one MCP server with every pipeline tool, gated by the run window, over `store`. */
 export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
@@ -60,10 +62,10 @@ export function createPipelineServer(
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
   // Where the agent harness writes its logs and step screenshots; retention deletes them after 15 days.
   logsDir: string = defaultLogsDir,
-  // Where a block outside the run window is announced (#24): the Hermes chat, with links.
+  // Where a block outside the run window is announced: the Hermes chat, with links.
   chat: { notifier: ChatNotifier; links: ChatLinks } = { notifier: new LogNotifier(), links: defaultChatLinks },
   // The process's own state: the per-host limiters and the background discovery read. Over
-  // HTTP (#52) main.ts passes one set to the server of every MCP session.
+  // HTTP main.ts passes one set to the server of every MCP session.
   processState: ProcessState = newProcessState(),
 ): McpServer {
   const server = new McpServer({ name: "otium-pipeline", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
@@ -98,7 +100,7 @@ export function createPipelineServer(
       }
     },
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
-    // Queued jobs the user approved in the morning review go out in the next live run (#25).
+    // Queued jobs the user approved in the morning review go out in the next live run.
     releaseApproved: () => store.queue.releaseApproved(),
     // A portal that lands on its candidate profile after Submit: the employer's
     // confirmation mail is the proof (accountsDeps is set below, before any call).

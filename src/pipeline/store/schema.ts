@@ -1,15 +1,18 @@
-
+// The state database schema and the SQL fragments shared by the store modules.
+// Adding a table also means deciding, below, whether a later run takes its rows over.
 
 /** SQL: the application was handed back by the user after classify_landing settled where it is applied to. */
 export const KEEP_LANDING = `(json_extract(applications.handoff, '$.mode') IN ('continue', 'refill')
   AND json_extract(applications.landing, '$.status') = 'classified'
   AND json_extract(applications.landing, '$.kind') IN ('runbook', 'board-form', 'linkedin-easy-apply'))`;
 
+/** The columns of a job joined with its posting, for the queries that list jobs. */
 export const JOB_SELECT = `
 SELECT j.job_id, j.state, j.updated_at, j.reason, j.change, j.score, j.breakdown,
   p.title, p.company, p.location, p.posted_at, p.first_seen, p.last_seen
 FROM jobs j LEFT JOIN postings p ON p.id = j.job_id`;
 
+/** Creates every table and index if missing; run on every open. */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
@@ -256,6 +259,7 @@ export const TAKEN_OVER: Record<string, { onConflict: "REPLACE" | "IGNORE"; skip
   cv_runs: { onConflict: "REPLACE", skip: ["seq"] },
 };
 
+/** Tables keyed by run and job that a takeover leaves behind, each with the reason. */
 export const NOT_TAKEN_OVER: Record<string, string> = {
   jobs: "each takeover writes the row itself, in the state it needs",
   job_moves: "each takeover records its own move",

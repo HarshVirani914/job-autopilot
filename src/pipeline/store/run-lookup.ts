@@ -1,11 +1,12 @@
 // Finding runs: the newest, the open one, or one by id. Every aggregate that works on "the open run"
-// takes a RunLookup, so none re-implements it (#131).
+// takes a RunLookup, so none re-implements it.
 
 import type { StoreCore } from "./core.ts";
 import { type RunRow, toRun } from "./rows.ts";
 import { phasesAllowing, type Phase } from "../states.ts";
 import { type Run, StateError } from "./types.ts";
 
+/** Finds the newest, open or named run for the other store modules. */
 export class RunLookup {
   readonly core: StoreCore;
 

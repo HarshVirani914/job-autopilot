@@ -1,4 +1,4 @@
-// The Submit gate: clearing a job to click Submit once, and recording the proof of a submission (#133).
+// The Submit gate: clearing a job to click Submit once, and recording the proof of a submission.
 // apply.ts re-exports these.
 
 import { AccountsError } from "../accounts/vault.ts";
@@ -12,6 +12,7 @@ import { ApplyingError, coversHost, describeSuccess, isSuccess, type Runbook, ty
 import { escapeHtml } from "../util/html.ts";
 import { type ApplyingDeps, mustRunbook } from "./apply.ts";
 
+/** The decision to click Submit: whether to click, and whether this is a dry run. */
 export interface SubmitClearance {
   /** true: click the real Submit button now, once. false: do not click (dry run). */
   submit: boolean;
@@ -32,7 +33,7 @@ export async function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: 
   // the counters keep their own connection to the same database.
   const before = held(store, agent, jobId);
   const runbook = mustRunbook(deps, before);
-  // Easy Apply (#71): the review step must show the job's own tailored CV, never one
+  // Easy Apply: the review step must show the job's own tailored CV, never one
   // LinkedIn keeps from an earlier application. Checked before anything is counted.
   if (runbook.system === EASY_APPLY_SYSTEM && !before.submitClickedAt) await checkEasyApplyReview(deps, before);
   const run = store.lookup.runningIn("applying");

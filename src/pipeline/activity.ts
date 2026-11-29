@@ -1,8 +1,7 @@
-// On-demand start (#105): when launchd starts the stack on the first connection, it must
-// also go away once nobody uses it. Every request a local server answers marks the stack
-// as in use by touching AUTOPILOT_ACTIVITY_FILE (at most every 30 seconds per process),
-// and the pipeline's idle watch runs `scripts/otium.sh down` once nothing has touched
-// it for a while, no run is running and no Hermes started by the launcher works.
+// Idle shutdown for the on-demand stack: every request a local server answers touches an
+// activity file, and the idle watch stops the stack once nothing has used it for a while.
+// Owns the touch and the watch; the stop itself is the launcher script's job.
+// Settings: see docs/reference.md.
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, statSync, utimesSync } from "node:fs";
@@ -37,6 +36,7 @@ export function lastActivity(file: string, since: number): number {
   }
 }
 
+/** Settings of the idle watch; the defaults come from the environment in main.ts. */
 export interface IdleDownOptions {
   store: RunStore;
   activityFile: string;

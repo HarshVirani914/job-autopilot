@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { posix, win32 } from "node:path";
 
+/** The operating systems the agent lookup supports. */
 export type PlatformName = "darwin" | "linux" | "win32";
 
 export interface Platform {

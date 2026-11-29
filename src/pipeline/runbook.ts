@@ -41,6 +41,7 @@ export const HARNESS_NOTE = `> **Read this first if you are not Hermes.** These 
 > - Never ask the user a question during a run; they may be asleep.
 `;
 
+/** The skills get_runbook can hand out. */
 export type RunbookSkill = keyof typeof SKILL_FOLDERS;
 
 /** A skill's SKILL.md (or one of its references), with the harness note on top. */
@@ -66,10 +67,12 @@ function references(skill: RunbookSkill, dir: string): string[] {
     .sort();
 }
 
+/** An unknown skill or reference was asked for; reported to the agent as a tool error. */
 export class RunbookError extends Error {
   override name = "RunbookError";
 }
 
+/** Registers get_runbook, which returns a skill file from `dir` with the harness note on top. */
 export function registerRunbookTool(server: McpServer, dir = SKILLS_DIR): void {
   server.registerTool(
     "get_runbook",

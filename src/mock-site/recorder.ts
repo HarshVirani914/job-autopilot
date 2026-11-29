@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { sha256Hex } from "../util/hash.ts";
 
-/** board: a job board's own application form (issue #68). linkedin: LinkedIn's Easy Apply (issue #71). */
+/** board: a job board's own application form. linkedin: LinkedIn's Easy Apply. */
 export type Flow = "greenhouse" | "workday" | "personio" | "board" | "linkedin";
 
 export interface UploadedFile {

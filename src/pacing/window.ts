@@ -54,8 +54,8 @@ export function nightOf(config: PipelineConfig, now: Date): string {
 /**
  * The date of the latest window opening at or before `now` (local date of the window's
  * start time). Two moments with the same value lie between the same two openings: a
- * queued job approved in the morning review goes out once a later opening has passed
- * (issue #25), whatever the hour of the approval.
+ * queued job approved in the morning review goes out once a later opening has passed,
+ * whatever the hour of the approval.
  */
 export function openingOf(config: PipelineConfig, now: Date): string {
   const local = localTime(now, config.timezone);

@@ -69,7 +69,7 @@ function setup(): Setup {
   writeFileSync(join(repo, "node_modules/@playwright/mcp/cli.js"), "");
   mkdirSync(join(repo, "web/dist"), { recursive: true });
   writeFileSync(join(repo, "web/dist/index.html"), "");
-  // The acceptance run's inputs: the fictional user (#110), never the real data below.
+  // The acceptance run's inputs: the fictional user, never the real data below.
   cpSync(join(root, "examples/user-data"), join(repo, "examples/user-data"), { recursive: true });
   mkdirSync(join(tmp, "Applications/Google Chrome.app"), { recursive: true });
   const data = join(tmp, "user-data");
@@ -172,7 +172,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(pipeline.env["AUTOPILOT_VAULT"], join(s.repo, "runs/vault.age"));
 
-    // A fresh pipeline token for each `up` (#52): to the pipeline and the Hermes profile only.
+    // A fresh pipeline token for each `up`: to the pipeline and the Hermes profile only.
     const token = pipeline.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
     assert.match(token, /^[0-9a-f]{64}$/);
     const profile = started(run.node, "src/hermes/main.ts");

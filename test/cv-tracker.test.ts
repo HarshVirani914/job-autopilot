@@ -1,6 +1,6 @@
-// The tracker command (src/cv/main.ts tracker), driven as the user runs it, against a
-// scratch user data directory, and the tracker module behind it. Ported from the Resumes
-// repository's cv/test/tracker.test.mjs; the storage is otium.db since #130.
+// The tracker command (src/cv/main.ts tracker), driven as the user runs it against a scratch user data
+// directory, and the tracker module behind it. Ported from the Resumes repository's
+// cv/test/tracker.test.mjs; the storage is otium.db.
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";

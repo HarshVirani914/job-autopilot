@@ -1,6 +1,6 @@
 // The scheduled collection: reads the public sources (ATS boards and Bundesagentur
 // searches) headless, with no profile, tracker, login or job board, and builds the
-// collected set the nightly run merges (spec, "Scheduled collection").
+// collected set the nightly run merges. It reads only; it never writes the tracker.
 
 import { boardHost, fetchBoard } from "../discovery/adapters.ts";
 import { fetchInParallel, withCompany } from "../discovery/board-read.ts";

@@ -1,26 +1,8 @@
-// Where a job-board posting is applied to (issue #68), decided from the page its apply
-// button led to rather than from what discovery recorded: on a board the button may open
-// the company's careers page, redirect to an ATS, or open the board's own form.
-//
-// The agent follows the button and calls classify_landing; the pipeline reads the page
-// itself through the agent's browser session (as record_submission does), so the agent
-// never names the page or its system. From the page's host and HTML:
-//
-// - an ATS or company host with a runbook: the job's system, runbook and apply URL
-//   switch to it. Only this switch lets the proof and account checks (belongs) accept the
-//   new host.
-// - the board's own form on XING, StepStone or Indeed: the generic board-form runbook,
-//   under the board's nightly cap and pacing (counted at ready_to_submit, as before).
-// - LinkedIn (issue #71): a posting that links to the company's own application page is
-//   applied to there, the employer's channel (the call is refused: follow that link). One
-//   whose only way to apply is Easy Apply gets the linkedin-easy-apply runbook, under
-//   LinkedIn's nightly cap and pacing (counted at ready_to_submit), and the browser proxy
-//   lets the agent fill that posting's Easy Apply modal and nothing else on LinkedIn.
-//   An unusual-activity notice or security check stops LinkedIn for the night.
-// - a job board's login wall: the job goes to the user and the board stops for the night.
-// - a company portal's sign-in or account page: the generic runbook, which makes the
-//   candidate account with the dedicated address and verifies it by the portal's mail.
-// - anything else: the job goes to the user with the URL.
+// Where a job-board posting is applied to, decided from the page its apply button led to, not
+// from what discovery recorded: the button may open the company's careers page, redirect to an
+// ATS or open the board's own form. The agent follows the button and calls classify_landing;
+// the pipeline reads the page itself through the agent's browser session, so the agent never
+// names the page or its system. A page is classified by its host and HTML. It does not apply.
 
 import { readdirSync } from "node:fs";
 
@@ -37,12 +19,14 @@ import { ApplyingError, coversHost, findRunbook, GENERIC, loadRunbook, type Runb
 /** The runbook for a job-board posting applied to on the board's own form. */
 export const BOARD_FORM = "board-form";
 
-/** The runbook (and system) for a LinkedIn posting applied to through Easy Apply (#71). */
+/** The runbook (and system) for a LinkedIn posting applied to through Easy Apply. */
 export const EASY_APPLY = "linkedin-easy-apply";
 
+/** What classify_landing decided a page is. */
 export const LANDING_KINDS = ["runbook", "board-form", "linkedin-easy-apply", "login-wall", "site-warning", "unknown", "step-cap"] as const;
 export type LandingKind = (typeof LANDING_KINDS)[number];
 
+/** The decision for one page: what to do next and the job's system, URL and state after it. */
 export interface LandingResult {
   kind: LandingKind;
   /** The page the pipeline read in the agent's tab. */
@@ -82,6 +66,8 @@ const TAKEN = new Set(["released", "queued", "applying", "needs-you", "submitted
 /**
  * Reads the page open in the agent's tab and decides how the job it holds is applied to.
  * Refused when the job has no pending landing, or the page is still the posting itself.
+ * A LinkedIn posting that links to the company's own page is refused too: the agent follows
+ * that link instead.
  */
 export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string): Promise<LandingResult> {
   const app = held(store, agent, jobId);
@@ -157,19 +143,19 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
     );
   }
   if (site !== null && form) return boardForm(ctx, site);
-  // An application form no runbook covers: applied to with the generic runbook (#107),
-  // which flags whatever it cannot do.
+  // An application form no runbook covers: applied to with the generic runbook, which flags
+  // whatever it cannot do.
   const generic = form ? loadRunbook(deps.applying.runbooksDir, GENERIC) : undefined;
   if (generic) return onRunbook(ctx, generic);
   // A page without a form is usually a step on the way (the employer's own job page, a
   // board's "continue to the company" page, a careers portal): the agent follows it
   // further, under the landing step cap, and flags the job only when the page offers no
-  // way on (#108).
+  // way on.
   throw new ApplyingError(noFormYet(url, "classify_landing", "flag the job with kind unknown-page"));
 }
 
 /**
- * What an application page found in selection is (#108), from its URL and HTML, by the
+ * What an application page found in selection is, from its URL and HTML, by the
  * same rules classify_landing uses; null when the page has no application form yet. A
  * login wall counts as found: it is where the job is applied to, and applying flags it.
  */
@@ -193,7 +179,7 @@ export function applicationPageKind(deps: ApplyingDeps, url: string, html: strin
   return site !== null ? "board-form" : "form";
 }
 
-/** What the agent does on a page that has no application form yet (#108). */
+/** What the agent does on a page that has no application form yet. */
 export function noFormYet(url: string, again: string, giveUp: string): string {
   return (
     `${url} has no application form yet. Look for the way on and follow it: an apply or "Bewerben" button or link, a ` +
@@ -247,7 +233,7 @@ function mustGeneric(ctx: Ctx): Runbook {
   return generic;
 }
 
-/** A job board's login wall: never logged into, and the board stops for the night (#26). */
+/** A job board's login wall: never logged into, and the board stops for the night. */
 function loginWall(ctx: Ctx): LandingResult {
   let detail = `the apply button led to a login page (${ctx.url}); logging in is never automated, apply by hand`;
   if (ctx.site !== null && ctx.deps.sites) {
@@ -257,7 +243,7 @@ function loginWall(ctx: Ctx): LandingResult {
   return flag(ctx, "login-wall", "login", detail);
 }
 
-/** An ATS or company page with a runbook: the job moves to that system, unless the page is closed or another job applies there. */
+/** An ATS or company page with a runbook: the job moves to that system, unless the page is closed or another job applies there. Only this switch lets the proof and account checks (belongs) accept the new host. */
 function onRunbook(ctx: Ctx, runbook: Runbook, signIn = false): LandingResult {
   const { store, app, url } = ctx;
   const query = new URL(url).searchParams;
@@ -303,7 +289,7 @@ function boardForm(ctx: Ctx, site: Site): LandingResult {
 }
 
 /**
- * A LinkedIn posting whose only way to apply is Easy Apply (#71): applied to there with the
+ * A LinkedIn posting whose only way to apply is Easy Apply: applied to there with the
  * linkedin-easy-apply runbook, on the posting's own page, under LinkedIn's nightly cap
  * and pacing. A posting another job of the run already stands for is skipped.
  */
@@ -368,7 +354,7 @@ function siteWarning(ctx: Ctx, site: Site): LandingResult {
 }
 
 /**
- * The job applied to through Easy Apply right now, for the browser proxy's guard (#71):
+ * The job applied to through Easy Apply right now, for the browser proxy's guard:
  * the applying job whose landing classify_landing classified as linkedin-easy-apply, its
  * posting page, its staged files and whether Submit was cleared. Null otherwise.
  */
@@ -381,9 +367,9 @@ export function easyApplyHold(store: RunStore, stagingDir: string): EasyApplyHol
 }
 
 /**
- * The runbook whose hosts cover `url`, or whose configured origin (AUTOPILOT_{SYSTEM}_BOARDS,
- * the mock site in tests) it is under. The board-form runbook covers no host, and a
- * runbook named after a job board is never used: a board's own form gets board-form.
+ * The runbook whose hosts cover `url`, or whose configured origin (the mock site in tests)
+ * it is under. The board-form runbook covers no host, and a runbook named after a job board
+ * is never used: a board's own form gets board-form.
  */
 export function runbookForUrl(config: ApplyingConfig, url: string): Runbook | undefined {
   const u = new URL(url);
@@ -412,7 +398,7 @@ function underOrigin(origin: string | undefined, u: URL): boolean {
 
 /**
  * Another job of the run that already stands for the application page `url`: one of
- * its postings links there (as #26 merges a posting's company link), or its own landing
+ * its postings links there (a board posting's company link is merged into the job), or its own landing
  * was switched there. Only a job that is or will be applied to, or was, counts. On a
  * company portal (`portal`) the posting numbers in the query have to match too.
  */

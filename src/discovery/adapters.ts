@@ -44,6 +44,7 @@ export const DEFAULT_APIS: SourceApis = {
   bundesagentur: BUNDESAGENTUR_API,
 };
 
+/** Reads one board through the adapter of its system. An unparseable board gives an error result, not a throw. */
 export function fetchBoard(system: Source, board: string, ctx: AdapterContext): Promise<BoardResult> {
   return ADAPTERS[system](board, ctx);
 }
@@ -82,10 +83,7 @@ export function boardHost(system: Source, board: string, apis: SourceApis): stri
   }
 }
 
-/**
- * The source API base URLs, each replaced by its AUTOPILOT_*_API variable when set
- * (tests point them at fixture servers). AUTOPILOT_LEVER_API sets both Lever regions.
- */
+/** The source API base URLs, with the environment's overrides applied (tests point them at fixture servers). Settings: see docs/reference.md. */
 export function apisFromEnv(env: NodeJS.ProcessEnv): SourceApis {
   const d = DEFAULT_APIS;
   return {
@@ -104,7 +102,7 @@ export function apisFromEnv(env: NodeJS.ProcessEnv): SourceApis {
   };
 }
 
-/** The clock: AUTOPILOT_NOW fixes it to an ISO timestamp, for tests and replays. */
+/** The clock; the environment can fix it, for tests and replays. Throws when the fixed value is not an ISO timestamp. */
 export function clockFromEnv(env: NodeJS.ProcessEnv): () => Date {
   const fixed = env["AUTOPILOT_NOW"];
   if (fixed === undefined) return () => new Date();

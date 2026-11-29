@@ -1,14 +1,8 @@
-// Where the user's own data lives (ADR 0001). Everything personal sits in one user data
-// directory, AUTOPILOT_DATA (default: user/ in the working directory, gitignored): the
-// profile, stories, library, selection config, applications and their tracker, the
-// approved screening answers, the documents to upload with their rules, and the
-// pipeline settings (pipeline.yml). Its layout
-// is that of the author's earlier Resumes repository, so such a repository can be used as it is.
-// examples/user-data is a complete one to start from.
-//
-// The narrower variables still win when set: AUTOPILOT_RESUMES (the data dir, its older
-// name), AUTOPILOT_PROFILE, AUTOPILOT_ANSWERS,
-// AUTOPILOT_DOCUMENTS_CONFIG, AUTOPILOT_DOCUMENTS and AUTOPILOT_PIPELINE.
+// Where the user's own data lives (ADR 0001): one user data directory holding everything
+// personal. Its layout is that of the author's earlier Resumes repository, so such a
+// repository works as it is; examples/user-data is a complete one to start from.
+// Owns path resolution only; it never reads the files.
+// Settings: see docs/reference.md.
 
 import { join } from "node:path";
 

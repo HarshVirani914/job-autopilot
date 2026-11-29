@@ -1,7 +1,7 @@
 // Test harness: runs the real pipeline server as a child process and talks to it
 // as an MCP client over stdio, the way an agent harness does; or, with
 // `{ transport: "http" }`, over Streamable HTTP with the bearer token, the way Hermes
-// reaches the pipeline container (#52).
+// reaches the pipeline.
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -39,7 +39,7 @@ export class PipelineHarness {
   /** Everything the server wrote to stderr (its log), across restarts; also passed on to this process's stderr. */
   stderr = "";
 
-  /** Extra environment for the server, for example AUTOPILOT_PROFILE or AUTOPILOT_NOW. */
+  /** Extra environment for the server, for example the profile or the test clock. */
   env: Record<string, string>;
 
   /** `dbPath` shares another harness's state database, as a second server process would. */
@@ -87,7 +87,7 @@ export class PipelineHarness {
   }
 
   /**
-   * Starts the server with AUTOPILOT_PIPELINE_LISTEN on a free loopback port and connects
+   * Starts the server listening on a free loopback port and connects
    * with the token. Resolves once it is connected; rejects with the server's log when the
    * server exits first (as it must without a token).
    */

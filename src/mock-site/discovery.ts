@@ -1,18 +1,8 @@
-// The discovery side of the mock application site (issue #73): the public job APIs the
-// pipeline's Greenhouse, Workday and Personio adapters read, listing the mock site's own
-// postings (Greenhouse 1001 to 1003, Workday 2001 and 2002, Personio 3001), so the
-// acceptance run discovers them through the real adapters with AUTOPILOT_*_API pointed
-// here:
-//
-//   AUTOPILOT_GREENHOUSE_API={site}/api/greenhouse/v1     GET  /boards/mockco/jobs?content=true
-//   AUTOPILOT_WORKDAY_API={site}/api/workday              POST /wday/cxs/mockcorp/External/jobs
-//                                                         GET  /wday/cxs/mockcorp/External/job/...
-//   AUTOPILOT_PERSONIO_API={site}/api/personio/{board}    GET  /mockgmbh/xml
-//
-// Apply URLs name the real hosts (job-boards.greenhouse.io, mockcorp.wd3.myworkdayjobs.com,
-// mockgmbh.jobs.personio.de), as the real APIs do; AUTOPILOT_{SYSTEM}_BOARDS puts the mock
-// site in their place. Every posting is dated two days before the site's clock, so it
-// stays fresh whenever the acceptance run is started.
+// The discovery side of the mock application site: the public job APIs the pipeline's Greenhouse,
+// Workday and Personio adapters read, listing the mock site's own postings (Greenhouse 1001 to 1003,
+// Workday 2001 and 2002, Personio 3001). Apply URLs name the real hosts, as the real APIs do. Every
+// posting is dated two days before the site's clock, so it stays fresh whenever the acceptance run starts.
+// Settings: see docs/reference.md.
 
 import { esc, json, listed, notFound, type Reply, type Request, type Site } from "./html.ts";
 import { GREENHOUSE_BOARD, GREENHOUSE_JOBS } from "./greenhouse.ts";
@@ -63,7 +53,10 @@ function workdayPath(p: ApiPosting): string {
   return `/job/Nuremberg/${p.title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "")}_${p.id}`;
 }
 
-/** `/api/{system}/...`: rest is the path after /api. */
+/**
+ * `/api/{system}/...`: rest is the path after /api. Served: GET greenhouse /boards/mockco/jobs?content=true;
+ * POST workday /wday/cxs/mockcorp/External/jobs and GET .../job/...; GET personio /mockgmbh/xml.
+ */
 export async function discoveryApi(req: Request, site: Site, rest: string[]): Promise<Reply> {
   const posted = new Date(site.now().getTime() - 2 * 86_400_000);
   const [system, ...path] = rest;

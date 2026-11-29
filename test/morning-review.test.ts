@@ -1,12 +1,9 @@
-// Issue #25: the morning review. The pipeline server runs as the agent harness runs it
-// (test/harness.ts) against the mock application site; the review UI runs as its own
-// process on the same state database and is driven over HTTP, as its web app drives it.
-// Checked: the run summary file is written whenever a run ends, stopped or finished, with
-// the submitted job's proof, the queued and flagged jobs and the reasons; provisional
-// decisions go through the Resumes promote command (cv/provisional.mjs); approved queued
-// jobs are released only on a later night's run and skipped ones end; answers to flagged
-// questions are saved into answers.yml and used by the next lookup; the vault is never
-// opened by the review server.
+// The morning review. The pipeline server runs as the agent harness runs it against the mock site; the
+// review UI runs as its own process on the same state database and is driven over HTTP. Checked: the run
+// summary is written whenever a run ends, with the proof, the queued and flagged jobs and the reasons;
+// provisional decisions go through the Resumes promote command; approved queued jobs are released only
+// on a later night; skipped ones end; answers to flagged questions are saved into answers.yml and used
+// by the next lookup; the review server never opens the vault.
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -434,7 +431,7 @@ describe("an approval for a job that is already over", () => {
     const [queued] = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;
     assert.ok(queued);
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(queued.id)}/approve`)).status, 200);
-    // The user applied to it themselves and the employer's mail proved it (HUK, 2026-11-24). No tool
+    // The user applied to it themselves and the employer's mail proved it (seen at HUK). No tool
     // submits a queued job, so the store records the proof as classify_replies would.
     const store = new RunStore(kit.h.dbPath);
     store.proof.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });

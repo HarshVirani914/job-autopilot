@@ -1,7 +1,7 @@
-// A board page is opened only with a permit (issue: LinkedIn's budgets): use_site counts a
-// search page or a job page against the board's caps and pacing and gives one permit; the
-// browser proxy takes it when the agent navigates. So the caps hold whatever the agent
-// forgets, and search pages have a budget of their own next to the job-page views.
+// A board page is opened only with a permit: use_site counts a search page or a job page against the
+// board's caps and pacing and gives one permit; the browser proxy takes it when the agent navigates.
+// So the caps hold whatever the agent forgets, and search pages have a budget of their own next to
+// the job-page views.
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

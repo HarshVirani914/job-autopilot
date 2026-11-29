@@ -27,6 +27,7 @@ export interface Logistics {
 
 export class LogisticsError extends Error {}
 
+/** Reads the profile's logistics; throws LogisticsError when the profile is unreadable or a value is missing or null. */
 export function loadLogistics(profilePath: string): Logistics {
   let doc: unknown;
   try {
@@ -68,6 +69,7 @@ export function earliestStart(l: Logistics, date: Date): Date {
   return new Date(day.getTime() + l.noticeDays * 86_400_000);
 }
 
+/** Midnight UTC of the given date. */
 export function startOfDay(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }

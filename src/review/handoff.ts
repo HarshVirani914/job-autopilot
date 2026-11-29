@@ -1,7 +1,6 @@
-// The needs-you handoff (issue #24): the queue of jobs that need the user, Resolve (take
-// the job's tab over in Chrome), Done (hand it back so the agent finishes from the
-// current page) and Stop. The review UI calls these; the pipeline server's browser proxy
-// and next_application honour the hold they leave in the state database.
+// The needs-you handoff: the queue of jobs that need the user, Resolve (take the job's tab over in
+// Chrome), Done (hand it back so the agent finishes from the current page), remove and Stop. The review
+// UI calls these; the browser proxy and next_application honour the hold they leave in the state database.
 
 import { StateError, type Application, type Job, type Run, type RunStore } from "../pipeline/store.ts";
 import { BANNER_CLEAR, BANNER_POLL, bannerScript } from "./banner.ts";
@@ -155,8 +154,7 @@ export interface DoneResult {
 export const NOTE_MAX = 500;
 
 /**
- * Hands the job back (#24). `note` is what the user asks the agent to do for it (#102), passed
- * on with the handoff. In a finished run the job waits for the next live run, which Apply
+ * Hands the job back. `note` is what the user asks the agent to do for it, passed on with the handoff. In a finished run the job waits for the next live run, which Apply
  * now starts.
  */
 export async function done(store: RunStore, tabs: TabControl | null, jobId: string, note: string | null = null): Promise<DoneResult> {
@@ -208,11 +206,11 @@ export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next
   const over = !run || run.status === "finished" || run.phase === "reporting";
   if (!over) return { waits: false, next: "this-run" };
   // A job handed back from a dry run that is over goes out with the next live run too
-  // (decided 2026-11-24): handing it back is their go to apply to it for real.
+  // because handing it back is the user's go to apply to it for real.
   return { waits: true, next: "next-run" };
 }
 
-/** A needs-you job of the latest run, open or finished (#102: a finished run's jobs can be resolved and handed back too). */
+/** A needs-you job of the latest run, open or finished (a finished run's jobs can be resolved and handed back too). */
 function needsYou(store: RunStore, jobId: string): { run: Run; app: Application } {
   const run = store.latestRun();
   if (!run) throw new StateError("There is no run.");
@@ -264,7 +262,7 @@ async function onJobTab(tabs: TabControl, app: Application): Promise<boolean> {
 }
 
 /**
- * While the user holds a tab, checks it every `ms` (#102): puts the banner back after a
+ * While the user holds a tab, checks it every `ms`: puts the banner back after a
  * navigation, and when its Continue button was pressed, hands the job back as Done does.
  * The click is read from the page, which a page script can write too, so it carries no
  * note: a note reaches the agent only from the review UI. Returns a function that stops

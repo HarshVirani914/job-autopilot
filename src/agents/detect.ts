@@ -1,8 +1,6 @@
-// One place that knows the user's agents (issue #109, section 1): which are installed, where
-// their config lives, whether our pieces are connected, whether a login is present. It only
-// reads: our pieces are added and removed with each agent's own commands (a later slice), so
-// the user can see and undo them the same way. A login is reported as present or absent,
-// never its contents.
+// Detects the user's agents: which are installed, where their config lives, whether our pieces
+// are connected, whether a login is present. It only reads; install.ts adds and removes our
+// pieces with each agent's own commands. A login is reported as present or absent, never its contents.
 
 import { readFileSync } from "node:fs";
 
@@ -55,6 +53,7 @@ function mentions(p: Platform, file: string): boolean {
   }
 }
 
+/** Reports every known agent on this platform; unreadable config files count as not connected. */
 export function detectAgents(p: Platform): AgentReport[] {
   const sepChar = p.name === "win32" ? "\\" : "/";
   return DETECTED_KINDS.map((kind) => {

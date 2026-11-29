@@ -1,4 +1,4 @@
-// Issue #108: with route_board_jobs, selection follows each top job found on a job board
+// With route_board_jobs, selection follows each top job found on a job board
 // to its application form before it is tailored. The test plays the browser agent in
 // phase selection: next_route hands it the job, it opens the posting in its tab (the fake
 // Playwright MCP behind the real proxy), follows the mock site's pages, and record_route

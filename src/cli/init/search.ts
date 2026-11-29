@@ -1,3 +1,6 @@
+// Init step "search": what the user is looking for (kinds of work, titles, places,
+// salary) written to their search file. Does not run discovery.
+
 import { cpSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homePath } from "../envfile.ts";
@@ -11,6 +14,7 @@ const KINDS: { key: string; label: string; dach?: boolean; per: string; amount: 
   { key: "werkstudent", label: "Working student (Werkstudent)", dach: true, per: "an hour", amount: "18" },
 ];
 
+/** Writes the search file from the user's answers and saves its path. */
 export async function stepSearch(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   const current = absolute(w, ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml"));

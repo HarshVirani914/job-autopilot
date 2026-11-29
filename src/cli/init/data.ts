@@ -1,3 +1,6 @@
+// Init step "data": chooses or creates the user data directory (a copy of the example)
+// and saves its path. Does not fill in any personal fact; later steps do.
+
 import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { homePath } from "../envfile.ts";
@@ -7,6 +10,7 @@ import { type Wizard, saveEnv, absolute, shown } from "./shared.ts";
 const EXAMPLE_DIR = "examples/user-data";
 const EXAMPLE_APPLICATION = "applications/ExampleCorp_WerkstudentAI";
 
+/** Picks or creates the user data directory and saves AUTOPILOT_DATA; warns about folders launchd cannot read. */
 export async function stepData(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   const current = ctx.paths.dataDir;

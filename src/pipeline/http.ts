@@ -1,18 +1,13 @@
-// The pipeline MCP server over Streamable HTTP (issue #52): how the agent harness reaches
-// the pipeline when it runs in its own container. Every request must carry
-// `Authorization: Bearer <token>`, the token the launcher generates for each `up` and
-// gives to the agent and pipeline containers only, so nothing else on the network (the
-// gateway's ingress forwarder, a container that joins later) can call a pipeline tool.
-// The token is compared in constant time.
-//
-// Each MCP session gets its own server from `makeServer`, as each stdio subprocess did:
-// they share the state database, the model controller, the browser proxy and the process
-// state (per-host limiters, the background discovery read; main.ts). A session
-// ends when the client deletes it. When there are more than MAX_SESSIONS, the least
-// recently used idle sessions are closed, so a harness that reconnects without deleting
-// cannot pile them up. A session with a call in flight is never closed (issue #81):
-// closing it dropped the call's answer, and the client then waited out its whole tool
-// timeout (Hermes: 400 s) for a `wait` or `next_job` the server had long finished.
+// The pipeline MCP server over Streamable HTTP: how an agent harness in another process
+// reaches the pipeline. Every request must carry `Authorization: Bearer <token>`, the token
+// the launcher generates for each `up`, so nothing else on the network can call a pipeline
+// tool. The token is compared in constant time.
+// Each MCP session gets its own server from `makeServer`; sessions share the state database,
+// the model controller, the browser proxy and the process state (main.ts). Past MAX_SESSIONS
+// the least recently used idle sessions are closed, so a harness that reconnects without
+// deleting cannot pile them up. A session with a call in flight is never closed: that
+// dropped the call's answer, and the client then waited out its whole tool timeout (Hermes:
+// 400 s) for a `wait` or `next_job` the server had long finished.
 
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -26,12 +21,14 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { errorMessage } from "../util/error.ts";
 import { BodyTooLargeError, readBody } from "../util/http.ts";
 
+/** The URL path the MCP endpoint is served at. */
 export const MCP_PATH = "/mcp";
 /** A shorter token is refused: the launcher makes 64 hex characters. */
 export const MIN_TOKEN_LENGTH = 32;
 const MAX_SESSIONS = 64;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
+/** What servePipelineHttp needs: the bearer token, a server factory per MCP session and the bind address. */
 export interface PipelineHttpOptions {
   host: string;
   port: number;
@@ -39,6 +36,7 @@ export interface PipelineHttpOptions {
   makeServer: () => McpServer;
 }
 
+/** A running endpoint: its URL and a way to stop it. */
 export interface PipelineHttp {
   /** The endpoint, http://host:port/mcp, with the port actually bound. */
   url: string;
@@ -52,8 +50,10 @@ interface Session {
   inFlight: number;
 }
 
+/** A failure to start the endpoint, such as a token that is too short. */
 export class PipelineHttpError extends Error {}
 
+/** Serves the pipeline over Streamable HTTP; rejects with PipelineHttpError when it cannot start. */
 export async function servePipelineHttp(o: PipelineHttpOptions): Promise<PipelineHttp> {
   if (o.token.length < MIN_TOKEN_LENGTH) {
     throw new PipelineHttpError(`AUTOPILOT_PIPELINE_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters; the HTTP endpoint never runs without one`);

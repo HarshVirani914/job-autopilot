@@ -12,6 +12,7 @@ import { isRecord } from "../util/record.ts";
 
 export const RECRUITEE_API = "https://{board}.recruitee.com";
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchRecruiteeBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const base = accountBase(ctx.apis.recruitee, board);

@@ -1,9 +1,13 @@
+// Init step "model": the model endpoint and model names for Hermes, checked with a live
+// call. Skipped for agents that use the user's own account. The key goes to the Keychain.
+
 import { contextWarning, isLocalEndpoint, listModels, localContext, pingModel } from "../probes.ts";
 import type { Choice } from "../prompter.ts";
 import { modelEnv, modelNames } from "../../config/model-env.ts";
 import { SERVICES } from "../system.ts";
 import { type Wizard, saveEnv, localKey, storedSecret } from "./shared.ts";
 
+/** Saves the endpoint and model names after listing models and a test call; skips when the agent is not Hermes. */
 export async function stepModel(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   const agent = ctx.env["AUTOPILOT_AGENT"];

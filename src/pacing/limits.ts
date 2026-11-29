@@ -1,4 +1,4 @@
-// Per-site daily counters, pacing and site stops (spec user stories 47 to 49), kept in
+// Per-site daily counters, pacing and site stops, kept in
 // the run state database so every server process sharing it sees the same counts. The
 // tables are this module's own; it opens its own connection to the database.
 

@@ -1,3 +1,6 @@
+// `otium init cv-tools`: the short setup for the by-hand CV tools only (data, profile, CV
+// and skills), with no Hermes, browser, vault or model.
+
 import { installCvSkills, SKILLS_HOMES, skillsFolder, type SkillsHome } from "../../agents/cv-skills.ts";
 import { type Context, refresh } from "../context.ts";
 import { type Wizard, shown } from "./shared.ts";
@@ -10,6 +13,7 @@ import { stepCv } from "./cv.ts";
 /** `otium init cv-tools`: only what the by-hand CV tools need, no Hermes, browser, vault or model. */
 export const CV_TOOLS = "cv-tools";
 
+/** Runs only the steps the by-hand CV tools need. */
 export async function runCvTools(w: Wizard): Promise<Context> {
   const { p, processEnv } = w;
   p.intro("otium setup: CV tools only");

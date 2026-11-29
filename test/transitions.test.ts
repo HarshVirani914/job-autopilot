@@ -1,4 +1,4 @@
-// The two applying transitions that also write the tracker (#133): a job becomes submitted or needs-you,
+// The two applying transitions that also write the tracker: a job becomes submitted or needs-you,
 // and its tracker row follows in the same call. These run on a real in-memory RunStore, with no server, no
 // browser and no mock site: the store is the state the transitions move, so a stub of it would test the stub.
 // The run is seeded through the store because no tool-free way to reach "an agent holds this job" exists.

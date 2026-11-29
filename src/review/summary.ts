@@ -1,4 +1,4 @@
-// The run summary (issue #25, spec user story 59): what a night did, submitted with its
+// The run summary: what a night did, submitted with its
 // proof, queued for the user with the reasons, flagged, errors, and the tokens and time it
 // used. Written as {run id}.md (to read, or to ask the agent about) and {run id}.json (for
 // the review UI) at the end of every run: when it finishes and whenever it stops, by

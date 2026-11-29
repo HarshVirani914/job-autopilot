@@ -1,6 +1,5 @@
-// The answer tools of the pipeline server (issue #15): look up a screening question in
-// the answer bank, resolve a personal field from the profile, record each value written
-// into a form with its provenance, and read those records back.
+// The answer tools of the pipeline server: look up a screening question, resolve a personal
+// field, record each value written into a form with its provenance, and read the records back.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -49,6 +48,7 @@ const required = z.boolean().describe("Whether the form marks the field as requi
 const lang = z.enum(FORM_LANGS).optional().describe("The form's language; salutation needs it.");
 const roleType = z.enum(JD_ENUMS.roleType).optional().describe("The job's role_type from its front matter; salary_expectation needs it.");
 
+/** Registers lookup_answer, get_personal_field, record_form_value and get_form_values. */
 export function registerAnswerTools(server: McpServer, store: RunStore, config: AnswersConfig): void {
   server.registerTool(
     "lookup_answer",

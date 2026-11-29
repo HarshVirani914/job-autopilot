@@ -1,6 +1,6 @@
-// Local models (issue #109, section 4): an endpoint on this machine needs no real key, and a
-// browser night needs a long context, so init and doctor read the context the local server
-// runs the model with (llama.cpp's /props, Ollama's /api/show) and warn when it is too small.
+// Local models: an endpoint on this machine needs no real key, and a browser night needs a long context,
+// so init and doctor read the context the local server runs the model with (llama.cpp's /props,
+// Ollama's /api/show) and warn when it is too small.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

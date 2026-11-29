@@ -1,5 +1,5 @@
-// The CV commands (src/cv/main.ts fit, select, check-truth, build, ats-check, provisional),
-// driven as the pipeline and the user run them, on a copy of examples/user-data.
+// The CV commands (src/cv/main.ts fit, select, check-truth, build, ats-check, provisional), driven as
+// the pipeline and the user run them, on a copy of examples/user-data.
 // Ported in part from the Resumes repository's cv/test suites.
 
 import assert from "node:assert/strict";
