@@ -3,13 +3,13 @@ name: Publish create-otium
 # Publishes packages/create-otium to npm when a tag `create-otium-v<version>` is pushed, and only for a commit
 # that is on main. The job runs in the `npm` environment, which the npm trusted publisher names too.
 # It uses npm trusted publishing (OIDC): no token is stored. The package is three small files, so the
-# job runs no test suite; it checks the script parses and that the tag matches the package version.
+# job runs no test suite and ends by creating the GitHub release from packages/create-otium/CHANGELOG.md; it checks the script parses and that the tag matches the package version.
 on:
   push:
     tags: ["create-otium-v*"]
 
 permissions:
-  contents: read
+  contents: write # the GitHub release for the tag
   id-token: write
 
 jobs:
@@ -36,3 +36,10 @@ jobs:
         run: test "create-otium-v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - run: npm pack --dry-run
       - run: npm publish --provenance --access public
+      - name: GitHub release with this version's changelog notes
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-notes.ts packages/create-otium/CHANGELOG.md "${GITHUB_REF_NAME#create-otium-v}" > notes.md
+          gh release create "${GITHUB_REF_NAME}" --title "create-otium ${GITHUB_REF_NAME#create-otium-v}" --notes-file notes.md --verify-tag
