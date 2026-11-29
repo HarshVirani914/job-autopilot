@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { formatChecks, runChecks } from "./checks.ts";
 import { loadBoards } from "../boards/config.ts";
 import { SITES, type Site } from "../boards/sites.ts";
+import { installCvSkills, removeCvSkills, SKILLS_HOMES, skillsFolder, type SkillsHome } from "../agents/cv-skills.ts";
+import { runCvCommand } from "../cv/main.ts";
 import { loadContext, type Context } from "./context.ts";
 import { runLogin } from "./login.ts";
 import { openBoardBrowser, profileInUse } from "./login-browser.ts";
@@ -39,6 +41,16 @@ Every day
   status               which services run
   open                 open the dashboard
   stop                 stop every service; state is kept
+
+Your CV and tracker, by hand (no agent, browser or model needed)
+  cv fit|select|check-truth|build|ats-check <applications/Company_Role>
+                       tailor one application from your approved facts
+  cv tracker ...       the application tracker (list, add, set, note, archive, clean)
+  tracker ...          the same as cv tracker
+  cv provisional ...   list, approve or reject proposed library sentences
+  skills install|remove [claude|agents] [--project DIR]
+                       the by-hand skills (apply, tracker, sync-profile) for your own agent
+  init cv-tools        set up only these: no Hermes, browser, vault or model
 
 More
   vault ...            portal accounts and passwords (scripts/otium.sh vault)
@@ -112,6 +124,22 @@ async function login(ctx: Context, args: string[]): Promise<number> {
   }
 }
 
+/** `otium skills install|remove [claude|agents] [--project DIR]`: the by-hand skills in an agent's skills folder. */
+function skills(args: string[], home: string): number {
+  const [action, ...rest] = args;
+  const at = rest.indexOf("--project");
+  const project = at >= 0 ? rest[at + 1] : undefined;
+  const agent = rest.find((a, i) => !a.startsWith("--") && (at < 0 || i !== at + 1)) ?? "claude";
+  if ((action !== "install" && action !== "remove") || !(agent in SKILLS_HOMES) || (at >= 0 && !project)) {
+    process.stderr.write("otium skills install|remove [claude|agents] [--project DIR]\n");
+    return 2;
+  }
+  const target = skillsFolder(agent as SkillsHome, home, project);
+  const names = action === "install" ? installCvSkills(target) : removeCvSkills(target);
+  process.stdout.write(names.length ? `${action === "install" ? "Installed" : "Removed"} ${names.join(", ")} in ${target}\n` : `Nothing to ${action} in ${target}\n`);
+  return 0;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   const system = macSystem();
@@ -148,6 +176,12 @@ async function main(argv: string[]): Promise<number> {
     }
     case "login":
       return login(ctx(), rest);
+    case "cv":
+      return runCvCommand(rest[0], rest.slice(1), ctx().paths.dataDir);
+    case "tracker":
+      return runCvCommand("tracker", rest, ctx().paths.dataDir);
+    case "skills":
+      return skills(rest, system.home);
     case "start":
       return launcher(["up", ...rest]);
     case "stop":

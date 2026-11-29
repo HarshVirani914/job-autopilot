@@ -9,6 +9,7 @@ Everything else is here, grouped by what you are trying to do.
 | --- | --- |
 | [Prerequisites](setup/prerequisites.md) | You want the setup by hand, or `init` asked for something you do not have |
 | [Mail](setup/mail.md) | You are setting up the mailbox for portal accounts (IMAP or Mailflare) |
+| [CV tools only](setup/cv-tools.md) | You want to tailor and track applications by hand, with no pipeline, browser or model |
 | [Your own agent](setup/own-agent.md) | You want Claude Code, Codex, Antigravity CLI or OpenCode to drive a night |
 | [Local models](setup/local-models.md) | You run a model on this machine (Ollama, llama.cpp) |
 | [Keep going](setup/keep-going.md) | You want it to run in the day, again and again, until you stop it |

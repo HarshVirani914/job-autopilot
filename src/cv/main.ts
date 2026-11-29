@@ -201,23 +201,32 @@ const COMMANDS: Record<string, Command> = {
   },
 };
 
-if (import.meta.main) {
-  const [command, ...args] = process.argv.slice(2);
+/** The names `otium cv` accepts; `otium tracker ...` is `otium cv tracker ...`. */
+export const CV_COMMANDS = Object.keys(COMMANDS);
+
+/** Runs one CV command against `dataDir`, prints what it did and returns the exit code. */
+export async function runCvCommand(command: string | undefined, args: string[], dataDir: string): Promise<number> {
   const run = command ? COMMANDS[command] : undefined;
   if (!run) {
-    console.log(`usage: node src/cv/main.ts <${Object.keys(COMMANDS).join("|")}> …`);
-    process.exit(command ? 1 : 0);
+    console.log(`usage: <${CV_COMMANDS.join("|")}> …`);
+    return command ? 1 : 0;
   }
   try {
-    const { ok, out } = await run(dataPaths(process.env).dataDir, args);
-    if (ok) console.log(out);
-    else {
-      // check-truth --json prints its report on stdout either way, for the pipeline.
-      (args.includes("--json") ? console.log : console.error)(out);
-      process.exitCode = 1;
+    const { ok, out } = await run(dataDir, args);
+    if (ok) {
+      console.log(out);
+      return 0;
     }
+    // check-truth --json prints its report on stdout either way, for the pipeline.
+    (args.includes("--json") ? console.log : console.error)(out);
+    return 1;
   } catch (err) {
     console.error(`✗ ${(err as Error).message}`);
-    process.exitCode = 1;
+    return 1;
   }
+}
+
+if (import.meta.main) {
+  const [command, ...args] = process.argv.slice(2);
+  process.exitCode = await runCvCommand(command, args, dataPaths(process.env).dataDir);
 }
