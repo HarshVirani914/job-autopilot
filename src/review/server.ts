@@ -357,24 +357,8 @@ export interface LiveStatus {
 
 export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs?: number): LiveStatus {
   const run = store.latestRun() ?? null;
-  const jobs = run ? store.jobs(run.id) : [];
-  const counts: Record<string, number> = {};
-  for (const j of jobs) counts[j.state] = (counts[j.state] ?? 0) + 1;
-  const applying = jobs
-    .filter((j) => j.state === "applying")
-    .map((j) => {
-      const app = store.application(j.id);
-      const last = app?.steps.at(-1);
-      return {
-        id: j.id,
-        company: j.company,
-        title: j.title,
-        page: last?.url ?? app?.applyUrl ?? null,
-        step: last?.note ?? null,
-        at: last?.at ?? app?.claimedAt ?? null,
-        handedBack: app?.handoff != null,
-      };
-    });
+  const counts = run ? store.stateCounts(run.id) : {};
+  const applying = run ? store.applyingJobs(run.id) : [];
   return {
     run: run && { id: run.id, phase: run.phase, status: run.status, dryRun: run.dryRun, applyOnly: run.applyOnly, stopReason: run.stopReason },
     counts,

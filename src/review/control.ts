@@ -151,8 +151,7 @@ export function stages(store: RunStore, run: Run, now: Date): Stage[] {
 }
 
 function runLine(store: RunStore, run: Run, number: number, now: Date): RunLine {
-  const counts: Record<string, number> = {};
-  for (const j of store.jobs(run.id)) counts[j.state] = (counts[j.state] ?? 0) + 1;
+  const counts = store.stateCounts(run.id);
   const end = run.status === "running" ? now.getTime() : Date.parse(run.updatedAt);
   return {
     id: run.id,
