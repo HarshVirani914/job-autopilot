@@ -15,6 +15,7 @@ import { parseArgs } from "node:util";
 
 import { keysOf, readPipeline, type PipelineRecord } from "./check.ts";
 import { MORNING_POSTINGS, type ScenarioPosting } from "./scenario.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface MorningStep {
   step: string;
@@ -64,7 +65,7 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
     await call(review, "GET", "/api/history");
     did("read the morning review", summary.summary !== null, `${summary.summary?.submitted.length ?? 0} submitted, ${summary.summary?.flagged.length ?? 0} flagged, ${queue.items.length} waiting for the user`);
   } catch (error) {
-    did("read the morning review", false, error instanceof Error ? error.message : String(error));
+    did("read the morning review", false, errorMessage(error));
     return steps;
   }
 
@@ -86,7 +87,7 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
         await call(review, "POST", `/api/queued/${encodeURIComponent(held.jobId)}/approve`);
         did(step, true, "approved (applied to in the next run)");
       } catch (error) {
-        did(step, false, error instanceof Error ? error.message : String(error));
+        did(step, false, errorMessage(error));
       }
       return;
     }
@@ -113,7 +114,7 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
       const handed = await call<{ state: string; next: string }>(review, "POST", `/api/jobs/${encodeURIComponent(job.jobId)}/done`, { note: NOTES[morning.act] });
       did(step, handed.state === "released", `handed back (${handed.next})`);
     } catch (error) {
-      did(step, false, error instanceof Error ? error.message : String(error));
+      did(step, false, errorMessage(error));
     }
   }
 }

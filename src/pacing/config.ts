@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { parse } from "yaml";
 import { z } from "zod";
+import { errorMessage } from "../util/error.ts";
 
 /** The job boards the logged-in browser works on, each under its own daily caps. */
 export const SITES = ["linkedin", "xing", "stepstone", "indeed"] as const;
@@ -112,7 +113,7 @@ export function loadPipelineConfig(path: string): PipelineConfig {
     doc = parse(readFileSync(path, "utf8")) ?? {};
   } catch (error) {
     throw new PipelineConfigError(
-      `Cannot read the pipeline config ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      `Cannot read the pipeline config ${path}: ${errorMessage(error)}`,
     );
   }
   const parsed = schema.safeParse(doc);

@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 
 import { parse } from "yaml";
+import { errorMessage } from "../util/error.ts";
 
 export const REMOTE_PREFERENCES = ["any", "remote", "hybrid", "onsite"] as const;
 export type RemotePreference = (typeof REMOTE_PREFERENCES)[number];
@@ -32,7 +33,7 @@ export function loadLogistics(profilePath: string): Logistics {
     doc = parse(readFileSync(profilePath, "utf8"));
   } catch (error) {
     throw new LogisticsError(
-      `Cannot read profile logistics from ${profilePath}: ${error instanceof Error ? error.message : String(error)}`,
+      `Cannot read profile logistics from ${profilePath}: ${errorMessage(error)}`,
     );
   }
   const l = field(doc, "logistics");

@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parse } from "yaml";
+import { errorMessage } from "../util/error.ts";
 
 /** A request the applying tools refuse; reported to the agent as a tool error. */
 export class ApplyingError extends Error {}
@@ -55,7 +56,7 @@ export function loadRunbook(dir: string, system: string): Runbook | undefined {
   try {
     doc = parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new ApplyingError(`Cannot read the runbook ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new ApplyingError(`Cannot read the runbook ${path}: ${errorMessage(error)}`);
   }
   const bad = (what: string): never => {
     throw new ApplyingError(`The runbook ${path} is invalid: ${what}.`);

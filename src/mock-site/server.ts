@@ -15,6 +15,7 @@ import { Mailbox, type MailQuery } from "./mailbox.ts";
 import { personio, PERSONIO_ACCOUNT, PERSONIO_JOBS } from "./personio.ts";
 import { Recorder, type Flow } from "./recorder.ts";
 import { accountViews, workday, WORKDAY_JOBS, WORKDAY_SITE, WORKDAY_TENANT, WorkdayState } from "./workday.ts";
+import { errorMessage } from "../util/error.ts";
 
 const MAX_BODY = 25 * 1024 * 1024;
 
@@ -132,7 +133,7 @@ export async function startMockSite(options: MockSiteOptions = {}): Promise<Mock
     handle(req, site, workdayState, linkedinState)
       .catch((error: unknown) => {
         if (error instanceof HttpError) return json({ error: error.message }, error.status);
-        return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+        return json({ error: errorMessage(error) }, 500);
       })
       .then((reply) => send(res, reply), () => res.destroy());
   });
@@ -319,7 +320,7 @@ async function inspect(
         });
         return json(message, 201);
       } catch (error) {
-        return json({ error: error instanceof Error ? error.message : String(error) }, 400);
+        return json({ error: errorMessage(error) }, 400);
       }
     }
     if (req.method === "DELETE" && id === undefined) {

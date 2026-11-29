@@ -3,6 +3,7 @@
 // Cancelled, so the wizard stops where it is; every step already finished is saved.
 
 import * as clack from "@clack/prompts";
+import { errorMessage } from "../util/error.ts";
 
 export class Cancelled extends Error {
   constructor() {
@@ -90,7 +91,7 @@ export function clackPrompter(): Prompter {
         s.stop(done(r));
         return r;
       } catch (error) {
-        s.error(error instanceof Error ? error.message : String(error));
+        s.error(errorMessage(error));
         throw error;
       }
     },

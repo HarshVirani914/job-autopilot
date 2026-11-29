@@ -18,14 +18,16 @@
 // Stopping the run from the dashboard (or `autopilot stop`) turns the loop off. State is in
 // {servicesDir}/loop.json, so a restart of the review UI keeps it.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
+import { writeJsonAtomic } from "../files/atomic.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { windowAt } from "../pacing/window.ts";
 import type { RunStore } from "../pipeline/store.ts";
 import { applyNowState, RESUME_MESSAGE, startHermes, type ApplyNowConfig } from "./apply-now.ts";
 import { ReviewError } from "./morning.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface LoopState {
   enabled: boolean;
@@ -82,10 +84,7 @@ export function readLoop(dir: string): LoopState {
 }
 
 function writeLoop(dir: string, state: LoopState): LoopState {
-  mkdirSync(dirname(file(dir)), { recursive: true });
-  const tmp = `${file(dir)}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`);
-  renameSync(tmp, file(dir));
+  writeJsonAtomic(file(dir), state);
   return state;
 }
 
@@ -179,7 +178,7 @@ export function tickLoop(deps: LoopDeps): LoopState {
     return save({ watching: true, nextAt: null, runsStarted: state.runsStarted + 1, note: `Run started (process ${pid}).` });
   } catch (error) {
     // Could not start (the agent is not set up, say): try again later rather than every minute.
-    return save({ nextAt: new Date(now.getTime() + 10 * 60_000).toISOString(), note: `Could not start a run: ${error instanceof Error ? error.message : String(error)}` });
+    return save({ nextAt: new Date(now.getTime() + 10 * 60_000).toISOString(), note: `Could not start a run: ${errorMessage(error)}` });
   }
 }
 

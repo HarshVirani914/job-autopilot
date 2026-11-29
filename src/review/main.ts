@@ -14,8 +14,7 @@
 //   when it ends (a Stop here included; default runs/summaries). AUTOPILOT_DATA is the
 //   user data directory (src/config/data-dir.ts) whose cv/provisional.mjs approves and
 //   rejects provisional items (default user; AUTOPILOT_RESUMES overrides it);
-//   AUTOPILOT_TRACKER its tracker file, read for the history
-//   (default $AUTOPILOT_DATA/applications/tracker.yml); AUTOPILOT_ANSWERS the answers.yml that
+//   The tracker is otium.db in that directory (src/tracker/tracker.ts). AUTOPILOT_ANSWERS the answers.yml that
 //   answers to flagged questions are saved into (default $AUTOPILOT_DATA/answers.yml).
 // Apply now (#102): AUTOPILOT_HERMES_COMMAND (default hermes) is started detached with the
 //   Hermes profile AUTOPILOT_HERMES_PROFILE (default otium); its pid and log go to
@@ -57,6 +56,7 @@ import { tickLoop } from "./loop.ts";
 import { chosenAgent } from "./control.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
+import { errorMessage } from "../util/error.ts";
 
 const env = process.env;
 const now = clockFromEnv(env);
@@ -116,7 +116,7 @@ if (env["AUTOPILOT_LOOP"] !== "0") {
     try {
       tickLoop({ store, apply: applyNowConfig, dir: applyNowConfig.servicesDir, pipelinePath: data.pipelinePath, now });
     } catch (error) {
-      process.stderr.write(`keep going: ${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(`keep going: ${errorMessage(error)}\n`);
     }
   };
   setInterval(look, Number(env["AUTOPILOT_LOOP_MS"] ?? 60_000)).unref();
@@ -133,7 +133,6 @@ const server = createReviewServer({
   now,
   morning: {
     dataDir,
-    trackerPath: data.trackerPath,
     answersPath: data.answersPath,
   },
   control: {

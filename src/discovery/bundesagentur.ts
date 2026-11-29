@@ -20,7 +20,9 @@
 import { fetchDetails, reusableDetail } from "./details.ts";
 import type { HostLimiter } from "./limiter.ts";
 import { normalised, stableId, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { isoDate, isRecord, joined, preview, text, withWorkMode } from "./text.ts";
+import { isoDate, joined, preview, text, withWorkMode } from "./text.ts";
+import { errorMessage } from "../util/error.ts";
+import { isRecord } from "../util/record.ts";
 
 export const BUNDESAGENTUR_API = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service";
 const HEADERS = { "x-api-key": "jobboerse-jobsuche" };
@@ -64,7 +66,7 @@ export async function fetchBundesagenturSearch(board: string, ctx: AdapterContex
     return await readSearch(board, ctx);
   } catch (error) {
     // Unofficial API: an unexpected answer must not fail the run.
-    return { board, postings: [], rejected: [], error: `unexpected failure: ${error instanceof Error ? error.message : String(error)}` };
+    return { board, postings: [], rejected: [], error: `unexpected failure: ${errorMessage(error)}` };
   }
 }
 

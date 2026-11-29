@@ -32,15 +32,15 @@ import {
 } from "./registry.ts";
 import { loadSkills, scorePosting } from "./scoring.ts";
 import { loadSearch, type SearchConfig } from "./search.ts";
-import { loadTracker, trackedApplication, type TrackerRow } from "./tracker.ts";
+import { Tracker, type TrackerEntry } from "../tracker/tracker.ts";
 
 export interface DiscoveryConfig {
   /** the user's profile (profile/personal_profile.yml in the user data directory), read for its logistics and skills. */
   profilePath: string;
   /** search.yml: titles, locations, sources, weights and batch size. */
   searchPath: string;
-  /** the user's application tracker (applications/tracker.yml in the user data directory), read-only. */
-  trackerPath: string;
+  /** the user data directory, whose tracker (otium.db) is read to skip applications the user already has. */
+  dataDir: string;
   /** The vendored registry seed lists (registry/seeds). */
   seedsDir: string;
   /** companies.yml: the companies the user adds to the registry by hand. */
@@ -55,7 +55,7 @@ export interface DiscoveryConfig {
 export const defaultDiscoveryConfig: DiscoveryConfig = {
   profilePath: dataPaths({}).profilePath,
   searchPath: "search.yml",
-  trackerPath: dataPaths({}).trackerPath,
+  dataDir: dataPaths({}).dataDir,
   seedsDir: "registry/seeds",
   companiesPath: "companies.yml",
   collectedPath: "runs/collected/collected.json.gz",
@@ -102,18 +102,20 @@ export interface DiscoveryContext {
   logistics: Logistics;
   search: SearchConfig;
   skills: string[];
-  tracker: TrackerRow[];
+  /** The tracker row a posting repeats, if any. */
+  tracked: (posting: { company: string; title: string; applyUrl: string }) => TrackerEntry | undefined;
   now: Date;
 }
 
 type Context = DiscoveryContext;
 
 export function discoveryContext(config: DiscoveryConfig): DiscoveryContext {
+  const search = loadSearch(config.searchPath);
   return {
     logistics: loadLogistics(config.profilePath),
-    search: loadSearch(config.searchPath),
+    search,
     skills: loadSkills(config.profilePath),
-    tracker: loadTracker(config.trackerPath),
+    tracked: Tracker.use(config.dataDir, (tracker) => tracker.matcher(search.titleSimilarity)),
     now: config.now(),
   };
 }
@@ -561,7 +563,7 @@ const LATER_ROUND_REOPENABLE: ReadonlySet<JobState> = new Set(["discovered", "fi
  */
 function evaluate(store: RunStore, jobId: string, ctx: Context, report: BoardReport): void {
   const posting = store.posting(jobId) as Posting;
-  const tracked = trackedApplication(posting, ctx.tracker, ctx.search.titleSimilarity);
+  const tracked = ctx.tracked(posting);
   if (tracked) {
     store.moveJob(jobId, "skipped", `tracker: already applied as "${tracked.role}" at ${tracked.company} (${tracked.status || "no status"})`);
     report.tracked++;

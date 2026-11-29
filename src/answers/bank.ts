@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs";
 
 import { parse } from "yaml";
+import { errorMessage } from "../util/error.ts";
 
 export class AnswersError extends Error {}
 
@@ -44,7 +45,7 @@ export function loadAnswers(path: string): AnswerEntry[] {
   try {
     doc = parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new AnswersError(`Cannot read answers from ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new AnswersError(`Cannot read answers from ${path}: ${errorMessage(error)}`);
   }
   const list = typeof doc === "object" && doc !== null ? (doc as Record<string, unknown>)["answers"] : undefined;
   if (!Array.isArray(list)) throw new AnswersError(`${path} needs an answers list (answers: [] when empty).`);

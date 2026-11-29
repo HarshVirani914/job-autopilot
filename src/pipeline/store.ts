@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+
+import { errorMessage } from "../util/error.ts";
 import {
   JOB_TRANSITIONS,
   nextPhase,
@@ -1930,7 +1932,7 @@ export class RunStore {
         listener(run);
       } catch (error) {
         process.stderr.write(
-          `run end: ${error instanceof Error ? error.message : String(error)}\n`,
+          `run end: ${errorMessage(error)}\n`,
         );
       }
     }

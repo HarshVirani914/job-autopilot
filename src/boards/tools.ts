@@ -14,7 +14,7 @@ import { loadSearch, SearchConfigError } from "../discovery/search.ts";
 import { BOARD_SYSTEMS } from "../discovery/registry.ts";
 import { LogisticsError } from "../discovery/logistics.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
-import { TrackerError } from "../discovery/tracker.ts";
+import { TrackerError } from "../tracker/tracker.ts";
 import { JOB_STATES } from "../pipeline/states.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { loadPipelineConfig, PipelineConfigError, WARNING_KINDS } from "../pacing/config.ts";
