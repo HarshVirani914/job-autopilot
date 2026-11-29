@@ -55,7 +55,7 @@ export function queue(store: RunStore): Queue {
   // First, so a hold that lapsed is cleared before the items show it.
   const held = store.applications.heldTab()?.jobId ?? null;
   const items: QueueItem[] = [];
-  for (const job of store.jobs.jobs(run.id)) {
+  for (const job of store.jobs.inRun(run.id)) {
     const app = store.applications.application(job.id);
     const refilling = job.state === "released" && app?.handoff?.mode === "refill";
     if (job.state !== "needs-you" && !refilling) continue;
@@ -216,7 +216,7 @@ export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next
 function needsYou(store: RunStore, jobId: string): { run: Run; app: Application } {
   const run = store.latestRun();
   if (!run) throw new StateError("There is no run.");
-  const state = store.jobs.jobs(run.id).find((j) => j.id === jobId)?.state;
+  const state = store.jobs.inRun(run.id).find((j) => j.id === jobId)?.state;
   if (state !== "needs-you") throw new StateError(`Job ${jobId} is ${state ?? "not in this run"}, not waiting for you.`);
   const app = store.applications.application(jobId);
   if (!app) throw new StateError(`Job ${jobId} was never handed out for applying.`);

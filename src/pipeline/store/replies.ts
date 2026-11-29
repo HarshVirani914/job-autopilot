@@ -65,7 +65,7 @@ export class ReplyStore {
   }
 
   /** Every reply read so far, newest first. */
-  replies(): Reply[] {
+  all(): Reply[] {
     return (
       this.core.db
         .prepare("SELECT * FROM replies ORDER BY received_at DESC, id")

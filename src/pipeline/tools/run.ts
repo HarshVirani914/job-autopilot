@@ -221,7 +221,7 @@ const UNLISTED_STATES: readonly JobState[] = ["discovered", "filtered"];
  */
 function statusResult(store: RunStore, states?: readonly JobState[], detail = false): CallToolResult {
   const run = store.latestRun() ?? null;
-  const jobs = run ? store.jobs.jobs(run.id) : [];
+  const jobs = run ? store.jobs.inRun(run.id) : [];
   const jobCounts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
   for (const job of jobs) jobCounts[job.state] += 1;
   const listed = jobs.filter((j) => (states ? states.includes(j.state) : !UNLISTED_STATES.includes(j.state)));

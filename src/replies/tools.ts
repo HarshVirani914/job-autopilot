@@ -57,7 +57,7 @@ export function registerReplyTools(server: McpServer, store: RunStore, deps: Rep
     },
     ({ class: kind, job_id }) =>
       guarded(async () => {
-        const all = store.replies.replies();
+        const all = store.replies.all();
         const pick = (r: Reply): boolean => (!kind || r.class === kind) && (!job_id || r.jobId === job_id);
         return result({
           replies: all.filter(pick),

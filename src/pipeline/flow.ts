@@ -328,7 +328,7 @@ export interface RoundStart {
 export function startRound(store: RunStore, deps: { discovery: DiscoveryConfig; pacing: PacingOptions }): RoundStart {
   const run = store.lookup.runningIn("applying");
   if (run.phase !== "applying") throw new StateError(`Run ${run.id} is in phase ${run.phase}; start_round works in phase applying.`);
-  const inHand = store.jobs.jobs(run.id).filter((j) => IN_HAND.includes(j.state)).length;
+  const inHand = store.jobs.inRun(run.id).filter((j) => IN_HAND.includes(j.state)).length;
   if (inHand > 0) {
     throw new StateError(`${inHand} job(s) of this round are still selected, drafting, drafted, released or applying; finish them before the next round.`);
   }

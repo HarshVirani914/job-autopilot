@@ -30,7 +30,7 @@ export interface NextJobWait {
  */
 export function nextJobWait(store: RunStore, lisa: LisaController, agent: string): NextJobWait | null {
   const run = store.lookup.runningIn("tailoring");
-  const jobs = store.jobs.jobs(run.id);
+  const jobs = store.jobs.inRun(run.id);
   if (!jobs.some((j) => j.state === "selected")) return null;
   const drafting = jobs.filter((j) => j.state === "drafting");
   if (drafting.some((j) => store.drafts.draft(j.id)?.agent === agent)) return null;

@@ -613,7 +613,7 @@ export function rankJobs<J extends { score: number | null; postedAt: string | nu
 export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Job) => boolean): SelectionReport {
   const run = store.lookup.runningIn("selection");
   return store.transaction(() => {
-    const jobs = store.jobs.jobs(run.id);
+    const jobs = store.jobs.inRun(run.id);
     const already = store.jobs.selectedCount();
     const discovered = jobs.filter((j) => j.state === "discovered");
     const pending = needsRoute ? discovered.filter((j) => store.applications.route(j.id)?.status === "pending") : [];

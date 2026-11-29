@@ -207,8 +207,8 @@ export function answersView(store: RunStore, cfg: MorningConfig): AnswersView {
   }
   const pending = new Map<string, PendingQuestion>();
   for (const run of store.lifecycle.runs()) {
-    const jobs = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
-    for (const app of store.applications.applications(run.id)) {
+    const jobs = new Map(store.jobs.inRun(run.id).map((j) => [j.id, j]));
+    for (const app of store.applications.inRun(run.id)) {
       const questions = app.flag?.["questions"];
       if (!Array.isArray(questions)) continue;
       const job = jobs.get(app.jobId);
@@ -330,7 +330,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
     tracker,
     trackerError,
     statuses: cfg.dataDir ? [...TRACKER_STATUSES] : [],
-    replies: store.replies.replies().map((r) => ({
+    replies: store.replies.all().map((r) => ({
       id: r.id,
       receivedAt: r.receivedAt,
       from: r.from,

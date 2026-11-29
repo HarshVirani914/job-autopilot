@@ -22,8 +22,8 @@ export interface JobView {
 }
 
 export function jobViews(store: RunStore, runId: string): JobView[] {
-  const apps = new Map(store.applications.applications(runId).map((a) => [a.jobId, a]));
-  return store.jobs.jobs(runId).map((j) => {
+  const apps = new Map(store.applications.inRun(runId).map((a) => [a.jobId, a]));
+  return store.jobs.inRun(runId).map((j) => {
     const app = apps.get(j.id);
     return {
       id: j.id,

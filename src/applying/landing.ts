@@ -421,7 +421,7 @@ function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url
   const config = deps.applying;
   const origins = deps.sites?.origins ?? {};
   const run = store.lookup.runningIn("applying");
-  for (const job of store.jobs.jobs(run.id)) {
+  for (const job of store.jobs.inRun(run.id)) {
     if (job.id === jobId || !TAKEN.has(job.state)) continue;
     const other = store.applications.application(job.id);
     if (other && same(other.applyUrl)) return job;

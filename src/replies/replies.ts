@@ -86,7 +86,7 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   // A confirmation read earlier that matched no application then: its sender alone (the
   // company's tenant on the system, or a domain carrying its name) can tie it to exactly
   // one unproven application now. Its text is not kept, so nothing else is read.
-  for (const reply of store.replies.replies()) {
+  for (const reply of store.replies.all()) {
     if (reply.class !== "confirmation" || reply.jobId !== null) continue;
     const fits = unproven.filter(
       (a) => pending.has(key(a)) && a.submittedAt <= reply.receivedAt && (senderIsTenant(reply.from, a.applyUrl) || domainNamesCompany(reply.from, a.company)),
@@ -235,7 +235,7 @@ function record(
 function retryTrackerWrites(store: RunStore, deps: RepliesDeps): Reply[] {
   const retried: Reply[] = [];
   const sent = store.proof.sentApplications();
-  for (const reply of [...store.replies.replies()].reverse()) {
+  for (const reply of [...store.replies.all()].reverse()) {
     if (reply.tracker.status !== "failed" || !reply.tracker.to) continue;
     const app = sent.find((a) => a.runId === reply.runId && a.jobId === reply.jobId);
     if (!app || !isLatestStatusReply(store, app, reply.receivedAt)) continue;
@@ -252,7 +252,7 @@ function writeStatus(deps: RepliesDeps, app: SentApplication, to: ReplyStatus): 
 /** An older mail that arrives late must not undo what a newer rejection or invite set. */
 function isLatestStatusReply(store: RunStore, app: SentApplication, receivedAt: string): boolean {
   return !store
-    .replies.replies()
+    .replies.all()
     .some(
       (r) =>
         r.jobId === app.jobId && r.runId === app.runId && (r.class === "rejection" || r.class === "interview-invite") && r.receivedAt > receivedAt,

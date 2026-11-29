@@ -61,7 +61,7 @@ export function gateReasons(draft: Draft): string[] {
  */
 export function gateJobs(store: RunStore, dataDir: string): GateOutcome[] {
   const run = store.lookup.runningIn("tailoring", "applying");
-  const drafted = store.jobs.jobs(run.id).filter((j) => j.state === "drafted");
+  const drafted = store.jobs.inRun(run.id).filter((j) => j.state === "drafted");
   const outcomes: GateOutcome[] = [];
   for (const job of drafted) {
     const { id } = job;

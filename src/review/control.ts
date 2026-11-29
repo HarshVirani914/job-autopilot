@@ -167,7 +167,7 @@ function runLine(store: RunStore, run: Run, number: number, now: Date): RunLine 
     minutes: Math.max(0, Math.round((end - Date.parse(run.startedAt)) / 60_000)),
     counts,
     stages: stages(store, run, now),
-    usage: store.usage.usage(run.id),
+    usage: store.usage.ofRun(run.id),
     agents: agentsSeen(store, run.id),
   };
 }
@@ -190,7 +190,7 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
   }
   const slots = latest
     ? store
-        .jobs.jobs(latest.id)
+        .jobs.inRun(latest.id)
         .filter((j) => SELECTED.has(j.state))
         .map((j) => ({ id: j.id, company: j.company, title: j.title, state: j.state, updatedAt: j.updatedAt }))
     : [];

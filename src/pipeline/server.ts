@@ -104,7 +104,7 @@ export function createPipelineServer(
     // confirmation mail is the proof (accountsDeps is set below, before any call).
     confirmationMail: async (jobId: string, since: Date) => {
       const run = store.latestRun();
-      const job = run ? store.jobs.jobs(run.id).find((j) => j.id === jobId) : undefined;
+      const job = run ? store.jobs.inRun(run.id).find((j) => j.id === jobId) : undefined;
       const app = store.applications.application(jobId);
       if (!run || !job || !app) return null;
       const mail = await findConfirmation(

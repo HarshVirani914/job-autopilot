@@ -42,7 +42,7 @@ export function routeNeeded(deps: ApplyingDeps): (job: Job) => boolean {
 /** The jobs of the open run whose route is pending, best first. */
 function pendingJobs(store: RunStore): Job[] {
   const run = store.lookup.runningIn("selection");
-  return rankJobs(store.jobs.jobs(run.id).filter((j) => j.state === "discovered" && store.applications.route(j.id)?.status === "pending"));
+  return rankJobs(store.jobs.inRun(run.id).filter((j) => j.state === "discovered" && store.applications.route(j.id)?.status === "pending"));
 }
 
 /** How many routes of the open run are still pending. */

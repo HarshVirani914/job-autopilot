@@ -34,7 +34,7 @@ export function tailoringUpstreamWait(store: RunStore): UpstreamWait | null {
 export function applyingUpstreamWait(store: RunStore): UpstreamWait | null {
   const run = store.latestRun();
   if (!run || run.phase === "applying") return null;
-  const jobs = store.jobs.jobs(run.id);
+  const jobs = store.jobs.inRun(run.id);
   const count = (state: string): number => jobs.filter((j) => j.state === state).length;
   const drafted = count("drafted");
   const pending = count("selected") + count("drafting");

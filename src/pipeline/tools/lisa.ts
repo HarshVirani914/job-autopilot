@@ -52,7 +52,7 @@ export function registerLisaTools(server: McpServer, deps: ToolDeps): void {
     () =>
       guarded(() => {
         const run = store.latestRun();
-        const drafting = run ? store.jobs.jobs(run.id).filter((j) => j.state === "drafting").length : 0;
+        const drafting = run ? store.jobs.inRun(run.id).filter((j) => j.state === "drafting").length : 0;
         if (!lisa) {
           return result({
             configured: false,

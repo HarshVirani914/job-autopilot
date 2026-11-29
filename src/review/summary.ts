@@ -66,7 +66,7 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
     flagged: [],
     errors: [],
     mismatches: [],
-    usage: store.usage.usage(run.id),
+    usage: store.usage.ofRun(run.id),
     lisa: lisa
       ? { outageSeconds: lisa.outage?.forSeconds ?? null, lastError: lisa.outage?.lastError ?? null, calls: lisa.calls, models: lisa.models }
       : null,

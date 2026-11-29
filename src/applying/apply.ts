@@ -168,7 +168,7 @@ export interface NextApplication {
 export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { applying: string[]; released: string[] } {
   const run = store.latestRun();
   if (!run) return { applying: [], released: [] };
-  const jobs = store.jobs.jobs(run.id);
+  const jobs = store.jobs.inRun(run.id);
   const released = jobs
     .filter((job) => job.state === "released")
     .filter((job) => deferral(deps, job, store.applications.route(job.id), store.applications.application(job.id)?.landing ?? null).reason === null)
@@ -753,7 +753,7 @@ export function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, 
     at: deps.now().toISOString(),
   });
   trackerWrite(store, deps, jobId, "NeedsYou", `Needs the user (autopilot): ${reason}`);
-  const job = store.jobs.jobs(run.id).find((j) => j.id === jobId);
+  const job = store.jobs.inRun(run.id).find((j) => j.id === jobId);
   deps.needsYou?.({ jobId, title: job?.title ?? null, company: job?.company ?? null, reason, url: flag.url, kind: "flagged" });
   return store.applications.application(jobId) as Application;
 }
@@ -797,7 +797,7 @@ export async function handOver(store: RunStore, deps: ApplyingDeps, agent: strin
     return left;
   });
   const run = store.lookup.runningIn("applying");
-  const job = store.jobs.jobs(run.id).find((j) => j.id === jobId);
+  const job = store.jobs.inRun(run.id).find((j) => j.id === jobId);
   deps.needsYou?.({ jobId, title: job?.title ?? null, company: job?.company ?? null, reason, url, kind: "your-turn" });
   return done;
 }
@@ -856,7 +856,7 @@ export function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
 
 function jobOf(store: RunStore, jobId: string): Job {
   const run = store.lookup.runningIn("applying");
-  const job = store.jobs.jobs(run.id).find((j) => j.id === jobId);
+  const job = store.jobs.inRun(run.id).find((j) => j.id === jobId);
   if (!job) throw new StateError(`Job ${jobId} is not in run ${run.id}.`);
   return job;
 }

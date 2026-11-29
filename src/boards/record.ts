@@ -102,7 +102,7 @@ export function recordBoardPostings(
   const report = storeBoard(store, { system: site, board: site }, read, ctx, null, false);
   const discovered = noteInRegistry(store, { system: site, board: site }, read, ctx.search.pruneAfter);
 
-  const jobs = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
+  const jobs = new Map(store.jobs.inRun(run.id).map((j) => [j.id, j]));
   return {
     site,
     found: report.found,

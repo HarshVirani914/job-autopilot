@@ -342,7 +342,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
         // A live run's queued jobs wait for the user's approval: tell them now (#102), not only in the morning.
         const run = store.latestRun();
         if (run && !run.dryRun) {
-          const byId = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
+          const byId = new Map(store.jobs.inRun(run.id).map((j) => [j.id, j]));
           const queued = jobs
             .filter((o) => o.state === "queued")
             .map((o) => ({ jobId: o.id, company: byId.get(o.id)?.company ?? null, title: byId.get(o.id)?.title ?? null, reason: o.reasons.join("; ") }));

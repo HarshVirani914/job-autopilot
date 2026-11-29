@@ -139,7 +139,7 @@ export class DraftStore {
   }
 
   /** The drafts of one run, in the order they were handed out for tailoring. */
-  drafts(runId: string): Draft[] {
+  inRun(runId: string): Draft[] {
     const rows = this.core.db
       .prepare(
         "SELECT job_id FROM drafts WHERE run_id = ? ORDER BY claimed_at, job_id",

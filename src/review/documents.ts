@@ -47,8 +47,8 @@ export function documentsView(store: RunStore, dataDir: string | null, wanted: s
   if (wanted && !run) throw new ReviewError(404, `No run ${wanted}.`);
   const items: DocumentItem[] = [];
   if (run) {
-    const jobs = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
-    for (const draft of store.drafts.drafts(run.id)) {
+    const jobs = new Map(store.jobs.inRun(run.id).map((j) => [j.id, j]));
+    for (const draft of store.drafts.inRun(run.id)) {
       const job = jobs.get(draft.jobId);
       if (!job) continue;
       const dir = applicationDir(dataDir, draft.app);
@@ -74,7 +74,7 @@ export function documentsView(store: RunStore, dataDir: string | null, wanted: s
 /** The bytes of one PDF of a job's application folder in a run; 404 for anything else. */
 export function documentFile(store: RunStore, dataDir: string | null, runId: string | null, jobId: string, name: string): Buffer {
   const run = runId ? store.lifecycle.run(runId) : store.lifecycle.runs()[0];
-  const draft = run ? store.drafts.drafts(run.id).find((d) => d.jobId === jobId) : undefined;
+  const draft = run ? store.drafts.inRun(run.id).find((d) => d.jobId === jobId) : undefined;
   const dir = draft ? applicationDir(dataDir, draft.app) : null;
   if (!dir || !PDF.test(name)) throw new ReviewError(404, "No such document.");
   const file = join(dir, name);

@@ -174,7 +174,7 @@ function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): num
   let latest = Date.parse(runUpdatedAt);
   // Any agent's tool call counts: a night driven by Claude Code or Antigravity from its own app is at work too.
   for (const agent of store.usage.agents(runId)) latest = Math.max(latest, Date.parse(agent.lastSeen));
-  for (const job of store.jobs.jobs(runId)) {
+  for (const job of store.jobs.inRun(runId)) {
     latest = Math.max(latest, Date.parse(job.updatedAt));
     if (job.state !== "applying") continue;
     const app = store.applications.application(job.id);
@@ -193,7 +193,7 @@ export function waitingHandbacks(store: RunStore): string[] {
   const keys = store.applications.pendingHandbacks().map((h) => `${h.jobId}@${h.at}`);
   const run = store.latestRun();
   if (run && run.status !== "finished") {
-    for (const job of store.jobs.jobs(run.id)) {
+    for (const job of store.jobs.inRun(run.id)) {
       if (job.state !== "released") continue;
       const at = store.applications.application(job.id)?.handoff?.at;
       if (at) keys.push(`${job.id}@${at}`);
