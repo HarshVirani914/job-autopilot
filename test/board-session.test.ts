@@ -17,17 +17,23 @@ describe("classifySession", () => {
     for (const site of SITES) assert.equal(classifySession(site, page(ACCOUNT_URL[site], "Your account")), "logged-in", site);
   });
 
+  test("a signed-in Indeed is sent from the account page to its settings pages and is still signed in", () => {
+    assert.equal(classifySession("indeed", page("https://secure.indeed.com/settings/account?hl=de_DE&service=my", "Kontoeinstellungen")), "logged-in");
+  });
+
   test("a login or authwall page, or a password field, is signed out", () => {
     assert.equal(classifySession("linkedin", page("https://www.linkedin.com/authwall?trk=x")), "logged-out");
     assert.equal(classifySession("linkedin", page("https://www.linkedin.com/uas/login?session_redirect=feed")), "logged-out");
     assert.equal(classifySession("xing", page("https://login.xing.com/?dest_url=settings")), "logged-out");
     assert.equal(classifySession("indeed", page("https://secure.indeed.com/auth?continue=account")), "logged-out");
+    assert.equal(classifySession("indeed", page("https://secure.indeed.com/settings/account", "Login", true)), "logged-out");
     assert.equal(classifySession("stepstone", page("https://www.stepstone.de/candidate/home", "Anmelden", true)), "logged-out");
   });
 
   test("a security check is a checkpoint, never read as signed in or out", () => {
     assert.equal(classifySession("linkedin", page("https://www.linkedin.com/checkpoint/challenge", "Let's do a quick security check")), "checkpoint");
     assert.equal(classifySession("indeed", page("https://de.indeed.com/account/view", "Verify you are human")), "checkpoint");
+    assert.equal(classifySession("indeed", page("https://de.indeed.com/", "Additional Verification Required Ray ID")), "checkpoint");
   });
 
   test("the board's landing page or another host is no proof of a session", () => {

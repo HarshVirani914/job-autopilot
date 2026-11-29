@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+### Fixed
+
+- **`otium login` read a signed-in Indeed as signed out.** Indeed sends a signed-in browser from its account page to `secure.indeed.com/settings`, which the check took for a login page. It now counts as signed in, and Cloudflare's "Additional Verification Required" page counts as a security check.
+
 ### Added
 
 - **`otium doctor` checks the `otium` command**. It warns when `otium` is not on the PATH and points to `./otium init finish`, which links it. `npm create otium` run again reopens the setup in the existing checkout instead of refusing (create-otium 0.1.2).
