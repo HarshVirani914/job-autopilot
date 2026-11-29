@@ -1,37 +1,35 @@
-// Library and answers: what the agent wrote or asked that waits for the user. Provisional text
-// to approve into the library, drafted jobs the overnight gate held, and questions to answer
-// once in answers.yml.
+// Your facts: what the agent wrote or asked that waits for the user. One screen each: jobs the
+// overnight gate held for approval, new library text to approve, and answers to give once.
 
 import { AnswersPage } from "@/morning/answers"
 import { ProvisionalPage } from "@/morning/provisional"
 import { QueuedPage } from "@/morning/queued"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PageHeader } from "@/components/frame"
+
+const PAGES: Record<string, { title: string; about: string; Body: () => React.JSX.Element }> = {
+  queued: {
+    title: "Held for approval",
+    about: "Jobs the agent drafted but held back until you say yes. Approve one and the next run applies to it.",
+    Body: QueuedPage,
+  },
+  provisional: {
+    title: "New library text",
+    about: "The agent only writes from facts you approved. Text it needed and did not have waits here until you approve it into your library.",
+    Body: ProvisionalPage,
+  },
+  answers: {
+    title: "Answers",
+    about: "Questions the application forms asked that your answers do not cover. Answer once and every later night uses it.",
+    Body: AnswersPage,
+  },
+}
 
 export function LibraryPage({ tab }: { tab?: string }) {
+  const page = PAGES[tab ?? "queued"] ?? PAGES["queued"]!
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Library and answers</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          The agent only writes from facts you approved. What it needed and did not have waits here: new text for your library, jobs held for your approval, and questions to answer once.
-        </p>
-      </header>
-      <Tabs defaultValue={tab && ["queued", "provisional", "answers"].includes(tab) ? tab : "queued"}>
-        <TabsList>
-          <TabsTrigger value="queued">Jobs to approve</TabsTrigger>
-          <TabsTrigger value="provisional">New library text</TabsTrigger>
-          <TabsTrigger value="answers">Answers</TabsTrigger>
-        </TabsList>
-        <TabsContent value="queued" className="mt-4 max-w-4xl">
-          <QueuedPage />
-        </TabsContent>
-        <TabsContent value="provisional" className="mt-4 max-w-4xl">
-          <ProvisionalPage />
-        </TabsContent>
-        <TabsContent value="answers" className="mt-4 max-w-4xl">
-          <AnswersPage />
-        </TabsContent>
-      </Tabs>
+    <div className="flex max-w-4xl flex-col gap-5">
+      <PageHeader title={page.title}>{page.about}</PageHeader>
+      <page.Body />
     </div>
   )
 }

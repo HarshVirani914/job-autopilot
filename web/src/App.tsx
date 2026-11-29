@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { BookOpenTextIcon, HistoryIcon, InboxIcon, KanbanSquareIcon, MoonStarIcon, SlidersHorizontalIcon, MonitorIcon, OctagonXIcon, type LucideIcon } from "lucide-react"
+import { InboxIcon, MonitorIcon, OctagonXIcon } from "lucide-react"
 import { api, type LiveStatus, type Queue, type QueueItem } from "@/api"
 import { HistoryNightsPage } from "@/pages/history"
 import { LibraryPage } from "@/pages/library"
@@ -9,9 +9,12 @@ import { PipelinePage } from "@/pages/pipeline"
 import { SettingsPage } from "@/pages/settings"
 import { PHASE_WORDS, StopNight, TonightPage } from "@/pages/tonight"
 import { NoticeAlert } from "@/components/frame"
-import { cn } from "@/lib/utils"
+import { AppSidebar } from "@/components/app-sidebar"
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { routeFromHash } from "@/routes"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { JobCard, LoadingList, jobName } from "@/needs-you/job-card"
@@ -19,36 +22,6 @@ import { ApplyNowButton, LiveLine } from "@/needs-you/live"
 
 
 const POLL_MS = 5000
-
-// The dashboard's pages. The address's hash names the page, so a link or reload keeps it;
-// the review UI's older page names still lead to the page that now holds them.
-const VIEWS: { id: string; label: string; icon: LucideIcon }[] = [
-  { id: "tonight", label: "Tonight", icon: MoonStarIcon },
-  { id: "needs-you", label: "Needs you", icon: InboxIcon },
-  { id: "pipeline", label: "Pipeline", icon: KanbanSquareIcon },
-  { id: "library", label: "Library and answers", icon: BookOpenTextIcon },
-  { id: "history", label: "History", icon: HistoryIcon },
-  { id: "settings", label: "Settings", icon: SlidersHorizontalIcon },
-]
-const OLD_VIEWS: Record<string, string> = {
-  summary: "history",
-  documents: "history",
-  provisional: "library",
-  queued: "library",
-  answers: "library",
-  vault: "settings",
-  replies: "history",
-  connections: "settings",
-}
-
-const viewFromHash = (): string => {
-  const id = window.location.hash.replace(/^#\/?/, "")
-  if (id.startsWith("job=")) return "needs-you"
-  if (OLD_VIEWS[id]) return OLD_VIEWS[id]
-  return VIEWS.some((v) => v.id === id) ? id : "tonight"
-}
-
-const tabFromHash = (): string => window.location.hash.replace(/^#\/?/, "")
 
 /** Changes the page with a cross-fade where the browser has View Transitions and motion is welcome. */
 function changePage(update: () => void) {
@@ -70,9 +43,7 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [view, setView] = useState(viewFromHash)
-  // An old link (#answers, #vault, #documents, ...) opens its page on that tab.
-  const [tab, setTab] = useState(tabFromHash)
+  const [route, setRoute] = useState(() => routeFromHash(window.location.hash))
   const [focus, setFocus] = useState(jobFromHash)
   const [status, setStatus] = useState<LiveStatus | null>(null)
   const applyingBefore = useRef<Set<string>>(new Set())
@@ -80,8 +51,7 @@ export function App() {
   useEffect(() => {
     const onHash = () =>
       changePage(() => {
-        setView(viewFromHash())
-        setTab(tabFromHash())
+        setRoute(routeFromHash(window.location.hash))
         setFocus(jobFromHash())
       })
     window.addEventListener("hashchange", onHash)
@@ -178,45 +148,30 @@ export function App() {
 
   const count = queue?.items.length ?? 0
 
-  // On a phone the nav is one scrolling row: keep the open page's tab in view.
-  const navRef = useRef<HTMLElement>(null)
-  useEffect(() => {
-    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [view])
-
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground md:flex-row">
-      <aside className="flex shrink-0 flex-col gap-4 border-b bg-sidebar p-3 md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0 md:p-4">
-        <a href="#tonight" className="flex items-center gap-2.5 px-2 py-1">
-          <svg aria-hidden viewBox="0 0 256 256" className="size-5">
-            <path fill="#ff4d1f" d="M12.02 145.77A116 116 0 1 1 243.98 145.77ZM12.54 159.15H243.46A116 116 0 0 1 236.83 188.15H19.17A116 116 0 0 1 12.54 159.15ZM25.09 201.54H230.91A116 116 0 0 1 215.77 223.85H40.23A116 116 0 0 1 25.09 201.54Z" />
-          </svg>
-          <span className="text-sm font-semibold">Otium</span>
-        </a>
-        <nav ref={navRef} aria-label="Dashboard" className="flex gap-1 overflow-x-auto md:flex-col">
-          {VIEWS.map((v) => (
-            <Button
-              key={v.id}
-              variant="ghost"
-              className={cn("shrink-0 justify-start text-muted-foreground", v.id === view && "bg-sidebar-accent text-foreground")}
-              aria-current={v.id === view ? "page" : undefined}
-              render={<a href={`#${v.id}`} />}
-            >
-              <v.icon data-icon="inline-start" />
-              {v.label}
-              {v.id === "needs-you" && count > 0 ? <Badge className="ml-auto bg-warning text-warning-foreground">{count}</Badge> : null}
-            </Button>
-          ))}
-        </nav>
-      </aside>
-
-      <main className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
-        {view === "tonight" ? <TonightPage /> : null}
-        {view === "pipeline" ? <PipelinePage /> : null}
-        {view === "library" ? <LibraryPage key={tab} tab={tab} /> : null}
-        {view === "history" ? <HistoryNightsPage key={tab} tab={tab} /> : null}
-        {view === "settings" ? <SettingsPage key={tab} tab={tab} /> : null}
-        {view === "needs-you" ? (
+    <SidebarProvider>
+      <AppSidebar route={route} needsYou={count} status={status} unreachable={loadError !== null} />
+      <SidebarInset className="min-w-0">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-1 data-vertical:h-4 data-vertical:self-center" />
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem className="hidden md:block">{route.group}</BreadcrumbItem>
+              <BreadcrumbSeparator className="hidden md:block" />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{route.label}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        </header>
+      <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
+        {route.view === "tonight" ? <TonightPage /> : null}
+        {route.view === "pipeline" ? <PipelinePage /> : null}
+        {route.view === "library" ? <LibraryPage tab={route.tab} /> : null}
+        {route.view === "history" ? <HistoryNightsPage tab={route.tab} /> : null}
+        {route.view === "settings" ? <SettingsPage tab={route.tab} /> : null}
+        {route.view === "needs-you" ? (
           <>
             <header className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-1">
@@ -278,8 +233,9 @@ export function App() {
             ) : null}
           </>
         ) : null}
-      </main>
-    </div>
+      </div>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }
 

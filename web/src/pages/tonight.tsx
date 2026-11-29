@@ -3,7 +3,7 @@
 // daily schedule, all without a terminal.
 
 import { useState } from "react"
-import { ArrowRightIcon, MoonStarIcon, PlayIcon, RotateCwIcon, SquareIcon } from "lucide-react"
+import { InboxIcon, MoonStarIcon, PlayIcon, RotateCwIcon, SquareIcon } from "lucide-react"
 
 import { api, control, type Queue, type RunMode, type TonightView } from "@/api"
 import { Frame, NoticeAlert, Well, clock, errorText, type Notice } from "@/components/frame"
@@ -19,7 +19,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { SetupChecklist } from "@/pages/setup"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -35,19 +37,6 @@ export const PHASE_WORDS: Record<string, string> = {
   tailoring: "Tailoring CVs and letters",
   applying: "Applying",
   reporting: "Writing the report",
-}
-
-/** The job boards whose session the login preflight did not find signed in: the night leaves them alone. */
-function BoardSessions({ boards }: { boards: TonightView["boards"] }) {
-  const due = boards.filter((b) => b.status !== "logged-in" || b.stale)
-  if (due.length === 0) return null
-  const words = (b: TonightView["boards"][number]) =>
-    b.status === null ? "not checked" : b.status === "logged-in" ? "checked long ago" : b.status === "checkpoint" ? "security check" : "signed out"
-  return (
-    <p className="text-sm text-muted-foreground" role="status">
-      Job boards to sign in to before tonight: {due.map((b) => `${b.site} (${words(b)})`).join(", ")}. Close the agent's Chrome (<span className="font-mono">otium stop</span>), then run <span className="font-mono">otium login</span>.
-    </p>
-  )
 }
 
 export function TonightPage() {
@@ -135,8 +124,19 @@ export function TonightPage() {
 
       <NoticeAlert notice={notice} />
       {t.preparing ? <p className="text-sm text-muted-foreground">Fetching the newest postings before the run starts. This can take up to half an hour; the run begins when it is done.</p> : null}
-      <BoardSessions boards={t.boards} />
-      {t.canStart.ok || running || run?.status === "stopped" ? <KeepGoing busy={busy !== null} onChange={() => void Promise.all([tonight.refresh(), queue.refresh()])} /> : null}
+      <SetupChecklist boards={t.boards} />
+      {queue.data?.items.length ? (
+        <Alert className="border-warning/50">
+          <InboxIcon />
+          <AlertTitle>{queue.data.items.length === 1 ? "1 job needs you" : `${queue.data.items.length} jobs need you`}</AlertTitle>
+          <AlertDescription>
+            The agent stopped on a page it could not finish.{" "}
+            <a href="#needs-you" className="underline hover:text-foreground">
+              Open Needs you
+            </a>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {!t.canStart.ok && !running && run?.status !== "stopped" && t.canStart.reason ? <p className="text-sm text-muted-foreground">{t.canStart.reason}</p> : null}
 
       <Frame title="Tonight's line" aside={run ? <span className="font-mono text-xs">{run.minutes} min · {t.slots.length} of {t.capacity} jobs</span> : null}>
@@ -153,7 +153,7 @@ export function TonightPage() {
         </Well>
       </Frame>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-5 lg:grid-cols-2">
         <Frame title="Submitted" aside={n("failed") ? <span className="font-mono text-xs text-destructive">{n("failed")} failed</span> : <span className="font-mono text-xs">with proof</span>}>
           <Well className="flex flex-col gap-3">
             <p className="font-mono text-4xl font-medium tracking-tight">{n("submitted")}</p>
@@ -193,27 +193,9 @@ export function TonightPage() {
           </Well>
         </Frame>
 
-        <Frame title="Needs you" aside={queue.data?.items.length ? <Badge className="bg-warning text-warning-foreground">{queue.data.items.length}</Badge> : null}>
-          <Well className="flex flex-col gap-2">
-            {queue.data?.items.length ? (
-              queue.data.items.slice(0, 3).map((item) => (
-                <a key={item.id} href={`#job=${encodeURIComponent(item.id)}`} className="group flex items-center gap-3 rounded-md p-2 -m-2 hover:bg-accent">
-                  <OutcomeMark outcome={OUTCOME["needs-you"]!} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{[item.company, item.title].filter(Boolean).join(" · ") || item.id}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{item.flag?.detail ?? item.reason ?? "Stopped on a page it could not finish."}</span>
-                  </span>
-                  <ArrowRightIcon className="text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                </a>
-              ))
-            ) : (
-              <p className="text-sm text-muted-foreground">Nothing. When a job needs you (a CAPTCHA, a login, a question the answers do not cover), it shows here and on your Mac as a notification.</p>
-            )}
-          </Well>
-        </Frame>
-
         <NextNight t={t} onSaved={(text) => setNotice({ tone: "info", title: "Schedule saved", text })} onError={(text) => setNotice({ tone: "error", title: "The schedule did not change", text })} refresh={tonight.refresh} />
       </div>
+      {t.canStart.ok || running || run?.status === "stopped" ? <KeepGoing busy={busy !== null} onChange={() => void Promise.all([tonight.refresh(), queue.refresh()])} /> : null}
     </div>
   )
 }

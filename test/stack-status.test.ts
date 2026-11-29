@@ -62,15 +62,16 @@ test("the menu bar plugin shows a grey dot when stopped and an orange one with t
   assert.ok(statSync(a.file).mode & 0o100, "the plugin is executable");
   const off = execFileSync("bash", [a.file], { encoding: "utf8", env: { ...process.env, AUTOPILOT_SERVICES_DIR: stopped.services } });
   assert.match(off, /^○ Otium/);
-  assert.match(off, /param1=start/);
+  assert.match(off, /param3=start terminal=false/);
+  assert.match(off, /param1=PATH=\S+ param2=/, "the action's PATH holds no space");
 
   const up = scratch({ pipeline: process.pid, review: process.pid });
   const b = await install(up.root);
   const on = execFileSync("bash", [b.file], { encoding: "utf8", env: { ...process.env, AUTOPILOT_SERVICES_DIR: up.services } });
   assert.match(on, /^● Otium/);
   assert.match(on, /Running: pipeline review/);
-  assert.match(on, /param1=run param2=stop/);
-  assert.match(on, /param1=stop terminal=false/);
+  assert.match(on, /param3=run param4=stop/);
+  assert.match(on, /param3=stop terminal=false/);
   assert.ok(readFileSync(b.file, "utf8").includes(`ROOT="${up.root}"`), "the checkout path is filled in");
 });
 
