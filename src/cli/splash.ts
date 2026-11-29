@@ -37,6 +37,8 @@ const START: [command: string, what: string][] = [
 
 export interface SplashOptions {
   version: string;
+  /** The services now running, shown as one status line; omitted when unknown. */
+  stack?: { running: string[]; awake: boolean };
   /** Terminal width; unknown (not a terminal) draws no mark. */
   columns: number | undefined;
   color: boolean;
@@ -45,6 +47,13 @@ export interface SplashOptions {
 /** The mark is drawn only when it fits beside the text. */
 const MARK_WIDTH = 40;
 const MIN_COLUMNS = MARK_WIDTH + 2 + 52;
+
+/** One line: whether the services run, and the command that fits that state. */
+function stackLine(stack: NonNullable<SplashOptions["stack"]>, paint: (s: string, ...codes: string[]) => string): string {
+  if (stack.running.length === 0) return `${paint("○", DIM)} stopped       ${paint("otium start", ORANGE)}`;
+  const awake = stack.awake ? ", Mac kept awake" : "";
+  return `${paint("●", ORANGE)} running: ${stack.running.join(", ")}${awake}   ${paint("otium stop", ORANGE)}`;
+}
 
 /** The splash screen text, ending in a newline. */
 export function splash(o: SplashOptions): string {
@@ -57,6 +66,7 @@ export function splash(o: SplashOptions): string {
     paint(`v${o.version}`, DIM),
     paint(rule, DIM),
     "",
+    ...(o.stack ? [stackLine(o.stack, paint), ""] : []),
     "Get started",
     "",
     ...START.map(([cmd, what], i) => `${i === 0 ? paint(">", ORANGE) : " "} ${paint(cmd.padEnd(16), ORANGE)}${paint(what, DIM)}`),

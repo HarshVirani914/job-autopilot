@@ -13,6 +13,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **Status you can see**. Bare `otium` shows whether the services run (`● running: ...` or `○ stopped`) with the command that fits. `otium menubar install` adds a SwiftBar plugin that shows a grey or orange dot in the macOS menu bar and a menu with Open the dashboard, Stop the run and Stop everything.
 - **`otium doctor` checks the `otium` command**. It warns when `otium` is not on the PATH and points to `./otium init finish`, which links it. `npm create otium` run again reopens the setup in the existing checkout instead of refusing (create-otium 0.1.2).
 - **A splash screen for `otium`**. Run with no command it prints the Otium mark in text next to the name, version and the first commands (`init`, `login`, `run dry`, `open`, `help`). It drops the mark when the output is piped or narrow and follows `NO_COLOR`; `otium help` still lists every command.
 

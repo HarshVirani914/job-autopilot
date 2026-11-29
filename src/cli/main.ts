@@ -18,7 +18,9 @@ import { openBoardBrowser, profileInUse } from "./login-browser.ts";
 import { runInit, stepId, STEPS } from "./init.ts";
 import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
+import { runMenubar } from "./menubar.ts";
 import { splash } from "./splash.ts";
+import { stackState } from "./stack.ts";
 import { runUpdate } from "./update.ts";
 import { errorMessage } from "../util/error.ts";
 
@@ -44,6 +46,8 @@ Every day
   schedule HH:MM dry|live | off
                        start a night by itself every day (launchd)
   status               which services run
+  menubar install|uninstall|status
+                       a menu bar dot (SwiftBar) that shows whether the services run
   open                 open the dashboard
   stop                 stop every service; state is kept
 
@@ -151,7 +155,7 @@ async function main(argv: string[]): Promise<number> {
   const ctx = () => loadContext(ROOT, system, process.env);
   switch (command) {
     case undefined:
-      process.stdout.write(splash({ version, columns: process.stdout.columns, color: process.stdout.isTTY === true && !process.env["NO_COLOR"] }));
+      process.stdout.write(splash({ version, stack: stackState(ctx()), columns: process.stdout.columns, color: process.stdout.isTTY === true && !process.env["NO_COLOR"] }));
       return 0;
     case "help":
     case "--help":
@@ -181,6 +185,8 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(`${formatChecks(checks, Boolean(process.stdout.isTTY))}\n`);
       return checks.some((c) => c.status === "fail") ? 1 : 0;
     }
+    case "menubar":
+      return runMenubar(ctx(), rest[0], (line) => process.stdout.write(`${line}\n`));
     case "update":
       return runUpdate(ctx(), (line) => process.stdout.write(`${line}\n`));
     case "login":
