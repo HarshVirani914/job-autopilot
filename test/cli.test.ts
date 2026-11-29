@@ -239,7 +239,7 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   assert.ok(search.rate_limit, "the rest of search.yml is kept");
 
   assert.equal(mac.keychain.get("otium.imap"), "app-password");
-  assert.equal(mac.keychain.get("otium.lisa"), "model-key");
+  assert.equal(mac.keychain.get("otium.model"), "model-key");
   assert.equal(mac.keychain.get("otium.vault"), "AGE-SECRET-KEY-1FAKE");
   assert.deepEqual(mac.signIns.slice(0, 1), ["mira.b@gmail.com@imap.gmail.com for mira.b+jobs@gmail.com"]);
   assert.deepEqual(mac.ran.filter((c) => !c.startsWith("terminal-notifier")), [
@@ -356,7 +356,7 @@ test("no mailbox: the account address is cleared and doctor warns that no portal
 
 test("doctor on a fresh clone lists what is missing, each with its fix, and never a secret", async () => {
   const { root, home } = scratchRepo();
-  const mac = fakeMac(home, { missing: ["hermes", "pdftotext", "terminal-notifier"], keychain: { "otium.lisa": "model-key" } });
+  const mac = fakeMac(home, { missing: ["hermes", "pdftotext", "terminal-notifier"], keychain: { "otium.model": "model-key" } });
   writeFileSync(join(root, "autopilot.env"), "AUTOPILOT_LISA_API=https://llm.example.com/v1\nAUTOPILOT_LISA_MODELS=big,gone\n");
   const checks = await runChecks(loadContext(root, mac.system, {}), { online: true });
   const by = (label: string) => checks.find((c) => c.label === label);

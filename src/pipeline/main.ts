@@ -44,14 +44,14 @@
 //   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
 // AUTOPILOT_MODEL_API sets the OpenAI-compatible base URL of the model endpoint (for example
 //   https://openrouter.ai/api/v1; no default) and turns on the controller and proxy;
-//   AUTOPILOT_LISA_KEY is the key the proxy adds to every call. AUTOPILOT_MODEL_PROXY sets
+//   AUTOPILOT_MODEL_KEY is the key the proxy adds to every call. AUTOPILOT_MODEL_PROXY sets
 //   where the proxy listens, host:port (default 127.0.0.1:4100); the agent harness uses it
 //   as its model provider. AUTOPILOT_MODEL_MODELS and AUTOPILOT_MODEL_VISION_MODELS name the
 //   model chains, comma lists (no default; or the single AUTOPILOT_MODEL_MODEL and
-//   AUTOPILOT_MODEL_VISION_MODEL); see src/lisa/models.ts. Each setting also reads its older
+//   AUTOPILOT_MODEL_VISION_MODEL); see src/model-proxy/models.ts. Each setting also reads its older
 //   AUTOPILOT_LISA_ name. AUTOPILOT_SUMMARY_DIR sets where every run
 //   writes its summary when it finishes or stops, {run id}.md and .json (default: runs/summaries).
-//   AUTOPILOT_LISA_TIME_SCALE runs the controller's clock faster, for tests (default 1).
+//   AUTOPILOT_MODEL_TIME_SCALE runs the controller's clock faster, for tests (default 1).
 // AUTOPILOT_VAULT sets the age-encrypted vault (default: runs/vault.age) and
 //   AUTOPILOT_VAULT_KEY the age identity that opens it (AGE-SECRET-KEY-1...).
 // AUTOPILOT_BROWSER_UPSTREAM sets Playwright MCP's origin (for example http://browser:8931)
@@ -106,7 +106,7 @@ import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { easyApplyHold } from "../applying/landing.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
 import { SiteLimits } from "../pacing/limits.ts";
-import { lisaFromEnv } from "../lisa/run.ts";
+import { modelProxyFromEnv } from "../model-proxy/run.ts";
 import { watchIdleDown } from "./activity.ts";
 import { focusKeeperFromEnv } from "../accounts/focus.ts";
 import { browserGuard } from "../review/handoff.ts";
@@ -142,7 +142,7 @@ const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.r
 const data = dataPaths(env);
 const profilePath = data.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
-const lisa = await lisaFromEnv(env, store);
+const modelProxy = await modelProxyFromEnv(env, store);
 const idleDown = env["AUTOPILOT_IDLE_DOWN_SECONDS"]
   ? Number(env["AUTOPILOT_IDLE_DOWN_SECONDS"]) * 1000
   : env["AUTOPILOT_IDLE_DOWN_MINUTES"]
@@ -161,7 +161,7 @@ if (idleDown > 0 && env["AUTOPILOT_ACTIVITY_FILE"] && env["AUTOPILOT_IDLE_DOWN_C
 // The launcher has the Mac kept awake until the run completes, whatever the hour.
 if (env["AUTOPILOT_KEEP_AWAKE"] === "1") watchAwake(store, Number(env["AUTOPILOT_KEEP_AWAKE_CHECK_MS"]) || undefined);
 // Every run that ends (finished or stopped, for any reason) leaves its summary file (#25).
-summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => lisa?.controller.snapshot() ?? null);
+summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => modelProxy?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
 const mail = mailSourceFromEnv(env);
 delete env["AUTOPILOT_VAULT_KEY"];
@@ -210,7 +210,7 @@ const chat = {
   },
 };
 // One server per MCP session: over HTTP each session (Hermes, a reconnect) gets its own.
-// They share the store, the LISA controller, the browser proxy and the process state (the
+// They share the store, the model controller, the browser proxy and the process state (the
 // per-host limiters and the background discovery read).
 const processState = newProcessState();
 const makeServer =() => createPipelineServer(store, {
@@ -233,7 +233,7 @@ const makeServer =() => createPipelineServer(store, {
   limits,
   now,
   ...(env["AUTOPILOT_BOARD_SESSIONS"] ? { boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] } : {}),
-}, lisa, {
+}, modelProxy, {
   answersPath: data.answersPath,
   profilePath,
 }, {
@@ -285,7 +285,7 @@ const shutdown = async (): Promise<void> => {
   shuttingDown = true;
   await stdio?.close();
   await http?.close();
-  await lisa?.proxy.close();
+  await modelProxy?.proxy.close();
   await browser?.close();
   store.close();
   limits.close();

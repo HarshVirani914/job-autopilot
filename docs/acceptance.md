@@ -1,6 +1,6 @@
 # Acceptance run (issue #73)
 
-A real agent (Hermes on LISA by default; Claude Code, Codex, Antigravity CLI or OpenCode with `--agent`) on the Mac, applying against the mock application site
+A real agent (Hermes on a hosted model by default; Claude Code, Codex, Antigravity CLI or OpenCode with `--agent`) on the Mac, applying against the mock application site
 ([`docs/mock-site.md`](mock-site.md)) instead of real postings, then a checker that says
 pass or fail per criterion. It is the first step of the staged rollout (#30).
 
@@ -21,7 +21,7 @@ dashboard's own launch code ([`src/acceptance/launch.ts`](../src/acceptance/laun
 `agentLaunch`, so the flags, the allowed tools and the token handling are a real night's). The
 acceptance review UI is started with the same agent, model and effort, so the morning's
 apply-only run uses them too. `--model` and `--effort` apply to Claude Code and Codex (Hermes
-takes its model from LISA); a model or effort the agent does not offer is refused before
+takes its model from the model endpoint); a model or effort the agent does not offer is refused before
 anything starts. Antigravity CLI and OpenCode cannot be started unattended (it would mean
 approving every tool): the launcher brings the stack up, prints what to say, and waits for you to
 start the night in the agent yourself and press Enter, then runs the same checks. The result
@@ -34,7 +34,7 @@ the others has been checked by tests with stand-in agents; run it once for real 
 a release.
 
 `acceptance` needs what `up` needs (Node 26, Google Chrome, Hermes, the apply skill, the Keychain
-secrets for LISA and the vault; not Mailflare's), but no user data of yours: its inputs
+secrets for the model endpoint and the vault; not Mailflare's), but no user data of yours: its inputs
 are the fictional user in `examples/user-data`. It:
 
 1. Stops any earlier acceptance processes (their names start with `acceptance-`; the
@@ -44,7 +44,7 @@ are the fictional user in `examples/user-data`. It:
    data directory is never read, so the verdict does not depend on who runs it. Tailoring,
    the tracker script and the review UI write into that copy.
 3. Starts the mock site (4319), the fake Mailflare (4320), Playwright MCP with a Chrome
-   profile of its own (8941), the pipeline (8940, browser proxy 8942, LISA proxy 4110)
+   profile of its own (8941), the pipeline (8940, browser proxy 8942, model proxy 4110)
    and the review UI (6091), so it can run next to the real processes, and writes a Hermes
    profile of its own, `otium-acceptance`.
 4. Sends Hermes one message
@@ -202,7 +202,7 @@ made to be held would add a tailoring pass to every night.
 
 [`src/acceptance/result.ts`](../src/acceptance/result.ts) makes `runs/acceptance/result.json`:
 the agent and its version, the model, the effort, the commit, start, end and duration, the
-tokens LISA's proxy counted, and every criterion with its stage (night or morning) and detail.
+tokens the endpoint's proxy counted, and every criterion with its stage (night or morning) and detail.
 The table is printed from it, and a pass is what #109's verified list is built from.
 
 The run keeps your Mac out of it:
@@ -229,7 +229,7 @@ The run keeps your Mac out of it:
 - the agent's own listing of MCP servers (`hermes -p otium mcp list`; `<agent> mcp list` for
   the others, which also get the servers at each start from the dashboard) and, for Hermes, its
   skills;
-- the model is one the endpoint lists (`GET /models`, Hermes on LISA);
+- the model is one the endpoint lists (`GET /models`, Hermes on a hosted model);
 - whether the agent and model are in [`verified.json`](../verified.json) ([`docs/verified.md`](verified.md)),
   as a note and never a block.
 
@@ -250,5 +250,5 @@ and what each acceptance process is given.
 
 ## Not checked by the tests
 
-The run itself: real Hermes, real LISA and Chrome. Run it with
+The run itself: real Hermes, a real model endpoint and Chrome. Run it with
 `scripts/otium.sh acceptance` and read the table.

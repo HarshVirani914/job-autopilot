@@ -1,4 +1,4 @@
-// Requests to the local servers (the pipeline over HTTP, its LISA proxy and browser
+// Requests to the local servers (the pipeline over HTTP, its model proxy and browser
 // proxy) come from Hermes and the pipeline's own processes, never from a web page. All of
 // them listen on 127.0.0.1 on the Mac, where any page open in any browser can send a
 // request to them: a cross-site POST, or DNS rebinding that makes an attacker's host name

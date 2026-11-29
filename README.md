@@ -51,7 +51,7 @@ about you. Otium is built around that rule:
   OpenCode work too.
 
 > **Status:** pre-1.0 and used daily by its author in Germany. macOS only for now. Only
-> Hermes Agent on LISA has passed the full [acceptance run](docs/acceptance.md); the other agents are
+> Hermes Agent on a hosted model has passed the full [acceptance run](docs/acceptance.md); the other agents are
 > supported but [not yet verified](docs/verified.md). Treat the first nights as supervised.
 
 ## Features
@@ -160,7 +160,7 @@ install Otium into the agents you already use.
 
 | Agent | How it runs a night | Notes |
 | --- | --- | --- |
-| **Hermes Agent** | Started by the launcher or the dashboard, on LISA | Default; the only one with a full acceptance pass |
+| **Hermes Agent** | Started by the launcher or the dashboard, on your model endpoint | Default; the only one with a full acceptance pass |
 | **Claude Code** | Headless from the dashboard, or from Claude Code itself with the plugin | Choose model and effort; only the pipeline and browser tools are allowed |
 | **Codex** | Headless in a read-only sandbox, or from Codex itself | Choose model and effort |
 | **Antigravity CLI** | You start the night in `agy` with the plugin installed | Not started headless: it would approve every tool |

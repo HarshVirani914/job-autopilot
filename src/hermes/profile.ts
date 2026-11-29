@@ -22,7 +22,7 @@ export const DISABLED_TOOLSETS: readonly string[] = [
 /** How much the model thinks before it answers (Hermes agent.reasoning_effort); the apply steps judge fit and answers, so high. */
 export const REASONING_EFFORT = "high";
 
-/** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while LISA is down (see lockedDown). */
+/** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while the model endpoint is down (see lockedDown). */
 export const AUTO_RECOVERY_CYCLES = 200;
 
 export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
@@ -62,11 +62,11 @@ function lockedDown(toolsets: string[]): Config {
     agent: {
       disabled_toolsets: [...DISABLED_TOOLSETS],
       reasoning_effort: REASONING_EFFORT,
-      // While LISA is down the pipeline's proxy holds each model call up to 240 s, then
+      // While the model endpoint is down the pipeline's proxy holds each model call up to 240 s, then
       // answers 503 with Retry-After. Hermes retries a call 3 times, then waits and tries
       // again in recovery cycles (15, 30, then 60 s apart, or Retry-After up to 120 s). Each
-      // cycle with LISA down takes about 13 minutes, so 200 cycles keep an agent waiting for
-      // LISA well past a night instead of ending its turn (which stopped the browser agent).
+      // cycle with the model endpoint down takes about 13 minutes, so 200 cycles keep an agent waiting for
+      // the model endpoint well past a night instead of ending its turn (which stopped the browser agent).
       api_max_retries: 3,
       auto_recovery_cycles: AUTO_RECOVERY_CYCLES,
     },

@@ -40,7 +40,7 @@ import { stringify } from "yaml";
 
 import { writeFileAtomic } from "../files/atomic.ts";
 import { modelEnv } from "../config/model-env.ts";
-import { chainsFromEnv } from "../lisa/models.ts";
+import { chainsFromEnv } from "../model-proxy/models.ts";
 import { checkJobProfile, jobProfile, PROFILE_NAME, referencedVariables, type PipelineServer } from "./profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));

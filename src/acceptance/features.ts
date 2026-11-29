@@ -47,9 +47,9 @@ export const FEATURES: Feature[] = [
   { section: "Job-board discovery", criteria: ["group-xing-stop", "scenario"] },
   { section: "Pipelined run", criteria: ["run"] },
   {
-    section: "LISA controller",
+    section: "Model controller and proxy",
     criteria: [],
-    notCovered: { reason: "LISA's outages and parallelism limit are not made to happen on purpose in a night", test: "test/lisa.test.ts" },
+    notCovered: { reason: "the endpoint's outages and parallelism limit are not made to happen on purpose in a night", test: "test/model-proxy.test.ts" },
   },
   { section: "Over HTTP (the pipeline process)", criteria: ["run"] },
 ];

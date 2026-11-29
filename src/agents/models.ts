@@ -2,7 +2,7 @@
 // documented values; a model can also be typed (a full id, an Ollama name). The choice goes on
 // the night's command line as flags, so the agent's own defaults stay as the user set them.
 // Hermes is not here: its model comes from the endpoint's list (init model) and its effort
-// is mapped by the LISA proxy.
+// is mapped by the model proxy.
 
 export type ModelAgent = "claude" | "codex";
 

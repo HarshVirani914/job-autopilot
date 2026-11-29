@@ -154,8 +154,8 @@ async function modelKnown(ctx: Context, kind: AgentKind): Promise<Line> {
   const models = modelNames(ctx.env, "MODELS");
   const api = modelEnv(ctx.env, "API");
   if (models.length === 0 || !api) return { label, status: "warn", detail: "no model is set", fix: "otium init" };
-  const key = (await ctx.system.keychain.get(SERVICES.lisa)) ?? (isLocalEndpoint(api) ? "local" : null);
-  if (!key) return { label, status: "warn", detail: `${SERVICES.lisa} is not in the Keychain, so the model list cannot be read`, fix: "otium init" };
+  const key = (await ctx.system.keychain.get(SERVICES.model)) ?? (isLocalEndpoint(api) ? "local" : null);
+  if (!key) return { label, status: "warn", detail: `${SERVICES.model} is not in the Keychain, so the model list cannot be read`, fix: "otium init" };
   const listed = await listModels(ctx.system.fetch, api, key);
   if (!listed.ok) return { label, status: "warn", detail: listed.error };
   const unknown = models.filter((m) => !listed.models.includes(m));

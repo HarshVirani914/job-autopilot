@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../files/atomic.ts";
-import type { LisaSnapshot } from "../lisa/controller.ts";
+import type { ModelSnapshot } from "../model-proxy/controller.ts";
 import { JOB_STATES, type JobState } from "../pipeline/states.ts";
 import { type JobView, jobViews } from "../pipeline/job-view.ts";
 import type { Run, RunStore, RunUsage } from "../pipeline/store.ts";
@@ -37,10 +37,10 @@ export interface RunSummary {
   /** Form values that differ from what their source says: recorded, shown here for the user. */
   mismatches: (SummaryJob & { field: string; value: string; resolved: string | null; source: string; ref: string })[];
   usage: RunUsage;
-  lisa: { outageSeconds: number | null; lastError: string | null; calls: LisaSnapshot["calls"]; models: LisaSnapshot["models"] } | null;
+  modelProxy: { outageSeconds: number | null; lastError: string | null; calls: ModelSnapshot["calls"]; models: ModelSnapshot["models"] } | null;
 }
 
-export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSnapshot | null = null): RunSummary {
+export function buildSummary(store: RunStore, run: Run, now: Date, modelProxy: ModelSnapshot | null = null): RunSummary {
   const jobs = jobViews(store, run.id);
   const byId = new Map(jobs.map((j) => [j.id, j]));
   const describe = (job: JobView | undefined, id: string): SummaryJob => {
@@ -67,8 +67,8 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
     errors: [],
     mismatches: [],
     usage: store.usage.ofRun(run.id),
-    lisa: lisa
-      ? { outageSeconds: lisa.outage?.forSeconds ?? null, lastError: lisa.outage?.lastError ?? null, calls: lisa.calls, models: lisa.models }
+    modelProxy: modelProxy
+      ? { outageSeconds: modelProxy.outage?.forSeconds ?? null, lastError: modelProxy.outage?.lastError ?? null, calls: modelProxy.calls, models: modelProxy.models }
       : null,
   };
   for (const job of jobs) {
@@ -149,14 +149,14 @@ export function renderSummary(s: RunSummary): string {
       "",
     );
   }
-  if (s.lisa) {
+  if (s.modelProxy) {
     lines.push(
-      "## LISA",
+      "## Model endpoint",
       "",
-      ...(s.lisa.outageSeconds !== null ? [`- Outage: ${s.lisa.outageSeconds} s, last error: ${s.lisa.lastError ?? ""}`] : []),
-      `- Model calls: ${s.lisa.calls.total} (${s.lisa.calls.ok} ok, ${s.lisa.calls.busy} busy, ${s.lisa.calls.failed} failed, ${s.lisa.calls.fallbacks} sent to the vision model)`,
-      ...(s.lisa.models
-        ? [`- Models: text ${chainLine(s.lisa.models.text)}, vision ${chainLine(s.lisa.models.vision)}`]
+      ...(s.modelProxy.outageSeconds !== null ? [`- Outage: ${s.modelProxy.outageSeconds} s, last error: ${s.modelProxy.lastError ?? ""}`] : []),
+      `- Model calls: ${s.modelProxy.calls.total} (${s.modelProxy.calls.ok} ok, ${s.modelProxy.calls.busy} busy, ${s.modelProxy.calls.failed} failed, ${s.modelProxy.calls.fallbacks} sent to the vision model)`,
+      ...(s.modelProxy.models
+        ? [`- Models: text ${chainLine(s.modelProxy.models.text)}, vision ${chainLine(s.modelProxy.models.vision)}`]
         : []),
       "",
     );
@@ -165,13 +165,13 @@ export function renderSummary(s: RunSummary): string {
 }
 
 /** Writes {dir}/{run id}.md and .json; each replaces the file whole, so a reader never sees half. */
-function chainLine(chain: NonNullable<LisaSnapshot["models"]>["text"]): string {
+function chainLine(chain: NonNullable<ModelSnapshot["models"]>["text"]): string {
   const missing = chain.missing.length > 0 ? ` (not found: ${chain.missing.join(", ")})` : "";
   return `${chain.active ?? "none available"}${missing}`;
 }
 
-export function writeRunSummary(store: RunStore, dir: string, run: Run, now: Date, lisa: LisaSnapshot | null = null): RunSummary {
-  const s = buildSummary(store, run, now, lisa);
+export function writeRunSummary(store: RunStore, dir: string, run: Run, now: Date, modelProxy: ModelSnapshot | null = null): RunSummary {
+  const s = buildSummary(store, run, now, modelProxy);
   mkdirSync(dir, { recursive: true });
   for (const [ext, text] of [
     ["md", renderSummary(s)],
@@ -183,8 +183,8 @@ export function writeRunSummary(store: RunStore, dir: string, run: Run, now: Dat
 }
 
 /** Has `store` write every ended run's summary into `dir`. */
-export function summariseRunEnds(store: RunStore, dir: string, now: () => Date, lisa: () => LisaSnapshot | null = () => null): void {
+export function summariseRunEnds(store: RunStore, dir: string, now: () => Date, modelProxy: () => ModelSnapshot | null = () => null): void {
   store.lifecycle.onRunEnd((run) => {
-    writeRunSummary(store, dir, run, now(), lisa());
+    writeRunSummary(store, dir, run, now(), modelProxy());
   });
 }

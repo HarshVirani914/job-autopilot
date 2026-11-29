@@ -36,7 +36,7 @@ export const HARNESS_NOTE = `> **Read this first if you are not Hermes.** These 
 >   \`browser-1\` the browser tools too). Without subagents, do the task yourself, one at a
 >   time, in the order the section gives; the \`agent\` argument of next_application is
 >   still \`browser-1\`.
-> - Hermes retries model calls while LISA is down; your harness may not, so when a tool
+> - Hermes retries model calls while the model endpoint is down; your harness may not, so when a tool
 >   tells you to wait, wait with the tool it names instead of ending your turn.
 > - Never ask the user a question during a run; they may be asleep.
 `;

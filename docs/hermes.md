@@ -24,7 +24,7 @@ that version: `website/docs/...` is its published documentation, the rest is its
 4. It refuses to write the profile when `PLAYWRIGHT_MCP_URL` is not the pipeline's
    browser proxy (`AUTOPILOT_BROWSER_PROXY`), is Playwright MCP itself
    (`AUTOPILOT_BROWSER_UPSTREAM`), or, with the pipeline over HTTP, is not on the
-   pipeline's host; when the model URL is not the LISA proxy on the pipeline's host; or
+   pipeline's host; when the model URL is not the model proxy on the pipeline's host; or
    when `AUTOPILOT_PIPELINE_TOKEN` is missing.
 
 ## Verified: every built-in browser and computer-use tool can be disabled
@@ -86,7 +86,7 @@ Residual points:
 
 ## Keychain secrets never reach Hermes
 
-- `scripts/otium.sh` reads the LISA, Mailflare and vault keys from the Keychain into
+- `scripts/otium.sh` reads the model, Mailflare and vault keys from the Keychain into
   shell variables it never exports, and exports them only in the subshell that starts the
   pipeline process. The browser, the review UI and Hermes never get them.
 - The pipeline is an HTTP MCP server of its own (`http://127.0.0.1:8930/mcp`). The profile
@@ -102,16 +102,16 @@ Residual points:
 - Without `AUTOPILOT_PIPELINE_MCP_URL` (development) the installer writes a stdio server
   instead: Hermes passes a stdio MCP server only the variables listed in its `env`, and the
   profile lists every `AUTOPILOT_*` and `MAILFLARE_*` variable as `${NAME}` references.
-- Hermes itself needs no secret: the LISA proxy adds the key, so the model provider has
+- Hermes itself needs no secret: the model proxy adds the key, so the model provider has
   none.
 
 ## Other settings
 
 | Setting | Value | Notes |
 | --- | --- | --- |
-| Model | `providers.otium`: `http://127.0.0.1:4100/v1` (the pipeline's model proxy) with the first model of `AUTOPILOT_MODEL_MODELS`; `fallback_providers`: the first of `AUTOPILOT_MODEL_VISION_MODELS` (else the same model) | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked). The proxy sends a call naming a vision-chain model to the vision chain's working model and any other name to the text chain's, so a model LISA renamed or retired never fails Hermes on its name (#83) |
-| Vision and long answers | `providers.lisa.models`: `supports_vision` for the first text and vision model (Hermes then passes MCP screenshots on as images); `tool_budget.mcp_result_size_chars` 100000 | checked 2026-11-22 with Hermes 0.23.3 on LISA: text drawn on a canvas was read back correctly |
-| Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `lisa` (checked) |
+| Model | `providers.otium`: `http://127.0.0.1:4100/v1` (the pipeline's model proxy) with the first model of `AUTOPILOT_MODEL_MODELS`; `fallback_providers`: the first of `AUTOPILOT_MODEL_VISION_MODELS` (else the same model) | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked). The proxy sends a call naming a vision-chain model to the vision chain's working model and any other name to the text chain's, so a model the endpoint renamed or retired never fails Hermes on its name (#83) |
+| Vision and long answers | `providers.otium.models`: `supports_vision` for the first text and vision model (Hermes then passes MCP screenshots on as images); `tool_budget.mcp_result_size_chars` 100000 | checked 2026-11-22 with Hermes 0.23.3 on a hosted model: text drawn on a canvas was read back correctly |
+| Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `otium` (checked) |
 | Terminal | `backend: docker`, no forwarded variables, no cwd mount | the toolset is off and every command denied; should one get through, it runs in a throwaway container with nothing of the Mac mounted, and Hermes holds no pipeline secret to leak |
 | Approvals | `mode: manual`, `timeout: 30`, `cron_mode`/`unattended_mode`/`single_query_mode: deny`, `deny: ["*"]` | nothing is approved by default and nothing waits long; `deny` blocks every terminal command before any mode is consulted (`website/docs/user-guide/security.md`) |
 | Delegation | 8 concurrent children, 20 for a headless `hermes chat -q` run (`oneshot_max_children`; Hermes defaults to 2, so a one-shot run would tailor jobs itself), depth 1, `orchestrator_enabled: false`, `subagent_auto_approve: true` (as the spec says) | a child never waits on an approval prompt nobody could answer; the `deny: ["*"]` rule and the disabled toolsets are unchanged and still bind it, so auto-approving has nothing dangerous to approve |
@@ -162,14 +162,14 @@ list Hermes builds; the agent never sees or calls it.
     `desktop`, `cli` and `cron` platforms, `toolsets.session_disabled_toolsets`,
     `model_tools.get_tool_definitions`) gives exactly the tools listed above for the job
     profile, and the same with every toolset enabled.
-  - `providers.lisa` resolves to the proxy URL with a 300 s request timeout.
+  - `providers.otium` resolves to the proxy URL with a 300 s request timeout.
   - `hermes -p otium mcp test pipeline` starts the pipeline server from the
     profile and lists its 39 tools; `mcp list` shows Playwright at the proxy with 3 tools
     excluded.
 - #52 (pipeline as its own server): `test/pipeline-http.test.ts` drives the real server
   over Streamable HTTP with and without the token.
 - Not yet checked on the Mac's own Hermes 0.23.3: the tool resolution above and a full
-  run with real LISA (the acceptance run, #30).
+  run with a real model endpoint (the acceptance run, #30).
 
 ## Apply now (#102)
 
@@ -193,7 +193,7 @@ hand-back at most.
 Hermes 0.23.3 gives an HTTP MCP server that does not answer when a chat opens three quick
 retries (about 7 seconds), then parks it and probes every 5 minutes
 (`tools/mcp_tool.py`, `_MAX_INITIAL_CONNECT_RETRIES`, `_PARKED_RETRY_INTERVAL`), and its
-model calls go to the LISA proxy in the pipeline. So the stack cannot be started from
+model calls go to the model proxy in the pipeline. So the stack cannot be started from
 inside a chat; launchd holds the ports instead (the reference, On-demand start), and a connection
 waits while the stack starts, well inside Hermes's 60-second connect timeout. Checked on
 the Mac (2026-11-21): with no process running, one `hermes -p otium chat -Q -q`

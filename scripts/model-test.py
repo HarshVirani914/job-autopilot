@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Capability check for the LISA (Open WebUI) models the job pipeline would use.
+"""Capability check for the OpenAI-compatible (for example Open WebUI) models the job pipeline would use.
 
-Reads the API key from the macOS Keychain (service "otium.lisa", stored by
-scripts/lisa-key-setup.sh) and never prints it.
+Reads the API key from the macOS Keychain (service "otium.model", stored by
+scripts/model-key-setup.sh) and never prints it.
 
 Tests:
-  1. Tool calling            - lisa-pro, lisa-flash, lisa-vision
-  2. Tool round trip         - lisa-pro gets a tool result back and must answer from it
+  1. Tool calling            - main-model, fast-model, vision-model
+  2. Tool round trip         - main-model gets a tool result back and must answer from it
   3. Image input             - which models can see a generated two-colour image
-  4. Image + tool together   - can lisa-vision see AND call a tool in one turn
-  5. Parallel load           - N simultaneous small lisa-pro requests (default 5)
+  4. Image + tool together   - can vision-model see AND call a tool in one turn
+  5. Parallel load           - N simultaneous small main-model requests (default 5)
 
-Usage:  python3 -I scripts/lisa-model-test.py [--parallel N] [--base URL]
+Usage:  python3 -I scripts/model-test.py [--parallel N] [--base URL]
 Only the Python standard library is used.
 """
 import argparse
@@ -27,8 +27,8 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 DEFAULT_BASE = "https://chat-1.ki-awz.iisys.de/api/v1"
-SERVICE = "otium.lisa"
-MODELS = ["lisa-pro", "lisa-flash", "lisa-vision"]
+SERVICE = "otium.model"
+MODELS = ["main-model", "fast-model", "vision-model"]
 
 WEATHER_TOOL = {
     "type": "function",
@@ -66,7 +66,7 @@ def get_key() -> str:
             capture_output=True, text=True, check=True,
         )
     except subprocess.CalledProcessError:
-        sys.exit(f"No Keychain item '{SERVICE}'. Run: bash scripts/lisa-key-setup.sh")
+        sys.exit(f"No Keychain item '{SERVICE}'. Run: bash scripts/model-key-setup.sh")
     return out.stdout.strip()
 
 
@@ -201,7 +201,7 @@ def test_image_tool(c: Client, model: str, img: str):
 def test_parallel(c: Client, n: int):
     def one(i):
         return c.chat({
-            "model": "lisa-pro",
+            "model": "main-model",
             "messages": [{"role": "user", "content": f"Reply with only the number {i}."}],
             "max_tokens": 20,
         }, timeout=240)
@@ -214,7 +214,7 @@ def test_parallel(c: Client, n: int):
     lat = sorted(dt for _, _, dt in outs)
     ok = all(s == 200 for s in statuses)
     detail = f"{n} parallel, statuses={sorted(set(statuses))}, latency min/med/max={lat[0]:.1f}/{lat[len(lat)//2]:.1f}/{lat[-1]:.1f}s"
-    record("parallel", "lisa-pro", ok, detail, wall)
+    record("parallel", "main-model", ok, detail, wall)
 
 
 def main():
@@ -229,10 +229,10 @@ def main():
     print(f"Base URL: {c.base}\n")
     for m in MODELS:
         test_tools(c, m)
-    test_round_trip(c, "lisa-pro")
+    test_round_trip(c, "main-model")
     for m in MODELS:
         test_image(c, m, img)
-    test_image_tool(c, "lisa-vision", img)
+    test_image_tool(c, "vision-model", img)
     test_parallel(c, args.parallel)
 
     print("\nSummary")

@@ -18,7 +18,7 @@ doctor says in one line that nobody has proven it, and `otium acceptance` is how
 
 An entry is added by `scripts/otium.sh acceptance verify <result.json>` from a passed full live run's
 result (kept in `runs/acceptance-results/`); the command refuses a dry, failed or night-only result.
-Hermes on LISA (`lisa-pro`) passed on 2026-11-27. Claude Code with Sonnet passed on 2026-11-28: the night and every
+Hermes with the model `lisa-pro` (the author's university endpoint) passed on 2026-11-27. Claude Code with Sonnet passed on 2026-11-28: the night and every
 morning criterion passed; the first morning check raced the agent closing its apply-only run (a harness bug, fixed in #121)
 and the final state was re-checked and passed, so its recorded duration is longer than one clean run. Codex, Antigravity CLI, OpenCode and a
 local model are not verified yet: run `acceptance --live --agent <agent>` for each before a release.

@@ -101,7 +101,7 @@ through its tools:
 | `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
 | `get_run_timings` | Wall-clock times per stage of the latest run: phases, discovery reads, first and last job per state, time to a full batch of drafts |
 | `wait` | Wait up to 300 seconds without touching anything, for an agent told to ask again later |
-| `get_lisa` | The LISA controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
+| `get_model_status` | The model controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
 
 Phases: `warm-up`, `discovery`, `selection`, `tailoring`, `applying`, `reporting`.
 Job states: `discovered`, `filtered`, `selected`, `drafting`, `drafted`, `released`,
@@ -600,7 +600,7 @@ The review UI's other views are the morning review (issue #25):
   (default `runs/summaries`) whenever it ends: finished, or stopped by `stop_run`, the
   Stop button, `autopilot stop` or the run window. It lists the submitted
   jobs with their proof, the queued jobs and flagged jobs with the reasons, errors, form
-  values that differ from their source, and the minutes and LISA tokens used (the LISA
+  values that differ from their source, and the minutes and the model tokens used (the model
   proxy counts the `usage` each answer reports). `get_run_summary` gives the agent the
   same text at any hour, to explain the night.
 - **Documents** (#106). Each drafted job of a run, its state and score, with buttons that
@@ -706,9 +706,9 @@ to the server only. Not covered: a password a page prints to the console as an e
   It is found by its words, and before a screenshot also in the DOM; a check that shows
   neither is not recognised.
 - **Vision.** `browser_take_screenshot` gives the agent a picture, except while the page
-  holds a vault password or a human check. LISA shows a model no image inside a tool
-  message (it describes one it has not seen), so the LISA proxy moves the last three into
-  user messages (`src/lisa/images.ts`); with no model that can see, the call goes on
+  holds a vault password or a human check. The endpoint shows a model no image inside a tool
+  message (it describes one it has not seen), so the model proxy moves the last three into
+  user messages (`src/model-proxy/images.ts`); with no model that can see, the call goes on
   without them.
 - **Tabs.** `browser_close` is not the agent's (it closes every tab, those left for the user
   included), nor are tabs in an isolated context.
@@ -808,7 +808,7 @@ These live in `pipeline.yml` (`AUTOPILOT_PIPELINE`, default
 
 **Run window.** Off by default (`run_window.enabled: false` in `pipeline.yml`), so a run can start at any hour, also when the user is away; the daily caps below still count per night. Set `enabled: true` to restrict tools to 22:00 to 07:00 in `Europe/Berlin`; then, outside it, every
 tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
-`get_site_limits`, `report_site_warning`, `get_lisa`, the read-only answer tools
+`get_site_limits`, `report_site_warning`, `get_model_status`, the read-only answer tools
 (`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
 re-stage a job the user fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
 arrive days later and are read in the morning); a tool added later is inside the window
@@ -973,7 +973,7 @@ so discovery, tailoring and applying overlap in one night:
   selected count wherever they are now. Without the setting, selection is as before.
 - **Drafting and applying during discovery.** The tailoring and applying tools (and
   `gate_jobs`, `stage_documents`) also work from phase `discovery` on, so jobs selected
-  early are drafted (still bounded by LISA's parallelism limit) and released jobs applied
+  early are drafted (still bounded by the endpoint's parallelism limit) and released jobs applied
   to while discovery reads. The run's phase is the earliest stage still open; a stage's
   tools never work after its phase is completed. Applying stays one job at a time with
   the boards' caps and pacing. Before its phase, `next_job` and `next_application` answer
@@ -1013,8 +1013,7 @@ so discovery, tailoring and applying overlap in one night:
 
 ### Model controller and proxy
 
-The code calls this part LISA, after the endpoint it was built for. It works with any
-OpenAI-compatible endpoint and has no built-in one. Every setting is `AUTOPILOT_MODEL_*`;
+It works with any OpenAI-compatible endpoint and has no built-in one. Every setting is `AUTOPILOT_MODEL_*`;
 the earlier `AUTOPILOT_LISA_*` names (all but the key) are still read when the new one is not set.
 
 With `AUTOPILOT_MODEL_API` set (the endpoint's base URL, for example
@@ -1022,17 +1021,17 @@ With `AUTOPILOT_MODEL_API` set (the endpoint's base URL, for example
 `AUTOPILOT_MODEL_PROXY` (default `127.0.0.1:4100`). The agent harness uses the proxy as
 its model provider, so every model call passes the controller, whatever the harness:
 
-- The proxy adds `AUTOPILOT_LISA_KEY` to each call, so the harness needs no model key.
-- `start_run` and `resume_run` send a warm-up request, so LISA's cold start (137 s
-  measured) does not fail the first job. Every call to LISA is given up after 300 s.
-- No answer, a timeout or a 502/503/504 marks LISA **down**: `next_job` hands out no new
-  job (`wait.reason` `lisa-down`), and the controller checks LISA after 30 s, then twice
-  as long each time, at most 10 minutes apart. A model call that finds LISA down waits up
-  to 240 s (inside the harness's own 300 s timeout) and is sent again once LISA answers,
+- The proxy adds `AUTOPILOT_MODEL_KEY` to each call, so the harness needs no model key.
+- `start_run` and `resume_run` send a warm-up request, so the endpoint's cold start (137 s
+  measured) does not fail the first job. Every call to the model endpoint is given up after 300 s.
+- No answer, a timeout or a 502/503/504 marks the model endpoint **down**: `next_job` hands out no new
+  job (`wait.reason` `model-down`), and the controller checks the model endpoint after 30 s, then twice
+  as long each time, at most 10 minutes apart. A model call that finds the model endpoint down waits up
+  to 240 s (inside the harness's own 300 s timeout) and is sent again once the model endpoint answers,
   else it gets 503 with `Retry-After`.
 - An outage pauses the run, however long it lasts, and never stops it: the checks go on
-  every 10 minutes at most, and the run goes on from where it was when LISA answers. The
-  Hermes profile retries a model call that finds LISA down with growing waits
+  every 10 minutes at most, and the run goes on from where it was when the model endpoint answers. The
+  Hermes profile retries a model call that finds the model endpoint down with growing waits
   (`agent.auto_recovery_cycles` 200: 15 s, 30 s, then 60 s apart, or the proxy's
   `Retry-After` up to 120 s), so an agent keeps waiting instead of ending its turn. Only
   the run window (off unless `run_window.enabled`) or the user ends the night.
@@ -1046,17 +1045,17 @@ its model provider, so every model call passes the controller, whatever the harn
   `AUTOPILOT_MODEL_VISION_MODELS` (optional; without it a screenshot is dropped and the agent goes on).
   The single `AUTOPILOT_MODEL_MODEL` and `AUTOPILOT_MODEL_VISION_MODEL` name a one-model chain. The launcher passes the two lists. Whatever
   model the harness names, the proxy sends the call to its chain's working model: the
-  vision chain when the name is in it, the text chain otherwise. When LISA answers a model
+  vision chain when the name is in it, the text chain otherwise. When the model endpoint answers a model
   with 400 or 404 "Model not found", the call goes to the next model, and the run keeps
   that one; the warm-up at each run start tries the chain from the first model again. A
   5xx never moves along the chain (it is the busy or down policy above). When no text
-  model exists, LISA counts as down with the reason `no model in the chain exists on
-  LISA`, and the checks go on until one answers; when no vision model exists, an image
+  model exists, the model endpoint counts as down with the reason `no model in the chain exists on
+  the model endpoint`, and the checks go on until one answers; when no vision model exists, an image
   call gets 400 `vision_model_unavailable` and the session goes on.
 - A call with an image that the text model refuses (an error naming the image) is sent
   again to the vision chain.
 
-`get_lisa` shows the state, proxy URL, limit, median latency, warm-up, outage and the
+`get_model_status` shows the state, proxy URL, limit, median latency, warm-up, outage and the
 model chains (`models.text` and `models.vision`: chain, active model, models not found);
 the run summary names the models in use.
 Without `AUTOPILOT_MODEL_API` the controller is off and `next_job` is not paced.
@@ -1068,7 +1067,7 @@ With `AUTOPILOT_PIPELINE_LISTEN` (host:port) the server serves MCP over Streamab
 `Authorization: Bearer $AUTOPILOT_PIPELINE_TOKEN`, compared in constant time; anything
 else gets 401 before it reaches a tool, and the server refuses to start without a token of
 at least 32 characters. Each MCP session gets its own server over the shared state
-database, LISA controller and browser proxy, as each stdio subprocess did.
+database, model controller and browser proxy, as each stdio subprocess did.
 `test/pipeline-http.test.ts` drives it through `PipelineHarness` with
 `{ transport: "http" }`.
 
@@ -1090,7 +1089,7 @@ time. From a chat it starts a dry run unless the user asks for a live one.
   built-in Hermes toolset that drives a browser, the desktop, a terminal, files, code, the
   web, memory or other services is disabled, for delegated agents too; the installer
   refuses a Playwright URL that bypasses the proxy (over HTTP: anything but the proxy on
-  the pipeline's host) and a model URL that is not the pipeline's LISA proxy.
+  the pipeline's host) and a model URL that is not the pipeline's model proxy.
 - **Approvals**: nothing is approved by default, every terminal command is denied, and
   a prompt nobody answers is denied after 30 s. Delegated agents auto-approve
   (`subagent_auto_approve: true`, as the spec says) so none stalls on a prompt; the deny
@@ -1125,7 +1124,7 @@ same way:
   install the plugin and start the night from `agy` itself); Codex in a read-only sandbox. The pipeline token reaches
   Claude and Antigravity through a 0600 config file and Codex through its environment, never
   argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
-  These use your own Claude, Google or OpenAI account, not LISA. The commands were checked
+  These use your own Claude, Google or OpenAI account, not the model endpoint. The commands were checked
   with stubs (`test/agents.test.ts`); a full night in each CLI has not been run yet.
 - **Or from the agent's own app.** Connect the pipeline (`http://127.0.0.1:8930/mcp`,
   header `Authorization: Bearer <token>`) and the browser proxy
@@ -1161,13 +1160,13 @@ scripts/otium.sh on-demand install   # or: let the first Hermes chat start every
 
 | Process | Runs | Secrets |
 | --- | --- | --- |
-| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its LISA proxy on 4100 and browser proxy on 8932; runs the CV commands (`src/cv`) | LISA, Mailflare and vault keys from the Keychain, the pipeline token |
+| `pipeline` | the pipeline MCP server over HTTP on 8930 (bearer token), its model proxy on 4100 and browser proxy on 8932; runs the CV commands (`src/cv`) | the model endpoint, Mailflare and vault keys from the Keychain, the pipeline token |
 | `browser` | Playwright MCP 0.0.86 on 8931 (selectors match visible elements only, `scripts/playwright-mcp.json`), driving the Mac's Google Chrome with a profile of its own (`runs/browser-profile`); uploads come from `runs/staging` | none |
 | `review` | the review UI on 6090 with the morning review | none |
 | Hermes | the Mac's own Hermes Agent in the `otium` profile | the pipeline token, in the profile's `.env` (0600) |
 
 Pid files and logs are in `runs/services/`; the state database, run summaries, proof,
-logs, staged uploads and the vault are in `runs/`. The launcher reads the LISA,
+logs, staged uploads and the vault are in `runs/`. The launcher reads the model,
 Mailflare and vault secrets from the login Keychain (`security find-generic-password`)
 and exports them to the pipeline process only; each `up` also generates a random
 pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
@@ -1228,8 +1227,8 @@ What keeps the agent contained without Docker: Hermes has no terminal, file, cod
 browser tool of its own (every such toolset is disabled and every approval denied), it
 reaches Chrome only through the redacting browser proxy, which uploads only files under
 the staging folder (links followed, on every site) and opens only http(s) pages, its
-skills are read-only copies, and it never holds the LISA, Mailflare or vault keys. The
-pipeline, the LISA proxy and the browser proxy refuse any request from a web page (an
+skills are read-only copies, and it never holds the model, Mailflare or vault keys. The
+pipeline, the model proxy and the browser proxy refuse any request from a web page (an
 `Origin` or cross-site `Sec-Fetch-Site` header, or a Host that is not their own address,
 as in DNS rebinding), so no site open in a browser on the Mac can use them. What Docker added and this setup does not have: a network
 allowlist for the pipeline and a Chrome that cannot see the Mac's files.

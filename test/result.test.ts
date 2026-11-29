@@ -10,7 +10,7 @@ import { describe, test } from "node:test";
 import type { Criterion } from "../src/acceptance/check.ts";
 import { mergeResult, readResult, resultFileName, writeResult, type ResultMeta } from "../src/acceptance/result.ts";
 
-const meta: ResultMeta = { agent: "hermes", agentVersion: "0.23.1", model: "lisa-pro", effort: null, commit: "abc1234", startedAt: "2026-11-26T15:22:12.000Z" };
+const meta: ResultMeta = { agent: "hermes", agentVersion: "0.23.1", model: "main-model", effort: null, commit: "abc1234", startedAt: "2026-11-26T15:22:12.000Z" };
 const run = { live: true, usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
 const c = (id: string, status: Criterion["status"]): Criterion => ({ id, name: id, status, detail: `${id} detail` });
 const at = (iso: string) => new Date(iso);
@@ -19,7 +19,7 @@ describe("the result record", () => {
   test("it says who ran it, when, for how long and with what use, and keeps every criterion with its detail", () => {
     const r = mergeResult(null, meta, run, "night", [c("run", "pass"), c("hidden-submit", "skip")], at("2026-11-26T15:52:12.000Z"));
     assert.equal(r.agent, "hermes");
-    assert.equal(r.model, "lisa-pro");
+    assert.equal(r.model, "main-model");
     assert.equal(r.commit, "abc1234");
     assert.equal(r.durationSeconds, 1800);
     assert.deepEqual(r.usage, run.usage);

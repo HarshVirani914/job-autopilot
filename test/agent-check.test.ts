@@ -72,14 +72,14 @@ function rig(o: {
         if (o.pipeline === "down") throw new Error("ECONNREFUSED");
         return new Response("", { status: 405 });
       }
-      if (u.endsWith("/models")) return Response.json({ data: (o.models ?? ["lisa-pro", "lisa-flash"]).map((id) => ({ id })) });
+      if (u.endsWith("/models")) return Response.json({ data: (o.models ?? ["main-model", "fast-model"]).map((id) => ({ id })) });
       throw new Error(`unexpected request ${u}`);
     }) as typeof fetch,
     mailSource: () => null,
     home: root,
     user: "tester",
   };
-  const env = { AUTOPILOT_LISA_API: "https://lisa.example/api", AUTOPILOT_LISA_MODELS: "lisa-pro,lisa-flash", ...(o.env ?? {}) };
+  const env = { AUTOPILOT_LISA_API: "https://model.example/api", AUTOPILOT_LISA_MODELS: "main-model,fast-model", ...(o.env ?? {}) };
   return { ctx: loadContext(root, system, env), state };
 }
 
@@ -151,9 +151,9 @@ describe("the free check of the agent", () => {
   });
 
   test("the model must be one the endpoint lists; offline it is not looked up", async () => {
-    const unknown = await agentChecks(rig({ models: ["lisa-pro"] }).ctx, { online: true });
+    const unknown = await agentChecks(rig({ models: ["main-model"] }).ctx, { online: true });
     assert.equal(by(unknown, "Model").status, "warn");
-    assert.match(by(unknown, "Model").detail ?? "", /does not list lisa-flash/);
+    assert.match(by(unknown, "Model").detail ?? "", /does not list fast-model/);
     const offline = rig();
     const checks = await agentChecks(offline.ctx, { online: false });
     assert.match(by(checks, "Model").detail ?? "", /not looked up offline/);
@@ -161,10 +161,10 @@ describe("the free check of the agent", () => {
   });
 
   test("the verified list: a pass for this agent and model shows its date, none says it has not been through the run", async () => {
-    const entry = { agent: "hermes", agentVersion: "0.23.1", model: "lisa-pro", effort: null, commit: "abc1234", date: "2026-11-30", durationSeconds: 1500 };
+    const entry = { agent: "hermes", agentVersion: "0.23.1", model: "main-model", effort: null, commit: "abc1234", date: "2026-11-30", durationSeconds: 1500 };
     const yes = await agentChecks(rig({ verified: { verified: [entry] } }).ctx, { online: false });
-    assert.match(by(yes, "Verified").detail ?? "", /Hermes with lisa-pro passed the acceptance run on 2026-11-30 \(0\.23\.1\)/);
-    const other = await agentChecks(rig({ verified: { verified: [{ ...entry, model: "lisa-flash" }] } }).ctx, { online: false });
+    assert.match(by(yes, "Verified").detail ?? "", /Hermes with main-model passed the acceptance run on 2026-11-30 \(0\.23\.1\)/);
+    const other = await agentChecks(rig({ verified: { verified: [{ ...entry, model: "fast-model" }] } }).ctx, { online: false });
     assert.match(by(other, "Verified").detail ?? "", /has not been through the acceptance run yet/);
     const none = await agentChecks(rig().ctx, { online: false });
     assert.equal(by(none, "Verified").status, "ok", "a note, never a warning or a block");

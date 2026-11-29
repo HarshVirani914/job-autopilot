@@ -83,7 +83,7 @@ test("waiting is one rule: the run skill's Waiting section owns what each wait r
   const run = read(RUN);
   const waiting = run.slice(run.indexOf("## Waiting"), run.indexOf("For a quick look at a run"));
   assert.match(waiting, /`upstream`[\s\S]*ask again at once/, "upstream: ask again at once");
-  assert.match(waiting, /`lisa-down`[\s\S]*`wait`\s+tool/, "the other reasons use the wait tool");
+  assert.match(waiting, /`model-down`[\s\S]*`wait`\s+tool/, "the other reasons use the wait tool");
   // No other place tells the agent what to do about a wait reason.
   const elsewhere = run.slice(0, run.indexOf("## Waiting")) + run.slice(run.indexOf("For a quick look at a run"));
   assert.doesNotMatch(elsewhere, /ask `next_(job|application)` again at once/, "the briefs point to Waiting instead of restating it");

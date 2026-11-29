@@ -137,7 +137,7 @@ All capability (files, browser, secrets, mail) lives inside Docker containers ex
 
 ### Models and resilience
 
-67. As Harsh, I want every agent to use `lisa-pro`, with `lisa-vision` as an automatic fallback on image errors, so that the pipeline uses my university models.
+67. As Harsh, I want every agent to use `main-model`, with `vision-model` as an automatic fallback on image errors, so that the pipeline uses my university models.
 68. As Harsh, I want a warm-up request at the start of each run and 300-second call timeouts, so that LISA's cold start doesn't fail the first job.
 69. As Harsh, I want failed model calls retried with exponential backoff (30 seconds up to 10 minutes) and the queue paused while LISA is down, so that short outages don't fail jobs.
 70. As Harsh, I want the run to stop cleanly after more than 60 minutes of outage, write its summary and resume on the next start, so that a long outage costs nothing but time.
@@ -191,7 +191,7 @@ All capability (files, browser, secrets, mail) lives inside Docker containers ex
 
 ### Harness adapter (Hermes)
 
-- Provider: the existing LISA provider (`lisa-pro`) with a fallback-provider chain to `lisa-vision`. Call timeout 300 seconds.
+- Provider: the existing LISA provider (`main-model`) with a fallback-provider chain to `vision-model`. Call timeout 300 seconds.
 - Docker terminal backend; built-in browser, computer-use and any host-acting toolsets disabled in the job profile; MCP servers limited to the pipeline server and Playwright.
 - Delegation: up to 8 concurrent children initially, `subagent_auto_approve` enabled, depth 1.
 - Approvals: unattended mode suited to batch runs, plus `approvals.deny` rules as a backstop. The containers are the real boundary.
@@ -274,7 +274,7 @@ A Node service written in TypeScript (strict mode, type-checked with `tsc` in CI
 ## Further Notes
 
 - The DeepSeek harness (`dsh`) was evaluated first. It is a pre-release with announced breaking changes, an 8-subagent cap that fails instead of queuing, a file-only sandbox with no network allowlist, approvals that reject rather than allow when unattended, and a desktop app that always runs its host on the Mac. Hermes Agent 0.23.1 (stable) was chosen as the primary harness; `dsh` can connect to the same MCP servers later.
-- LISA (Open WebUI 0.11.3) was tested with the capability script: `lisa-pro` supports tool calls, tool round trips and image input; `lisa-flash` rejects images; `lisa-vision` handles image plus tool call in one turn; 15 parallel small requests all returned 200 with a 6-second median. The first `lisa-pro` call took 137 seconds (a cold start).
+- LISA (Open WebUI 0.11.3) was tested with the capability script: `main-model` supports tool calls, tool round trips and image input; `fast-model` rejects images; `vision-model` handles image plus tool call in one turn; 15 parallel small requests all returned 200 with a 6-second median. The first `main-model` call took 137 seconds (a cold start).
 - The first LISA API key was exposed in shell history during setup and must be revoked; the replacement lives in Keychain.
 - Prerequisites before building: Harsh fills `application_details` in his profile, creates the generic Mailflare address and a mailbox-limited MCP key, and stores it in Keychain.
 - Hermes's own default profile currently has a local terminal backend and real-profile browser access. The job profile must not inherit either.

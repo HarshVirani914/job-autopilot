@@ -7,7 +7,7 @@ import type { registerApplyingTools } from "../../applying/tools.ts";
 import type { DiscoveryConfig } from "../../discovery/discover.ts";
 import type { RunLimiters } from "../../discovery/limiter.ts";
 import type { StagingConfig } from "../../documents/staging.ts";
-import type { Lisa } from "../../lisa/run.ts";
+import type { ModelService } from "../../model-proxy/run.ts";
 import type { PacingOptions } from "../../pacing/tools.ts";
 import type { RetentionConfig } from "../../retention/retention.ts";
 import type { ChatLinks, ChatNotifier } from "../../review/notify.ts";
@@ -20,7 +20,7 @@ export interface ToolDeps {
   discovery: DiscoveryConfig;
   tailoring: TailoringConfig;
   pacing: PacingOptions;
-  lisa: Lisa | null;
+  modelProxy: ModelService | null;
   answers: AnswersConfig;
   staging: StagingConfig;
   applying: ApplyingConfig;

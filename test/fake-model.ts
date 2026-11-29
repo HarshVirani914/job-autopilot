@@ -1,26 +1,26 @@
-// A fake LISA: an OpenAI-compatible chat endpoint with scripted answers, injected
-// outages and latency, so the LISA controller tests run against a real HTTP server.
+// A fake the model endpoint: an OpenAI-compatible chat endpoint with scripted answers, injected
+// outages and latency, so the model controller tests run against a real HTTP server.
 //
 // - Every POST answers a chat completion naming the requested model, after `delayMs`.
 // - `down` makes every request fail: "503" answers 503, "drop" closes the connection.
 // - script() queues answers (a status, an error message, a delay) that the next
 //   requests get, one each, before the default answer.
-// - A request with an image_url part to a model in `blind` (default lisa-pro) answers
-//   400 "image input is not supported", as lisa-flash does on the live server.
-// - A request to a model in `missing` answers 400 {"detail":"Model not found"}, as LISA
-//   did for lisa-pro after renaming its models (#83).
+// - A request with an image_url part to a model in `blind` (default main-model) answers
+//   400 "image input is not supported", as fast-model does on the live server.
+// - A request to a model in `missing` answers 400 {"detail":"Model not found"}, as the model endpoint
+//   did for main-model after renaming its models (#83).
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-export interface LisaAnswer {
+export interface FakeAnswer {
   status: number;
   message?: string;
   retryAfter?: number;
   delayMs?: number;
 }
 
-export interface LisaRequest {
+export interface FakeRequest {
   method: string;
   path: string;
   model: string | null;
@@ -31,18 +31,18 @@ export interface LisaRequest {
   effort: string | null;
 }
 
-export class FakeLisa {
-  readonly requests: LisaRequest[] = [];
+export class FakeModel {
+  readonly requests: FakeRequest[] = [];
   delayMs = 0;
   down: false | "503" | "drop" = false;
-  readonly blind = new Set(["lisa-pro"]);
+  readonly blind = new Set(["main-model"]);
   readonly missing = new Set<string>();
-  /** Models that refuse reasoning_effort "high", as LISA's vision and fallback models do. */
+  /** Models that refuse reasoning_effort "high", as the endpoint's vision and fallback models do. */
   readonly noHigh = new Set<string>();
-  #script: LisaAnswer[] = [];
+  #script: FakeAnswer[] = [];
   #server: Server | undefined;
 
-  script(...answers: LisaAnswer[]): void {
+  script(...answers: FakeAnswer[]): void {
     this.#script.push(...answers);
   }
 
@@ -52,7 +52,7 @@ export class FakeLisa {
     this.down = false;
     this.#script = [];
     this.blind.clear();
-    this.blind.add("lisa-pro");
+    this.blind.add("main-model");
     this.missing.clear();
     this.noHigh.clear();
   }
@@ -95,7 +95,7 @@ export class FakeLisa {
     }
     if (this.down === "503") return json(503, { detail: "Service Unavailable" });
 
-    if (req.method === "GET" && req.url === "/api/models") return json(200, { data: [{ id: "lisa-pro" }, { id: "lisa-vision" }] });
+    if (req.method === "GET" && req.url === "/api/models") return json(200, { data: [{ id: "main-model" }, { id: "vision-model" }] });
 
     if (body.model && this.missing.has(body.model)) return json(400, { detail: "Model not found" });
     if (body.model && this.noHigh.has(body.model) && body.reasoning_effort === "high") {

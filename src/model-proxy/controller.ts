@@ -1,23 +1,23 @@
-// The LISA controller: whether LISA is up, how many agents may work at once, and the
+// The model controller: whether the model endpoint is up, how many agents may work at once, and the
 // retry and pause policy while it is down (spec "Models and resilience", issue #17).
 //
-// It learns about LISA from every model call the proxy forwards (proxy.ts) and from
-// its own requests: the warm-up at the start of each run and the checks while LISA is
+// It learns about the model endpoint from every model call the proxy forwards (proxy.ts) and from
+// its own requests: the warm-up at the start of each run and the checks while the model endpoint is
 // down. It never asks the model for anything; the rules below decide.
 
 import type { Clock } from "./clock.ts";
 import type { ChainView } from "./models.ts";
 
-export const LISA_POLICY = {
-  /** Every request to LISA is given up after this long (LISA's cold start took 137 s). */
+export const MODEL_POLICY = {
+  /** Every request to the model endpoint is given up after this long (the endpoint's cold start took 137 s). */
   callTimeoutMs: 300_000,
   /**
-   * While LISA is down it is checked after 30 s, then twice as long each time, at most
+   * While the model endpoint is down it is checked after 30 s, then twice as long each time, at most
    * 10 min apart, for as long as it takes: an outage pauses the run, never stops it.
    */
   backoffBaseMs: 30_000,
   backoffMaxMs: 600_000,
-  /** A model call that finds LISA down waits this long for it to recover, then is answered 503. */
+  /** A model call that finds the model endpoint down waits this long for it to recover, then is answered 503. */
   holdMs: 240_000,
   parallelMax: 8,
   parallelMin: 1,
@@ -32,12 +32,12 @@ export const LISA_POLICY = {
   parallelWaitMs: 60_000,
 } as const;
 
-export type LisaPolicy = { readonly [K in keyof typeof LISA_POLICY]: number };
+export type ModelPolicy = { readonly [K in keyof typeof MODEL_POLICY]: number };
 
 /**
- * What one request to LISA came to. `down`: no answer (timeout, connection error) or a
- * gateway error (502, 503, 504); LISA is treated as down. `busy`: 429 or another 5xx;
- * LISA answered but is overloaded. `rejected`: another 4xx, an answer about the request.
+ * What one request to the model endpoint came to. `down`: no answer (timeout, connection error) or a
+ * gateway error (502, 503, 504); the model endpoint is treated as down. `busy`: 429 or another 5xx;
+ * The model endpoint answered but is overloaded. `rejected`: another 4xx, an answer about the request.
  */
 export type Outcome =
   | { kind: "ok"; latencyMs: number }
@@ -52,10 +52,10 @@ export function classify(status: number): "ok" | "busy" | "rejected" | "down" {
   return "rejected";
 }
 
-export type LisaState = "unknown" | "up" | "down";
+export type ModelState = "unknown" | "up" | "down";
 
-export interface LisaSnapshot {
-  state: LisaState;
+export interface ModelSnapshot {
+  state: ModelState;
   parallelism: { limit: number; max: number };
   medianLatencySeconds: number | null;
   samples: number;
@@ -73,9 +73,9 @@ export interface LisaSnapshot {
 
 export interface ControllerOptions {
   clock: Clock;
-  /** Sends one small request to LISA (the warm-up and the checks while down). */
+  /** Sends one small request to the model endpoint (the warm-up and the checks while down). */
   probe: () => Promise<Outcome>;
-  policy?: Partial<LisaPolicy>;
+  policy?: Partial<ModelPolicy>;
   /** The model chains' state, for the snapshot. */
   models?: () => { text: ChainView; vision: ChainView };
 }
@@ -88,13 +88,13 @@ interface Outage {
   lastError: string;
 }
 
-export class LisaController {
-  readonly policy: LisaPolicy;
+export class ModelController {
+  readonly policy: ModelPolicy;
   readonly #clock: Clock;
   readonly #probe: () => Promise<Outcome>;
   readonly #models: (() => { text: ChainView; vision: ChainView }) | null;
 
-  #state: LisaState = "unknown";
+  #state: ModelState = "unknown";
   #limit: number;
   #samples: number[] = [];
   #lastCut: number | null = null;
@@ -102,12 +102,12 @@ export class LisaController {
   /** Bumped whenever an outage starts or ends, so a stale check loop stops. */
   #generation = 0;
   #waiters: (() => void)[] = [];
-  #warmUp: LisaSnapshot["warmUp"] = null;
+  #warmUp: ModelSnapshot["warmUp"] = null;
   #warming: Promise<void> | null = null;
   #calls = { total: 0, ok: 0, busy: 0, rejected: 0, failed: 0, fallbacks: 0 };
 
   constructor(options: ControllerOptions) {
-    this.policy = { ...LISA_POLICY, ...options.policy };
+    this.policy = { ...MODEL_POLICY, ...options.policy };
     this.#clock = options.clock;
     this.#probe = options.probe;
     this.#models = options.models ?? null;
@@ -118,7 +118,7 @@ export class LisaController {
     return this.#clock;
   }
 
-  get state(): LisaState {
+  get state(): ModelState {
     return this.#state;
   }
 
@@ -126,7 +126,7 @@ export class LisaController {
     return this.#limit;
   }
 
-  /** Milliseconds until the next check while LISA is down, else null. */
+  /** Milliseconds until the next check while the model endpoint is down, else null. */
   get nextCheckInMs(): number | null {
     const at = this.#outage?.nextCheckAt;
     return at == null ? null : Math.max(0, at - this.#clock.now());
@@ -134,7 +134,7 @@ export class LisaController {
 
   /**
    * The warm-up request at the start (or resume) of a run. Parallelism starts again at
-   * its maximum. When LISA is already down, the outage counts from now, so a resumed run
+   * its maximum. When the model endpoint is already down, the outage counts from now, so a resumed run
    * is checked from the first step again, and the warm-up is the first check.
    */
   warmUp(): Promise<void> {
@@ -194,7 +194,7 @@ export class LisaController {
     this.#calls.fallbacks++;
   }
 
-  /** Resolves true as soon as LISA is not down, or false at `deadline` (clock time). */
+  /** Resolves true as soon as the model endpoint is not down, or false at `deadline` (clock time). */
   async waitUntilUp(deadline: number): Promise<boolean> {
     if (this.#state !== "down") return true;
     const remaining = deadline - this.#clock.now();
@@ -210,7 +210,7 @@ export class LisaController {
     return up || this.#state !== "down";
   }
 
-  snapshot(): LisaSnapshot {
+  snapshot(): ModelSnapshot {
     const median = this.#samples.length > 0 ? medianOf(this.#samples) : null;
     const outage = this.#outage;
     const next = this.nextCheckInMs;
@@ -264,7 +264,7 @@ export class LisaController {
     for (const release of this.#waiters.splice(0)) release();
   }
 
-  /** `fresh` starts the outage clock again even when LISA was already down (a failed warm-up). */
+  /** `fresh` starts the outage clock again even when the model endpoint was already down (a failed warm-up). */
   #goDown(error: string, fresh: boolean): void {
     this.#state = "down";
     if (this.#outage && !fresh) {
@@ -279,7 +279,7 @@ export class LisaController {
     void this.#checkLoop(generation);
   }
 
-  /** Checks LISA after 30 s, 60 s, 120 s ... (at most 10 min apart) until it answers, however long that takes. */
+  /** Checks the model endpoint after 30 s, 60 s, 120 s ... (at most 10 min apart) until it answers, however long that takes. */
   async #checkLoop(generation: number): Promise<void> {
     const p = this.policy;
     for (;;) {

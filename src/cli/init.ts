@@ -595,7 +595,7 @@ async function accountAddress(w: Wizard, suggestion: string): Promise<string> {
 }
 
 async function localKey(w: Wizard): Promise<string> {
-  await w.ctx.system.keychain.set(SERVICES.lisa, "otium model API key (local server, no real key)", "local");
+  await w.ctx.system.keychain.set(SERVICES.model, "otium model API key (local server, no real key)", "local");
   w.p.log("info", "A local server needs no key: stored the placeholder \"local\" in the Keychain.");
   return "local";
 }
@@ -724,7 +724,7 @@ async function stepModel(w: Wizard): Promise<void> {
     })).replace(/\/+$/, "");
     // A server on this machine needs no real key; a placeholder keeps the proxy's header filled.
     const local = isLocalEndpoint(api);
-    const key = local ? (await ctx.system.keychain.get(SERVICES.lisa)) ?? (await localKey(w)) : await storedSecret(w, SERVICES.lisa, "model API key");
+    const key = local ? (await ctx.system.keychain.get(SERVICES.model)) ?? (await localKey(w)) : await storedSecret(w, SERVICES.model, "model API key");
     const listed = await p.spin("Asking the endpoint for its models", () => listModels(ctx.system.fetch, api, key), (r) => (r.ok ? `${r.models.length} models listed.` : "No model list."));
     let models: string[];
     let vision: string[];

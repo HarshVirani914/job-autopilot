@@ -198,10 +198,10 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   if (!api) add({ section: L, label: "Endpoint", status: "fail", detail: "no model endpoint is set (AUTOPILOT_MODEL_API); there is no built-in one", fix: "otium init model" });
   else {
     add({ section: L, label: "Endpoint", status: "ok", detail: api });
-    const key = await ctx.system.keychain.get(SERVICES.lisa);
-    if (!key) add({ section: L, label: "Keychain", status: "fail", detail: `${SERVICES.lisa} missing`, fix: "otium init" });
+    const key = await ctx.system.keychain.get(SERVICES.model);
+    if (!key) add({ section: L, label: "Keychain", status: "fail", detail: `${SERVICES.model} missing`, fix: "otium init" });
     else {
-      add({ section: L, label: "Keychain", status: "ok", detail: `${SERVICES.lisa} present` });
+      add({ section: L, label: "Keychain", status: "ok", detail: `${SERVICES.model} present` });
       const models = modelNames(ctx.env, "MODELS");
       if (!models.length) add({ section: L, label: "Models", status: "fail", detail: "AUTOPILOT_MODEL_MODELS is not set", fix: "otium init model" });
       if (options.online && models.length) {

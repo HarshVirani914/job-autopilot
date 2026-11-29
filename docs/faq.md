@@ -22,7 +22,7 @@ full [acceptance run](acceptance.md) takes about an hour of model calls; nothing
 
 ## Which agent and model should I use?
 
-Hermes Agent on LISA is the only combination that has passed the full acceptance run
+Hermes Agent on a hosted model is the only combination that has passed the full acceptance run
 ([verified list](verified.md)). Claude Code and Codex are supported with a model and effort of your choice; Antigravity CLI
 and OpenCode are attended. A combination that is not verified works as far as anyone knows: the
 doctor says so in one line, and nothing is blocked.
