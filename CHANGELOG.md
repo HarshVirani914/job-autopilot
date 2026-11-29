@@ -8,6 +8,11 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Changed
 
+- **Pipeline server tools in modules** (#132). `src/pipeline/server.ts` shrank from 1,119 to about 170 lines: the tools live in `src/pipeline/tools/` by group (run, discovery, registry, tailoring, applying, LISA), each taking one `ToolDeps` object. The tool list and behaviour are unchanged.
+- **Run store split into modules** (#131). The types, row mappers and SQL schema of `src/pipeline/store.ts` moved to `src/pipeline/store/` (`types.ts`, `rows.ts`, `schema.ts`); `store.ts` shrank from 2,707 to 1,862 lines and re-exports them, so no import changed. `RunStore` itself is split in the modularization work (#139).
+- **Faster status and history reads** (#131). The live status the dashboard polls counts jobs and reads the applying jobs' last step in two queries instead of loading every job and one application each (about 140 ms to 2 ms on 6,000 jobs); run history counts in SQL; the unproven-applications check no longer queries per row. New indexes on `applications(job_id)`, `job_moves(job_id, state)` and `jobs(job_id, state)`; existing databases get them on the next start.
+- **Applying routing without a store** (#133, first slice). `target`, `needsRoute`, the board hold rules and `rewrite` moved from `src/applying/apply.ts` to `src/applying/routing.ts` and take a job, its route and its landing as plain values, so `test/routing.test.ts` checks them with no store or server. Behaviour is unchanged.
+- **Release notes come from the changelog**. Tagging `vX.Y.Z` creates the GitHub release with that version's section of this file, and `create-otium-v*` tags do the same from `packages/create-otium/CHANGELOG.md`.
 - **The tracker is one module and lives in `otium.db`** (#130). Every application row is read and written through
   `src/tracker/tracker.ts` (SQLite in the user data directory), so two processes writing at once no longer lose an update
   and a crash cannot leave a half-written file. An existing `applications/tracker.yml` is imported once and renamed
@@ -19,11 +24,9 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
   keeps the built web app in memory and reloads a file only when a rebuild changes it.
 
 ## [0.1.0] - 2026-11-29
-- **Run store split into modules** (#131). The types, row mappers and SQL schema of `src/pipeline/store.ts` moved to `src/pipeline/store/` (`types.ts`, `rows.ts`, `schema.ts`); `store.ts` shrank from 2,707 to 1,862 lines and re-exports them, so no import changed. `RunStore` itself is split in the modularization work (#139).
-- **Faster status and history reads** (#131). The live status the dashboard polls counts jobs and reads the applying jobs' last step in two queries instead of loading every job and one application each (about 140 ms to 2 ms on 6,000 jobs); run history counts in SQL; the unproven-applications check no longer queries per row. New indexes on `applications(job_id)`, `job_moves(job_id, state)` and `jobs(job_id, state)`; existing databases get them on the next start.
 
 ### Changed
-- **Pipeline server tools in modules** (#132). `src/pipeline/server.ts` shrank from 1,119 to about 170 lines: the tools live in `src/pipeline/tools/` by group (run, discovery, registry, tailoring, applying, LISA), each taking one `ToolDeps` object. The tool list and behaviour are unchanged.
+
 - **The project is now called Otium** (it was "Job Autopilot"). The command is `./otium` and `scripts/otium.sh`, the
   Hermes profile, skill and MCP server are `otium`, Keychain services are `otium.*` and launchd jobs `dev.otium.*`. The
   `AUTOPILOT_*` environment variables keep their names. On a Mac set up under the old name, run
