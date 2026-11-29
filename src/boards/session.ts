@@ -32,11 +32,14 @@ export interface PageSnapshot {
 /** A login, checkpoint or authwall page, by URL (the same shapes the browser proxy refuses typing on). */
 const LOGIN_PATH = /\/(login|signin|sign-in|uas|checkpoint|challenge|auth|authwall|account\/login)(\/|\?|$)|^https?:\/\/(login|secure|auth)\./i;
 /** A page that asks for a human, whatever its URL. */
-const HUMAN_CHECK = /captcha|are you a human|verify you are (a )?human|security check|unusual activity|sicherheitsüberprüfung|sicherheitsabfrage|bestätigen sie, dass sie kein roboter/i;
+const HUMAN_CHECK = /captcha|are you a human|additional verification required|verify you are (a )?human|security check|unusual activity|sicherheitsüberprüfung|sicherheitsabfrage|bestätigen sie, dass sie kein roboter/i;
 
 /** Judges where the browser ended up after opening the board's ACCOUNT_URL. */
 export function classifySession(site: Site, page: PageSnapshot): SessionStatus {
   if (HUMAN_CHECK.test(page.text) && !page.hasPasswordField) return "checkpoint";
+  // Indeed sends a signed-in browser from /account/view on to its settings pages on secure.indeed.com,
+  // a host the login rule below would otherwise read as a login page.
+  if (site === "indeed" && !page.hasPasswordField && /^https:\/\/secure\.indeed\.com\/settings(\/|\?|$)/.test(page.url)) return "logged-in";
   if (page.hasPasswordField || LOGIN_PATH.test(page.url)) return "logged-out";
   // Stayed on the board's account page: signed in. Anywhere else on the board (its
   // landing page, a cookie wall) is not proof.
