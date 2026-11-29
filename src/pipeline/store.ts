@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { RunLookup } from "./store/run-lookup.ts";
 import { RegistryStore } from "./store/registry.ts";
 import { ReplyStore } from "./store/replies.ts";
 import { RetentionStore } from "./store/retention.ts";
@@ -80,6 +81,7 @@ export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 export class RunStore {
   readonly #core: StoreCore;
   readonly #db: DatabaseSync;
+  readonly #lookup: RunLookup;
   readonly #registry: RegistryStore;
   readonly #replies: ReplyStore;
   readonly #retention: RetentionStore;
@@ -88,6 +90,7 @@ export class RunStore {
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#core = new StoreCore(path, now);
     this.#db = this.#core.db;
+    this.#lookup = new RunLookup(this.#core);
     this.#registry = new RegistryStore(this.#core);
     this.#replies = new ReplyStore(this.#core);
     this.#retention = new RetentionStore(this.#core);
@@ -99,12 +102,7 @@ export class RunStore {
 
   /** The newest run, finished or not. */
   latestRun(): Run | undefined {
-    const row = this.#db
-      .prepare(
-        "SELECT * FROM runs ORDER BY started_at DESC, rowid DESC LIMIT 1",
-      )
-      .get() as RunRow | undefined;
-    return row && toRun(row);
+    return this.#lookup.latest();
   }
 
   /**
@@ -2176,24 +2174,15 @@ export class RunStore {
   }
 
   #latestRun(): Run {
-    const run = this.latestRun();
-    if (!run) throw new StateError("There is no run yet.");
-    return run;
+    return this.#lookup.mustLatest();
   }
 
   #openRun(): Run {
-    const run = this.latestRun();
-    if (!run || run.status === "finished")
-      throw new StateError("No run is open; start one first.");
-    return run;
+    return this.#lookup.open();
   }
 
   #mustGetRun(id: string): Run {
-    const row = this.#db.prepare("SELECT * FROM runs WHERE id = ?").get(id) as
-      | RunRow
-      | undefined;
-    if (!row) throw new Error(`Run ${id} vanished from the store.`);
-    return toRun(row);
+    return this.#lookup.mustGet(id);
   }
 
   #timestamp(): string {
