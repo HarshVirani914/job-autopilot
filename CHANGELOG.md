@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Changed
 
+- **Acceptance reads the same job view as the review summary** (#135). `src/pipeline/job-view.ts` joins a run's jobs with their application records; the run summary and the acceptance checker both read it, so a store change breaks one place.
 - **No hidden state in the Bundesagentur reader** (#136). The v6-to-v4 fallback is remembered on the run's `HostLimiter` instead of a module-level `WeakSet`.
 - **Pipeline server tools in modules** (#132). `src/pipeline/server.ts` shrank from 1,119 to about 170 lines: the tools live in `src/pipeline/tools/` by group (run, discovery, registry, tailoring, applying, LISA), each taking one `ToolDeps` object. The tool list and behaviour are unchanged.
 - **Run store split into modules** (#131). The types, row mappers and SQL schema of `src/pipeline/store.ts` moved to `src/pipeline/store/` (`types.ts`, `rows.ts`, `schema.ts`); `store.ts` shrank from 2,707 to 1,862 lines and re-exports them, so no import changed. `RunStore` itself is split in the modularization work (#139).

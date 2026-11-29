@@ -7,6 +7,7 @@
 import type { MailMessage } from "../mock-site/mailbox.ts";
 import type { SiteEvent, Submission } from "../mock-site/recorder.ts";
 import type { AccountView } from "../mock-site/workday.ts";
+import { jobViews } from "../pipeline/job-view.ts";
 import { RunStore } from "../pipeline/store.ts";
 
 /** What the mock site recorded. */
@@ -282,25 +283,22 @@ export function readPipeline(statePath: string): PipelineRecord {
     const runs = [...store.runs()].reverse(); // oldest first, so a later run's job state wins
     const byJob = new Map<string, PipelineJob>();
     for (const run of runs) {
-      const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
-      for (const j of store.jobs(run.id)) {
-        const app = apps.get(j.id);
-        const flag = app?.flag ?? null;
-        const check = app?.openCheck ?? null;
+      for (const j of jobViews(store, run.id)) {
+        const { flag, openCheck: check } = j;
         byJob.set(j.id, {
           jobId: j.id,
           state: j.state,
           reason: j.reason,
           title: j.title,
-          applyUrl: app?.applyUrl ?? null,
-          sourceUrls: j.sources.map((s) => s.applyUrl),
+          applyUrl: j.applyUrl,
+          sourceUrls: j.sourceUrls,
           flagKind: flag !== null && typeof flag["kind"] === "string" ? flag["kind"] : null,
           openCheck: check !== null && typeof check["status"] === "string" ? check["status"] : null,
         });
       }
     }
     const jobs = [...byJob.values()];
-    const latestIds = new Set(store.jobs(latest.id).map((j) => j.id));
+    const latestIds = new Set(jobViews(store, latest.id).map((j) => j.id));
     const latestJobs = jobs.filter((j) => latestIds.has(j.jobId));
     const night: NightRecord = {
       discovery: runs.flatMap((run) => store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome }))),

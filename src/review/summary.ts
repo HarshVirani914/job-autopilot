@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { writeFileAtomic } from "../files/atomic.ts";
 import type { LisaSnapshot } from "../lisa/controller.ts";
 import { JOB_STATES, type JobState } from "../pipeline/states.ts";
-import type { Job, Run, RunStore, RunUsage } from "../pipeline/store.ts";
+import { type JobView, jobViews } from "../pipeline/job-view.ts";
+import type { Run, RunStore, RunUsage } from "../pipeline/store.ts";
 
 export const defaultSummaryDir = "runs/summaries";
 
@@ -40,10 +41,9 @@ export interface RunSummary {
 }
 
 export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSnapshot | null = null): RunSummary {
-  const jobs = store.jobs(run.id);
+  const jobs = jobViews(store, run.id);
   const byId = new Map(jobs.map((j) => [j.id, j]));
-  const apps = new Map(store.applications(run.id).map((a) => [a.jobId, a]));
-  const describe = (job: Job | undefined, id: string): SummaryJob => {
+  const describe = (job: JobView | undefined, id: string): SummaryJob => {
     const draft = store.draftIn(run.id, id);
     const fm = draft?.frontMatter ?? {};
     return {
@@ -72,16 +72,15 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
       : null,
   };
   for (const job of jobs) {
-    const app = apps.get(job.id);
     const base = describe(job, job.id);
     if (job.state === "submitted") {
-      const s = app?.submission ?? {};
+      const s = job.submission ?? {};
       const str = (k: string): string | null => (typeof s[k] === "string" ? (s[k] as string) : null);
       summary.submitted.push({ ...base, url: str("url"), at: str("at"), proof: { folder: str("folder"), screenshot: str("screenshot"), page: str("page") } });
     } else if (job.state === "queued") {
       summary.queued.push({ ...base, reason: job.reason });
     } else if (job.state === "needs-you") {
-      const f = app?.flag ?? {};
+      const f = job.flag ?? {};
       summary.flagged.push({
         ...base,
         kind: typeof f["kind"] === "string" ? f["kind"] : null,
@@ -92,7 +91,7 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
     } else if (job.state === "failed") {
       summary.errors.push({ ...base, error: job.reason ?? "failed without a recorded reason" });
     }
-    const tracker = app?.tracker;
+    const tracker = job.tracker;
     if (tracker && tracker["status"] === "failed") {
       summary.errors.push({ ...base, error: `tracker not written: ${String(tracker["error"] ?? "unknown error")}` });
     }
