@@ -13,19 +13,20 @@ import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts"
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type PersonalField, type RoleType } from "../answers/personal.ts";
 import type { AnswersConfig } from "../answers/provenance.ts";
 import { onPosting } from "../boards/guard.ts";
-import { isLinkedInUrl, siteOfUrl, withOrigin, type SiteOrigins } from "../boards/sites.ts";
+import { siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { readStaging, stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
 import { writeApplication, type AutopilotStatus, type TrackerLocation } from "../gate/tracker.ts";
-import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
+import { loadPipelineConfig, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
-import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type Route, type RunStore } from "../pipeline/store.ts";
+import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
 import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { bannerScript } from "../review/banner.ts";
 import { findJobTab } from "../review/handoff.ts";
 import type { Tab } from "../review/tabs.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { agentSignsIn, namesPosting, type SignInContext } from "./portal.ts";
+import { awaitsLanding, boardOf, deferral, needsRoute, rewrite, target } from "./routing.ts";
 import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook, type SuccessBy } from "./runbook.ts";
 
 export interface ApplyingConfig {
@@ -170,7 +171,7 @@ export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { apply
   const jobs = store.jobs(run.id);
   const released = jobs
     .filter((job) => job.state === "released")
-    .filter((job) => deferral(store, deps, job).reason === null)
+    .filter((job) => deferral(deps, job, store.route(job.id), store.application(job.id)?.landing ?? null).reason === null)
     .map((job) => job.id);
   return { applying: jobs.filter((job) => job.state === "applying").map((job) => job.id), released };
 }
@@ -223,7 +224,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       });
     }
     const claimed = store.claimApplication(agent, (job) => {
-      const { target: t, reason } = deferral(store, deps, job);
+      const { target: t, reason } = deferral(deps, job, store.route(job.id), store.application(job.id)?.landing ?? null);
       if (reason === null) return t;
       deferredById.set(job.id, { id: job.id, site: reason.site, reason: reason.reason });
       return null;
@@ -364,136 +365,8 @@ async function openTab(deps: ApplyingDeps, app: Application): Promise<NextApplic
   }
 }
 
-/**
- * The system and apply URL of a job: its first source with a runbook (by the source's
- * name, or by its apply URL's host, so a registry posting that applies on Workday gets
- * Workday's, and a job-board posting that links to a company's Greenhouse page gets
- * Greenhouse's), else its first source. A page on LinkedIn is never a target while the
- * job has any other (the employer's channel, or another board, comes first); with none,
- * the job's system is linkedin, and its posting's landing is classified on screen (#71).
- */
-export function target(deps: ApplyingDeps, job: Job, route?: Route): { system: string; applyUrl: string } {
-  const config = deps.applying;
-  // The application page selection found (#108) comes first: it is where the job's apply
-  // buttons led. Its landing is still classified on screen when no runbook covers it.
-  if (route?.status === "found" && route.url) {
-    const runbook = findRunbook(config.runbooksDir, "", route.url);
-    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, route.url) };
-    const site = siteOfUrl(route.url, deps.sites?.origins);
-    return { system: site ?? "unknown", applyUrl: route.url };
-  }
-  const sources = job.sources.filter((s) => !s.removed);
-  const live = sources.length > 0 ? sources : job.sources;
-  const onLinkedIn = (url: string): boolean => isLinkedInUrl(url, deps.sites?.origins);
-  // A posting's own page on XING, StepStone or Indeed is never matched to a runbook: where
-  // it is applied to is decided from the page its apply button opens (#68), whatever
-  // runbooks exist.
-  const onBoard = (s: { source: string; applyUrl: string }): boolean =>
-    (SITES as readonly string[]).includes(s.source) && siteOfUrl(s.applyUrl, deps.sites?.origins) === s.source;
-  for (const s of live) {
-    if (onLinkedIn(s.applyUrl) || onBoard(s)) continue;
-    const runbook = findRunbook(config.runbooksDir, s.source, s.applyUrl);
-    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, s.applyUrl) };
-  }
-  const pick = live.find((s) => !onLinkedIn(s.applyUrl));
-  if (pick) {
-    // A job-board posting that links to a company page without a runbook is that page's, not the board's.
-    const site = siteOfUrl(pick.applyUrl, deps.sites?.origins);
-    // A Bundesagentur posting is the same: its apply button leads to the employer's own page.
-    const board = ((SITES as readonly string[]).includes(pick.source) && site !== pick.source) || pick.source === "bundesagentur";
-    const applyUrl = site !== null && site === pick.source ? withOrigin(site, pick.applyUrl, deps.sites?.origins ?? {}) : pick.applyUrl;
-    return { system: board ? "unknown" : pick.source, applyUrl };
-  }
-  const linkedin = live[0];
-  if (!linkedin) return { system: "unknown", applyUrl: "" };
-  return { system: "linkedin", applyUrl: withOrigin("linkedin", linkedin.applyUrl, deps.sites?.origins ?? {}) };
-}
 
-/**
- * Whether a job is applied to where its apply button leads (issue #68): a posting on
- * LinkedIn, XING, StepStone or Indeed itself, or a job-board posting's company page that
- * has no runbook (system unknown). classify_landing then decides from the page on screen.
- */
-function awaitsLanding(app: Application): boolean {
-  return app.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(app.system);
-}
-
-/**
- * Whether a job has to be followed to its application page before it is tailored (#108):
- * its target is a job-board posting whose apply button decides where it is applied to.
- */
-export function needsRoute(deps: ApplyingDeps, job: Job): boolean {
-  const t = target(deps, job);
-  return t.applyUrl !== "" && (LANDING_SYSTEMS as readonly string[]).includes(t.system);
-}
-
-/** The systems target() gives a job-board posting whose apply button has to be followed. */
-const LANDING_SYSTEMS = ["linkedin", "xing", "stepstone", "indeed", "unknown"] as const;
-
-/** The job board a target applies on, when it is one of the boards under nightly caps. */
-function boardOf(deps: ApplyingDeps, t: { system: string; applyUrl: string }): Site | null {
-  if ((SITES as readonly string[]).includes(t.system)) return t.system as Site;
-  return siteOfUrl(t.applyUrl, deps.sites?.origins);
-}
-
-/**
- * Where a released job would be applied to and whether it can start tonight. The one place
- * both questions are asked together: next_application claims by it, and what keeps phase
- * applying open counts by it, so the two cannot disagree on what is waiting.
- */
-function deferral(store: RunStore, deps: ApplyingDeps, job: Job): { target: { system: string; applyUrl: string }; reason: { site: Site; reason: string } | null } {
-  const t = target(deps, job, store.route(job.id));
-  return { target: t, reason: boardUnavailable(deps, t, store.application(job.id)?.landing ?? null) };
-}
-
-/**
- * Why an application on a job board cannot start tonight: the board is stopped after a
- * warning, or its application cap is used up. Null for a target that is not on a board.
- *
- * The cap counts only applications on the board itself (issue #68): its own form, or
- * LinkedIn's Easy Apply (#71). On XING, StepStone and Indeed it holds a posting back only
- * when that is where it is applied to: its apply button led to the board's form earlier
- * tonight (`landing`). A posting not yet followed is handed out while the board has a cap
- * left or not: its button may lead to an ATS, which counts against nothing on the board.
- * A LinkedIn posting is held back at LinkedIn's cap either way: it is handed out on
- * LinkedIn only when it has no company page, so its one way to apply there is Easy Apply,
- * and opening it would spend one of LinkedIn's 40 views for nothing.
- */
-function boardUnavailable(
-  deps: ApplyingDeps,
-  t: { system: string; applyUrl: string },
-  landing: Landing | null,
-): { site: Site; reason: string } | null {
-  // One rule for which board holds a job: where it is applied to. Once its apply button was
-  // followed, the page it led to says (a board's own form or login page, or off the board:
-  // an ATS, the company's page, which no board's stop or cap touches); until then, the posting.
-  const followed = landing?.status === "classified" && landing.url ? siteOfUrl(landing.url, deps.sites?.origins) : undefined;
-  const site = followed !== undefined ? followed : boardOf(deps, t);
-  if (site === null) return null;
-  // A landing on a board's own form counts against its cap, also for a company page that led there.
-  const landed = site !== null && (landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply");
-  if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
-  const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
-  if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
-  const onBoardItself = site === "linkedin" || landed;
-  if (onBoardItself && view.applications.remaining !== null && view.applications.remaining <= 0) {
-    return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
-  }
-  return null;
-}
-
-/** Puts the configured origin in place of one of the runbook's hosts. */
-export function rewrite(config: ApplyingConfig, runbook: Runbook, url: string): string {
-  const origin = config.origins[runbook.system];
-  if (!origin) return url;
-  try {
-    const u = new URL(url);
-    if (!coversHost(runbook, u.host)) return url;
-    return `${origin.replace(/\/+$/, "")}${u.pathname}${u.search}`;
-  } catch {
-    return url;
-  }
-}
+export { needsRoute, rewrite, target };
 
 export interface StepResult {
   steps: number;
