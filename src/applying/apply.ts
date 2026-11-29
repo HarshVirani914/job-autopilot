@@ -5,8 +5,6 @@
 // saved progress. Dry runs stop before Submit, and a job whose Submit was clicked is
 // never cleared to click it again, even after a crash.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 
 import { AccountsError } from "../accounts/vault.ts";
 import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts";
@@ -16,7 +14,6 @@ import { onPosting } from "../boards/guard.ts";
 import { siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { readStaging, stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
-import { writeApplication, type AutopilotStatus } from "../tracker/tracker.ts";
 import { loadPipelineConfig, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
@@ -24,6 +21,7 @@ import { applyingUpstreamWait } from "../pipeline/upstream.ts";
 import { bannerScript } from "../review/banner.ts";
 import { findJobTab } from "../review/handoff.ts";
 import type { Tab } from "../review/tabs.ts";
+import { decodePng, held, markNeedsYou, markSubmitted, type FlagInput, type SubmissionInput, type SubmissionResult } from "./transitions.ts";
 import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { agentSignsIn, namesPosting, type SignInContext } from "./portal.ts";
 import { awaitsLanding, boardOf, deferral, needsRoute, rewrite, target } from "./routing.ts";
@@ -255,7 +253,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
       store.applications.setLanding(app.jobId, { status: "pending", from: app.applyUrl, kind: null, url: null, detail: null, steps: null });
     } else {
       const reason = `no runbook for ${app.system} yet; apply by hand`;
-      flagInStore(store, deps, app.jobId, { kind: "unknown-page", detail: reason, url: app.applyUrl, screenshot: null });
+      markNeedsYou(store, deps, app.jobId, { kind: "unknown-page", detail: reason, url: app.applyUrl, screenshot: null });
       setAside.push({ id: app.jobId, state: "needs-you", reason });
       continue;
     }
@@ -394,7 +392,7 @@ export function recordStep(store: RunStore, deps: ApplyingDeps, agent: string, j
     const stepCap = pending ? LANDING_STEP_CAP : mustRunbook(deps, app).stepCap;
     const steps = store.applications.addStep(jobId, url, note).steps.length - (pending ? 0 : (app.landing?.steps ?? 0));
     if (steps <= stepCap) return { steps, stepCap, stop: false, state: "applying" };
-    flagInStore(store, deps, jobId, {
+    markNeedsYou(store, deps, jobId, {
       kind: "step-cap",
       detail: pending
         ? `step cap ${stepCap} exceeded following the apply button before classify_landing: page ${steps} at ${url}`
@@ -525,18 +523,6 @@ async function checkEasyApplyReview(deps: ApplyingDeps, app: Application): Promi
   }
 }
 
-export interface SubmissionInput {
-  agent: string;
-  jobId: string;
-}
-
-export interface SubmissionResult {
-  state: "submitted";
-  by: SuccessBy | "mail";
-  proof: { folder: string; screenshot: string; page: string };
-  tracker: { status: "written" | "dry-run" | "failed"; error: string | null };
-}
-
 /**
  * Records a submission once the final page shows success by the runbook's rule: its URL, its
  * page-state attribute, or, only where the runbook allows it (page_text), confirmation
@@ -587,43 +573,11 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
     const shot = await browser.callTool("browser_take_screenshot", { type: "png", fullPage: true }, { redact: false });
     const data = shot.images[0];
     if (shot.isError || !data) throw new ApplyingError("The browser gave no screenshot of the page.");
-    return finishSubmission(store, deps, input, run.id, page, decodePng(data), by, mail);
+    return markSubmitted(store, deps, input, run.id, page, decodePng(data), by, mail);
   } catch (error) {
     if (error instanceof AccountsError) throw new ApplyingError(error.message);
     throw error;
   }
-}
-
-function finishSubmission(
-  store: RunStore,
-  deps: ApplyingDeps,
-  input: SubmissionInput,
-  runId: string,
-  page: { url: string; html: string },
-  png: Buffer,
-  by: SuccessBy | "mail",
-  mail: { id: string; from: string; receivedAt: string; subject: string } | null = null,
-): SubmissionResult {
-  const folder = proofFolder(deps, runId, input.jobId);
-  const screenshot = join(folder, "final.png");
-  const html = join(folder, "confirmation.html");
-  writeFileSync(screenshot, png);
-  writeFileSync(html, page.html);
-
-  const done = store.transaction(() => {
-    held(store, input.agent, input.jobId);
-    const submittedAt = deps.now().toISOString();
-    store.applications.setSubmission(input.jobId, { url: page.url, by, folder, screenshot, page: html, at: submittedAt, ...(mail ? { mail } : {}) });
-    store.jobs.moveJob(input.jobId, "submitted");
-    return true;
-  });
-  if (!done) throw new StateError(`Job ${input.jobId} could not be recorded.`);
-  // After the move: a submitted job stays submitted even when the tracker cannot be written.
-  // A page recognised by its wording alone is worth a look; the employer's mail confirms it later.
-  const how = by === "page-text" ? "confirmation page wording, the employer's mail not yet in; " : "";
-  const tracker = trackerWrite(store, deps, input.jobId, "Submitted", `Submitted by autopilot (${how}proof: ${folder})`);
-  deps.onSubmitted?.(runId, input.jobId);
-  return { state: "submitted", by, proof: { folder, screenshot, page: html }, tracker };
 }
 
 // Run in the page: its URL and HTML. The answer is base64 so no JSON escaping can break
@@ -651,17 +605,6 @@ export function belongs(app: Application, runbook: Runbook, host: string): boole
     // No usable apply URL: only the runbook's hosts.
   }
   return coversHost(runbook, host);
-}
-
-export interface FlagInput {
-  kind: FlagKind;
-  detail: string;
-  url: string | null;
-  /** A PNG screenshot of the blocking page, base64. */
-  screenshot: string | null;
-  questions?: string[];
-  /** The employer's own careers page searched for the job, for a Bundesagentur posting the agent could not get past. */
-  searched?: string | null;
 }
 
 /** The Bundesagentur's job pages, whose way to apply can sit behind its security check (Sicherheitsabfrage). */
@@ -724,38 +667,8 @@ export async function flagJob(store: RunStore, deps: ApplyingDeps, agent: string
   }
   return store.transaction(() => {
     held(store, agent, jobId);
-    return flagInStore(store, deps, jobId, { ...flag, detail });
+    return markNeedsYou(store, deps, jobId, { ...flag, detail });
   });
-}
-
-export function flagInStore(store: RunStore, deps: ApplyingDeps, jobId: string, flag: FlagInput): Application {
-  const run = store.lookup.runningIn("applying");
-  const before = store.applications.application(jobId);
-  let screenshot: string | null = null;
-  if (flag.screenshot !== null) {
-    screenshot = join(proofFolder(deps, run.id, jobId), `flag-${(before?.attempts ?? 1).toString()}.png`);
-    writeFileSync(screenshot, decodePng(flag.screenshot));
-  }
-  const reason = `${flag.kind}: ${flag.detail}`;
-  store.jobs.moveJob(jobId, "needs-you", reason);
-  store.applications.setHandoff(jobId, null);
-  store.applications.setFlag(jobId, {
-    kind: flag.kind,
-    detail: flag.detail,
-    questions: flag.questions ?? [],
-    // The saved progress: where the agent stopped, the pages it went through and the form
-    // values recorded so far (get_application lists them).
-    url: flag.url,
-    steps: before?.steps.length ?? 0,
-    formValues: store.drafts.formValues(jobId).length,
-    submitClickedAt: before?.submitClickedAt ?? null,
-    screenshot,
-    at: deps.now().toISOString(),
-  });
-  trackerWrite(store, deps, jobId, "NeedsYou", `Needs the user (autopilot): ${reason}`);
-  const job = store.jobs.inRun(run.id).find((j) => j.id === jobId);
-  deps.needsYou?.({ jobId, title: job?.title ?? null, company: job?.company ?? null, reason, url: flag.url, kind: "flagged" });
-  return store.applications.application(jobId) as Application;
 }
 
 /**
@@ -802,47 +715,6 @@ export async function handOver(store: RunStore, deps: ApplyingDeps, agent: strin
   return done;
 }
 
-function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status: AutopilotStatus, note: string): SubmissionResult["tracker"] {
-  const run = store.lookup.runningIn("applying");
-  let tracker: SubmissionResult["tracker"];
-  const draft = store.drafts.draft(jobId);
-  const warnings = store.applications.application(jobId)?.documentWarnings ?? [];
-  if (warnings.length > 0) note = `${note} [${warnings.join(" ")}]`;
-  if (run.dryRun) {
-    tracker = { status: "dry-run", error: null };
-  } else if (!draft) {
-    tracker = { status: "failed", error: "no draft recorded for the job" };
-  } else {
-    const fm = draft.frontMatter ?? {};
-    const error = writeApplication(
-      deps.staging.dataDir,
-      {
-        company: String(fm["company"] ?? ""),
-        role: String(fm["role"] ?? ""),
-        folder: `applications/${draft.app}`,
-        url: typeof fm["url"] === "string" ? fm["url"] : null,
-        verdict: typeof draft.fit?.["verdict"] === "string" ? draft.fit["verdict"] : null,
-        note,
-      },
-      status,
-    );
-    tracker = error ? { status: "failed", error } : { status: "written", error: null };
-  }
-  store.applications.setApplicationTracker(jobId, { ...tracker, wrote: status });
-  return tracker;
-}
-
-/** The application `agent` holds for `jobId`; refused otherwise. */
-export function held(store: RunStore, agent: string, jobId: string): Application {
-  const app = store.applications.application(jobId);
-  const run = store.lookup.runningIn("applying");
-  if (!app) throw new StateError(`Job ${jobId} was not handed out for applying in run ${run.id}; ask next_application for one.`);
-  if (app.agent !== agent) throw new StateError(`Job ${jobId} is held by agent ${app.agent}, not ${agent}.`);
-  const state = store.jobs.jobState(jobId);
-  if (state !== "applying") throw new StateError(`Job ${jobId} is ${state ?? "gone"}, no longer applying.`);
-  return app;
-}
-
 export function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
   if (app.landing?.status === "pending") {
     throw new ApplyingError(
@@ -861,18 +733,5 @@ function jobOf(store: RunStore, jobId: string): Job {
   return job;
 }
 
-function proofFolder(deps: ApplyingDeps, runId: string, jobId: string): string {
-  const folder = resolve(deps.applying.proofDir, runId, jobId);
-  mkdirSync(folder, { recursive: true });
-  return folder;
-}
 
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-function decodePng(base64: string): Buffer {
-  const data = Buffer.from(base64.replace(/^data:image\/png;base64,/, ""), "base64");
-  if (data.length < PNG_MAGIC.length || !data.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
-    throw new ApplyingError("The screenshot is not a base64 PNG.");
-  }
-  return data;
-}
+export { held, markNeedsYou, type FlagInput, type SubmissionInput, type SubmissionResult };

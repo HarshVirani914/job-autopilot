@@ -30,7 +30,7 @@ import { siteOfUrl, SITES, withOrigin, type Site } from "../boards/sites.ts";
 import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Application, Job, RunStore } from "../pipeline/store.ts";
-import { capturePage, flagInStore, held, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
+import { capturePage, held, markNeedsYou, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
 import { namesPosting, samePostingIds } from "./portal.ts";
 import { ApplyingError, coversHost, findRunbook, GENERIC, loadRunbook, type Runbook } from "./runbook.ts";
 
@@ -235,7 +235,7 @@ function flag(ctx: Ctx, kind: LandingKind, flagKind: FlagKind, detail: string): 
   ctx.store.transaction(() => {
     held(ctx.store, ctx.agent, ctx.app.jobId);
     classified(ctx, kind, detail);
-    flagInStore(ctx.store, ctx.deps, ctx.app.jobId, { kind: flagKind, detail, url: ctx.url, screenshot: null });
+    markNeedsYou(ctx.store, ctx.deps, ctx.app.jobId, { kind: flagKind, detail, url: ctx.url, screenshot: null });
   });
   return result(ctx, kind, { next: "next-job", state: "needs-you", detail });
 }

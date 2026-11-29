@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Changed
 
+- **Submitted and needs-you are one transition each** (#133). `src/applying/transitions.ts` holds `markSubmitted` and `markNeedsYou`, the only places a job moves to those states, and the tracker write is private to them, so it cannot drift from the job's state. `flagInStore` is now `markNeedsYou`; the agent's `flag_for_user` tool checks first and then calls it. `apply.ts` shrank from 878 to 737 lines. Behaviour is unchanged.
 - **Acceptance reads the same job view as the review summary** (#135). `src/pipeline/job-view.ts` joins a run's jobs with their application records; the run summary and the acceptance checker both read it, so a store change breaks one place.
 - **No hidden state in the Bundesagentur reader** (#136). The v6-to-v4 fallback is remembered on the run's `HostLimiter` instead of a module-level `WeakSet`.
 - **Pipeline server tools in modules** (#132). `src/pipeline/server.ts` shrank from 1,119 to about 170 lines: the tools live in `src/pipeline/tools/` by group (run, discovery, registry, tailoring, applying, LISA), each taking one `ToolDeps` object. The tool list and behaviour are unchanged.
