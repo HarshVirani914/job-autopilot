@@ -451,3 +451,25 @@ test("choosing my own agent changes nothing in the settings and still explains h
   assert.doesNotMatch(existsSync(join(root, "autopilot.env")) ? readFileSync(join(root, "autopilot.env"), "utf8") : "", /AUTOPILOT_AGENT/);
   assert.ok(p.notes.some((n) => /Using your own agent/.test(n)));
 });
+
+test("otium init cv-tools sets up only the by-hand tools: data, details, skills for the chosen agents, and nothing of Hermes, mail, model or the vault", async () => {
+  const { root, home } = scratchRepo();
+  const mac = fakeMac(home, { missing: ["hermes", "age"] });
+  const answers: Answer[] = [
+    ...FIRST_RUN.filter(([q]) => /Where should your profile|Folder for your data|Full name|Country you live in|City|Email|Phone|LinkedIn|GitHub or portfolio|postal address|Street|Postal code|Nationality|Date of birth|How do you want to fill them/.test(q.source)),
+    [/Which agents should get the apply, tracker and sync-profile skills/, ["claude", "agents"]],
+  ];
+  const p = scripted(answers);
+  await runInit(loadContext(root, mac.system, {}), p.prompter, {}, "cv-tools");
+  assert.equal(p.left(), 0);
+  assert.ok(p.logs.includes("outro: CV tools ready."), p.logs.join("\n"));
+  assert.ok(existsSync(join(home, "jobs-data", "profile", "personal_profile.yml")));
+  for (const dir of [".claude", ".agents"]) {
+    for (const skill of ["otium-apply", "otium-tracker", "otium-sync-profile"]) assert.ok(existsSync(join(home, dir, "skills", skill, "SKILL.md")), `${dir}/${skill}`);
+  }
+  assert.ok(existsSync(join(home, ".claude", "skills", "otium-apply", "references", "library.md")));
+  const env = readFileSync(join(root, "autopilot.env"), "utf8");
+  assert.doesNotMatch(env, /AUTOPILOT_MAIL|AUTOPILOT_IMAP|AUTOPILOT_LISA/);
+  assert.deepEqual(mac.ran, [], "nothing was installed or started");
+  assert.deepEqual([...mac.keychain.keys()], [], "no secret was asked for");
+});

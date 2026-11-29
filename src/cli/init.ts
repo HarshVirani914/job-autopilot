@@ -10,6 +10,7 @@ import { readSchedule } from "../review/control.ts";
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
+import { installCvSkills, SKILLS_HOMES, skillsFolder, type SkillsHome } from "../agents/cv-skills.ts";
 import { stepAgents } from "./init-agents.ts";
 import { formatChecks, HERMES_INSTALL, runChecks, TOOLS } from "./checks.ts";
 import { type Context, mailProvider, type MailProviderName, refresh } from "./context.ts";
@@ -43,8 +44,12 @@ interface Wizard {
   processEnv: Record<string, string | undefined>;
 }
 
-export async function runInit(ctx: Context, p: Prompter, processEnv: Record<string, string | undefined>, only?: StepId): Promise<Context> {
+/** `otium init cv-tools`: only what the by-hand CV tools need (#137), no Hermes, browser, vault or model. */
+export const CV_TOOLS = "cv-tools";
+
+export async function runInit(ctx: Context, p: Prompter, processEnv: Record<string, string | undefined>, only?: StepId | typeof CV_TOOLS): Promise<Context> {
   const w: Wizard = { ctx, p, processEnv };
+  if (only === CV_TOOLS) return runCvTools(w);
   p.intro(only ? `otium setup: ${TITLES[only].toLowerCase()}` : "otium setup");
   if (!only) {
     p.note(
@@ -65,6 +70,60 @@ export async function runInit(ctx: Context, p: Prompter, processEnv: Record<stri
     w.ctx = refresh(w.ctx, processEnv);
   }
   return w.ctx;
+}
+
+async function runCvTools(w: Wizard): Promise<Context> {
+  const { p, processEnv } = w;
+  p.intro("otium setup: CV tools only");
+  p.note(
+    [
+      "This sets up the CV tools for working by hand: your data folder, your details and facts,",
+      "Chromium and poppler for the PDFs, and skills for your own agent. No Hermes, browser,",
+      "vault or model is needed. Run `otium init` later to add the overnight autopilot.",
+    ].join("\n"),
+    "Welcome",
+  );
+  const steps: [string, (w: Wizard) => Promise<void>][] = [
+    [TITLES.tools, (x) => stepTools(x, CV_TOOLS_PROGRAMS)],
+    [TITLES.data, stepData],
+    [TITLES.you, stepYou],
+    [TITLES.cv, stepCv],
+    ["Skills for your agent", stepCvSkills],
+  ];
+  for (const [title, step] of steps) {
+    p.step(title);
+    await step(w);
+    w.ctx = refresh(w.ctx, processEnv);
+  }
+  const cmd = w.ctx.system.which("otium") ? "otium" : "./otium";
+  p.note(
+    [
+      `${cmd} cv fit|select|check-truth|build|ats-check applications/{Company}_{Role}`,
+      `${cmd} tracker list`,
+      "Or open your agent and say: \"Apply to this job: <link or text>\" (the otium-apply skill).",
+    ].join("\n"),
+    "Next",
+  );
+  p.outro("CV tools ready.");
+  return w.ctx;
+}
+
+const CV_TOOLS_PROGRAMS = ["chromium", "poppler"];
+
+/** Copies the by-hand skills into the skills folders of the agents the user picks. */
+async function stepCvSkills(w: Wizard): Promise<void> {
+  const { ctx, p } = w;
+  const claude = ctx.system.which("claude") !== null;
+  const chosen = await p.multiselect<SkillsHome>({
+    message: "Which agents should get the apply, tracker and sync-profile skills?",
+    options: (Object.keys(SKILLS_HOMES) as SkillsHome[]).map((k) => ({ value: k, label: SKILLS_HOMES[k].label, hint: shown(w, skillsFolder(k, ctx.system.home)) })),
+    initial: claude ? ["claude"] : ["agents"],
+  });
+  for (const k of chosen) {
+    const target = skillsFolder(k, ctx.system.home);
+    p.log("success", `${installCvSkills(target).join(", ")} in ${shown(w, target)}`);
+  }
+  if (chosen.length === 0) p.log("info", "Skipped: `otium skills install` adds them later.");
 }
 
 const STEP: Record<StepId, (w: Wizard) => Promise<void>> = {
@@ -89,11 +148,12 @@ function saveEnv(w: Wizard, values: Record<string, string | null>): void {
 
 // --- 1. Tools ----------------------------------------------------------------------------
 
-async function stepTools(w: Wizard): Promise<void> {
+async function stepTools(w: Wizard, only?: string[]): Promise<void> {
   const { ctx, p } = w;
-  const missing = TOOLS.filter((t) => !t.present(ctx));
+  const wanted = only ? TOOLS.filter((t) => only.includes(t.id)) : TOOLS;
+  const missing = wanted.filter((t) => !t.present(ctx));
   if (!missing.length) {
-    p.log("success", `All tools are installed: ${TOOLS.map((t) => t.label).join(", ")}.`);
+    p.log("success", `All tools are installed: ${wanted.map((t) => t.label).join(", ")}.`);
     return;
   }
   p.note(missing.map((t) => `${t.label}: ${t.why}${t.missing === "warn" ? " (optional)" : ""}`).join("\n"), "Missing");
@@ -116,7 +176,7 @@ async function stepTools(w: Wizard): Promise<void> {
     p.note(`Hermes Agent runs unattended nights (recommended; Claude Code, Codex or your own agent also work, see the next step). Its installer:\n${HERMES_INSTALL}\nSee https://github.com/NousResearch/hermes-agent`, "Hermes Agent");
     if (await p.confirm({ message: "Run the Hermes installer now?" })) await install(w, "bash", ["-c", HERMES_INSTALL]);
   }
-  const still = TOOLS.filter((t) => !t.present(ctx));
+  const still = wanted.filter((t) => !t.present(ctx));
   if (still.length) p.log("warn", `Still missing: ${still.map((t) => `${t.label} (${t.fix})`).join(", ")}. Setup goes on; \`otium doctor\` checks again.`);
   else p.log("success", "All tools are installed.");
 }
@@ -854,9 +914,10 @@ async function stepFinish(w: Wizard): Promise<void> {
   p.outro(ready ? "Setup done." : `Setup saved. Fix what doctor lists, then run \`${cmd} doctor\`.`);
 }
 
-export function stepId(value: string | undefined): StepId | undefined {
+export function stepId(value: string | undefined): StepId | typeof CV_TOOLS | undefined {
   if (!value) return undefined;
+  if (value === CV_TOOLS) return CV_TOOLS;
   if ((STEPS as readonly string[]).includes(value)) return value as StepId;
-  throw new Error(`No setup step "${value}". Steps: ${STEPS.join(", ")}.`);
+  throw new Error(`No setup step "${value}". Steps: ${STEPS.join(", ")}, or ${CV_TOOLS}.`);
 }
 
