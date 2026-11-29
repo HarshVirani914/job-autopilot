@@ -1,3 +1,6 @@
+// Database row shapes (snake_case, as SQLite returns them) and the functions that turn them
+// into the types of types.ts. No queries.
+
 import { JOB_STATES, type JobState, type Phase, type RunStatus } from "../states.ts";
 import { type Posting } from "../../discovery/posting.ts";
 import { type Run, type Application, type Landing, type Handoff, type SentApplication, type ReplyClass, type ReplyTracker, type Reply } from "./types.ts";
@@ -166,6 +169,7 @@ export function toSent(r: SentRow, submittedAt: string, screenshot: string | nul
   };
 }
 
+/** A run from its row. */
 export function toRun(row: RunRow): Run {
   return {
     id: row.id,
@@ -179,6 +183,7 @@ export function toRun(row: RunRow): Run {
   };
 }
 
+/** A reply from its row. */
 export function toReply(r: ReplyRow): Reply {
   return {
     id: r.id,
@@ -196,6 +201,7 @@ export function toReply(r: ReplyRow): Reply {
   };
 }
 
+/** An application from its row, with the JSON columns parsed. */
 export function toApplication(r: ApplicationRow): Application {
   const json = (s: string | null): Record<string, unknown> | null => (s === null ? null : (JSON.parse(s) as Record<string, unknown>));
   return {
@@ -218,6 +224,7 @@ export function toApplication(r: ApplicationRow): Application {
   };
 }
 
+/** A posting from its row. */
 export function toPosting(r: PostingRow): Posting {
   return {
     id: r.id,
@@ -240,6 +247,7 @@ export function toPosting(r: PostingRow): Posting {
   };
 }
 
+/** Checks that a stored state is a known job state; throws on anything else. */
 export function toJobState(value: string): JobState {
   if ((JOB_STATES as readonly string[]).includes(value)) return value as JobState;
   throw new Error(`Unknown job state in store: ${value}`);

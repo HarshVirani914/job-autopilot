@@ -14,6 +14,7 @@ import { ProvisionalError } from "../../tailoring/provisional.ts";
 import { DocumentsError } from "../../documents/config.ts";
 import { PHASES, RUN_STATUSES } from "../states.ts";
 
+/** The run fields every tool answer that includes a run carries. */
 export const runShape = {
   id: z.string(),
   dryRun: z.boolean(),
@@ -27,6 +28,7 @@ export const runShape = {
 
 export const runOutput = { run: z.object(runShape) };
 
+/** A tool result with `structuredContent` also as JSON text, for clients that read only text. */
 export function result(structuredContent: Record<string, unknown>): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(structuredContent) }],
@@ -43,6 +45,7 @@ export function guarded(fn: () => CallToolResult): CallToolResult {
   }
 }
 
+/** Like `guarded` for an async handler. */
 export async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await fn();
@@ -51,6 +54,7 @@ export async function guardedAsync(fn: () => Promise<CallToolResult>): Promise<C
   }
 }
 
+/** The tool error for a known refusal (bad state, bad config, unknown job); rethrows anything else. */
 export function refusal(error: unknown): CallToolResult {
   if (
     error instanceof StateError ||

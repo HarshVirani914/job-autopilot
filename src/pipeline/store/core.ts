@@ -1,6 +1,6 @@
 // The database handle every store module shares: the connection, the clock, the transaction helper and
 // the migration of an older database. Each aggregate (registry, ...) takes a StoreCore, so none reaches
-// into RunStore's private state (#131, #139).
+// into RunStore's private state.
 
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { SCHEMA } from "./schema.ts";
 
+/** The shared connection, clock and transaction helper; migrates an older database on open. */
 export class StoreCore {
   /** The connection. For the store modules only; callers go through RunStore. */
   readonly db: DatabaseSync;

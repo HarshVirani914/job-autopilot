@@ -1,5 +1,5 @@
 // A run's life: start, stop, resume, phase changes, further rounds, the run-end listeners and the run
-// history. RunStore delegates here (#131).
+// history. RunStore delegates here.
 
 import { randomUUID } from "node:crypto";
 import { errorMessage } from "../../util/error.ts";
@@ -10,6 +10,7 @@ import type { StoreCore } from "./core.ts";
 import type { RunLookup } from "./run-lookup.ts";
 import type { Takeover } from "./takeover.ts";
 
+/** Run start, stop, resume, phase changes and the run history. */
 export class RunLifecycle {
   readonly core: StoreCore;
   readonly lookup: RunLookup;
@@ -23,7 +24,7 @@ export class RunLifecycle {
   }
 
   /**
-   * Starts a run in phase warm-up, or, with `applyOnly` (#102), a live run in phase applying
+   * Starts a run in phase warm-up, or, with `applyOnly`, a live run in phase applying
    * that applies only the jobs the user approved or handed back (releaseApproved brings them in).
    */
   startRun(dryRun: boolean, applyOnly = false): Run {
@@ -108,7 +109,7 @@ export class RunLifecycle {
   }
 
   /**
-   * Starts another discovery round of the running run (#87): from phase applying back to
+   * Starts another discovery round of the running run: from phase applying back to
    * discovery, with a fresh batch and every source to read again. The jobs of earlier
    * rounds keep their states and are never selected again.
    */

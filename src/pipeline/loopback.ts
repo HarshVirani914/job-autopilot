@@ -1,17 +1,11 @@
-// Requests to the local servers (the pipeline over HTTP, its model proxy and browser
-// proxy) come from Hermes and the pipeline's own processes, never from a web page. All of
-// them listen on 127.0.0.1 on the Mac, where any page open in any browser can send a
-// request to them: a cross-site POST, or DNS rebinding that makes an attacker's host name
-// point at 127.0.0.1. So a request is refused when it carries an Origin header or a
-// Sec-Fetch-Site other than "none" (browsers add those to page requests; Hermes and
-// Node's fetch do not), or when its Host header is not the server's own address.
-
-//
-// With the on-demand start (#105) launchd holds the usual ports and relays each
-// connection to the server on another port, so the Host header names the launchd port:
-// AUTOPILOT_FRONT_PORTS maps a bound port to the port it is reached on ("18930:8930,…"),
-// and that port is the server's own address too. A request that passes marks the stack
-// as in use (activity.ts).
+// Refuses requests to the local servers that came from a web page instead of Hermes or the
+// pipeline's own processes. The servers listen on 127.0.0.1, where any open page can reach
+// them by a cross-site POST or by DNS rebinding. A request is refused when it carries an
+// Origin header or a Sec-Fetch-Site other than "none" (browsers add those; Hermes and Node's
+// fetch do not), or when its Host header is not the server's own address. A request that
+// passes marks the stack as in use (activity.ts).
+// Under the on-demand start launchd relays from other ports, so those count as the server's
+// own address too. Settings: see docs/reference.md.
 
 import type { IncomingMessage } from "node:http";
 

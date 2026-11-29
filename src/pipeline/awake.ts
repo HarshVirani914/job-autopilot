@@ -1,7 +1,7 @@
-// Keeps the Mac awake until the run completes (AUTOPILOT_KEEP_AWAKE, set by the launcher):
-// while the latest run is running the pipeline holds `caffeinate`, whatever the hour, and
-// lets go when the run finishes or is stopped. `-w` ties it to the pipeline, so `down` or
-// a crash of the pipeline lets the Mac sleep too. `-s` holds only on AC power.
+// Keeps the Mac awake while the latest run is running, by holding `caffeinate`.
+// `-w` ties it to this process so a crash lets the Mac sleep too; `-s` holds only on AC power.
+// Only watches the store; it does not end or pause a run.
+// Settings: see docs/reference.md.
 
 import { spawn, type ChildProcess } from "node:child_process";
 

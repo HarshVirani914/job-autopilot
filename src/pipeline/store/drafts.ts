@@ -1,11 +1,12 @@
 // Drafts: the tailored CV and cover letter of a job in a run, with the CV commands that built them,
-// the proposals they raised and the form values written into applications. RunStore delegates here (#131).
+// the proposals they raised and the form values written into applications. RunStore delegates here.
 
 import type { StoreCore } from "./core.ts";
 import { type CvRunRow, type DraftRow, type FormValueRow, type ProposalRow } from "./rows.ts";
 import type { RunLookup } from "./run-lookup.ts";
 import type { CvRun, Draft, FormValue, Proposal } from "./types.ts";
 
+/** Drafts and what was recorded while building them. */
 export class DraftStore {
   readonly core: StoreCore;
   readonly lookup: RunLookup;

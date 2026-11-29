@@ -1,9 +1,10 @@
 // Provisional decisions: what the user decided about a queued item before it was applied.
-// RunStore delegates here (#131).
+// RunStore delegates here.
 
 import { type ProvisionalDecision } from "./types.ts";
 import type { StoreCore } from "./core.ts";
 
+/** The user's decisions on provisional library items. */
 export class ProvisionalStore {
   readonly core: StoreCore;
 

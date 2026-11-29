@@ -1,5 +1,5 @@
 // The queue of jobs waiting for the user: what is queued, the user's decisions on them, and releasing the
-// approved ones into a run. RunStore delegates here (#131).
+// approved ones into a run. RunStore delegates here.
 
 import { type QueueDecision, type QueuedJob, StateError } from "./types.ts";
 import { type JobRow } from "./rows.ts";
@@ -11,6 +11,7 @@ import type { RetentionStore } from "./retention.ts";
 import type { RunLookup } from "./run-lookup.ts";
 import type { Takeover } from "./takeover.ts";
 
+/** Queued jobs, the user's decisions on them and the release of approved ones. */
 export class QueueStore {
   readonly core: StoreCore;
   readonly lookup: RunLookup;
@@ -129,7 +130,7 @@ export class QueueStore {
       const reason = "approved by the user in the morning review";
       // A job whose application is over (submitted or skipped in a later run, or proven by
       // mail) is never released again: the approval is used up, so it stops waiting and the
-      // job is not applied to twice (HUK, 2026-11-24).
+      // job is not applied to twice.
       const over = this.retention.finishedJobIds();
       const useUp = this.core.db.prepare(
         "UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?",
@@ -185,7 +186,7 @@ export class QueueStore {
           .run(run.id, ts, d.run_id, d.job_id);
         released.push(d.job_id);
       }
-      // Jobs the user handed back after their run finished (#102): the same takeover, with the
+      // Jobs the user handed back after their run finished: the same takeover, with the
       // application too, so the agent gets the handoff (continue or refill) and knows
       // whether Submit was clicked before.
       const handbacks = this.core.db

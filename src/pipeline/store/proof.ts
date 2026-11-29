@@ -1,10 +1,11 @@
 // Proof that an application went out: the ones sent, the ones nothing confirms yet, the mail that confirms
-// one, and the screenshot that is cleared once it is no longer needed. RunStore delegates here (#131).
+// one, and the screenshot that is cleared once it is no longer needed. RunStore delegates here.
 
 import { type SentApplication } from "./types.ts";
 import { toSent } from "./rows.ts";
 import type { StoreCore } from "./core.ts";
 
+/** Submitted applications and the proof that they went out. */
 export class ProofStore {
   readonly core: StoreCore;
 
@@ -53,10 +54,10 @@ export class ProofStore {
   /**
    * Applications of live runs not recorded as submitted though they may have gone out: the
    * job still needs the user (flagged after its Submit, or one they sent themselves) or is still
-   * applying in a run that ended. A confirmation mail for one of them is the proof
-   * (2026-11-24). The latest run's row per job; submittedAt is when any run first handed it
+   * applying in a run that ended. A confirmation mail for one of them is the proof.
+   * The latest run's row per job; submittedAt is when any run first handed it
    * out (its first move to applying; a claim is renewed when the job comes back), since
-   * The user may have sent it themselves from an earlier run's tab.
+   * the user may have sent it themselves from an earlier run's tab.
    */
   unprovenApplications(): SentApplication[] {
     const rows = this.core.db

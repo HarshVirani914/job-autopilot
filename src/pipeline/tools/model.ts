@@ -6,6 +6,7 @@ import { z } from "zod";
 import { guarded, result } from "./shared.ts";
 import type { ToolDeps } from "./deps.ts";
 
+/** Registers the model status tool. */
 export function registerModelTools(server: McpServer, deps: ToolDeps): void {
   const { store, modelProxy } = deps;
   server.registerTool(

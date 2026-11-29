@@ -1,6 +1,7 @@
 // The run state machine and the per-job states, as named in the spec
 // (docs/spec/otium-v1.md, "Pipeline MCP server").
 
+/** The run's phases, in order. */
 export const PHASES = [
   "warm-up",
   "discovery",
@@ -15,6 +16,7 @@ export type Phase = (typeof PHASES)[number];
 export const RUN_STATUSES = ["running", "stopped", "finished"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
+/** Every state a job can be in; the allowed moves between them are listed below. */
 export const JOB_STATES = [
   "discovered",
   "filtered",
@@ -55,7 +57,7 @@ export const JOB_TRANSITIONS: Readonly<Record<JobState, readonly JobState[]>> = 
 };
 
 /**
- * The pipelined run (issue #39): tailoring and applying may start on jobs that are
+ * The pipelined run: tailoring and applying may start on jobs that are
  * ready while earlier stages are still open, so their tools also work in the phases
  * from discovery up to their own. The run's phase is then the earliest stage still
  * open; a stage's tools never work after its phase is completed.
@@ -73,6 +75,7 @@ export function phasesAllowing(phases: readonly Phase[]): Phase[] {
   return PHASES.filter((p) => allowed.has(p));
 }
 
+/** The phase after `phase`, or undefined when there is none. */
 export function nextPhase(phase: Phase): Phase | undefined {
   return PHASES[PHASES.indexOf(phase) + 1];
 }

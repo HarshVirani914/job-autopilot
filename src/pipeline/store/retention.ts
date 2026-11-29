@@ -1,9 +1,10 @@
-// What the retention sweep (#29) may delete: finished jobs, stale flag screenshots, failed drafts and
+// What the retention sweep may delete: finished jobs, stale flag screenshots, failed drafts and
 // postings nobody selected. These are read-and-forget queries; the files themselves are removed by the caller.
-// RunStore delegates its retention methods here (#131).
+// RunStore delegates its retention methods here.
 
 import type { StoreCore } from "./core.ts";
 
+/** Queries behind the retention sweep; the caller deletes the files. */
 export class RetentionStore {
   readonly core: StoreCore;
 

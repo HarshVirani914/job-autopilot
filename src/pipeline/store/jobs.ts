@@ -1,5 +1,5 @@
 // A run's jobs: adding them, moving them between states (the transitions are checked here), scoring, and
-// reading them back with their postings. RunStore delegates here (#131).
+// reading them back with their postings. RunStore delegates here.
 
 import { JOB_TRANSITIONS, type JobState } from "../states.ts";
 import { type Change } from "../../discovery/posting.ts";
@@ -9,6 +9,7 @@ import { JOB_SELECT } from "./schema.ts";
 import type { StoreCore } from "./core.ts";
 import type { RunLookup } from "./run-lookup.ts";
 
+/** A run's jobs and their states; rejects state changes the state machine does not allow. */
 export class JobStore {
   readonly core: StoreCore;
   readonly lookup: RunLookup;
@@ -97,7 +98,7 @@ export class JobStore {
     const run = this.lookup.open();
     const { round, since } = this.round();
     if (round > 1) {
-      // A later round (#87) has its own batch: the jobs selected since it began.
+      // A later round has its own batch: the jobs selected since it began.
       const moved = this.core.db
         .prepare(
           "SELECT COUNT(DISTINCT job_id) AS n FROM job_moves WHERE run_id = ? AND state = 'selected' AND seq > ?",
