@@ -556,7 +556,7 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.ok(!run.node.some((c) => script(c).endsWith("src/acceptance/morning.ts")), "a dry run flags nothing, so it has no morning");
 
     // The run reads the fictional example user, never the real data, which is left alone.
-    assert.equal(readFileSync(join(scratch, "data/applications/tracker.yml"), "utf8"), "[]\n");
+    assert.ok(!existsSync(join(scratch, "data/applications/tracker.yml")), "the scratch tracker starts empty, with no tracker file");
     assert.equal(readFileSync(join(scratch, "data/library/provisional.yml"), "utf8"), readFileSync(join(root, "examples/user-data/library/provisional.yml"), "utf8"));
     assert.match(readFileSync(join(scratch, "data/profile/personal_profile.yml"), "utf8"), /Alex/);
     assert.match(readFileSync(join(scratch, "answers.yml"), "utf8"), /acc-work-authorization/);

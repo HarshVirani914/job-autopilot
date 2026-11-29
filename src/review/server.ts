@@ -33,7 +33,7 @@ import { extname, join, normalize, resolve as resolvePath, sep } from "node:path
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { AgentSetupError } from "./agents.ts";
-import { setStatus } from "../gate/tracker.ts";
+import { setStatus } from "../tracker/tracker.ts";
 import { done, queue, remove, resolve, screenshotPath, stop } from "./handoff.ts";
 import {
   answersView,
@@ -159,7 +159,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "POST" && job?.[2] === "remove") {
       const cfg = opts.morning;
       const skip = cfg?.dataDir
-        ? (folder: string) => setStatus({ dataDir: cfg.dataDir as string }, folder, "Skipped")
+        ? (folder: string) => setStatus(cfg.dataDir as string, folder, "Skipped")
         : null;
       return send(res, 200, remove(opts.store, skip, decodeURIComponent(job[1] ?? "")));
     }
@@ -314,10 +314,23 @@ function serveStatic(dir: string | null, path: string, res: ServerResponse): voi
   // One page: every path that is not a file gets the app, which routes itself.
   if (!existsSync(file) || !statSync(file).isFile()) file = join(root, "index.html");
   if (!existsSync(file)) return send(res, 404, { error: "The web app is not built (npm run build:web)." });
-  const data = readFileSync(file);
+  const data = staticFile(file);
   res
     .writeHead(200, { ...SECURITY_HEADERS, "content-type": TYPES[extname(file)] ?? "application/octet-stream", "content-length": String(data.length) })
     .end(data);
+}
+
+// The built web app is read once and served from memory; a rebuild (npm run build:web) changes
+// a file's size or time, which is noticed with one stat, so the server needs no restart.
+const staticCache = new Map<string, { mtimeMs: number; size: number; data: Buffer }>();
+
+function staticFile(file: string): Buffer {
+  const { mtimeMs, size } = statSync(file);
+  const hit = staticCache.get(file);
+  if (hit && hit.mtimeMs === mtimeMs && hit.size === size) return hit.data;
+  const data = readFileSync(file);
+  staticCache.set(file, { mtimeMs, size, data });
+  return data;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -357,24 +370,8 @@ export interface LiveStatus {
 
 export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs?: number): LiveStatus {
   const run = store.latestRun() ?? null;
-  const jobs = run ? store.jobs(run.id) : [];
-  const counts: Record<string, number> = {};
-  for (const j of jobs) counts[j.state] = (counts[j.state] ?? 0) + 1;
-  const applying = jobs
-    .filter((j) => j.state === "applying")
-    .map((j) => {
-      const app = store.application(j.id);
-      const last = app?.steps.at(-1);
-      return {
-        id: j.id,
-        company: j.company,
-        title: j.title,
-        page: last?.url ?? app?.applyUrl ?? null,
-        step: last?.note ?? null,
-        at: last?.at ?? app?.claimedAt ?? null,
-        handedBack: app?.handoff != null,
-      };
-    });
+  const counts = run ? store.stateCounts(run.id) : {};
+  const applying = run ? store.applyingJobs(run.id) : [];
   return {
     run: run && { id: run.id, phase: run.phase, status: run.status, dryRun: run.dryRun, applyOnly: run.applyOnly, stopReason: run.stopReason },
     counts,

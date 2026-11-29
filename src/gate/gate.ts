@@ -8,7 +8,7 @@
 import type { Draft, RunStore } from "../pipeline/store.ts";
 import type { CvResult } from "../tailoring/cv.ts";
 import type { FitRecord } from "../tailoring/fit.ts";
-import { writeQueued, type TrackerLocation } from "./tracker.ts";
+import { writeQueued } from "../tracker/tracker.ts";
 
 export interface GateOutcome {
   id: string;
@@ -59,7 +59,7 @@ export function gateReasons(draft: Draft): string[] {
  * drafted and a later call tries again. A LinkedIn-only posting is gated like any other
  * (#71): it is applied to through Easy Apply when it is released.
  */
-export function gateJobs(store: RunStore, script: TrackerLocation): GateOutcome[] {
+export function gateJobs(store: RunStore, dataDir: string): GateOutcome[] {
   const run = store.runningRunIn("tailoring", "applying");
   const drafted = store.jobs(run.id).filter((j) => j.state === "drafted");
   const outcomes: GateOutcome[] = [];
@@ -80,7 +80,7 @@ export function gateJobs(store: RunStore, script: TrackerLocation): GateOutcome[
         return { id, state: "queued", reasons, tracker: "dry-run", error: null };
       }
       const fm = draft.frontMatter ?? {};
-      const error = writeQueued(script, {
+      const error = writeQueued(dataDir, {
         company: String(fm["company"] ?? ""),
         role: String(fm["role"] ?? ""),
         folder: `applications/${draft.app}`,

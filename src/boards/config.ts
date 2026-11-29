@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { SearchConfigError } from "../discovery/search.ts";
 import { SITES, type BoardSearch, type Site } from "./sites.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface BoardsConfig {
   /** The boards to read, in the order given. */
@@ -31,7 +32,7 @@ export function loadBoards(searchPath: string): BoardsConfig {
   try {
     doc = parse(readFileSync(searchPath, "utf8"));
   } catch (error) {
-    throw new SearchConfigError(`Cannot read the search config ${searchPath}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new SearchConfigError(`Cannot read the search config ${searchPath}: ${errorMessage(error)}`);
   }
   const parsed = schema.safeParse(doc ?? {});
   if (!parsed.success) {

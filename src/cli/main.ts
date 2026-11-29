@@ -15,6 +15,7 @@ import { openBoardBrowser, profileInUse } from "./login-browser.ts";
 import { runInit, stepId, STEPS } from "./init.ts";
 import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
+import { errorMessage } from "../util/error.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REVIEW_URL = "http://127.0.0.1:6090";
@@ -180,7 +181,7 @@ async function main(argv: string[]): Promise<number> {
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (error: unknown) => {
-    process.stderr.write(`otium: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`otium: ${errorMessage(error)}\n`);
     process.exit(1);
   },
 );

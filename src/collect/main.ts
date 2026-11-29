@@ -36,6 +36,7 @@ import { SOURCES, type Source } from "../discovery/posting.ts";
 import { collect, complete } from "./collect.ts";
 import { checkSet, GUARD_KEY_MIN_LENGTH, guardFromProfile, readGuard, writeGuard } from "./guard.ts";
 import { loadCollection, readCollectedSet, writeCollectedSet, type CollectedSet } from "./set.ts";
+import { errorMessage } from "../util/error.ts";
 
 const env = process.env;
 const [command, ...rest] = process.argv.slice(2);
@@ -54,7 +55,7 @@ function readPrevious(path: string | undefined): CollectedSet | null {
   try {
     return readCollectedSet(path);
   } catch (error) {
-    console.warn(`Starting fresh: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`Starting fresh: ${errorMessage(error)}`);
     return null;
   }
 }
@@ -110,7 +111,7 @@ switch (command) {
     try {
       set = readCollectedSet(file);
     } catch (error) {
-      fail(error instanceof Error ? error.message : String(error));
+      fail(errorMessage(error));
     }
     const incomplete = set.boards.filter((b) => b.error !== null).length;
     console.log(`Reading the ${incomplete} sources ${file} did not read completely…`);
@@ -128,7 +129,7 @@ switch (command) {
     try {
       doc = JSON.parse(gunzipSync(readFileSync(file)).toString("utf8"));
     } catch (error) {
-      fail(`${file} is not a gzip-compressed JSON file: ${error instanceof Error ? error.message : String(error)}`);
+      fail(`${file} is not a gzip-compressed JSON file: ${errorMessage(error)}`);
     }
     const problems = checkSet(doc, readGuard(guardPath), guardKey());
     if (problems.length > 0) {

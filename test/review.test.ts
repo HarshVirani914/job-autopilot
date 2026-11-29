@@ -864,3 +864,13 @@ describe("a resolved job always gets finished (#104)", () => {
     assert.equal((await n.review.json<{ applyNow: { action: string | null } }>("/api/status")).applyNow.action, null);
   });
 });
+
+test("the web app is served from memory, and a rebuild is picked up without a restart", async (t) => {
+  const web = tempDir(t, "autopilot-web-");
+  writeFileSync(join(web, "index.html"), "first build");
+  const review = await startReview(t, { AUTOPILOT_STATE_DB: join(tempDir(t, "autopilot-state-"), "state.db"), AUTOPILOT_REVIEW_STATIC: web });
+  assert.equal((await review.get("/")).body.toString("utf8"), "first build");
+  assert.equal((await review.get("/")).body.toString("utf8"), "first build");
+  writeFileSync(join(web, "index.html"), "the second, longer build");
+  assert.equal((await review.get("/")).body.toString("utf8"), "the second, longer build");
+});

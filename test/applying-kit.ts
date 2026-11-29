@@ -2,10 +2,10 @@
 // (every job released) up to phase applying, and short ways to play the browser agent.
 
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, openAsBlob, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { TestContext } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -16,6 +16,7 @@ import { parse, stringify } from "yaml";
 import type { DiscoveryKit } from "./discovery-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
 import type { ToolResult } from "./harness.ts";
+import { Tracker, trackerDb, type TrackerEntry } from "../src/tracker/tracker.ts";
 
 const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
 const DOCUMENTS = new URL("./fixtures/documents/", import.meta.url).pathname;
@@ -283,15 +284,21 @@ export async function submitForm(handed: Handed): Promise<{ url: string; page: s
 }
 
 /**
- * Makes the tracker in `dataDir` read-only, so the next tracker write fails, and
- * returns what undoes it. The file is created (empty) when it does not exist yet.
+ * Makes the tracker database in `dataDir` read-only, so the next tracker write fails
+ * ("attempt to write a readonly database"), and returns what undoes it. The database is
+ * created (empty) when it does not exist yet.
  */
 export function lockTracker(dataDir: string): () => void {
-  const file = join(dataDir, "applications", "tracker.yml");
-  mkdirSync(dirname(file), { recursive: true });
-  if (!existsSync(file)) writeFileSync(file, "[]\n");
+  Tracker.use(dataDir, () => undefined);
+  const file = trackerDb(dataDir);
   chmodSync(file, 0o444);
   return () => {
-    if (existsSync(file)) chmodSync(file, 0o644);
+    // SQLite gives the -wal and -shm files the database's mode, so a failed write leaves them read-only too.
+    for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o644);
   };
+}
+
+/** Every tracker row of a user data directory, as the tracker module reads them (archived ones too). */
+export function trackerRows(dataDir: string): TrackerEntry[] {
+  return Tracker.use(dataDir, (t) => t.list({ all: true }));
 }

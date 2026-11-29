@@ -16,7 +16,7 @@ import { onPosting } from "../boards/guard.ts";
 import { siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { readStaging, stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
-import { writeApplication, type AutopilotStatus, type TrackerLocation } from "../gate/tracker.ts";
+import { writeApplication, type AutopilotStatus } from "../tracker/tracker.ts";
 import { loadPipelineConfig, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type RunStore } from "../pipeline/store.ts";
@@ -28,6 +28,7 @@ import { checkOpen, type OpenCheck } from "./open-check.ts";
 import { agentSignsIn, namesPosting, type SignInContext } from "./portal.ts";
 import { awaitsLanding, boardOf, deferral, needsRoute, rewrite, target } from "./routing.ts";
 import { ApplyingError, coversHost, describeSuccess, findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook, type SuccessBy } from "./runbook.ts";
+import { escapeHtml } from "../util/html.ts";
 
 export interface ApplyingConfig {
   /** The runbooks folder, one {system}.yml per application system. */
@@ -58,7 +59,6 @@ export interface ApplyingDeps {
   applying: ApplyingConfig;
   staging: StagingConfig & { dataDir: string };
   answers: AnswersConfig;
-  tracker: TrackerLocation;
   now: () => Date;
   /**
    * The job boards' nightly caps and stops (pipeline.yml), for applications on XING,
@@ -525,10 +525,6 @@ async function checkEasyApplyReview(deps: ApplyingDeps, app: Application): Promi
   }
 }
 
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-}
-
 export interface SubmissionInput {
   agent: string;
   jobId: string;
@@ -819,7 +815,7 @@ function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status
   } else {
     const fm = draft.frontMatter ?? {};
     const error = writeApplication(
-      deps.tracker,
+      deps.staging.dataDir,
       {
         company: String(fm["company"] ?? ""),
         role: String(fm["role"] ?? ""),

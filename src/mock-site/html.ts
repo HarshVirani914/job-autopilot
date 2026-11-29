@@ -3,6 +3,7 @@
 
 import type { Mailbox } from "./mailbox.ts";
 import type { Recorder } from "./recorder.ts";
+import { escapeHtml as esc } from "../util/html.ts";
 
 export interface Reply {
   status: number;
@@ -59,14 +60,7 @@ export function listed(site: Site, key: string): boolean {
   return site.only === null || site.only.has(key);
 }
 
-export function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
+export { esc };
 
 export function html(body: string, status = 200, headers: Record<string, string> = {}): Reply {
   return { status, headers: { "content-type": "text/html; charset=utf-8", ...headers }, body };

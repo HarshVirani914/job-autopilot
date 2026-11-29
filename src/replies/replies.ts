@@ -20,7 +20,7 @@ import type { AccountsDeps } from "../accounts/accounts.ts";
 import { NO_MAILBOX, type Mail } from "../accounts/mail.ts";
 import { AccountsError } from "../accounts/vault.ts";
 import { fromSender, loadRunbook } from "../applying/runbook.ts";
-import { setStatus, type ReplyStatus } from "../gate/tracker.ts";
+import { setStatus, type ReplyStatus } from "../tracker/tracker.ts";
 import type { Reply, ReplyTracker, RunStore, SentApplication } from "../pipeline/store.ts";
 import { loadApplicationDetails } from "../answers/personal.ts";
 import { classifyReply } from "./classify.ts";
@@ -80,7 +80,7 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const confirm = (app: SentApplication, mail: { id: string; from: string; receivedAt: string; subject: string }): void => {
     pending.delete(key(app));
     store.confirmSubmittedByMail(app.runId, app.jobId, mail);
-    const error = app.folder === null ? "no tracker folder is recorded for the application" : setStatus(deps.applying.tracker, app.folder, "Submitted");
+    const error = app.folder === null ? "no tracker folder is recorded for the application" : setStatus(deps.applying.staging.dataDir, app.folder, "Submitted");
     confirmed.push({ runId: app.runId, jobId: app.jobId, company: app.company, tracker: error === null ? "set" : "failed", error });
   };
   // A confirmation read earlier that matched no application then: its sender alone (the
@@ -245,7 +245,7 @@ function retryTrackerWrites(store: RunStore, deps: RepliesDeps): Reply[] {
 }
 
 function writeStatus(deps: RepliesDeps, app: SentApplication, to: ReplyStatus): ReplyTracker {
-  const error = app.folder === null ? "no tracker folder is recorded for the application" : setStatus(deps.applying.tracker, app.folder, to);
+  const error = app.folder === null ? "no tracker folder is recorded for the application" : setStatus(deps.applying.staging.dataDir, app.folder, to);
   return error === null ? { status: "set", to, error: null } : { status: "failed", to, error };
 }
 

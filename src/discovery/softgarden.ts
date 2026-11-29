@@ -9,7 +9,8 @@
 // softgarden does not know answers 400 ("No such client for domain").
 
 import { accountBase, boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isPast, isRecord, isoDate, joined, preview, text, withWorkMode } from "./text.ts";
+import { htmlToText, idOf, isPast, isoDate, joined, preview, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const SOFTGARDEN_API = "https://{board}.career.softgarden.de";
 

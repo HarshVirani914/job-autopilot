@@ -9,6 +9,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import { JD_ENUMS } from "../tailoring/application.ts";
+import { errorMessage } from "../util/error.ts";
 
 export const LANGUAGES = ["en", "de"] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -66,7 +67,7 @@ export function loadDocuments(path: string): DocumentsConfig {
   try {
     doc = parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new DocumentsError(`Cannot read the documents config ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new DocumentsError(`Cannot read the documents config ${path}: ${errorMessage(error)}`);
   }
   const invalid = (problem: string): DocumentsError => new DocumentsError(`The documents config ${path} is invalid: ${problem}`);
   const parsed = schema.safeParse(doc);
