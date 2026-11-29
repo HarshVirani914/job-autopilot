@@ -1,5 +1,5 @@
-// The single job shape every discovery adapter normalises into
-// (docs/spec/otium-v1.md, "Discovery adapters").
+// The single posting shape every discovery adapter normalises into, plus the context
+// adapters read with. Adapters own the parsing; this file owns only the shapes.
 
 
 import type { Site } from "../pacing/config.ts";
@@ -22,7 +22,7 @@ export const SOURCES = [
 ] as const;
 export type Source = (typeof SOURCES)[number];
 
-/** Where a posting was found: a source an adapter reads, or a job board the browser reads (issue #26). */
+/** Where a posting was found: a source an adapter reads, or a job board the browser reads. */
 export type PostingSource = Source | Site;
 
 /** A posting as an adapter returns it, before the store adds first seen and last seen. */
@@ -55,7 +55,7 @@ export interface NormalisedPosting {
 export interface Posting extends NormalisedPosting {
   firstSeen: string;
   lastSeen: string;
-  /** Normalised company, title and city; postings sharing it are one job (spec 17a). */
+  /** Normalised company, title and city; postings sharing it are one job. */
   mergeKey: string;
   /** The posting whose job this one merged into, or null when it is its own job. */
   canonicalId: string | null;
@@ -150,10 +150,12 @@ export function normalised(
   return { id: stableId(source, sourceId), source, sourceId, board, ...fields, postedAt, applyUrl, contentHash: contentHash(fields) };
 }
 
+/** A stable posting id from the source and the source's own id. */
 export function stableId(source: PostingSource, sourceId: string): string {
   return `job-${sha256Hex(`${source}:${sourceId}`).slice(0, 20)}`;
 }
 
+/** Hashes the fields that matter to the user, so a changed posting is detected. */
 export function contentHash(p: Pick<NormalisedPosting, "company" | "title" | "location" | "description">): string {
   return sha256Hex([p.company, p.title, p.location, p.description].map((s) => s.trim()).join("\u0000"));
 }

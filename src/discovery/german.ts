@@ -1,4 +1,4 @@
-// Reads the German requirement of a posting (spec user stories 15 and 17d): CEFR
+// Reads the German requirement of a posting: CEFR
 // levels and German or English phrasing, returned as a level and a confidence.
 //
 // The text is cut into clauses (lines, sentences, comma or semicolon parts). In each
@@ -48,6 +48,7 @@ const MAX_DISTANCE = 40;
 
 const RANK: Record<GermanLevel, number> = Object.fromEntries(GERMAN_LEVELS.map((l, i) => [l, i])) as Record<GermanLevel, number>;
 
+/** The German level the text asks for, or a null level when it names none. */
 export function germanRequirement(text: string): GermanRequirement {
   const found: GermanRequirement[] = [];
   for (const clause of text.split(/\n|[.;!?](?:\s|$)|,\s/)) {

@@ -1,4 +1,4 @@
-// Normalisation for dedupe (spec user stories 13, 17a and 17b): company names, job
+// Normalisation for dedupe: company names, job
 // titles and cities, so the same job is recognised across sources and against the
 // tracker.
 

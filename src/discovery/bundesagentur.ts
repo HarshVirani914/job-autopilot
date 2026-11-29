@@ -60,6 +60,7 @@ interface Listed {
   entry: Record<string, unknown>;
 }
 
+/** Runs the search written as the board. Any failure is reported in the result's error, never thrown. */
 export async function fetchBundesagenturSearch(board: string, ctx: AdapterContext): Promise<BoardResult> {
   try {
     return await readSearch(board, ctx);

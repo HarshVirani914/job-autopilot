@@ -1,11 +1,11 @@
-// Hard filters (spec user stories 14 and 15): title and exclusions, freshness and the
+// Hard filters: title and exclusions, freshness and the
 // search area from search.yml; on-site rules, start date and study end from profile
 // logistics; and the German level. Weekly hours are deliberately not a hard filter:
-// The user is open to more than the semester hours and settles them with the company.
+// the user is open to more than the semester hours and settles them with the company.
 // A posting is filtered only on clear evidence in its own text; anything the filters
 // cannot read passes on to scoring and the fit gate.
 //
-// The search area is Germany (search.yml `locations.inside`): The user's residence
+// The search area is Germany (search.yml `locations.inside`): the user's residence
 // permit covers work in Germany, so a role tied to another country is filtered, while
 // remote roles open to a region in `locations.remote_open_to` pass. Places search.yml
 // does not name are looked up in a GeoNames place list (places.ts): a German town
@@ -149,6 +149,7 @@ function partRegion(part: string, s: SearchConfig): Region {
   return "unknown";
 }
 
+/** Remote or hybrid when the location or title says so, else on-site. */
 export function workMode(p: NormalisedPosting): WorkMode {
   const where = `${p.location} ${p.title}`;
   if (/\b(remote|home ?office|work from home)\b/i.test(where)) return "remote";

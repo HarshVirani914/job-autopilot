@@ -1,5 +1,5 @@
 import { errorMessage } from "../util/error.ts";
-// The per-host limiter every discovery adapter fetches through (spec, "Rate limiting").
+// The per-host limiter every discovery adapter fetches through.
 //
 // Per host (host and port of the URL): at most `concurrency` requests at once, and
 // request starts spaced 1/`requestsPerSecond` apart. A 403 or 429 is retried after a

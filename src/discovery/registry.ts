@@ -1,4 +1,4 @@
-// The company registry (spec user story 17e, issue #11): companies with their
+// The company registry: companies with their
 // application system and board, from four kinds of source:
 //
 // - the seed lists vendored under registry/seeds/ (work-in-germany's config.yml and
@@ -62,6 +62,7 @@ export interface SeedList {
 
 export class RegistryError extends Error {}
 
+/** Whether `system` is a source system that has company boards. */
 export function isBoardSystem(system: string): system is BoardSystem {
   return (BOARD_SYSTEMS as readonly string[]).includes(system);
 }

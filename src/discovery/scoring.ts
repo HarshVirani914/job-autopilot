@@ -1,5 +1,5 @@
-// Weighted scoring of the postings that pass the hard filters (spec user stories 16 and
-// 17): must-have coverage, role type, freshness and angle match, each from 0 to 1,
+// Weighted scoring of the postings that pass the hard filters:
+// must-have coverage, role type, freshness and angle match, each from 0 to 1,
 // weighted by search.yml. The breakdown is kept with the job so the user can tune the
 // weights.
 
@@ -50,6 +50,7 @@ export function loadSkills(profilePath: string): string[] {
   return [...skills];
 }
 
+/** Scores a posting that passed the hard filters; the breakdown keeps each part with its weight. */
 export function scorePosting(p: Posting, l: Logistics, s: SearchConfig, skills: string[], now: Date): ScoreBreakdown {
   const w = s.weights;
   const mustHaves = { ...mustHaveCoverage(p.description, s, skills), weight: w.must_haves };

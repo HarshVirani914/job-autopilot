@@ -15,6 +15,7 @@ export { htmlToText } from "./text.ts";
 export const GREENHOUSE_API = "https://boards-api.greenhouse.io/v1";
 const MAX_PAGES = 20;
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchGreenhouseBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const seen = new Set<string>();

@@ -18,6 +18,7 @@ export interface Details<T> {
   error: string | null;
 }
 
+/** Requests each item's detail through the limiter. A 404 gives a null detail; any other failure drops the item and sets `error`. */
 export async function fetchDetails<T>(
   limiter: HostLimiter,
   items: T[],

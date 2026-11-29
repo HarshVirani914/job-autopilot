@@ -1,7 +1,7 @@
 // d.vinci adapter: reads an account's public job publications and normalises them.
 //
 // GET https://{account}.dvinci-hr.com/jobPublication/list.json needs no API key or
-// login (confirmed on 2026-11-15); it is the list behind d.vinci's own job-list
+// login; it is the list behind d.vinci's own job-list
 // widget and returns every publication of the application portal in one response.
 // d.vinci numbers publications per account, starting at 1, so the source id is
 // "{account}/{id}". The description is the introduction, tasks, profile, offer and
@@ -17,6 +17,7 @@ import { isRecord } from "../util/record.ts";
 export const DVINCI_API = "https://{board}.dvinci-hr.com";
 const SECTIONS = ["introduction", "tasks", "profile", "weOffer", "closingText"];
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchDvinciBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const base = accountBase(ctx.apis.dvinci, board);

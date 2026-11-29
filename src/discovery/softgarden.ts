@@ -1,7 +1,7 @@
 // softgarden adapter: reads an account's public job feed and normalises it.
 //
 // GET https://{account}.career.softgarden.de/jobs.feed.json needs no API key or login
-// (confirmed on 2026-11-15; softgarden's REST API at api.softgarden.io does need a
+// (softgarden's REST API at api.softgarden.io does need a
 // key and is not used). It returns every active job ad in one schema.org DataFeed,
 // one JobPosting per element, and follows the account's redirect when its careers
 // site runs on a domain of its own. Address parts softgarden fills with "-" are left
@@ -14,6 +14,7 @@ import { isRecord } from "../util/record.ts";
 
 export const SOFTGARDEN_API = "https://{board}.career.softgarden.de";
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchSoftgardenBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const base = accountBase(ctx.apis.softgarden, board);

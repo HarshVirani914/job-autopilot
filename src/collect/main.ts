@@ -21,11 +21,7 @@
 //       Writes the guard: keyed hashes of the personal terms in the user's profile
 //       (default out: collection-guard.json). Run it locally after changing them.
 //
-// check and guard hash with AUTOPILOT_GUARD_KEY (at least 32 characters; the Actions
-// secret COLLECTION_GUARD_KEY), and both fail without it.
-//
-// AUTOPILOT_SEARCH, AUTOPILOT_COMPANIES, the AUTOPILOT_*_API variables and AUTOPILOT_NOW
-// work as for the pipeline server (src/pipeline/main.ts).
+// check and guard both fail without the guard key. Settings: see docs/reference.md.
 
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";

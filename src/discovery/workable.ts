@@ -2,14 +2,14 @@
 //
 // GET {api}/api/v1/widget/accounts/{account}?details=true needs no login and returns
 // every published job of the account in one response, with descriptions. This is the
-// JSON behind Workable's careers widget, not the XML feed the spec names: that feed
+// JSON behind Workable's careers widget, not the XML feed: that feed
 // (https://www.workable.com/boards/workable.xml) is a single file with the jobs of
-// every Workable customer, more than 600 MB when checked on 2026-11-15, and holds
+// every Workable customer, more than 600 MB, and holds
 // only jobs also published on Workable's own job board, so it cannot be read per
 // company. A job open in several places can be listed once per place, under one
 // shortcode: those entries are one posting with every place. Locations marked hidden
 // are left out. An unknown account answers 404. Workable answered with a challenge
-// page (HTTP 429) after about 900 accounts read from one IP in a scan on 2026-11-15,
+// page (HTTP 429) after about 900 accounts read from one IP in a scan,
 // which the limiter turns into a stop for the host, so the list of Workable boards
 // should stay short.
 
@@ -19,6 +19,7 @@ import { isRecord } from "../util/record.ts";
 
 export const WORKABLE_API = "https://apply.workable.com";
 
+/** Reads the board's postings. A failed or partial read is reported in the result's error, not thrown. */
 export async function fetchWorkableBoard(board: string, ctx: AdapterContext): Promise<BoardResult> {
   const result: BoardResult = { board, postings: [], rejected: [], error: null };
   const res = await ctx.limiter.json(`${ctx.apis.workable}/api/v1/widget/accounts/${encodeURIComponent(board)}?details=true`);

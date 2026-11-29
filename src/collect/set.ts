@@ -1,6 +1,6 @@
 // The collected set: what the scheduled collection (GitHub Actions) read from the
-// public sources, as one gzip-compressed JSON file (spec, "Scheduled collection").
-// It holds only normalised public posting data: no profile, tracker or score.
+// public sources, as one gzip-compressed JSON file. It holds only normalised public
+// posting data: no profile, tracker or score. Reading and the leak check live elsewhere.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -88,6 +88,7 @@ export const collectedSetSchema = z
   })
   .strict();
 
+/** Writes the set as gzip-compressed JSON, creating the directory. */
 export function writeCollectedSet(path: string, set: CollectedSet): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, gzipSync(JSON.stringify(set)));
@@ -137,6 +138,7 @@ export function loadCollection(path: string, now: Date, maxAgeHours = COLLECTED_
   return { status: "fresh", collectedAt: set.collectedAt, detail: null, set };
 }
 
+/** The key a board is stored under: system and board, so equal boards of different systems stay apart. */
 export function boardKeyOf(system: Source, board: string): string {
   return `${system}\u0000${board}`;
 }
