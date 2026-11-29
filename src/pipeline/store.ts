@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { JobStore } from "./store/jobs.ts";
 import { ProofStore } from "./store/proof.ts";
 import { ProvisionalStore } from "./store/provisional.ts";
 import { UsageStore } from "./store/usage.ts";
@@ -16,9 +17,7 @@ import { ReplyStore } from "./store/replies.ts";
 import { RetentionStore } from "./store/retention.ts";
 import { errorMessage } from "../util/error.ts";
 import {
-  JOB_TRANSITIONS,
   nextPhase,
-  phasesAllowing,
   type JobState,
   type Phase,
 } from "./states.ts";
@@ -67,7 +66,6 @@ import {
   toRun,
   toApplication,
   toPosting,
-  toJobState,
 } from "./store/rows.ts";
 import {
   KEEP_LANDING,
@@ -80,6 +78,7 @@ export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
 export class RunStore {
   readonly #core: StoreCore;
+  readonly #jobs: JobStore;
   readonly #proof: ProofStore;
   readonly #provisional: ProvisionalStore;
   readonly #usage: UsageStore;
@@ -104,6 +103,7 @@ export class RunStore {
     this.#usage = new UsageStore(this.#core, this.#lookup);
     this.#provisional = new ProvisionalStore(this.#core);
     this.#proof = new ProofStore(this.#core);
+    this.#jobs = new JobStore(this.#core, this.#lookup);
   }
 
   close(): void {
@@ -258,25 +258,8 @@ export class RunStore {
     return this.#mustGetRun(run.id);
   }
 
-  /**
-   * The open run, if it is running and in one of `phases`. Tools that do the work of one
-   * phase call this first, so they cannot run out of order or while stopped.
-   */
   runningRunIn(...phases: Phase[]): Run {
-    const run = this.#openRun();
-    if (run.status !== "running")
-      throw new StateError(`Run ${run.id} is ${run.status}; resume it first.`);
-    const allowed = phasesAllowing(phases);
-    if (!allowed.includes(run.phase)) {
-      const early =
-        allowed.length > phases.length
-          ? ", or earlier from phase discovery on while those phases are still open"
-          : "";
-      throw new StateError(
-        `Run ${run.id} is in phase ${run.phase}; this tool works in phase ${phases.join(" or ")}${early}.`,
-      );
-    }
-    return run;
+    return this.#lookup.runningIn(...phases);
   }
 
   /**
@@ -382,108 +365,44 @@ export class RunStore {
     return live === undefined;
   }
 
-  /** Adds a job to the open run in state `discovered`. */
   addJob(jobId: string, change: Change | null = null): Job {
-    const run = this.#openRun();
-    this.#db
-      .prepare(
-        "INSERT INTO jobs (run_id, job_id, state, updated_at, change) VALUES (?, ?, 'discovered', ?, ?)",
-      )
-      .run(run.id, jobId, this.#timestamp(), change);
-    return this.#mustGetJob(run.id, jobId);
+    return this.#jobs.addJob(jobId, change);
   }
 
-  /** The state of a job of the open run, or undefined when the run does not have it. */
   jobState(jobId: string): JobState | undefined {
-    const run = this.#openRun();
-    const row = this.#db
-      .prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?")
-      .get(run.id, jobId) as { state: string } | undefined;
-    return row && toJobState(row.state);
+    return this.#jobs.jobState(jobId);
   }
 
-  /**
-   * Puts a job of the running run back to `discovered` so a changed posting is
-   * evaluated again. Only in phase discovery, where a job can only be discovered,
-   * filtered or skipped by discovery itself.
-   */
-  reopenJob(jobId: string, change: Change): Job {
-    const run = this.runningRunIn("discovery");
-    this.#db
-      .prepare(
-        "UPDATE jobs SET state = 'discovered', reason = NULL, score = NULL, breakdown = NULL, change = ?, updated_at = ? WHERE run_id = ? AND job_id = ?",
-      )
-      .run(change, this.#timestamp(), run.id, jobId);
-    return this.#mustGetJob(run.id, jobId);
-  }
-
-  /** Records the weighted score of a job of the open run, with its breakdown. */
   setScore(jobId: string, score: number, breakdown: object): void {
-    const run = this.#openRun();
-    this.#db
-      .prepare(
-        "UPDATE jobs SET score = ?, breakdown = ? WHERE run_id = ? AND job_id = ?",
-      )
-      .run(score, JSON.stringify(breakdown), run.id, jobId);
+    this.#jobs.setScore(jobId, score, breakdown);
   }
 
-  /** Moves a job of the open run to `to`, if the transition is allowed, recording why. */
+  reopenJob(jobId: string, change: Change): Job {
+    return this.#jobs.reopenJob(jobId, change);
+  }
+
   moveJob(jobId: string, to: JobState, reason: string | null = null): Job {
-    const run = this.#openRun();
-    const row = this.#db
-      .prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?")
-      .get(run.id, jobId) as { state: string } | undefined;
-    if (!row)
-      throw new StateError(`Job ${jobId} is not part of run ${run.id}.`);
-    const from = toJobState(row.state);
-    if (!JOB_TRANSITIONS[from].includes(to)) {
-      throw new StateError(`Job ${jobId} cannot move from ${from} to ${to}.`);
-    }
-    const ts = this.#timestamp();
-    this.#db
-      .prepare(
-        "UPDATE jobs SET state = ?, reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?",
-      )
-      .run(to, reason, ts, run.id, jobId);
-    this.#db
-      .prepare(
-        "INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, ?, ?)",
-      )
-      .run(run.id, jobId, to, ts);
-    return this.#mustGetJob(run.id, jobId);
+    return this.#jobs.moveJob(jobId, to, reason);
   }
 
-  /**
-   * Jobs of the open run that were ever selected, wherever they are now: they count
-   * against the nightly limit, so running selection and select_jobs never pick more.
-   */
   selectedCount(): number {
-    const run = this.#openRun();
-    const { round, since } = this.round();
-    if (round > 1) {
-      // A later round (#87) has its own batch: the jobs selected since it began.
-      const moved = this.#db
-        .prepare(
-          "SELECT COUNT(DISTINCT job_id) AS n FROM job_moves WHERE run_id = ? AND state = 'selected' AND seq > ?",
-        )
-        .get(run.id, since) as { n: number };
-      return moved.n;
-    }
-    const row = this.#db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM jobs WHERE run_id = ? AND (state NOT IN ('discovered', 'filtered', 'skipped')
-           OR job_id IN (SELECT job_id FROM job_moves WHERE run_id = ? AND state = 'selected'))`,
-      )
-      .get(run.id, run.id) as { n: number };
-    return row.n;
+    return this.#jobs.selectedCount();
   }
 
-  /** A run's discovery round (1 for the first; the open run by default) and the last job move before it began. */
   round(runId: string = this.#openRun().id): { round: number; since: number } {
-    const row = this.#db
-      .prepare("SELECT round, round_seq FROM runs WHERE id = ?")
-      .get(runId) as { round: number; round_seq: number };
-    return { round: row.round, since: row.round_seq };
+    return this.#jobs.round(runId);
+  }
+
+  jobs(runId: string): Job[] {
+    return this.#jobs.jobs(runId);
+  }
+
+  stateCounts(runId: string): Partial<Record<JobState, number>> {
+    return this.#jobs.stateCounts(runId);
+  }
+
+  jobMoves(runId: string): { jobId: string; state: JobState; at: string }[] {
+    return this.#jobs.jobMoves(runId);
   }
 
   /**
@@ -515,20 +434,6 @@ export class RunStore {
       this.#notePhase(run.id, "discovery", ts);
     });
     return this.#mustGetRun(run.id);
-  }
-
-  /** Every job state change of a run, in order, with its time. */
-  jobMoves(runId: string): { jobId: string; state: JobState; at: string }[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT job_id, state, at FROM job_moves WHERE run_id = ? ORDER BY seq",
-      )
-      .all(runId) as unknown as { job_id: string; state: string; at: string }[];
-    return rows.map((r) => ({
-      jobId: r.job_id,
-      state: toJobState(r.state),
-      at: r.at,
-    }));
   }
 
   /** When a run entered each phase, and "finished" when reporting was completed. */
@@ -583,25 +488,6 @@ export class RunStore {
 
   discoverySessions(runId: string): DiscoverySession[] {
     return this.#discovery.discoverySessions(runId);
-  }
-
-  jobs(runId: string): Job[] {
-    const rows = this.#db
-      .prepare(`${JOB_SELECT} WHERE j.run_id = ? ORDER BY j.rowid`)
-      .all(runId) as unknown as JobRow[];
-    return rows.map((r) => this.#toJob(r));
-  }
-
-  /** How many jobs of the run are in each state: one query, no job rows loaded. */
-  stateCounts(runId: string): Partial<Record<JobState, number>> {
-    const rows = this.#db
-      .prepare(
-        "SELECT state, COUNT(*) AS n FROM jobs WHERE run_id = ? GROUP BY state",
-      )
-      .all(runId) as unknown as { state: string; n: number }[];
-    const counts: Partial<Record<JobState, number>> = {};
-    for (const r of rows) counts[toJobState(r.state)] = r.n;
-    return counts;
   }
 
   /** The jobs of the run being applied to, each with the page and note of its last step: one query. */
@@ -705,7 +591,7 @@ export class RunStore {
         .get(run.id, agent) as { job_id: string } | undefined;
       if (held) {
         return {
-          job: this.#mustGetJob(run.id, held.job_id),
+          job: this.#jobs.mustGetJob(run.id, held.job_id),
           draft: this.#drafts.mustGet(run.id, held.job_id),
           resumed: true,
         };
@@ -724,7 +610,7 @@ export class RunStore {
           }[]
         ).map((r) => r.app),
       );
-      const app = folderFor(this.#toJob(next), taken);
+      const app = folderFor(this.#jobs.toJob(next), taken);
       const job = this.moveJob(next.job_id, "drafting");
       this.#db
         .prepare(
@@ -754,7 +640,7 @@ export class RunStore {
       throw new StateError(
         `Job ${jobId} is held by agent ${draft.agent}, not ${agent}.`,
       );
-    const job = this.#mustGetJob(run.id, jobId);
+    const job = this.#jobs.mustGetJob(run.id, jobId);
     if (job.state !== "drafting")
       throw new StateError(`Job ${jobId} is ${job.state}, no longer drafting.`);
     return { job, draft };
@@ -888,7 +774,7 @@ export class RunStore {
         .get(run.id) as { job_id: string } | undefined;
       if (last && released.length > 1) {
         const portalOf = (row: JobRow): string | undefined =>
-          this.#toJob(row).sources[0]?.source;
+          this.#jobs.toJob(row).sources[0]?.source;
         const lastRow = this.#db
           .prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`)
           .get(run.id, last.job_id) as unknown as JobRow | undefined;
@@ -918,7 +804,7 @@ export class RunStore {
       let next: JobRow | undefined;
       let picked: { system: string; applyUrl: string } | null = null;
       for (const row of released) {
-        picked = target(this.#toJob(row));
+        picked = target(this.#jobs.toJob(row));
         if (picked) {
           next = row;
           break;
@@ -1221,7 +1107,7 @@ export class RunStore {
           "DELETE FROM handbacks WHERE run_id = ? AND job_id = ? AND released_run_id IS NULL",
         )
         .run(run.id, jobId);
-      return this.#mustGetJob(run.id, jobId);
+      return this.#jobs.mustGetJob(run.id, jobId);
     });
   }
 
@@ -1464,7 +1350,7 @@ export class RunStore {
         | undefined;
       out.push({
         runId,
-        job: this.#mustGetJob(runId, jobId),
+        job: this.#jobs.mustGetJob(runId, jobId),
         draft: this.#drafts.get(runId, jobId) ?? null,
         decision: d ? (d.decision as QueueDecision) : null,
         decidedAt: d?.at ?? null,
@@ -1662,52 +1548,6 @@ export class RunStore {
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
   transaction<T>(fn: () => T): T {
     return this.#core.transaction(fn);
-  }
-
-  #toJob(r: JobRow): Job {
-    const sources = this.#db
-      .prepare(
-        `SELECT id, source, board, source_id, apply_url, removed_at FROM postings
-         WHERE id = ? OR canonical_id = ? ORDER BY id = ? DESC, first_seen, id`,
-      )
-      .all(r.job_id, r.job_id, r.job_id) as unknown as Pick<
-      PostingRow,
-      "id" | "source" | "board" | "source_id" | "apply_url" | "removed_at"
-    >[];
-    return {
-      id: r.job_id,
-      state: toJobState(r.state),
-      updatedAt: r.updated_at,
-      reason: r.reason,
-      title: r.title,
-      company: r.company,
-      location: r.location,
-      postedAt: r.posted_at,
-      firstSeen: r.first_seen,
-      lastSeen: r.last_seen,
-      change: r.change as Change | null,
-      score: r.score,
-      scoreBreakdown:
-        r.breakdown === null
-          ? null
-          : (JSON.parse(r.breakdown) as Record<string, unknown>),
-      sources: sources.map((p) => ({
-        id: p.id,
-        source: p.source,
-        board: p.board,
-        sourceId: p.source_id,
-        applyUrl: p.apply_url,
-        removed: p.removed_at !== null,
-      })),
-    };
-  }
-
-  #mustGetJob(runId: string, jobId: string): Job {
-    const row = this.#db
-      .prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`)
-      .get(runId, jobId) as JobRow | undefined;
-    if (!row) throw new Error(`Job ${jobId} vanished from the store.`);
-    return this.#toJob(row);
   }
 
   #mustGetApplication(runId: string, jobId: string): Application {

@@ -3,6 +3,7 @@
 
 import type { StoreCore } from "./core.ts";
 import { type RunRow, toRun } from "./rows.ts";
+import { phasesAllowing, type Phase } from "../states.ts";
 import { type Run, StateError } from "./types.ts";
 
 export class RunLookup {
@@ -37,5 +38,26 @@ export class RunLookup {
     const row = this.core.db.prepare("SELECT * FROM runs WHERE id = ?").get(id) as RunRow | undefined;
     if (!row) throw new Error(`Run ${id} vanished from the store.`);
     return toRun(row);
+  }
+
+  /**
+   * The open run, if it is running and in one of `phases`. Tools that do the work of one
+   * phase call this first, so they cannot run out of order or while stopped.
+   */
+  runningIn(...phases: Phase[]): Run {
+    const run = this.open();
+    if (run.status !== "running")
+      throw new StateError(`Run ${run.id} is ${run.status}; resume it first.`);
+    const allowed = phasesAllowing(phases);
+    if (!allowed.includes(run.phase)) {
+      const early =
+        allowed.length > phases.length
+          ? ", or earlier from phase discovery on while those phases are still open"
+          : "";
+      throw new StateError(
+        `Run ${run.id} is in phase ${run.phase}; this tool works in phase ${phases.join(" or ")}${early}.`,
+      );
+    }
+    return run;
   }
 }
