@@ -1,10 +1,10 @@
 // Run state persisted in SQLite (node:sqlite), so a restarted server picks up
 // where it stopped. Every change is a single committed statement or transaction.
 
-import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { RunLifecycle } from "./store/lifecycle.ts";
 import { QueueStore } from "./store/queue.ts";
 import { Takeover } from "./store/takeover.ts";
 import { PostingStore } from "./store/postings.ts";
@@ -19,9 +19,7 @@ import { RunLookup } from "./store/run-lookup.ts";
 import { RegistryStore } from "./store/registry.ts";
 import { ReplyStore } from "./store/replies.ts";
 import { RetentionStore } from "./store/retention.ts";
-import { errorMessage } from "../util/error.ts";
 import {
-  nextPhase,
   type JobState,
   type Phase,
 } from "./states.ts";
@@ -62,9 +60,7 @@ import {
   StateError,
 } from "./store/types.ts";
 import {
-  type RunRow,
   type JobRow,
-  toRun,
 } from "./store/rows.ts";
 import {
   JOB_SELECT,
@@ -75,6 +71,7 @@ export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
 export class RunStore {
   readonly #core: StoreCore;
+  readonly #lifecycle: RunLifecycle;
   readonly #queue: QueueStore;
   readonly #takeover: Takeover;
   readonly #postings: PostingStore;
@@ -90,7 +87,6 @@ export class RunStore {
   readonly #registry: RegistryStore;
   readonly #replies: ReplyStore;
   readonly #retention: RetentionStore;
-  readonly #runEnd: ((run: Run) => void)[] = [];
 
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#core = new StoreCore(path, now);
@@ -109,6 +105,7 @@ export class RunStore {
     this.#postings = new PostingStore(this.#core);
     this.#takeover = new Takeover(this.#core);
     this.#queue = new QueueStore(this.#core, this.#lookup, this.#jobs, this.#takeover, this.#retention, this.#drafts);
+    this.#lifecycle = new RunLifecycle(this.#core, this.#lookup, this.#takeover);
   }
 
   close(): void {
@@ -120,91 +117,40 @@ export class RunStore {
     return this.#lookup.latest();
   }
 
-  /**
-   * Starts a run in phase warm-up, or, with `applyOnly` (#102), a live run in phase applying
-   * that applies only the jobs the user approved or handed back (releaseApproved brings them in).
-   */
   startRun(dryRun: boolean, applyOnly = false): Run {
-    if (applyOnly && dryRun)
-      throw new StateError(
-        "An apply-only run is always live: it applies what the user approved or handed back.",
-      );
-    const open = this.latestRun();
-    if (open && open.status !== "finished") {
-      throw new StateError(
-        `Run ${open.id} is ${open.status} in phase ${open.phase}; resume or finish it before starting a new run.`,
-      );
-    }
-    const ts = this.#timestamp();
-    const id = `run-${randomUUID()}`;
-    const phase = applyOnly ? "applying" : "warm-up";
-    this.transaction(() => {
-      this.#db
-        .prepare(
-          "INSERT INTO runs (id, dry_run, apply_only, phase, status, started_at, updated_at) VALUES (?, ?, ?, ?, 'running', ?, ?)",
-        )
-        .run(id, dryRun ? 1 : 0, applyOnly ? 1 : 0, phase, ts, ts);
-      this.#notePhase(id, phase, ts);
-      this.#takeover.carryNeedsYou(id, dryRun, ts);
-    });
-    return this.#mustGetRun(id);
+    return this.#lifecycle.startRun(dryRun, applyOnly);
   }
-
-
 
   stopRun(reason: string | null): Run {
-    const run = this.#openRun();
-    if (run.status === "stopped") return run;
-    this.#db
-      .prepare(
-        "UPDATE runs SET status = 'stopped', stop_reason = ?, updated_at = ? WHERE id = ?",
-      )
-      .run(reason, this.#timestamp(), run.id);
-    return this.#ended(this.#mustGetRun(run.id));
+    return this.#lifecycle.stopRun(reason);
   }
 
-  /** Continues the open run from its saved phase. A running run is returned unchanged. */
   resumeRun(): Run {
-    const run = this.#openRun();
-    if (run.status === "running") return run;
-    this.#db
-      .prepare(
-        "UPDATE runs SET status = 'running', stop_reason = NULL, updated_at = ? WHERE id = ?",
-      )
-      .run(this.#timestamp(), run.id);
-    return this.#mustGetRun(run.id);
+    return this.#lifecycle.resumeRun();
   }
 
-  /**
-   * Marks `phase` done and moves to the next one; after reporting the run is finished.
-   * The caller names the phase it finished, so a retried call cannot skip a phase.
-   */
   completePhase(phase: Phase): Run {
-    const run = this.#openRun();
-    if (run.status !== "running") {
-      throw new StateError(`Run ${run.id} is ${run.status}; resume it first.`);
-    }
-    if (run.phase !== phase) {
-      throw new StateError(
-        `Run ${run.id} is in phase ${run.phase}, not ${phase}.`,
-      );
-    }
-    const next = nextPhase(phase);
-    const ts = this.#timestamp();
-    if (next) {
-      this.#db
-        .prepare("UPDATE runs SET phase = ?, updated_at = ? WHERE id = ?")
-        .run(next, ts, run.id);
-    } else {
-      this.#db
-        .prepare(
-          "UPDATE runs SET status = 'finished', updated_at = ? WHERE id = ?",
-        )
-        .run(ts, run.id);
-      return this.#ended(this.#mustGetRun(run.id));
-    }
-    this.#notePhase(run.id, next ?? "finished", ts);
-    return this.#mustGetRun(run.id);
+    return this.#lifecycle.completePhase(phase);
+  }
+
+  startRound(): Run {
+    return this.#lifecycle.startRound();
+  }
+
+  onRunEnd(listener: (run: Run) => void): void {
+    this.#lifecycle.onRunEnd(listener);
+  }
+
+  runs(): Run[] {
+    return this.#lifecycle.runs();
+  }
+
+  run(id: string): Run | undefined {
+    return this.#lifecycle.run(id);
+  }
+
+  runPhases(runId: string): { phase: Phase | "finished"; at: string }[] {
+    return this.#lifecycle.runPhases(runId);
   }
 
   runningRunIn(...phases: Phase[]): Run {
@@ -269,57 +215,6 @@ export class RunStore {
 
   jobMoves(runId: string): { jobId: string; state: JobState; at: string }[] {
     return this.#jobs.jobMoves(runId);
-  }
-
-  /**
-   * Starts another discovery round of the running run (#87): from phase applying back to
-   * discovery, with a fresh batch and every source to read again. The jobs of earlier
-   * rounds keep their states and are never selected again.
-   */
-  startRound(): Run {
-    const run = this.runningRunIn("applying");
-    if (run.phase !== "applying")
-      throw new StateError(
-        `Run ${run.id} is in phase ${run.phase}; a new round starts from phase applying.`,
-      );
-    const ts = this.#timestamp();
-    this.transaction(() => {
-      const top = (
-        this.#db
-          .prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM job_moves")
-          .get() as { n: number }
-      ).n;
-      this.#db
-        .prepare(
-          "UPDATE runs SET phase = 'discovery', round = round + 1, round_seq = ?, updated_at = ? WHERE id = ?",
-        )
-        .run(top, ts, run.id);
-      this.#db
-        .prepare("DELETE FROM discovery_reads WHERE run_id = ?")
-        .run(run.id);
-      this.#notePhase(run.id, "discovery", ts);
-    });
-    return this.#mustGetRun(run.id);
-  }
-
-  /** When a run entered each phase, and "finished" when reporting was completed. */
-  runPhases(runId: string): { phase: Phase | "finished"; at: string }[] {
-    return (
-      this.#db
-        .prepare(
-          "SELECT phase, at FROM run_phases WHERE run_id = ? ORDER BY seq",
-        )
-        .all(runId) as unknown as {
-        phase: Phase | "finished";
-        at: string;
-      }[]
-    ).map((r) => ({ phase: r.phase, at: r.at }));
-  }
-
-  #notePhase(runId: string, phase: Phase | "finished", at: string): void {
-    this.#db
-      .prepare("INSERT INTO run_phases (run_id, phase, at) VALUES (?, ?, ?)")
-      .run(runId, phase, at);
   }
 
   markSourceRead(runId: string, key: string): void {
@@ -762,44 +657,6 @@ export class RunStore {
 
   // ---- morning review (issue #25) ----
 
-  /**
-   * Calls `listener` whenever a run ends in this process: stopped (stop_run, the review
-   * UI, `autopilot stop`, the run window, a LISA outage) or finished. A failing listener
-   * is logged and never keeps a run from stopping.
-   */
-  onRunEnd(listener: (run: Run) => void): void {
-    this.#runEnd.push(listener);
-  }
-
-  #ended(run: Run): Run {
-    for (const listener of this.#runEnd) {
-      try {
-        listener(run);
-      } catch (error) {
-        process.stderr.write(
-          `run end: ${errorMessage(error)}\n`,
-        );
-      }
-    }
-    return run;
-  }
-
-  /** Every run, newest first. */
-  runs(): Run[] {
-    return (
-      this.#db
-        .prepare("SELECT * FROM runs ORDER BY started_at DESC, rowid DESC")
-        .all() as unknown as RunRow[]
-    ).map(toRun);
-  }
-
-  run(id: string): Run | undefined {
-    const row = this.#db.prepare("SELECT * FROM runs WHERE id = ?").get(id) as
-      | RunRow
-      | undefined;
-    return row && toRun(row);
-  }
-
   addUsage(u: {
     promptTokens: number;
     completionTokens: number;
@@ -853,10 +710,6 @@ export class RunStore {
 
   #openRun(): Run {
     return this.#lookup.open();
-  }
-
-  #mustGetRun(id: string): Run {
-    return this.#lookup.mustGet(id);
   }
 
   #timestamp(): string {
