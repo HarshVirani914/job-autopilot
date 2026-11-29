@@ -50,7 +50,7 @@ Logs of each service are in `runs/services/` (`pipeline.log`, `browser.log`, `re
 
 | Symptom | Fix |
 | --- | --- |
-| "The dashboard server cannot be reached" | The services are down: `otium start`, or install the on-demand start (`scripts/otium.sh on-demand install`). |
+| "The dashboard server cannot be reached" | The services are down: `otium start`, or install the on-demand start (`otium on-demand install`). |
 | Notifications do not appear | `otium init nights` sends a test notification so macOS asks to allow them. |
 | The page looks stale | It polls while the tab is visible; reload. |
 

@@ -126,7 +126,7 @@ export async function accountOutcome(store: RunStore, deps: AccountsDeps, agent:
   if (entry.resetting) {
     return {
       ...(await describe(deps, site)),
-      next: `The site rejected the password after a reset too: flag the job with kind login. The user sets the password with scripts/otium.sh vault set ${site}.`,
+      next: `The site rejected the password after a reset too: flag the job with kind login. The user sets the password with otium vault set ${site}.`,
     };
   }
   if (!entry.confirmed) {

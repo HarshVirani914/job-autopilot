@@ -229,7 +229,7 @@ svc_pid() {
 start_svc() {
   local name="$1" dir="$2"; shift 2
   mkdir -p "$services" "$dir"
-  if svc_pid "$name" >/dev/null; then die "$name is already running (scripts/otium.sh down first)"; fi
+  if svc_pid "$name" >/dev/null; then die "$name is already running (stop it first: scripts/otium.sh down, or acceptance-down)"; fi
   (cd "$dir" && exec nohup "$@" >>"$services/$name.log" 2>&1 </dev/null) &
   echo "$!" >"$services/$name.pid"
 }
@@ -335,7 +335,7 @@ cmd_on_demand() {
       check_data
       set_stack
       for name in pipeline browser review; do
-        if svc_pid "$name" >/dev/null; then die "the stack is running: scripts/otium.sh down first"; fi
+        if svc_pid "$name" >/dev/null; then die "the stack is running: otium stop first"; fi
       done
       mkdir -p "$services" "$launch_agents"
       if [ ! -s "$token_file" ]; then
@@ -371,7 +371,7 @@ cmd_on_demand() {
       stop_stack
       let_sleep
       rm -f "${token_file:?}"
-      echo "On-demand start removed; start the stack with scripts/otium.sh up again."
+      echo "On-demand start removed; start the stack with otium start again."
       ;;
     status)
       if on_demand_installed; then echo "On-demand start installed (launchd jobs dev.otium.*)."
@@ -607,16 +607,16 @@ cmd_up() {
     if svc_pid "$name" >/dev/null; then running=$((running + 1)); fi
   done
   if [ "$on_demand" = 1 ]; then
-    on_demand_installed || die "--on-demand is for the launchd relay: scripts/otium.sh on-demand install"
+    on_demand_installed || die "--on-demand is for the launchd relay: otium on-demand install"
     [ "$running" = 3 ] && return 0
     # Part of the stack died: start it whole.
     if [ "$running" -gt 0 ]; then stop_stack; fi
     echo "$(date '+%Y-%m-%d %H:%M:%S') on-demand start"
   elif [ "$running" -gt 0 ]; then
-    die "the stack is already running (scripts/otium.sh down first)"
+    die "the stack is already running (otium stop first)"
   fi
   read_secrets
-  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in $token_file: scripts/otium.sh on-demand install again"
+  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in $token_file: otium on-demand install again"
 
   if [ "$fetch" = 1 ]; then refresh_collection; fi
 
@@ -634,7 +634,7 @@ cmd_up() {
   keep_awake "$until"
   cat <<EOF
 Running (logs in runs/services).
-  Start the run: scripts/otium.sh run live   (or in Hermes.app, profile otium)
+  Start the run: otium run dry   (then otium run live when the drafts look right; or in Hermes.app, profile otium)
   Review (needs-you queue, Stop): http://127.0.0.1:$f_review/
   Browser: the Chrome window Playwright opened on this Mac.
 EOF
@@ -713,7 +713,7 @@ cmd_run() {
     *) usage ;;
   esac
   set_stack
-  svc_pid pipeline >/dev/null || die "the pipeline is not running: scripts/otium.sh up first"
+  svc_pid pipeline >/dev/null || die "the pipeline is not running: otium start first"
   start_svc hermes "$root" hermes -p otium chat -Q -s otium-run -q "$message"
   echo "Started a $mode run through Hermes; follow it in runs/services/hermes.log or the review UI."
 }
@@ -1062,7 +1062,7 @@ cmd_migrate() {
     mv "$hermes_home/profiles/job-autopilot" "$hermes_home/profiles/otium"; echo "Hermes: profile moved to profiles/otium"; moved=1
   fi
   if [ "$moved" = 1 ]; then
-    echo "Done. Run 'scripts/otium.sh up' (and the on-demand install or schedule again, if you used them) to start under the new names."
+    echo "Done. Run 'otium start' (and the on-demand install or schedule again, if you used them) to start under the new names."
   else
     echo "Nothing to migrate."
   fi

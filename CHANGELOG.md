@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Fixed
 
+- **Hints name the `otium` command**. `otium start`, `doctor`, the dashboard and the launcher's errors now tell you to run `otium start`, `otium stop`, `otium vault` and `otium on-demand install` instead of `scripts/otium.sh ...`. After `otium start`, the launcher suggests `otium run dry` first.
 - **`otium login` read a signed-in Indeed as signed out.** Indeed sends a signed-in browser from its account page to `secure.indeed.com/settings`, which the check took for a login page. It now counts as signed in, and Cloudflare's "Additional Verification Required" page counts as a security check.
 
 ### Added

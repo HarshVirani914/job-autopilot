@@ -273,7 +273,7 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
             </ToggleGroup>
             <FieldDescription>
               {current?.note} {agent.choices.some((c) => !c.installed) ? `Not on this Mac: ${agent.choices.filter((c) => !c.installed).map((c) => c.label).join(", ")}.` : ""}
-              {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with scripts/otium.sh up." : ""}
+              {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with otium start." : ""}
             </FieldDescription>
           </Field>
           {agent.options ? (
@@ -319,7 +319,7 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
           <p className="text-muted-foreground">
             {agent.tokenFile
               ? "The token in that file lasts while the on-demand stack is installed."
-              : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (scripts/otium.sh on-demand install) for a token that lasts."}
+              : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (otium on-demand install) for a token that lasts."}
           </p>
         </div>
       </Well>

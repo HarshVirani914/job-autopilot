@@ -58,7 +58,7 @@ Your CV and tracker, by hand (no agent, browser or model needed)
   init cv-tools        set up only these: no Hermes, browser, vault or model
 
 More
-  vault ...            portal accounts and passwords (scripts/otium.sh vault)
+  vault ...            portal accounts and passwords (otium vault runs it)
   on-demand install|uninstall|status
                        start the services when Hermes or the dashboard is opened
   acceptance [--live]  a whole night against the built-in mock sites
