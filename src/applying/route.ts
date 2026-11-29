@@ -1,14 +1,8 @@
-// Routes (#108): before a job found on a job board is tailored, the browser agent follows
-// it to the employer's application form. On the way it may read the employer's own job
-// description, which then replaces the board's text for tailoring. A job without a way to
-// apply the autopilot can use is skipped and the next best job takes its place, so the
-// batch is made of jobs that can be applied to, and the user gets flags only for real
-// blockers (a CAPTCHA, a login, a question without an answer).
-//
-// select_jobs puts the top jobs that need a route in pending; next_route hands them out
-// best first and tops the batch up from the spares; record_route records the page on
-// screen (read by the pipeline through the agent's browser session, as classify_landing
-// does): a job description, the application page, or none.
+// Routes: before a job found on a job board is tailored, the browser agent follows it to the
+// employer's application form, and may read the employer's own job description to replace the
+// board's text. A job with no way to apply the autopilot can use is skipped and the next best
+// takes its place, so the batch holds only jobs that can be applied to and the user is flagged
+// only for real blockers (CAPTCHA, login, a question without an answer).
 
 import { htmlToText } from "../discovery/text.ts";
 import { rankJobs, selectJobs } from "../discovery/selection.ts";
@@ -23,6 +17,7 @@ const MIN_DESCRIPTION = 400;
 /** The longest job description stored; the rest of a page is navigation and footer. */
 const MAX_DESCRIPTION = 30_000;
 
+/** The reply of next_route: the next job to follow, or done. */
 export interface NextRoute {
   /** The job to follow to its application page; null when selection has none left. */
   job: { id: string; title: string | null; company: string | null; location: string | null; score: number | null; postingUrl: string; description: "read" | null } | null;
@@ -90,6 +85,7 @@ export function nextRoute(store: RunStore, deps: ApplyingDeps, limit: number, ro
   };
 }
 
+/** What the agent's tab showed for a pending route. */
 export interface RouteRecord {
   jobId: string;
   status: Route["status"];

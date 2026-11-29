@@ -1,9 +1,8 @@
-// Applying (issue #21, spec "Applying"): hand the browser agent the next released job
-// with its staged documents, resolved personal fields and its system's runbook, after
-// checking the posting is still open; count its pages against the step cap; clear it to
-// click Submit once; record the proof of a submission or flag the job for the user with its
-// saved progress. Dry runs stop before Submit, and a job whose Submit was clicked is
-// never cleared to click it again, even after a crash.
+// Applying: the types and the checks around handing a released job to the browser agent, counting
+// its pages against the step cap, resolving its screening questions and flagging it for the user.
+// The pieces live in handout.ts, submit.ts, transitions.ts and routing.ts; this file re-exports them.
+// Dry runs stop before Submit, and a job whose Submit was clicked is never cleared to click it
+// again, even after a crash.
 
 
 import { loadAnswers, lookupAnswer, type AnswerMatch } from "../answers/bank.ts";
@@ -22,6 +21,7 @@ import { type OpenCheck } from "./open-check.ts";
 import { agentSignsIn } from "./portal.ts";
 import { ApplyingError, loadRunbook, type Runbook } from "./runbook.ts";
 
+/** Where the runbooks and proofs live, and the per-system origin overrides. */
 export interface ApplyingConfig {
   /** The runbooks folder, one {system}.yml per application system. */
   runbooksDir: string;
@@ -35,9 +35,10 @@ export interface ApplyingConfig {
   origins: Partial<Record<string, string>>;
 }
 
+/** Defaults for a run started without a config. */
 export const defaultApplyingConfig: ApplyingConfig = { runbooksDir: "runbooks", proofDir: "runs/proof", origins: {} };
 
-/** The apply-URL origins from AUTOPILOT_{SYSTEM}_BOARDS: AUTOPILOT_WORKDAY_BOARDS sets workday's. */
+/** The apply-URL origins per system taken from the environment. Settings: see docs/reference.md. */
 export function applyOrigins(env: Record<string, string | undefined>): Partial<Record<string, string>> {
   const origins: Partial<Record<string, string>> = {};
   for (const [name, value] of Object.entries(env)) {
@@ -47,6 +48,7 @@ export function applyOrigins(env: Record<string, string | undefined>): Partial<R
   return origins;
 }
 
+/** Everything the applying tools read: config, staging, answers, the clock and optional browser, mail and notification hooks. */
 export interface ApplyingDeps {
   applying: ApplyingConfig;
   staging: StagingConfig & { dataDir: string };
@@ -60,7 +62,7 @@ export interface ApplyingDeps {
   sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
   /**
    * Releases the queued jobs the user approved in an earlier morning review into the running
-   * run (#25), before a job is handed out; returns their ids.
+    * run, before a job is handed out; returns their ids.
    */
   releaseApproved?: () => string[];
   /**
@@ -72,7 +74,7 @@ export interface ApplyingDeps {
   onSubmitted?: (runId: string, jobId: string) => void;
   /**
    * Called once a job needs the user (flagged, or handed over after a refill); the pipeline
-   * server posts a Hermes chat message from it when the run window is not open (#24).
+    * server posts a Hermes chat message from it when the run window is not open.
    */
   needsYou?: (event: NeedsYouEvent) => void;
   /** Whether the vault has an account for a host; null when no account can be made (no vault key). */
@@ -86,6 +88,7 @@ export interface ApplyingDeps {
   } | null;
 }
 
+/** A job that now needs the user, for the chat notification. */
 export interface NeedsYouEvent {
   jobId: string;
   title: string | null;
@@ -97,12 +100,14 @@ export interface NeedsYouEvent {
 }
 
 /**
- * apply-by-hand: a job the agent leaves for the user to apply to themselves. No pipeline path
- * sets it since LinkedIn's Easy Apply is automated (#71); the agent may still use it.
+ * What a flag says is blocking the job. apply-by-hand leaves a job for the user to apply to
+ * themselves; no pipeline path sets it now that LinkedIn's Easy Apply is automated, but the
+ * agent may still use it.
  */
 export const FLAG_KINDS = ["captcha", "login", "unknown-question", "unknown-page", "step-cap", "error", "apply-by-hand"] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
+/** The job next_application hands the agent, with everything it needs to start. */
 export interface HandedJob {
   id: string;
   title: string | null;
@@ -118,18 +123,20 @@ export interface HandedJob {
   submitClickedAt: string | null;
   openCheck: OpenCheck | null;
   /**
-   * A job-board posting whose apply button decides where it is applied to (issue #68):
+    * A job-board posting whose apply button decides where it is applied to:
    * status pending until classify_landing has read the page it led to.
    */
   landing: Omit<Landing, "at"> | null;
 }
 
+/** One personal field resolved for the form; unknown and withheld ones are left empty. */
 export interface PersonalAnswer {
   field: PersonalField;
   status: "answered" | "unknown" | "withheld";
   value: string | null;
 }
 
+/** The reply of next_application: a job, or none with the reason to wait. */
 export interface NextApplication {
   job: HandedJob | null;
   resumed: boolean;
@@ -151,6 +158,7 @@ export interface NextApplication {
   tab: { index: number; url: string; current: boolean } | null;
 }
 
+/** The reply of count_step. */
 export interface StepResult {
   steps: number;
   stepCap: number;
@@ -160,7 +168,7 @@ export interface StepResult {
 }
 
 /**
- * The pages a job-board posting's apply button may take before classify_landing (#68):
+ * The pages a job-board posting's apply button may take before classify_landing:
  * the posting, a redirect or two, a cookie banner, a new tab.
  */
 export const LANDING_STEP_CAP = 8;
@@ -189,6 +197,7 @@ export function recordStep(store: RunStore, deps: ApplyingDeps, agent: string, j
   });
 }
 
+/** One screening question and how the bank answered it. */
 export interface QuestionAnswer {
   question: string;
   required: boolean;
@@ -199,6 +208,7 @@ export interface QuestionAnswer {
   match: AnswerMatch | null;
 }
 
+/** Answers from the bank, the questions left for the agent to write, and the bank for reuse. */
 export interface ResolvedQuestions {
   answers: QuestionAnswer[];
   /** The questions the bank has no wording for: the agent writes these itself. */
@@ -210,9 +220,9 @@ export interface ResolvedQuestions {
 /**
  * Looks up every screening question the form shows in the answer bank (an optional
  * diversity question it does not cover is answered by rule). A question the bank has no
- * wording for no longer flags the job (decided 2026-11-24): it comes back in write, with
- * the bank, and the agent writes its answer from the user's facts (source written), flagging
- * the job itself only when a required question has nothing behind it.
+ * wording for does not flag the job: it comes back in write, with the bank, and the agent
+ * writes its answer from the user's facts (source written). The agent flags the job only
+ * when a required question has nothing behind it.
  */
 export function resolveQuestions(
   store: RunStore,
@@ -244,7 +254,7 @@ function onBundesagentur(url: string): boolean {
 /**
  * Flags the job the agent holds for the user: needs-you with the reason and the saved
  * progress. A CAPTCHA or login wall on a job board also stops that board for the night,
- * as report_site_warning would (on LinkedIn at its first one, #71). A company portal's
+ * as report_site_warning would (on LinkedIn at its first one). A company portal's
  * sign-in is refused until the agent made the account there: that is the agent's job.
  */
 export async function flagJob(store: RunStore, deps: ApplyingDeps, agent: string, jobId: string, flag: FlagInput): Promise<Application> {
@@ -323,7 +333,7 @@ export async function handOver(store: RunStore, deps: ApplyingDeps, agent: strin
     store.jobs.moveJob(jobId, "needs-you", reason);
     store.applications.setFlag(jobId, { ...flag, url, refilled: { at: deps.now().toISOString(), banner } });
     store.applications.setHandoff(jobId, null);
-    // A refill asked for over an hour ago finds nobody waiting (The user pressed Resolve and
+    // A refill asked for over an hour ago finds nobody waiting (the user pressed Resolve and
     // left): the tab waits with the banner, unheld, so the night goes on; Resolve takes
     // it over when they are back.
     const asked = Date.parse(app.handoff?.at ?? "");
@@ -339,6 +349,7 @@ export async function handOver(store: RunStore, deps: ApplyingDeps, agent: strin
   return done;
 }
 
+/** The runbook of the held application; throws ApplyingError while its landing is still pending or when no runbook exists. */
 export function mustRunbook(deps: ApplyingDeps, app: Application): Runbook {
   if (app.landing?.status === "pending") {
     throw new ApplyingError(

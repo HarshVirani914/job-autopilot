@@ -1,9 +1,6 @@
-// The job boards the logged-in browser reads (issue #26, spec user stories 11, 12 and
-// 47 to 50): which hosts belong to which board, the search pages discovery opens, and
-// whether a URL is a board's own page or a company's application page.
-//
-// The URL shapes are the boards' public search and job pages as of November 2026; they
-// were not checked against the live boards by code, only by hand.
+// The job boards the logged-in browser reads: which hosts belong to which board, the search
+// pages discovery opens, and whether a URL is a board's own page or a company's application page.
+// The URL shapes are the boards' public pages, checked by hand only and never by code.
 
 import { SITES, type Site } from "../pacing/config.ts";
 
@@ -25,12 +22,10 @@ export const SITE_ORIGINS: Record<Site, string> = {
   indeed: "https://de.indeed.com",
 };
 
-/**
- * Origins that take the place of a board's own, from AUTOPILOT_{SITE}_BOARDS (tests and
- * the acceptance run point them at the mock site's /boards/{site}).
- */
+/** Origins that take the place of a board's own (tests and the acceptance run use the mock site). Settings: see docs/reference.md. */
 export type SiteOrigins = Partial<Record<string, string>>;
 
+/** One search to run on a board: keywords, place and how recent a posting must be. */
 export interface BoardSearch {
   keywords: string;
   location: string;
@@ -115,7 +110,7 @@ export function pageKind(site: Site, url: string): "search" | "view" {
   return "view";
 }
 
-/** Whether `url` is on LinkedIn, applied to only through Easy Apply when nothing else is offered (#71). */
+/** Whether `url` is on LinkedIn, applied to only through Easy Apply when nothing else is offered. */
 export function isLinkedInUrl(url: string, origins: SiteOrigins = {}): boolean {
   return siteOfUrl(url, origins) === "linkedin";
 }

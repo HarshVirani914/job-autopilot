@@ -1,5 +1,5 @@
-// Handing a released job to an agent: the next application with its staged documents, resolved personal fields
-// and runbook, the posting-still-open check, and opening its tab (#133). apply.ts re-exports these.
+// Handing a released job to an agent: the next application with its staged documents, resolved
+// personal fields and runbook, the posting-still-open check, and opening its tab. apply.ts re-exports these.
 
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type RoleType } from "../answers/personal.ts";
 import { DocumentsError } from "../documents/config.ts";
@@ -15,10 +15,10 @@ import { findRunbook, GENERIC, loadRunbook } from "./runbook.ts";
 import { type ApplyingDeps, type PersonalAnswer, type NextApplication, mustRunbook } from "./apply.ts";
 
 /**
- * What keeps phase applying open (2026-11-24: a run finished with eight jobs never tried,
- * behind one the agent left applying): jobs an agent still holds (applying), and released
- * jobs next_application would hand out now, that is all but those waiting for a job
- * board's next night (stopped, or at its cap).
+ * What keeps phase applying open: jobs an agent still holds (applying), and released jobs
+ * next_application would hand out now, that is all but those waiting for a job board's next
+ * night (stopped, or at its cap). Counting the held ones keeps a run from finishing with
+ * released jobs never tried behind one the agent left applying.
  */
 export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { applying: string[]; released: string[] } {
   const run = store.latestRun();
@@ -31,6 +31,7 @@ export function unfinishedApplying(store: RunStore, deps: ApplyingDeps): { apply
   return { applying: jobs.filter((job) => job.state === "applying").map((job) => job.id), released };
 }
 
+/** Hands the agent its next job (or the reason there is none). Reads the profile first so a missing application_details refuses the call before any job is claimed. */
 export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent: string): Promise<NextApplication> {
   store.lookup.runningIn("applying");
   // Read before a job is claimed, so a profile without application_details refuses the call
@@ -89,7 +90,7 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
 
     let runbook = awaitsLanding(app) ? undefined : loadRunbook(deps.applying.runbooksDir, app.system);
     if (!runbook && !awaitsLanding(app)) {
-      // A system no runbook covers yet: applied to with the generic runbook (#107).
+      // A system no runbook covers yet: applied to with the generic runbook.
       runbook = loadRunbook(deps.applying.runbooksDir, GENERIC);
       if (runbook) store.applications.switchApplication(app.jobId, GENERIC, app.applyUrl);
     }
@@ -103,10 +104,9 @@ export async function nextApplication(store: RunStore, deps: ApplyingDeps, agent
         continue;
       }
     } else if (awaitsLanding(app)) {
-      // A job-board posting without a known target (issue #68): where it is applied to is
-      // decided by what its apply button opens, at classify_landing. No open check: a
-      // request from the pipeline to a board could look like a bot, and the agent sees a
-      // closed posting on screen.
+      // A job-board posting without a known target: where it is applied to is decided by what
+      // its apply button opens, at classify_landing. No open check: a request from the pipeline
+      // to a board could look like a bot, and the agent sees a closed posting on screen.
       store.applications.setLanding(app.jobId, { status: "pending", from: app.applyUrl, kind: null, url: null, detail: null, steps: null });
     } else {
       const reason = `no runbook for ${app.system} yet; apply by hand`;
@@ -155,6 +155,7 @@ async function takeSignIn(store: RunStore, deps: ApplyingDeps, app: Application)
   });
 }
 
+/** What the portal sign-in rules need from the deps. */
 export function signInContext(deps: ApplyingDeps): SignInContext {
   return { runbooksDir: deps.applying.runbooksDir, origins: deps.sites?.origins, hasAccount: deps.hasAccount };
 }

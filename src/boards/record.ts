@@ -1,8 +1,7 @@
-// Postings the browser agent read on a job board (issue #26), stored like any other
-// source's: normalised, merged with the same posting from other sources, checked
-// against the tracker and the hard filters, and scored. A posting that links to a
-// company's own application page is applied to there (the employer's channel); one without
-// is applied to where its apply button leads, on LinkedIn through Easy Apply (#68, #71).
+// Postings the browser agent read on a job board: stored like any other source's (normalised,
+// merged, checked against the tracker and hard filters, scored). A posting that links to a
+// company's own application page is applied to there; one without is applied to where its
+// apply button leads, on LinkedIn through Easy Apply.
 
 import { discoveryContext, storeBoard, type DiscoveryConfig } from "../discovery/discover.ts";
 import { noteInRegistry } from "../discovery/registry-ops.ts";
@@ -11,6 +10,7 @@ import type { BoardSystem } from "../discovery/registry.ts";
 import type { RunStore } from "../pipeline/store.ts";
 import { siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
 
+/** One posting as the agent read it on a board page. */
 export interface BoardPostingInput {
   /** The board's own id for the posting. */
   id: string;
@@ -28,6 +28,7 @@ export interface BoardPostingInput {
 /** Where a board posting is applied to: the company's page, or the board itself (under its cap). */
 export type ApplyOn = "company" | "board";
 
+/** What was stored for one recorded posting, and where it will be applied to. */
 export interface RecordedPosting {
   /** The board's own id, as given. */
   sourceId: string;
@@ -43,6 +44,7 @@ export interface RecordedPosting {
   note: string | null;
 }
 
+/** Counts for one record call, the postings stored, and the inputs refused with a reason. */
 export interface BoardRecordReport {
   site: Site;
   found: number;
@@ -57,6 +59,7 @@ export interface BoardRecordReport {
   postings: RecordedPosting[];
 }
 
+/** Stores the postings read on one board's page. Needs phase discovery; an input on another site's URL or with an unparseable date is rejected, not stored. */
 export function recordBoardPostings(
   store: RunStore,
   config: DiscoveryConfig,

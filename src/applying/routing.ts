@@ -1,6 +1,6 @@
 // Where a job is applied to and whether it can start tonight: pure decisions over a job,
 // the route and landing recorded for it and the board caps. No store is read here, so the
-// routing is tested with plain values (#133).
+// routing is tested with plain values.
 
 import { isLinkedInUrl, siteOfUrl, withOrigin } from "../boards/sites.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
@@ -23,11 +23,11 @@ export interface Target {
  * Workday's, and a job-board posting that links to a company's Greenhouse page gets
  * Greenhouse's), else its first source. A page on LinkedIn is never a target while the
  * job has any other (the employer's channel, or another board, comes first); with none,
- * the job's system is linkedin, and its posting's landing is classified on screen (#71).
+ * the job's system is linkedin, and its posting's landing is classified on screen.
  */
 export function target(deps: RoutingDeps, job: Job, route?: Route): Target {
   const config = deps.applying;
-  // The application page selection found (#108) comes first: it is where the job's apply
+  // The application page selection found comes first: it is where the job's apply
   // buttons led. Its landing is still classified on screen when no runbook covers it.
   if (route?.status === "found" && route.url) {
     const runbook = findRunbook(config.runbooksDir, "", route.url);
@@ -39,7 +39,7 @@ export function target(deps: RoutingDeps, job: Job, route?: Route): Target {
   const live = sources.length > 0 ? sources : job.sources;
   const onLinkedIn = (url: string): boolean => isLinkedInUrl(url, deps.sites?.origins);
   // A posting's own page on XING, StepStone or Indeed is never matched to a runbook: where
-  // it is applied to is decided from the page its apply button opens (#68), whatever
+  // it is applied to is decided from the page its apply button opens, whatever
   // runbooks exist.
   const onBoard = (s: { source: string; applyUrl: string }): boolean =>
     (SITES as readonly string[]).includes(s.source) && siteOfUrl(s.applyUrl, deps.sites?.origins) === s.source;
@@ -63,7 +63,7 @@ export function target(deps: RoutingDeps, job: Job, route?: Route): Target {
 }
 
 /**
- * Whether a job is applied to where its apply button leads (issue #68): a posting on
+ * Whether a job is applied to where its apply button leads: a posting on
  * LinkedIn, XING, StepStone or Indeed itself, or a job-board posting's company page that
  * has no runbook (system unknown). classify_landing then decides from the page on screen.
  */
@@ -72,7 +72,7 @@ export function awaitsLanding(app: Application): boolean {
 }
 
 /**
- * Whether a job has to be followed to its application page before it is tailored (#108):
+ * Whether a job has to be followed to its application page before it is tailored:
  * its target is a job-board posting whose apply button decides where it is applied to.
  */
 export function needsRoute(deps: RoutingDeps, job: Job): boolean {
@@ -108,8 +108,8 @@ export function deferral(
  * Why an application on a job board cannot start tonight: the board is stopped after a
  * warning, or its application cap is used up. Null for a target that is not on a board.
  *
- * The cap counts only applications on the board itself (issue #68): its own form, or
- * LinkedIn's Easy Apply (#71). On XING, StepStone and Indeed it holds a posting back only
+ * The cap counts only applications on the board itself: its own form, or
+ * LinkedIn's Easy Apply. On XING, StepStone and Indeed it holds a posting back only
  * when that is where it is applied to: its apply button led to the board's form earlier
  * tonight (`landing`). A posting not yet followed is handed out while the board has a cap
  * left or not: its button may lead to an ATS, which counts against nothing on the board.

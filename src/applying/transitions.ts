@@ -1,6 +1,6 @@
-// The two state changes of an application that also write the tracker (#133): a job becomes submitted
-// (with its proof) or needs-you (with its flag and saved progress). The tracker write is private here,
-// so it cannot be called apart from the move it belongs to and drift from the job's state.
+// The two state changes of an application that also write the tracker: a job becomes submitted
+// (with its proof) or needs-you (with its flag and saved progress). The tracker write is private
+// here, so it cannot be called apart from the move it belongs to and drift from the job's state.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,11 +10,13 @@ import { StateError, type Application, type RunStore } from "../pipeline/store.t
 import type { ApplyingDeps, FlagKind } from "./apply.ts";
 import { ApplyingError, type SuccessBy } from "./runbook.ts";
 
+/** Who records the submission, and for which job. */
 export interface SubmissionInput {
   agent: string;
   jobId: string;
 }
 
+/** What a recorded submission returns: how success was recognised, the proof files and the tracker write. */
 export interface SubmissionResult {
   state: "submitted";
   by: SuccessBy | "mail";
@@ -22,6 +24,7 @@ export interface SubmissionResult {
   tracker: { status: "written" | "dry-run" | "failed"; error: string | null };
 }
 
+/** What the agent reports when it flags a job. */
 export interface FlagInput {
   kind: FlagKind;
   detail: string;
@@ -44,6 +47,7 @@ export function held(store: RunStore, agent: string, jobId: string): Application
   return app;
 }
 
+/** The proof folder for a job in a run, created if missing. */
 export function proofFolder(deps: ApplyingDeps, runId: string, jobId: string): string {
   const folder = resolve(deps.applying.proofDir, runId, jobId);
   mkdirSync(folder, { recursive: true });
@@ -52,6 +56,7 @@ export function proofFolder(deps: ApplyingDeps, runId: string, jobId: string): s
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+/** Decodes a base64 PNG (a data URL is fine); throws ApplyingError when it is not a PNG. */
 export function decodePng(base64: string): Buffer {
   const data = Buffer.from(base64.replace(/^data:image\/png;base64,/, ""), "base64");
   if (data.length < PNG_MAGIC.length || !data.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
@@ -60,6 +65,7 @@ export function decodePng(base64: string): Buffer {
   return data;
 }
 
+/** Writes the proof files, moves the job to submitted and writes the tracker row. A tracker failure is reported in the result, never undoes the move. */
 export function markSubmitted(
   store: RunStore,
   deps: ApplyingDeps,

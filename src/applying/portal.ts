@@ -5,6 +5,7 @@
 import { siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
 import { findRunbook, GENERIC, loadRunbook } from "./runbook.ts";
 
+/** What the sign-in rules need: runbooks, board origins and the vault's account lookup. */
 export interface SignInContext {
   runbooksDir: string;
   origins: SiteOrigins | undefined;
@@ -14,7 +15,7 @@ export interface SignInContext {
 
 /**
  * Whether signing in at `url` is still for the agent to do: not on a job board (those are
- * The user's own accounts), not on a system whose runbook makes no accounts (JOIN mails the user's
+ * the user's own accounts), not on a system whose runbook makes no accounts (JOIN mails the user's
  * own address), and no account made for that host yet. Once there is one, a sign-in it
  * cannot get through (a phone code, no mail) is the user's. `system` is the job's, once known.
  */
