@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { DraftStore } from "./store/drafts.ts";
 import { RunLookup } from "./store/run-lookup.ts";
 import { RegistryStore } from "./store/registry.ts";
 import { ReplyStore } from "./store/replies.ts";
@@ -55,10 +56,6 @@ import {
   StateError,
 } from "./store/types.ts";
 import {
-  type FormValueRow,
-  type DraftRow,
-  type CvRunRow,
-  type ProposalRow,
   type ApplicationRow,
   type RunRow,
   type JobRow,
@@ -82,6 +79,7 @@ export class RunStore {
   readonly #core: StoreCore;
   readonly #db: DatabaseSync;
   readonly #lookup: RunLookup;
+  readonly #drafts: DraftStore;
   readonly #registry: RegistryStore;
   readonly #replies: ReplyStore;
   readonly #retention: RetentionStore;
@@ -91,6 +89,7 @@ export class RunStore {
     this.#core = new StoreCore(path, now);
     this.#db = this.#core.db;
     this.#lookup = new RunLookup(this.#core);
+    this.#drafts = new DraftStore(this.#core, this.#lookup);
     this.#registry = new RegistryStore(this.#core);
     this.#replies = new ReplyStore(this.#core);
     this.#retention = new RetentionStore(this.#core);
@@ -759,7 +758,7 @@ export class RunStore {
       if (held) {
         return {
           job: this.#mustGetJob(run.id, held.job_id),
-          draft: this.#mustGetDraft(run.id, held.job_id),
+          draft: this.#drafts.mustGet(run.id, held.job_id),
           resumed: true,
         };
       }
@@ -786,7 +785,7 @@ export class RunStore {
         .run(run.id, next.job_id, agent, app, this.#timestamp());
       return {
         job,
-        draft: this.#mustGetDraft(run.id, next.job_id),
+        draft: this.#drafts.mustGet(run.id, next.job_id),
         resumed: false,
       };
     });
@@ -798,7 +797,7 @@ export class RunStore {
    */
   heldDraft(jobId: string, agent: string): { job: Job; draft: Draft } {
     const run = this.runningRunIn("tailoring");
-    const draft = this.#getDraft(run.id, jobId);
+    const draft = this.#drafts.get(run.id, jobId);
     if (!draft)
       throw new StateError(
         `Job ${jobId} was not handed to an agent in run ${run.id}; ask next_job for one.`,
@@ -813,127 +812,58 @@ export class RunStore {
     return { job, draft };
   }
 
-  /** The draft of a job in the latest run, or undefined when the job was never handed out. */
   draft(jobId: string): Draft | undefined {
-    const run = this.latestRun();
-    return run && this.#getDraft(run.id, jobId);
+    return this.#drafts.draft(jobId);
   }
 
-  /** Records the front matter written to the job's job_posting.md and the intake answers in it. */
   setDraftPosting(jobId: string, frontMatter: object, intake: object): Draft {
-    const run = this.#openRun();
-    this.#db
-      .prepare(
-        "UPDATE drafts SET front_matter = ?, intake = ? WHERE run_id = ? AND job_id = ?",
-      )
-      .run(JSON.stringify(frontMatter), JSON.stringify(intake), run.id, jobId);
-    return this.#mustGetDraft(run.id, jobId);
+    return this.#drafts.setDraftPosting(jobId, frontMatter, intake);
   }
 
-  /** Records the fit rows and verdict the agent wrote into fit.md. */
   setDraftFit(jobId: string, fit: object): Draft {
-    const run = this.#openRun();
-    this.#db
-      .prepare("UPDATE drafts SET fit = ? WHERE run_id = ? AND job_id = ?")
-      .run(JSON.stringify(fit), run.id, jobId);
-    return this.#mustGetDraft(run.id, jobId);
+    return this.#drafts.setDraftFit(jobId, fit);
   }
 
-  /** Records one run of a CV command for a job of the open run. */
   addCvRun(
     jobId: string,
     command: string,
     exitCode: number,
     result: object,
   ): CvRun {
-    const run = this.#openRun();
-    const res = this.#db
-      .prepare(
-        "INSERT INTO cv_runs (run_id, job_id, command, exit_code, result, at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        run.id,
-        jobId,
-        command,
-        exitCode,
-        JSON.stringify(result),
-        this.#timestamp(),
-      );
-    return this.#cvRun(Number(res.lastInsertRowid));
+    return this.#drafts.addCvRun(jobId, command, exitCode, result);
   }
 
-  /** Records a provisional item proposed for a job of the open run, with its class. */
   addProposal(
     jobId: string,
     p: { id: string; kind: string; critical: boolean; reasons: string[] },
   ): Proposal {
-    const run = this.#openRun();
-    const at = this.#timestamp();
-    this.#db
-      .prepare(
-        "INSERT INTO proposals (run_id, job_id, item_id, kind, critical, reasons, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        run.id,
-        jobId,
-        p.id,
-        p.kind,
-        p.critical ? 1 : 0,
-        JSON.stringify(p.reasons),
-        at,
-      );
-    return { ...p, at };
+    return this.#drafts.addProposal(jobId, p);
   }
 
-  /** Records a value written into the form of a job of the open run, with its provenance. */
   addFormValue(v: Omit<FormValue, "at">): FormValue {
-    const run = this.#openRun();
-    const at = this.#timestamp();
-    this.#db
-      .prepare(
-        `INSERT INTO form_values (run_id, job_id, field, value, required, source, ref, match, confidence, resolved, matches_resolved, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        run.id,
-        v.jobId,
-        v.field,
-        v.value,
-        v.required ? 1 : 0,
-        v.source,
-        v.ref,
-        v.match,
-        v.confidence,
-        v.resolved,
-        v.matchesResolved === null ? null : v.matchesResolved ? 1 : 0,
-        at,
-      );
-    return { ...v, at };
+    return this.#drafts.addFormValue(v);
   }
 
-  /** The values written into a job's form in the latest run, in the order they were recorded. */
   formValues(jobId: string): FormValue[] {
-    const run = this.latestRun();
-    if (!run) return [];
-    const rows = this.#db
-      .prepare(
-        "SELECT * FROM form_values WHERE run_id = ? AND job_id = ? ORDER BY seq",
-      )
-      .all(run.id, jobId) as unknown as FormValueRow[];
-    return rows.map((r) => ({
-      jobId: r.job_id,
-      field: r.field,
-      value: r.value,
-      required: r.required === 1,
-      source: r.source,
-      ref: r.ref,
-      match: r.match,
-      confidence: r.confidence,
-      resolved: r.resolved,
-      matchesResolved:
-        r.matches_resolved === null ? null : r.matches_resolved === 1,
-      at: r.at,
-    }));
+    return this.#drafts.formValues(jobId);
+  }
+
+  drafts(runId: string): Draft[] {
+    return this.#drafts.drafts(runId);
+  }
+
+  mismatchedFormValues(runId: string): FormValue[] {
+    return this.#drafts.mismatchedFormValues(runId);
+  }
+
+  draftIn(runId: string, jobId: string): Draft | undefined {
+    return this.#drafts.draftIn(runId, jobId);
+  }
+
+  proposal(
+    itemId: string,
+  ): (Proposal & { runId: string; jobId: string }) | undefined {
+    return this.#drafts.proposal(itemId);
   }
 
   /** The applying job `agent` holds in the running run, if any. */
@@ -1650,18 +1580,6 @@ export class RunStore {
     return row && toRun(row);
   }
 
-  /** The drafts of one run, in the order they were handed out for tailoring. */
-  drafts(runId: string): Draft[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT job_id FROM drafts WHERE run_id = ? ORDER BY claimed_at, job_id",
-      )
-      .all(runId) as unknown as { job_id: string }[];
-    return rows
-      .map((r) => this.#getDraft(runId, r.job_id))
-      .filter((d): d is Draft => d !== undefined);
-  }
-
   /** The applications of one run, in the order they were handed out. */
   applications(runId: string): Application[] {
     const rows = this.#db
@@ -1670,33 +1588,6 @@ export class RunStore {
       )
       .all(runId);
     return (rows as unknown as ApplicationRow[]).map(toApplication);
-  }
-
-  /** Form values of one run whose value differs from what its source says (matchesResolved false). */
-  mismatchedFormValues(runId: string): FormValue[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT * FROM form_values WHERE run_id = ? AND matches_resolved = 0 ORDER BY seq",
-      )
-      .all(runId) as unknown as FormValueRow[];
-    return rows.map((r) => ({
-      jobId: r.job_id,
-      field: r.field,
-      value: r.value,
-      required: r.required === 1,
-      source: r.source,
-      ref: r.ref,
-      match: r.match,
-      confidence: r.confidence,
-      resolved: r.resolved,
-      matchesResolved: false,
-      at: r.at,
-    }));
-  }
-
-  /** A job's draft in one run. */
-  draftIn(runId: string, jobId: string): Draft | undefined {
-    return this.#getDraft(runId, jobId);
   }
 
   /** Adds one model call's token use to the open run (the LISA proxy counts them). */
@@ -1805,7 +1696,7 @@ export class RunStore {
       out.push({
         runId,
         job: this.#mustGetJob(runId, jobId),
-        draft: this.#getDraft(runId, jobId) ?? null,
+        draft: this.#drafts.get(runId, jobId) ?? null,
         decision: d ? (d.decision as QueueDecision) : null,
         decidedAt: d?.at ?? null,
         releasedInRun: d?.released_run_id ?? null,
@@ -1989,29 +1880,6 @@ export class RunStore {
     });
   }
 
-  /** The latest record of a provisional item proposed for a job, in any run. */
-  proposal(
-    itemId: string,
-  ): (Proposal & { runId: string; jobId: string }) | undefined {
-    const row = this.#db
-      .prepare(
-        "SELECT * FROM proposals WHERE item_id = ? ORDER BY at DESC, rowid DESC LIMIT 1",
-      )
-      .get(itemId) as
-      | (ProposalRow & { run_id: string; job_id: string })
-      | undefined;
-    if (!row) return undefined;
-    return {
-      id: row.item_id,
-      kind: row.kind,
-      critical: row.critical === 1,
-      reasons: JSON.parse(row.reasons) as string[],
-      at: row.at,
-      runId: row.run_id,
-      jobId: row.job_id,
-    };
-  }
-
   addProvisionalDecision(
     d: Omit<ProvisionalDecision, "at">,
   ): ProvisionalDecision {
@@ -2086,63 +1954,6 @@ export class RunStore {
         applyUrl: p.apply_url,
         removed: p.removed_at !== null,
       })),
-    };
-  }
-
-  #getDraft(runId: string, jobId: string): Draft | undefined {
-    const row = this.#db
-      .prepare("SELECT * FROM drafts WHERE run_id = ? AND job_id = ?")
-      .get(runId, jobId) as DraftRow | undefined;
-    if (!row) return undefined;
-    const seqs = this.#db
-      .prepare(
-        "SELECT max(seq) AS seq FROM cv_runs WHERE run_id = ? AND job_id = ? GROUP BY command ORDER BY seq",
-      )
-      .all(runId, jobId) as unknown as { seq: number }[];
-    const proposals = this.#db
-      .prepare(
-        "SELECT * FROM proposals WHERE run_id = ? AND job_id = ? ORDER BY at, rowid",
-      )
-      .all(runId, jobId) as unknown as ProposalRow[];
-    const json = (v: string | null): Record<string, unknown> | null =>
-      v === null ? null : (JSON.parse(v) as Record<string, unknown>);
-    return {
-      jobId: row.job_id,
-      agent: row.agent,
-      app: row.app,
-      claimedAt: row.claimed_at,
-      frontMatter: json(row.front_matter),
-      intake: json(row.intake),
-      fit: json(row.fit),
-      commands: seqs.map((s) => this.#cvRun(Number(s.seq))),
-      proposals: proposals.map((p) => ({
-        id: p.item_id,
-        kind: p.kind,
-        critical: p.critical === 1,
-        reasons: JSON.parse(p.reasons) as string[],
-        at: p.at,
-      })),
-    };
-  }
-
-  #mustGetDraft(runId: string, jobId: string): Draft {
-    const draft = this.#getDraft(runId, jobId);
-    if (!draft)
-      throw new Error(`Draft of job ${jobId} vanished from the store.`);
-    return draft;
-  }
-
-  #cvRun(seq: number): CvRun {
-    const row = this.#db
-      .prepare("SELECT * FROM cv_runs WHERE seq = ?")
-      .get(seq) as CvRunRow | undefined;
-    if (!row) throw new Error(`cv run ${seq} vanished from the store.`);
-    return {
-      seq: Number(row.seq),
-      command: row.command,
-      exitCode: Number(row.exit_code),
-      at: row.at,
-      result: JSON.parse(row.result) as Record<string, unknown>,
     };
   }
 
