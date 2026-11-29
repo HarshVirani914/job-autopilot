@@ -20,6 +20,22 @@ function swiftbarInstalled(ctx: Context): boolean {
   return ctx.system.exists("/Applications/SwiftBar.app") || ctx.system.exists(join(ctx.system.home, "Applications", "SwiftBar.app"));
 }
 
+function writePlugin(ctx: Context, file: string): void {
+  const template = readFileSync(join(ctx.root, "scripts", "swiftbar-otium.sh"), "utf8");
+  // SwiftBar starts plugins with a bare PATH, so the plugin gets the Node that runs Otium now.
+  writeFileSync(file, template.replace("__ROOT__", () => ctx.root).replace("__NODE_DIR__", () => dirname(process.execPath)));
+  chmodSync(file, 0o755);
+}
+
+/** Rewrites the menu bar plugin from the current template when one is installed; does nothing otherwise, so an update never adds it. */
+export async function refreshMenubar(ctx: Context): Promise<boolean> {
+  if (!swiftbarInstalled(ctx)) return false;
+  const folder = await pluginFolder(ctx);
+  if (folder === null || !existsSync(join(folder, PLUGIN_NAME))) return false;
+  writePlugin(ctx, join(folder, PLUGIN_NAME));
+  return true;
+}
+
 /** Runs one subcommand and returns the exit code; `say` prints a line. */
 export async function runMenubar(ctx: Context, action: string | undefined, say: (line: string) => void): Promise<number> {
   if (action !== "install" && action !== "uninstall" && action !== "status") {
@@ -46,10 +62,7 @@ export async function runMenubar(ctx: Context, action: string | undefined, say: 
     say("Removed the Otium menu bar item.");
     return 0;
   }
-  const template = readFileSync(join(ctx.root, "scripts", "swiftbar-otium.sh"), "utf8");
-  // SwiftBar starts plugins with a bare PATH, so the plugin gets the Node that runs Otium now.
-  writeFileSync(file, template.replace("__ROOT__", () => ctx.root).replace("__NODE_DIR__", () => dirname(process.execPath)));
-  chmodSync(file, 0o755);
+  writePlugin(ctx, file);
   say(`Installed ${file}. A dot appears in the menu bar within 10 seconds (SwiftBar refreshes it).`);
   return 0;
 }

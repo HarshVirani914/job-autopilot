@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import type { Check } from "./checks.ts";
 import type { Context } from "./context.ts";
+import { refreshMenubar } from "./menubar.ts";
 
 const BRANCH = "main";
 const REMOTE = `origin/${BRANCH}`;
@@ -135,6 +136,7 @@ export async function runUpdate(ctx: Context, say: (line: string) => void): Prom
     say("Building the dashboard...");
     if ((await ctx.system.interactive("npm", ["run", "build:web"], { cwd: ctx.root })) !== 0) return 1;
   }
+  if (await refreshMenubar(ctx)) say("Refreshed the menu bar item.");
   if (changed.length > 0) say("Running services keep the old code until you restart them: otium stop, then otium start.");
   say("Check the setup with: otium doctor");
   return 0;
