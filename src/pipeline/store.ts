@@ -2,10 +2,10 @@
 // where it stopped. Every change is a single committed statement or transaction.
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { StoreCore } from "./store/core.ts";
+import { RegistryStore } from "./store/registry.ts";
 import { errorMessage } from "../util/error.ts";
 import {
   JOB_TRANSITIONS,
@@ -15,10 +15,7 @@ import {
   type Phase,
 } from "./states.ts";
 import {
-  boardKey,
-  REGISTRY_SOURCES,
   type BoardRef,
-  type BoardStatus,
   type BoardSystem,
   type RegistrySource,
 } from "../discovery/registry.ts";
@@ -64,7 +61,6 @@ import {
   type RunRow,
   type JobRow,
   type PostingRow,
-  type RegistryRow,
   toSent,
   toRun,
   toReply,
@@ -75,7 +71,6 @@ import {
 import {
   KEEP_LANDING,
   JOB_SELECT,
-  SCHEMA,
   TAKEN_OVER,
 } from "./store/schema.ts";
 
@@ -83,25 +78,19 @@ export * from "./store/types.ts";
 export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
 export class RunStore {
+  readonly #core: StoreCore;
   readonly #db: DatabaseSync;
-  readonly #now: () => Date;
+  readonly #registry: RegistryStore;
   readonly #runEnd: ((run: Run) => void)[] = [];
 
   constructor(path: string, now: () => Date = () => new Date()) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.#db = new DatabaseSync(path);
-    // Several server processes (one per agent harness) may share the database: a writer
-    // waits for another's transaction instead of failing with "database is locked".
-    this.#db.exec(
-      "PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;",
-    );
-    this.#db.exec(SCHEMA);
-    this.#migrate();
-    this.#now = now;
+    this.#core = new StoreCore(path, now);
+    this.#db = this.#core.db;
+    this.#registry = new RegistryStore(this.#core);
   }
 
   close(): void {
-    this.#db.close();
+    this.#core.close();
   }
 
   /** The newest run, finished or not. */
@@ -701,191 +690,49 @@ export class RunStore {
     }));
   }
 
-  /**
-   * Makes `entries` the registry's entries from `source`: each is added (or gains the
-   * source), and entries the source no longer lists lose it. An entry left with no
-   * source is removed. Status and misses are kept for entries that stay.
-   */
+  /** The board registry (#131): RunStore's registry methods delegate to it. */
   syncRegistrySource(
     source: RegistrySource,
     entries: BoardRef[],
   ): { entries: number; added: number; dropped: number } {
-    return this.transaction(() => {
-      const ts = this.#timestamp();
-      const before = new Set(
-        (
-          this.#db
-            .prepare("SELECT key FROM registry_sources WHERE source = ?")
-            .all(source) as unknown as { key: string }[]
-        ).map((r) => r.key),
-      );
-      const insertEntry = this.#db.prepare(
-        "INSERT INTO registry (key, system, board, added_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO NOTHING",
-      );
-      const upsertSource = this.#db.prepare(
-        `INSERT INTO registry_sources (key, source, company, added_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (key, source) DO UPDATE SET company = excluded.company`,
-      );
-      const listed = new Set<string>();
-      let added = 0;
-      for (const e of entries) {
-        const key = boardKey(e.system, e.board);
-        if (listed.has(key)) continue;
-        listed.add(key);
-        insertEntry.run(key, e.system, e.board, ts);
-        upsertSource.run(key, source, e.company, ts);
-        if (!before.has(key)) added++;
-      }
-      const drop = this.#db.prepare(
-        "DELETE FROM registry_sources WHERE key = ? AND source = ?",
-      );
-      let dropped = 0;
-      for (const key of before) {
-        if (listed.has(key)) continue;
-        drop.run(key, source);
-        dropped++;
-      }
-      this.#db.exec(
-        "DELETE FROM registry WHERE key NOT IN (SELECT key FROM registry_sources)",
-      );
-      return { entries: listed.size, added, dropped };
-    });
+    return this.#registry.syncRegistrySource(source, entries);
   }
 
-  /**
-   * Records a board seen in a posting's apply URL with source `discovered`. Returns
-   * true when the board gained the source (it was new, or listed only by others).
-   */
   addDiscoveredBoard(entry: BoardRef, postingId: string): boolean {
-    const key = boardKey(entry.system, entry.board);
-    const ts = this.#timestamp();
-    return this.transaction(() => {
-      this.#db
-        .prepare(
-          "INSERT INTO registry (key, system, board, added_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO NOTHING",
-        )
-        .run(key, entry.system, entry.board, ts);
-      const res = this.#db
-        .prepare(
-          `INSERT INTO registry_sources (key, source, company, posting_id, added_at) VALUES (?, 'discovered', ?, ?, ?)
-           ON CONFLICT (key, source) DO NOTHING`,
-        )
-        .run(key, entry.company, postingId, ts);
-      return Number(res.changes) > 0;
-    });
+    return this.#registry.addDiscoveredBoard(entry, postingId);
   }
 
-  /**
-   * Records a read of a registry board. A board that answers is live (and misses
-   * reset); one not found is dead, with one more miss when its last miss was on
-   * another day, and pruned at `pruneAfter` misses. A read that failed otherwise (a
-   * bot wall, a timeout) keeps the status. Returns the entry, or undefined when the
-   * board is not in the registry.
-   */
   recordBoardCheck(
     system: BoardSystem,
     board: string,
     check: BoardCheck,
     pruneAfter: number,
   ): RegistryEntry | undefined {
-    const key = boardKey(system, board);
-    const row = this.#db
-      .prepare("SELECT * FROM registry WHERE key = ?")
-      .get(key) as RegistryRow | undefined;
-    if (!row) return undefined;
-    const ts = this.#timestamp();
-    if (check.kind === "live") {
-      this.#db
-        .prepare(
-          "UPDATE registry SET status = 'live', misses = 0, last_miss_on = NULL, checked_at = ?, last_error = NULL WHERE key = ?",
-        )
-        .run(ts, key);
-    } else if (check.kind === "not-found") {
-      const day = ts.slice(0, 10);
-      const misses = row.last_miss_on === day ? row.misses : row.misses + 1;
-      this.#db
-        .prepare(
-          "UPDATE registry SET status = ?, misses = ?, last_miss_on = ?, checked_at = ?, last_error = ? WHERE key = ?",
-        )
-        .run(
-          misses >= pruneAfter ? "pruned" : "dead",
-          misses,
-          day,
-          ts,
-          check.error,
-          key,
-        );
-    } else {
-      this.#db
-        .prepare(
-          "UPDATE registry SET checked_at = ?, last_error = ? WHERE key = ?",
-        )
-        .run(ts, check.error, key);
-    }
-    return this.registryEntry(system, board);
+    return this.#registry.recordBoardCheck(system, board, check, pruneAfter);
   }
 
   registryEntry(system: BoardSystem, board: string): RegistryEntry | undefined {
-    const row = this.#db
-      .prepare("SELECT * FROM registry WHERE key = ?")
-      .get(boardKey(system, board)) as RegistryRow | undefined;
-    return row && this.#toRegistryEntry(row);
+    return this.#registry.registryEntry(system, board);
   }
 
-  /** Registry entries matching the filter, by system and board; `limit` caps how many. */
   registryEntries(filter: RegistryFilter = {}, limit = -1): RegistryEntry[] {
-    const { sql, params } = registryWhere(filter);
-    const rows = this.#db
-      .prepare(
-        `SELECT * FROM registry r ${sql} ORDER BY r.system, r.key LIMIT ?`,
-      )
-      .all(...params, limit) as unknown as RegistryRow[];
-    return rows.map((r) => this.#toRegistryEntry(r));
+    return this.#registry.registryEntries(filter, limit);
   }
 
-  /** How many entries match the filter, per status and per source. */
   registryCounts(filter: RegistryFilter = {}): {
     total: number;
     status: Record<string, number>;
     source: Record<string, number>;
   } {
-    const { sql, params } = registryWhere(filter);
-    const byStatus = this.#db
-      .prepare(
-        `SELECT r.status AS name, COUNT(*) AS n FROM registry r ${sql} GROUP BY r.status`,
-      )
-      .all(...params) as unknown as { name: string; n: number }[];
-    const bySource = this.#db
-      .prepare(
-        `SELECT s.source AS name, COUNT(*) AS n FROM registry r JOIN registry_sources s ON s.key = r.key ${sql} GROUP BY s.source`,
-      )
-      .all(...params) as unknown as { name: string; n: number }[];
-    const status = Object.fromEntries(
-      byStatus.map((r) => [r.name, Number(r.n)]),
-    );
-    return {
-      total: Object.values(status).reduce((a, b) => a + b, 0),
-      status,
-      source: Object.fromEntries(bySource.map((r) => [r.name, Number(r.n)])),
-    };
+    return this.#registry.registryCounts(filter);
   }
 
-  /** Entries due for validation: never read first, then longest since their last read. Pruned ones only on request. */
   registryDue(
     limit: number,
     filter: RegistryFilter,
     includePruned: boolean,
   ): RegistryEntry[] {
-    const { sql, params } = registryWhere(filter);
-    const pruned = includePruned
-      ? ""
-      : `${sql === "" ? "WHERE" : "AND"} r.status != 'pruned'`;
-    const rows = this.#db
-      .prepare(
-        `SELECT * FROM registry r ${sql} ${pruned} ORDER BY r.checked_at IS NOT NULL, r.checked_at, r.key LIMIT ?`,
-      )
-      .all(...params, limit) as unknown as RegistryRow[];
-    return rows.map((r) => this.#toRegistryEntry(r));
+    return this.#registry.registryDue(limit, filter, includePruned);
   }
 
   /**
@@ -1553,7 +1400,7 @@ export class RunStore {
     const run = this.latestRun();
     if (!run) return undefined;
     const lapsed = new Date(
-      this.#now().getTime() - HOLD_LAPSE_MS,
+      new Date(this.#timestamp()).getTime() - HOLD_LAPSE_MS,
     ).toISOString();
     this.#db
       .prepare(
@@ -2029,7 +1876,7 @@ export class RunStore {
   noteAgent(name: string): void {
     const run = this.latestRun();
     if (!run) return;
-    const at = this.#now().toISOString();
+    const at = this.#timestamp();
     this.#db
       .prepare(
         `INSERT INTO run_agents (run_id, name, first_seen, last_seen, calls) VALUES (?, ?, ?, ?, 1)
@@ -2353,82 +2200,7 @@ export class RunStore {
 
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
   transaction<T>(fn: () => T): T {
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
-      const value = fn();
-      this.#db.exec("COMMIT");
-      return value;
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
-  /** Brings a state database from an older version up to the current schema. */
-  #migrate(): void {
-    const add = (table: string, column: string, type: string): void => {
-      const columns = this.#db
-        .prepare(`PRAGMA table_info(${table})`)
-        .all() as unknown as { name: string }[];
-      if (!columns.some((c) => c.name === column))
-        this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
-    };
-    add("runs", "round", "INTEGER NOT NULL DEFAULT 1");
-    add("runs", "apply_only", "INTEGER NOT NULL DEFAULT 0");
-    add("runs", "round_seq", "INTEGER NOT NULL DEFAULT 0");
-    add("jobs", "reason", "TEXT");
-    add("jobs", "change", "TEXT");
-    add("jobs", "score", "REAL");
-    add("jobs", "breakdown", "TEXT");
-    add("postings", "board", "TEXT NOT NULL DEFAULT ''");
-    add("postings", "merge_key", "TEXT NOT NULL DEFAULT ''");
-    add("postings", "canonical_id", "TEXT");
-    add("postings", "removed_at", "TEXT");
-    add("postings", "detail_read_at", "TEXT");
-    add("applications", "held_since", "TEXT");
-    add("applications", "handoff", "TEXT");
-    add("applications", "landing", "TEXT");
-    add("applications", "document_warnings", "TEXT");
-    // Built after the columns exist. Without them every posting insert (twin lookup),
-    // board sweep and job listing scans the whole postings table.
-    this.#db.exec(`
-      CREATE INDEX IF NOT EXISTS postings_merge_key ON postings(merge_key);
-      CREATE INDEX IF NOT EXISTS postings_canonical ON postings(canonical_id);
-      CREATE INDEX IF NOT EXISTS postings_board ON postings(source, board);
-    `);
-  }
-
-  #toRegistryEntry(r: RegistryRow): RegistryEntry {
-    const rows = this.#db
-      .prepare(
-        "SELECT source, company, posting_id FROM registry_sources WHERE key = ?",
-      )
-      .all(r.key) as unknown as {
-      source: string;
-      company: string | null;
-      posting_id: string | null;
-    }[];
-    const ordered = [...rows].sort(
-      (a, b) =>
-        REGISTRY_SOURCES.indexOf(sourceOrder(a.source)) -
-        REGISTRY_SOURCES.indexOf(sourceOrder(b.source)),
-    );
-    return {
-      system: r.system as BoardSystem,
-      board: r.board,
-      company:
-        COMPANY_ORDER.map(
-          (s) => ordered.find((o) => o.source === s)?.company,
-        ).find((c) => c) ?? null,
-      sources: ordered.map((o) => o.source as RegistrySource),
-      status: r.status as BoardStatus,
-      misses: r.misses,
-      checkedAt: r.checked_at,
-      lastError: r.last_error,
-      addedAt: r.added_at,
-      discoveredFrom:
-        rows.find((o) => o.source === "discovered")?.posting_id ?? null,
-    };
+    return this.#core.transaction(fn);
   }
 
   #toJob(r: JobRow): Job {
@@ -2575,46 +2347,6 @@ export class RunStore {
   }
 
   #timestamp(): string {
-    return this.#now().toISOString();
+    return this.#core.timestamp();
   }
-}
-
-/** Whose company name wins when several sources name one: The user's own first. */
-const COMPANY_ORDER: RegistrySource[] = [
-  "manual",
-  "work-in-germany",
-  "ats-scrapers",
-  "discovered",
-];
-
-function sourceOrder(source: string): RegistrySource {
-  return (REGISTRY_SOURCES as readonly string[]).includes(source)
-    ? (source as RegistrySource)
-    : "discovered";
-}
-
-function registryWhere(filter: RegistryFilter): {
-  sql: string;
-  params: string[];
-} {
-  const clauses: string[] = [];
-  const params: string[] = [];
-  if (filter.system !== undefined) {
-    clauses.push("r.system = ?");
-    params.push(filter.system);
-  }
-  if (filter.status !== undefined) {
-    clauses.push("r.status = ?");
-    params.push(filter.status);
-  }
-  if (filter.source !== undefined) {
-    clauses.push(
-      "r.key IN (SELECT key FROM registry_sources WHERE source = ?)",
-    );
-    params.push(filter.source);
-  }
-  return {
-    sql: clauses.length === 0 ? "" : `WHERE ${clauses.join(" AND ")}`,
-    params,
-  };
 }
