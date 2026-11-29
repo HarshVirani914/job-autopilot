@@ -64,11 +64,16 @@ export function stale(root: string): { packages: boolean; web: boolean } {
   return { packages, web };
 }
 
-/** The doctor's "Otium" section: behind origin/main, packages or dashboard build out of date. */
+/** The doctor's "Otium" section: the command on the PATH, behind origin/main, packages or dashboard build out of date. */
 export async function updateChecks(ctx: Context, options: { online: boolean }): Promise<Check[]> {
   const S = "Otium";
   const fix = "otium update";
   const out: Check[] = [];
+  out.push(
+    ctx.system.which("otium")
+      ? { section: S, label: "otium command", status: "ok" }
+      : { section: S, label: "otium command", status: "warn", detail: "not on your PATH, so it only works as ./otium in this folder", fix: "./otium init finish" },
+  );
   const at = await position(ctx, options.online);
   if (at.kind === "behind") {
     out.push({ section: S, label: "Version", status: "warn", detail: at.commits ? `${at.commits} new commits on ${REMOTE}` : `behind ${REMOTE}`, fix });
