@@ -7,6 +7,7 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **Run store split into modules** (#131). The types, row mappers and SQL schema of `src/pipeline/store.ts` moved to `src/pipeline/store/` (`types.ts`, `rows.ts`, `schema.ts`); `store.ts` shrank from 2,707 to 1,862 lines and re-exports them, so no import changed. `RunStore` itself is split in the modularization work (#139).
 - **Faster status and history reads** (#131). The live status the dashboard polls counts jobs and reads the applying jobs' last step in two queries instead of loading every job and one application each (about 140 ms to 2 ms on 6,000 jobs); run history counts in SQL; the unproven-applications check no longer queries per row. New indexes on `applications(job_id)`, `job_moves(job_id, state)` and `jobs(job_id, state)`; existing databases get them on the next start.
 
 ### Changed
