@@ -122,6 +122,12 @@ run resumes where it stopped and never submits twice. See the [architecture over
 ## Quick start
 
 ```bash
+npm create otium
+```
+
+That clones Otium into `./otium` and starts the setup wizard. By hand:
+
+```bash
 git clone https://github.com/HarshVirani914/otium.git
 cd otium
 ./otium init

@@ -1,0 +1,13 @@
+{
+  "name": "create-otium",
+  "version": "0.1.0",
+  "description": "Set up Otium, the overnight job-application pipeline: npm create otium",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "create-otium": "bin/create-otium.js" },
+  "files": ["bin", "README.md"],
+  "engines": { "node": ">=26" },
+  "repository": { "type": "git", "url": "git+https://github.com/HarshVirani914/otium.git", "directory": "packages/create-otium" },
+  "homepage": "https://github.com/HarshVirani914/otium#readme",
+  "keywords": ["otium", "job-application", "automation", "agent", "mcp"]
+}
