@@ -6,6 +6,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 
 import type { RunStore } from "./store.ts";
+import { errorMessage } from "../util/error.ts";
 
 const CHECK_MS = 15_000;
 
@@ -14,7 +15,7 @@ export function watchAwake(store: RunStore, checkMs = CHECK_MS): () => void {
   let holder: ChildProcess | null = null;
   let lastProblem = "";
   const problem = (error: unknown): void => {
-    const text = error instanceof Error ? error.message : String(error);
+    const text = errorMessage(error);
     if (text === lastProblem) return;
     lastProblem = text;
     process.stderr.write(`keep awake: ${text}\n`);

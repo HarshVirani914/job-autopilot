@@ -7,14 +7,12 @@
 // otherwise (tailoring.test.ts), so no tool can bring a job with a failed check to the gate.
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
-import { parse } from "yaml";
-
-import { lockTracker } from "./applying-kit.ts";
+import { lockTracker, trackerRows } from "./applying-kit.ts";
 import { DiscoveryKit } from "./discovery-kit.ts";
 import type { ToolResult } from "./harness.ts";
 
@@ -34,16 +32,6 @@ interface Gated {
   error: string | null;
 }
 
-interface TrackerRow {
-  company: string;
-  role: string;
-  folder: string;
-  source_url: string;
-  status: string;
-  verdict: string;
-  channel: string;
-  notes: string;
-}
 
 function resumesCopy(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "autopilot-resumes-"));
@@ -143,10 +131,7 @@ async function jobState(id: string): Promise<{ state: string; reason: string | n
   return { state: job.state, reason: job.reason };
 }
 
-function tracker(resumes: string): TrackerRow[] {
-  const file = join(resumes, "applications", "tracker.yml");
-  return existsSync(file) ? (parse(readFileSync(file, "utf8")) as TrackerRow[]) : [];
-}
+const tracker = trackerRows;
 
 function refused(res: ToolResult, pattern: RegExp): void {
   assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
@@ -275,7 +260,7 @@ describe("gate_jobs", () => {
     const failed = await gateOne();
     assert.equal(failed.state, "drafted");
     assert.equal(failed.tracker, null);
-    assert.match(failed.error ?? "", /tracker add: EACCES/);
+    assert.match(failed.error ?? "", /tracker add: attempt to write a readonly database/);
     assert.equal((await jobState(job.id)).state, "drafted");
     assert.deepEqual(tracker(resumes), []);
 

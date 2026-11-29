@@ -23,6 +23,7 @@ import { pageRequestRefusal } from "./loopback.ts";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { errorMessage } from "../util/error.ts";
 
 export const MCP_PATH = "/mcp";
 /** A shorter token is refused: the launcher makes 64 hex characters. */
@@ -142,7 +143,7 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     const refusal = pageRequestRefusal(req, o.host, (http.address() as AddressInfo).port);
     if (refusal !== null) return reply(res, 403, refusal);
     handle(req, res).catch((error: unknown) => {
-      console.error(`pipeline http: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`pipeline http: ${errorMessage(error)}`);
       if (!res.headersSent) reply(res, 500, "internal error");
       else res.end();
     });

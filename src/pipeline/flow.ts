@@ -14,12 +14,13 @@ import { SOURCES } from "../discovery/posting.ts";
 import { RegistryError } from "../discovery/registry.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { loadSearch, SearchConfigError } from "../discovery/search.ts";
-import { TrackerError } from "../discovery/tracker.ts";
+import { TrackerError } from "../tracker/tracker.ts";
 import { loadBoards } from "../boards/config.ts";
 import { loadPipelineConfig, PipelineConfigError } from "../pacing/config.ts";
 import type { PacingOptions } from "../pacing/tools.ts";
 import { JOB_STATES, type JobState } from "./states.ts";
 import { StateError, type RunStore } from "./store.ts";
+import { errorMessage } from "../util/error.ts";
 
 export const DISCOVERY_STATES = ["idle", "reading", "done", "out-of-time", "batch-full", "stopped", "failed"] as const;
 export type DiscoveryState = (typeof DISCOVERY_STATES)[number];
@@ -123,7 +124,7 @@ export class BackgroundDiscovery {
       },
       (error: unknown) => {
         reading.state = error instanceof StateError ? "stopped" : "failed";
-        reading.error = error instanceof Error ? error.message : String(error);
+        reading.error = errorMessage(error);
         if (reading.state === "failed") console.error(`background discovery failed: ${reading.error}`);
       },
     );
@@ -194,7 +195,7 @@ function moveOnFromDiscovery(store: RunStore, batchSize: number): void {
     selectJobs(store, batchSize);
     store.completePhase("selection");
   } catch (error) {
-    if (!(error instanceof StateError)) console.error(`moving on from discovery failed: ${error instanceof Error ? error.message : String(error)}`);
+    if (!(error instanceof StateError)) console.error(`moving on from discovery failed: ${errorMessage(error)}`);
   }
 }
 

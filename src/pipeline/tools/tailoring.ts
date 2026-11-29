@@ -323,7 +323,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
     {
       title: "Gate drafted jobs",
       description:
-        "In phase tailoring or applying, or earlier from phase discovery on (the pipelined run): apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for the user to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for the user with the reasons, and written to the tracker through the tracker module (src/cv/tracker.ts) as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
+        "In phase tailoring or applying, or earlier from phase discovery on (the pipelined run): apply the overnight submit rule to every drafted job of the run. A job passes when its fit verdict is apply with no must-have missing, its latest check-truth and ats-check passed, no critical new text was proposed for it or used in it, and it has a page the autopilot may apply on (a LinkedIn-only posting is queued for the user to apply to by hand); it is released, and the applying phase may submit it unattended. Every other job is queued for the user with the reasons, and written to the tracker through the tracker module (src/tracker/tracker.ts) as Queued with channel autopilot and the reasons as its note; a dry run leaves the tracker alone (tracker dry-run). When the tracker script fails the job stays drafted with the error, and the next call tries it again. Call it whenever drafts have finished; each call gates only the jobs drafted since the last one.",
       outputSchema: {
         jobs: z.array(
           z.object({
@@ -338,7 +338,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
     },
     () =>
       guarded(() => {
-        const jobs = gateJobs(store, tailoring);
+        const jobs = gateJobs(store, tailoring.dataDir);
         // A live run's queued jobs wait for the user's approval: tell them now (#102), not only in the morning.
         const run = store.latestRun();
         if (run && !run.dryRun) {

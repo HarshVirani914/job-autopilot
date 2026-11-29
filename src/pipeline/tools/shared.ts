@@ -7,7 +7,7 @@ import { StateError } from "../store.ts";
 import { LogisticsError } from "../../discovery/logistics.ts";
 import { SearchConfigError } from "../../discovery/search.ts";
 import { ProfileSkillsError } from "../../discovery/scoring.ts";
-import { TrackerError } from "../../discovery/tracker.ts";
+import { TrackerError } from "../../tracker/tracker.ts";
 import { RegistryError } from "../../discovery/registry.ts";
 import { FitError } from "../../tailoring/fit.ts";
 import { ProvisionalError } from "../../tailoring/provisional.ts";

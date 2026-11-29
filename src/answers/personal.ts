@@ -10,6 +10,7 @@ import { parse } from "yaml";
 
 import { JD_ENUMS } from "../tailoring/application.ts";
 import { AnswersError, CONFIDENCE } from "./bank.ts";
+import { errorMessage } from "../util/error.ts";
 
 export const PERSONAL_FIELDS = [
   "street",
@@ -89,7 +90,7 @@ export function loadApplicationDetails(profilePath: string): Record<string, unkn
   try {
     doc = parse(readFileSync(profilePath, "utf8"));
   } catch (error) {
-    throw new AnswersError(`Cannot read the profile ${profilePath}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new AnswersError(`Cannot read the profile ${profilePath}: ${errorMessage(error)}`);
   }
   const details = typeof doc === "object" && doc !== null ? (doc as Record<string, unknown>)["application_details"] : undefined;
   if (typeof details !== "object" || details === null || Array.isArray(details)) {

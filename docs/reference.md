@@ -190,7 +190,7 @@ For each posting, `run_discovery`:
    title and city are one job, listed with every source. The job keeps the id of the
    posting seen first, across runs.
 2. **Skips what the tracker has.** A posting at a company in the tracker
-   (`AUTOPILOT_TRACKER`, default `applications/tracker.yml` in the user data directory, read-only)
+   (`otium.db` in the user data directory, read-only here)
    with the same apply URL, or the same or a near-duplicate role, is `skipped`. A
    different team at the same company is kept.
 3. **Applies the hard filters**, each with its reason: search titles and exclusions,
@@ -360,14 +360,14 @@ proposed for it or used in its CV. Every other job is `queued` for the user with
 reasons it failed, which `get_status` shows. Whether every screening question has an
 approved answer is checked later, while applying.
 
-A queued job is written to the tracker (`applications/tracker.yml` and `TRACKER.md`)
-by the tracker module in `src/cv/tracker.ts`: a row with status `Queued`, the verdict,
+A queued job is written to the tracker (`otium.db` in the user data directory)
+by the tracker module in `src/tracker/tracker.ts`: a row with status `Queued`, the verdict,
 channel `autopilot` and the reasons as a note. A dry run queues the job but leaves the tracker alone, so a
 test night does not mark postings as already handled. If the write fails, the job stays
 `drafted` with the error and the next `gate_jobs` call tries again. Each job is decided
 in its own transaction, so several server processes never gate a job twice.
 
-Skipping a queued job in the morning review sets its tracker row to `Skipped` the same way, which rewrites `tracker.yml` and `TRACKER.md`, so the review UI writes only those two files of `applications/`. The row is written before the decision, so if the write fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
+Skipping a queued job in the morning review sets its tracker row to `Skipped` the same way, so the review UI writes only the tracker (`otium.db`). The row is written before the decision, so if the write fails the review answers 502 with the error, the job stays undecided and Skip can be retried. A dry-run job has no row and is not written.
 
 ### Document staging
 
@@ -746,7 +746,7 @@ any run in the last 30 days, and classifies each one:
 
 The rules are plain patterns over subject and text in English and German (no model),
 since a class decides a tracker status. The status is set only through the tracker
-module (`src/cv/tracker.ts`); an older reply that arrives late
+module (`src/tracker/tracker.ts`); an older reply that arrives late
 never undoes the status a newer rejection or invite set, and a write that failed is
 recorded on the reply and tried again by the next call, without opening the mail again.
 
