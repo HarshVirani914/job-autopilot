@@ -1,12 +1,12 @@
 name: Publish create-otium
 
-# Publishes packages/create-otium to npm when a tag `create-otium-v<version>` is pushed (or by hand).
+# Publishes packages/create-otium to npm when a tag `create-otium-v<version>` is pushed, and only for a commit
+# that is on main. The job runs in the `npm` environment, which the npm trusted publisher names too.
 # It uses npm trusted publishing (OIDC): no token is stored. The package is three small files, so the
 # job runs no test suite; it checks the script parses and that the tag matches the package version.
 on:
   push:
     tags: ["create-otium-v*"]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,18 +16,23 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: npm
     defaults:
       run:
         working-directory: packages/create-otium
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tagged commit is on main
+        working-directory: .
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
       - run: node --check bin/create-otium.js
       - name: The tag matches the package version
-        if: startsWith(github.ref, 'refs/tags/')
         run: test "create-otium-v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
       - run: npm pack --dry-run
       - run: npm publish --provenance --access public
