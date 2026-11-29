@@ -17,6 +17,7 @@ import { openBoardBrowser, profileInUse } from "./login-browser.ts";
 import { runInit, stepId, STEPS } from "./init.ts";
 import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
+import { runUpdate } from "./update.ts";
 import { errorMessage } from "../util/error.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -28,6 +29,7 @@ Setup
   init [step]          guided setup; run again to change anything
                        steps: ${STEPS.join(", ")}
   doctor [--offline]   check the setup (--offline: no sign-in or model call)
+  update               pull the newest Otium, reinstall packages, rebuild the dashboard
   login [board ...]    sign in to LinkedIn, XING, StepStone and Indeed in the agent's
                        Chrome once, and check that each session still works
                        (--check: only look, wait for nobody). Run it before a night.
@@ -174,6 +176,8 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(`${formatChecks(checks, Boolean(process.stdout.isTTY))}\n`);
       return checks.some((c) => c.status === "fail") ? 1 : 0;
     }
+    case "update":
+      return runUpdate(ctx(), (line) => process.stdout.write(`${line}\n`));
     case "login":
       return login(ctx(), rest);
     case "cv":

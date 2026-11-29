@@ -20,8 +20,8 @@ if [ "$major" -lt 26 ]; then
   echo "otium needs Node 26 or newer; this is $(node -v). Update it with: brew upgrade node" >&2
   exit 1
 fi
-if [ ! -d "$root/node_modules/@clack/prompts" ]; then
-  echo "Installing the npm packages (once)..." >&2
+if [ ! -d "$root/node_modules/@clack/prompts" ] || [ "$root/package-lock.json" -nt "$root/node_modules/.package-lock.json" ]; then
+  echo "Installing the npm packages..." >&2
   (cd "$root" && npm ci --no-audit --no-fund >&2)
 fi
 exec node "$root/src/cli/main.ts" "$@"

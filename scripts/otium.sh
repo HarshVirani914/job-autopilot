@@ -457,7 +457,10 @@ start_pipeline() {
 
 # Arguments: NAME=value settings for this stack.
 start_review() {
-  [ -f "$root/web/dist/index.html" ] || { echo "Building the review UI…"; (cd "$root" && npm run build:web >/dev/null); }
+  # Rebuild when the dashboard is missing or older than its source (after a git pull).
+  if [ ! -f "$root/web/dist/index.html" ] || [ -n "$(find "$root/web/src" "$root/web/index.html" -newer "$root/web/dist/index.html" -print -quit)" ]; then
+    echo "Building the review UI…"; (cd "$root" && npm run build:web >/dev/null)
+  fi
   (
     export_paths
     export AUTOPILOT_REVIEW_LISTEN="127.0.0.1:$p_review" \
