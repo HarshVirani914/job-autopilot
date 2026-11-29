@@ -63,7 +63,7 @@ export function recordBoardPostings(
   site: Site,
   inputs: BoardPostingInput[],
 ): BoardRecordReport {
-  const run = store.runningRunIn("discovery");
+  const run = store.lookup.runningIn("discovery");
   const rejected: BoardRecordReport["rejected"] = [];
   const postings: NormalisedPosting[] = [];
   const applyOn = new Map<string, { applyOn: ApplyOn; note: string | null }>();
@@ -102,7 +102,7 @@ export function recordBoardPostings(
   const report = storeBoard(store, { system: site, board: site }, read, ctx, null, false);
   const discovered = noteInRegistry(store, { system: site, board: site }, read, ctx.search.pruneAfter);
 
-  const jobs = new Map(store.jobs(run.id).map((j) => [j.id, j]));
+  const jobs = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
   return {
     site,
     found: report.found,
@@ -114,7 +114,7 @@ export function recordBoardPostings(
     discovered,
     rejected,
     postings: postings.map((p) => {
-      const stored = store.posting(p.id);
+      const stored = store.postings.posting(p.id);
       const jobId = stored?.canonicalId ?? p.id;
       const job = jobs.get(jobId);
       const how = applyOn.get(p.id) ?? { applyOn: "board" as const, note: null };

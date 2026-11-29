@@ -261,8 +261,8 @@ describe("persistence across restarts", () => {
     };
     const store = new RunStore(h.dbPath);
     for (const state of JOB_STATES) {
-      store.addJob(`job-${state}`);
-      for (const step of paths[state]) store.moveJob(`job-${state}`, step);
+      store.jobs.addJob(`job-${state}`);
+      for (const step of paths[state]) store.jobs.moveJob(`job-${state}`, step);
     }
     store.close();
 

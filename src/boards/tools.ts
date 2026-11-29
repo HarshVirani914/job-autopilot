@@ -154,7 +154,7 @@ export function registerBoardTools(server: McpServer, store: RunStore, opts: Boa
       guarded(() => {
         const search = loadSearch(opts.discovery.searchPath);
         const checked = listings.map((l) => {
-          const known = store.posting(stableId(site, l.id));
+          const known = store.postings.posting(stableId(site, l.id));
           if (known) return { id: l.id, open: false, reason: `known: first seen ${known.firstSeen}` };
           if (!titlePasses(l.title, search)) return { id: l.id, open: false, reason: "title: names no search topic, or an exclusion" };
           return { id: l.id, open: true, reason: null };

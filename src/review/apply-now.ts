@@ -77,12 +77,12 @@ const MESSAGES: Record<ApplyNowAction, string> = { apply: APPLY_MESSAGE, resume:
 export const IDLE_MS = 10 * 60_000;
 
 export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs = IDLE_MS): ApplyNowState {
-  const pending = store.carryPending();
+  const pending = store.applications.carryPending();
   const hermesRunning = cfg ? hermesPid(cfg) !== null : false;
   const nothing = (reason: string): ApplyNowState => ({ action: null, reason, pending, hermesRunning });
   if (!cfg) return nothing("Apply now is not set up on this review server.");
   if (hermesRunning) return nothing(`${agentName(cfg)} is already working; it takes the jobs when it gets to them.`);
-  const held = store.heldTab();
+  const held = store.applications.heldTab();
   if (held) return nothing(`You hold the tab of job ${held.jobId}; press Done or Continue there first.`);
   const run = store.latestRun();
   if (run?.status === "running") {
@@ -173,11 +173,11 @@ export function startHermes(cfg: ApplyNowConfig, message: string, options: { ref
 function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): number {
   let latest = Date.parse(runUpdatedAt);
   // Any agent's tool call counts: a night driven by Claude Code or Antigravity from its own app is at work too.
-  for (const agent of store.agents(runId)) latest = Math.max(latest, Date.parse(agent.lastSeen));
-  for (const job of store.jobs(runId)) {
+  for (const agent of store.usage.agents(runId)) latest = Math.max(latest, Date.parse(agent.lastSeen));
+  for (const job of store.jobs.jobs(runId)) {
     latest = Math.max(latest, Date.parse(job.updatedAt));
     if (job.state !== "applying") continue;
-    const app = store.application(job.id);
+    const app = store.applications.application(job.id);
     const step = app?.steps.at(-1)?.at ?? app?.claimedAt;
     if (step) latest = Math.max(latest, Date.parse(step));
   }
@@ -190,12 +190,12 @@ function lastActivity(store: RunStore, runId: string, runUpdatedAt: string): num
  * running.
  */
 export function waitingHandbacks(store: RunStore): string[] {
-  const keys = store.pendingHandbacks().map((h) => `${h.jobId}@${h.at}`);
+  const keys = store.applications.pendingHandbacks().map((h) => `${h.jobId}@${h.at}`);
   const run = store.latestRun();
   if (run && run.status !== "finished") {
-    for (const job of store.jobs(run.id)) {
+    for (const job of store.jobs.jobs(run.id)) {
       if (job.state !== "released") continue;
-      const at = store.application(job.id)?.handoff?.at;
+      const at = store.applications.application(job.id)?.handoff?.at;
       if (at) keys.push(`${job.id}@${at}`);
     }
   }

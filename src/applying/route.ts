@@ -41,8 +41,8 @@ export function routeNeeded(deps: ApplyingDeps): (job: Job) => boolean {
 
 /** The jobs of the open run whose route is pending, best first. */
 function pendingJobs(store: RunStore): Job[] {
-  const run = store.runningRunIn("selection");
-  return rankJobs(store.jobs(run.id).filter((j) => j.state === "discovered" && store.route(j.id)?.status === "pending"));
+  const run = store.lookup.runningIn("selection");
+  return rankJobs(store.jobs.jobs(run.id).filter((j) => j.state === "discovered" && store.applications.route(j.id)?.status === "pending"));
 }
 
 /** How many routes of the open run are still pending. */
@@ -55,10 +55,10 @@ export function routesPending(store: RunStore): number {
  * to none left room). With none pending the batch is complete.
  */
 export function nextRoute(store: RunStore, deps: ApplyingDeps, limit: number, routing: boolean): NextRoute {
-  store.runningRunIn("selection");
+  store.lookup.runningIn("selection");
   selectJobs(store, limit, routing ? routeNeeded(deps) : undefined);
   const pending = pendingJobs(store);
-  const selected = store.selectedCount();
+  const selected = store.jobs.selectedCount();
   const job = pending[0];
   if (!job) {
     return {
@@ -70,7 +70,7 @@ export function nextRoute(store: RunStore, deps: ApplyingDeps, limit: number, ro
       detail: `Selection is complete: ${selected} of ${limit} jobs selected. Call complete_phase selection.`,
     };
   }
-  const posting = store.posting(job.id);
+  const posting = store.postings.posting(job.id);
   return {
     job: {
       id: job.id,
@@ -79,7 +79,7 @@ export function nextRoute(store: RunStore, deps: ApplyingDeps, limit: number, ro
       location: job.location,
       score: job.score,
       postingUrl: target(deps, job).applyUrl || (posting?.applyUrl ?? ""),
-      description: store.route(job.id)?.description ? "read" : null,
+      description: store.applications.route(job.id)?.description ? "read" : null,
     },
     done: false,
     selected,
@@ -110,17 +110,17 @@ export async function recordRoute(
   deps: ApplyingDeps,
   input: { jobId: string; outcome: "page" | "found" | "none"; detail?: string | undefined },
 ): Promise<RouteRecord> {
-  store.runningRunIn("selection");
-  const route = store.route(input.jobId);
-  if (store.jobState(input.jobId) !== "discovered" || route?.status !== "pending") {
+  store.lookup.runningIn("selection");
+  const route = store.applications.route(input.jobId);
+  if (store.jobs.jobState(input.jobId) !== "discovered" || route?.status !== "pending") {
     throw new StateError(`Job ${input.jobId} has no pending route${route ? ` (it is ${route.status})` : ""}; ask next_route for the job to follow.`);
   }
   if (input.outcome === "none") {
     const detail = input.detail?.trim();
     if (!detail) throw new ApplyingError("Say in detail why there is no way to apply (what the pages offered).");
     store.transaction(() => {
-      store.setRoute(input.jobId, { status: "none", detail });
-      store.moveJob(input.jobId, "skipped", `no application found: ${detail}`);
+      store.applications.setRoute(input.jobId, { status: "none", detail });
+      store.jobs.moveJob(input.jobId, "skipped", `no application found: ${detail}`);
     });
     return { jobId: input.jobId, status: "none", url: null, kind: null, descriptionChars: null, detail: "Skipped; ask next_route for the next job." };
   }
@@ -142,7 +142,7 @@ export async function recordRoute(
       throw new ApplyingError(`${page.url} shows only ${text.length} characters of text, not a job description; record the page that describes the job.`);
     }
     const description = text.slice(0, MAX_DESCRIPTION);
-    store.setRoute(input.jobId, { status: "pending", description });
+    store.applications.setRoute(input.jobId, { status: "pending", description });
     return {
       jobId: input.jobId,
       status: "pending",
@@ -155,15 +155,15 @@ export async function recordRoute(
   const kind = applicationPageKind(deps, page.url, page.html);
   if (kind === null) throw new ApplyingError(noFormYet(page.url, "record_route with outcome found", "call record_route with outcome none"));
   store.transaction(() => {
-    store.setRoute(input.jobId, { status: "found", url: page.url, kind });
-    store.moveJob(input.jobId, "selected", `selection: application page found at ${page.url} (${kind})`);
+    store.applications.setRoute(input.jobId, { status: "found", url: page.url, kind });
+    store.jobs.moveJob(input.jobId, "selected", `selection: application page found at ${page.url} (${kind})`);
   });
   return {
     jobId: input.jobId,
     status: "found",
     url: page.url,
     kind,
-    descriptionChars: store.route(input.jobId)?.description?.length ?? null,
+    descriptionChars: store.applications.route(input.jobId)?.description?.length ?? null,
     detail: "Selected; it is applied to on this page. Ask next_route for the next job.",
   };
 }

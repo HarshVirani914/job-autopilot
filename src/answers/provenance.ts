@@ -49,13 +49,13 @@ export interface WrittenValue {
 
 /** Records a value written into the form of a job being applied to, with its provenance. */
 export function recordFormValue(store: RunStore, config: AnswersConfig, w: WrittenValue): FormValue {
-  store.runningRunIn("applying");
-  const state = store.jobState(w.jobId);
+  store.lookup.runningIn("applying");
+  const state = store.jobs.jobState(w.jobId);
   if (state === undefined) throw new StateError(`Job ${w.jobId} is not part of run ${store.latestRun()?.id ?? ""}.`);
   if (state !== "applying") throw new StateError(`Job ${w.jobId} is ${state}, not applying; values are recorded while its form is filled.`);
 
   const resolved = resolve(config, w);
-  return store.addFormValue({
+  return store.drafts.addFormValue({
     jobId: w.jobId,
     field: w.field,
     value: w.value,

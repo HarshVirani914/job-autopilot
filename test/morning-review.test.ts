@@ -437,7 +437,7 @@ describe("an approval for a job that is already over", () => {
     // The user applied to it themselves and the employer's mail proved it (HUK, 2026-11-24). No tool
     // submits a queued job, so the store records the proof as classify_replies would.
     const store = new RunStore(kit.h.dbPath);
-    store.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });
+    store.proof.confirmSubmittedByMail(run1, queued.id, { id: "mail-1", from: "jobs@mockco.example", receivedAt: "2026-11-16T06:00:00.000Z", subject: "Danke für Ihre Bewerbung" });
     store.close();
 
     await kit.restartAt(LATER_MORNING);

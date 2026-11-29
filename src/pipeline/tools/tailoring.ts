@@ -135,7 +135,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
     },
     ({ agent }) =>
       guardedAsync(async () => {
-        store.runningRunIn("tailoring");
+        store.lookup.runningIn("tailoring");
         // An empty answer is held server-side (holdWhileUpstream) rather than sent back for the agent to wait and ask again.
         const answer = await holdWhileUpstream(() => {
           const wait = lisa ? nextJobWait(store, lisa.controller, agent) : null;
@@ -315,7 +315,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
       outputSchema: { draft: draftShape.nullable() },
       annotations: { readOnlyHint: true },
     },
-    ({ job_id }) => guarded(() => result({ draft: store.draft(job_id) ?? null })),
+    ({ job_id }) => guarded(() => result({ draft: store.drafts.draft(job_id) ?? null })),
   );
 
   server.registerTool(
@@ -342,7 +342,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
         // A live run's queued jobs wait for the user's approval: tell them now (#102), not only in the morning.
         const run = store.latestRun();
         if (run && !run.dryRun) {
-          const byId = new Map(store.jobs(run.id).map((j) => [j.id, j]));
+          const byId = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
           const queued = jobs
             .filter((o) => o.state === "queued")
             .map((o) => ({ jobId: o.id, company: byId.get(o.id)?.company ?? null, title: byId.get(o.id)?.title ?? null, reason: o.reasons.join("; ") }));

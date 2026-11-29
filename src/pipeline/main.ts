@@ -251,8 +251,8 @@ const makeServer =() => createPipelineServer(store, {
 }, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, chat, processState);
 
 // The end of every run is announced once, from this process (#102).
-store.onRunEnd((run) => {
-  const jobs = store.jobs(run.id);
+store.lifecycle.onRunEnd((run) => {
+  const jobs = store.jobs.jobs(run.id);
   const count = (state: string): number => jobs.filter((j) => j.state === state).length;
   announceRunEnd(chat.notifier, chat.links, pipelineConfig, now, {
     dryRun: run.dryRun,
@@ -266,7 +266,7 @@ store.onRunEnd((run) => {
 // A run that ends closes the tabs no job needs any more (the needs-you and applying ones
 // stay), to keep Chrome's memory down. AUTOPILOT_CLOSE_TABS=0 keeps every tab.
 if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
-  store.onRunEnd(() => {
+  store.lifecycle.onRunEnd(() => {
     const tabs = new PlaywrightTabs(upstream);
     void closeIdleTabs(store, tabs)
       .then((n) => n > 0 && console.error(`run end: closed ${n} tab(s) no job needs`))

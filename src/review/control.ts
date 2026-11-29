@@ -129,14 +129,14 @@ export function chosenAgent(envFile: string, env: Record<string, string | undefi
 }
 
 function agentsSeen(store: RunStore, runId: string): AgentSeen[] {
-  return store.agents(runId).map((a) => ({ name: a.name, label: agentLabel(a.name), lastSeen: a.lastSeen, calls: a.calls }));
+  return store.usage.agents(runId).map((a) => ({ name: a.name, label: agentLabel(a.name), lastSeen: a.lastSeen, calls: a.calls }));
 }
 
 const RUN_MESSAGES: Record<RunMode, string> = { live: "Start a live run now.", dry: "Start a dry run now." };
 const SELECTED = new Set(["selected", "drafting", "drafted", "released", "queued", "applying", "needs-you", "submitted", "failed"]);
 
 export function stages(store: RunStore, run: Run, now: Date): Stage[] {
-  const marks = store.runPhases(run.id);
+  const marks = store.lifecycle.runPhases(run.id);
   const end = run.status === "running" ? now.getTime() : Date.parse(run.updatedAt);
   const out: Stage[] = [];
   marks.forEach((m, i) => {
@@ -153,7 +153,7 @@ export function stages(store: RunStore, run: Run, now: Date): Stage[] {
 }
 
 function runLine(store: RunStore, run: Run, number: number, now: Date): RunLine {
-  const counts = store.stateCounts(run.id);
+  const counts = store.jobs.stateCounts(run.id);
   const end = run.status === "running" ? now.getTime() : Date.parse(run.updatedAt);
   return {
     id: run.id,
@@ -167,19 +167,19 @@ function runLine(store: RunStore, run: Run, number: number, now: Date): RunLine 
     minutes: Math.max(0, Math.round((end - Date.parse(run.startedAt)) / 60_000)),
     counts,
     stages: stages(store, run, now),
-    usage: store.usage(run.id),
+    usage: store.usage.usage(run.id),
     agents: agentsSeen(store, run.id),
   };
 }
 
 /** Every run, newest first, numbered as nights. */
 export function runsView(store: RunStore, now: Date): { runs: RunLine[] } {
-  const runs = store.runs();
+  const runs = store.lifecycle.runs();
   return { runs: runs.map((r, i) => runLine(store, r, runs.length - i, now)) };
 }
 
 export async function tonightView(store: RunStore, cfg: ControlConfig, apply: ApplyNowConfig | null, now: Date): Promise<TonightView> {
-  const runs = store.runs();
+  const runs = store.lifecycle.runs();
   const latest = runs[0];
   const schedule = readSchedule(cfg.launchAgents);
   let capacity = 15;
@@ -190,7 +190,7 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
   }
   const slots = latest
     ? store
-        .jobs(latest.id)
+        .jobs.jobs(latest.id)
         .filter((j) => SELECTED.has(j.state))
         .map((j) => ({ id: j.id, company: j.company, title: j.title, state: j.state, updatedAt: j.updatedAt }))
     : [];
@@ -242,8 +242,8 @@ function startable(store: RunStore, apply: ApplyNowConfig | null, now: Date): { 
   if (!apply) return { ok: false, reason: "Starting a run is not set up on this server." };
   if (applyNowState(store, apply, () => now).hermesRunning) return { ok: false, reason: `${agentName(apply)} is already working on a run.` };
   const run = store.latestRun();
-  if (run?.status === "running") return { ok: false, reason: `Night ${store.runs().length} is running; stop it first.` };
-  if (run?.status === "stopped") return { ok: false, reason: `Night ${store.runs().length} is stopped; resume or finish it first.` };
+  if (run?.status === "running") return { ok: false, reason: `Night ${store.lifecycle.runs().length} is running; stop it first.` };
+  if (run?.status === "stopped") return { ok: false, reason: `Night ${store.lifecycle.runs().length} is stopped; resume or finish it first.` };
   return { ok: true, reason: null };
 }
 

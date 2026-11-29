@@ -77,7 +77,7 @@ export function registerApplyTools(server: McpServer, deps: ToolDeps): void {
     ({ agent, job_id }) =>
       guardedAsync(async () => {
         held(store, agent, job_id);
-        const draft = store.draft(job_id);
+        const draft = store.drafts.draft(job_id);
         if (!draft) throw new StateError(`Job ${job_id} has no draft.`);
         const added = await addCoverLetter(store, tailoring, { jobId: job_id, draft }, gateReasons);
         if (!added.ok) return result({ ...added, staging: null });

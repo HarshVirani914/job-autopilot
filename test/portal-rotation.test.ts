@@ -15,7 +15,7 @@ import { RunStore } from "../src/pipeline/store.ts";
 test("the next job is on another portal than the last one, best score first within a portal", () => {
   const file = join(mkdtempSync(join(tmpdir(), "autopilot-rotation-")), "state.db");
   const store = new RunStore(file);
-  const run = store.startRun(true);
+  const run = store.lifecycle.startRun(true);
   store.close();
   const db = new DatabaseSync(file);
   const now = "2026-11-28T10:00:00.000Z";
@@ -35,10 +35,10 @@ test("the next job is on another portal than the last one, best score first with
   try {
     const order: string[] = [];
     for (let i = 0; i < 4; i++) {
-      const claimed = again.claimApplication(`agent-${i}`, () => ({ system: "x", applyUrl: "u" }));
+      const claimed = again.applications.claimApplication(`agent-${i}`, () => ({ system: "x", applyUrl: "u" }));
       assert.ok(claimed);
       order.push(claimed.jobId);
-      again.moveJob(claimed.jobId, "submitted");
+      again.jobs.moveJob(claimed.jobId, "submitted");
     }
     assert.deepEqual(order, ["a-li-1", "b-xing-1", "a-li-2", "c-gh-1"]);
   } finally {

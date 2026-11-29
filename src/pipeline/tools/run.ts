@@ -78,7 +78,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     },
     ({ dry_run, apply_only }) =>
       guarded(() => {
-        const run = store.startRun(dry_run, apply_only);
+        const run = store.lifecycle.startRun(dry_run, apply_only);
         // Overnight housekeeping; a failed sweep must never keep a run from starting.
         try {
           runRetention(store, retention, discovery.now());
@@ -123,7 +123,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     },
     ({ reason }) =>
       guarded(() => {
-        const run = store.stopRun(reason ?? null);
+        const run = store.lifecycle.stopRun(reason ?? null);
         background.halt();
         return runResult(run);
       }),
@@ -140,7 +140,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     () =>
       guarded(() => {
         const wasRunning = store.latestRun()?.status === "running";
-        const run = store.resumeRun();
+        const run = store.lifecycle.resumeRun();
         if (!wasRunning) void lisa?.controller.warmUp();
         return runResult(run);
       }),
@@ -181,7 +181,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
             `Discovery of run ${open.id} is still reading in the background (get_discovery); wait for it to finish, or stop_run.`,
           );
         }
-        return runResult(store.completePhase(phase));
+        return runResult(store.lifecycle.completePhase(phase));
       }),
   );
 
@@ -197,7 +197,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     },
     ({ run_id }) =>
       guarded(() => {
-        const run = run_id === undefined ? store.latestRun() : store.run(run_id);
+        const run = run_id === undefined ? store.latestRun() : store.lifecycle.run(run_id);
         if (!run) {
           if (run_id !== undefined) throw new StateError(`No run ${run_id}.`);
           return result({ runId: null, text: "No run yet." });
@@ -221,7 +221,7 @@ const UNLISTED_STATES: readonly JobState[] = ["discovered", "filtered"];
  */
 function statusResult(store: RunStore, states?: readonly JobState[], detail = false): CallToolResult {
   const run = store.latestRun() ?? null;
-  const jobs = run ? store.jobs(run.id) : [];
+  const jobs = run ? store.jobs.jobs(run.id) : [];
   const jobCounts = Object.fromEntries(JOB_STATES.map((s) => [s, 0])) as Record<JobState, number>;
   for (const job of jobs) jobCounts[job.state] += 1;
   const listed = jobs.filter((j) => (states ? states.includes(j.state) : !UNLISTED_STATES.includes(j.state)));

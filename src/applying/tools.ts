@@ -332,7 +332,7 @@ export function registerApplyingTools(server: McpServer, store: RunStore, deps: 
       outputSchema: { application: applicationShape.nullable() },
       annotations: { readOnlyHint: true },
     },
-    ({ job_id }) => guarded(() => result({ application: store.application(job_id) ?? null })),
+    ({ job_id }) => guarded(() => result({ application: store.applications.application(job_id) ?? null })),
   );
 }
 

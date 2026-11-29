@@ -140,7 +140,7 @@ export function tickLoop(deps: LoopDeps): LoopState {
   if (state.watching) {
     const halted = haltedFor(run);
     if (halted) return save({ enabled: false, watching: false, nextAt: null, note: halted });
-    const applied = run ? deps.store.jobs(run.id).filter((j) => j.state === "submitted").length : 0;
+    const applied = run ? deps.store.jobs.jobs(run.id).filter((j) => j.state === "submitted").length : 0;
     const next: LoopState = { ...state, emptyRuns: applied > 0 ? 0 : state.emptyRuns + 1 };
     const minutes = pause(next, random);
     return save({

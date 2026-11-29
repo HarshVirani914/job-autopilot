@@ -64,7 +64,7 @@ export function provisionalItems(store: RunStore, cfg: MorningConfig): Provision
     .filter((i) => typeof i === "object" && i !== null && typeof i["id"] === "string")
     .map((i) => {
       const id = i["id"] as string;
-      const p = store.proposal(id);
+      const p = store.drafts.proposal(id);
       return {
         id,
         kind: str(i["kind"]) ?? "",
@@ -111,7 +111,7 @@ export function decideProvisional(store: RunStore, cfg: MorningConfig, id: strin
     ok = false;
     output = (err as Error).message;
   }
-  store.addProvisionalDecision({ itemId: id, decision: input.action, edited, ok, output });
+  store.provisional.addProvisionalDecision({ itemId: id, decision: input.action, edited, ok, output });
   if (!ok) throw new ReviewError(502, `provisional ${input.action} failed: ${output}`);
   return { output };
 }
@@ -137,8 +137,8 @@ export interface QueuedView {
 }
 
 export function queuedJobs(store: RunStore): QueuedView[] {
-  const dry = new Map(store.runs().map((r) => [r.id, r.dryRun]));
-  return store.queuedJobs().map((q) => {
+  const dry = new Map(store.lifecycle.runs().map((r) => [r.id, r.dryRun]));
+  return store.queue.queuedJobs().map((q) => {
     const fm = q.draft?.frontMatter ?? {};
     const live = q.job.sources.find((s) => !s.removed) ?? q.job.sources[0];
     return {
@@ -172,7 +172,7 @@ export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string,
     if (failure) throw new ReviewError(502, `The job was not skipped: the tracker could not be set to Skipped (${failure}).`);
   }
   try {
-    store.decideQueued(view.runId, jobId, decision);
+    store.queue.decideQueued(view.runId, jobId, decision);
   } catch (error) {
     if (error instanceof StateError) throw new ReviewError(409, error.message);
     throw error;
@@ -206,9 +206,9 @@ export function answersView(store: RunStore, cfg: MorningConfig): AnswersView {
     error = errorMessage(e);
   }
   const pending = new Map<string, PendingQuestion>();
-  for (const run of store.runs()) {
-    const jobs = new Map(store.jobs(run.id).map((j) => [j.id, j]));
-    for (const app of store.applications(run.id)) {
+  for (const run of store.lifecycle.runs()) {
+    const jobs = new Map(store.jobs.jobs(run.id).map((j) => [j.id, j]));
+    for (const app of store.applications.applications(run.id)) {
       const questions = app.flag?.["questions"];
       if (!Array.isArray(questions)) continue;
       const job = jobs.get(app.jobId);
@@ -330,7 +330,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
     tracker,
     trackerError,
     statuses: cfg.dataDir ? [...TRACKER_STATUSES] : [],
-    replies: store.replies().map((r) => ({
+    replies: store.replies.replies().map((r) => ({
       id: r.id,
       receivedAt: r.receivedAt,
       from: r.from,
@@ -339,7 +339,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
       role: r.role,
       needsReview: r.needsReview,
     })),
-    provisional: store.provisionalDecisions().map((d) => ({ itemId: d.itemId, decision: d.decision, edited: d.edited, ok: d.ok, at: d.at })),
+    provisional: store.provisional.provisionalDecisions().map((d) => ({ itemId: d.itemId, decision: d.decision, edited: d.edited, ok: d.ok, at: d.at })),
   };
 }
 

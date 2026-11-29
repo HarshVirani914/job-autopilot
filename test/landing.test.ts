@@ -570,7 +570,7 @@ describe("classify_landing", () => {
     // The user presses Done in the review UI (its own process; the review tests drive that API).
     const store = new RunStore(kit.h.dbPath);
     try {
-      store.handBack(jobId, { mode: "continue", url: `${landed}?page=5`, flag: null, note: null }, "handed back by the user: continue from the current page");
+      store.applications.handBack(jobId, { mode: "continue", url: `${landed}?page=5`, flag: null, note: null }, "handed back by the user: continue from the current page");
     } finally {
       store.close();
     }
@@ -599,7 +599,7 @@ describe("classify_landing", () => {
     // The user solves the check and presses Done (the review UI's own process does this).
     const store = new RunStore(kit.h.dbPath);
     try {
-      store.handBack(jobId, { mode: "continue", url: landed, flag: null, note: null }, "handed back by the user: continue from the current page");
+      store.applications.handBack(jobId, { mode: "continue", url: landed, flag: null, note: null }, "handed back by the user: continue from the current page");
     } finally {
       store.close();
     }

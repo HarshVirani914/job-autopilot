@@ -46,7 +46,7 @@ test("the pipeline tells any MCP client to read its runbook, hands it out, and n
 
   const store = new RunStore(pipeline.dbPath);
   const runId = store.latestRun()?.id ?? "";
-  const agents = store.agents(runId);
+  const agents = store.usage.agents(runId);
   store.close();
   assert.equal(agents.length, 1);
   assert.equal(agents[0]?.name, "pipeline-test", "the MCP client's own name");

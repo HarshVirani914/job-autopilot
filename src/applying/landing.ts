@@ -112,7 +112,7 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   const stepsBefore = app.steps.length;
   const steps = store.transaction(() => {
     held(store, agent, jobId);
-    return store.addStep(jobId, url, "landing (classify_landing)").steps.length;
+    return store.applications.addStep(jobId, url, "landing (classify_landing)").steps.length;
   });
   const login = LOGIN_URL.test(url) || PASSWORD_FIELD.test(html);
   const form = /<form\b/i.test(html) && (FILE_FIELD.test(html) || APPLY_PATH.test(new URL(url).pathname));
@@ -220,7 +220,7 @@ function result(ctx: Ctx, kind: LandingKind, fields: Partial<LandingResult> & Pi
 }
 
 function classified(ctx: Ctx, kind: LandingKind, detail: string): void {
-  ctx.store.setLanding(ctx.app.jobId, {
+  ctx.store.applications.setLanding(ctx.app.jobId, {
     status: "classified",
     from: ctx.app.landing?.from ?? ctx.app.applyUrl,
     kind,
@@ -278,7 +278,7 @@ function onRunbook(ctx: Ctx, runbook: Runbook, signIn = false): LandingResult {
   const detail = `the apply button led to ${url}, a ${runbook.system} page: applied to there with the ${runbook.system} runbook`;
   store.transaction(() => {
     held(store, ctx.agent, app.jobId);
-    store.switchApplication(app.jobId, runbook.system, url);
+    store.applications.switchApplication(app.jobId, runbook.system, url);
     classified(ctx, "runbook", detail);
   });
   return result(ctx, "runbook", { next: "apply", state: "applying", system: runbook.system, applyUrl: url, runbook, detail });
@@ -288,7 +288,7 @@ function skip(ctx: Ctx, runbook: Runbook, detail: string): LandingResult {
   ctx.store.transaction(() => {
     held(ctx.store, ctx.agent, ctx.app.jobId);
     classified(ctx, "runbook", detail);
-    ctx.store.moveJob(ctx.app.jobId, "skipped", detail);
+    ctx.store.jobs.moveJob(ctx.app.jobId, "skipped", detail);
   });
   return result(ctx, "runbook", { next: "next-job", state: "skipped", system: runbook.system, detail });
 }
@@ -314,7 +314,7 @@ function easyApply(ctx: Ctx, postingUrl: string): LandingResult {
     ctx.store.transaction(() => {
       held(ctx.store, ctx.agent, ctx.app.jobId);
       classified(ctx, "linkedin-easy-apply", detail);
-      ctx.store.moveJob(ctx.app.jobId, "skipped", detail);
+      ctx.store.jobs.moveJob(ctx.app.jobId, "skipped", detail);
     });
     return result(ctx, "linkedin-easy-apply", { next: "next-job", state: "skipped", detail });
   }
@@ -344,14 +344,14 @@ function onBoard(ctx: Ctx, site: Site, system: string, kind: LandingKind, applyU
     store.transaction(() => {
       held(store, ctx.agent, app.jobId);
       classified(ctx, kind, detail);
-      store.moveJob(app.jobId, "released", detail);
+      store.jobs.moveJob(app.jobId, "released", detail);
     });
     return result(ctx, kind, { next: "next-job", state: "released", detail });
   }
   const detail = `the apply button led to ${what} (${url}): applied to there with the ${system} runbook, counted against ${site}'s nightly cap at ready_to_submit`;
   store.transaction(() => {
     held(store, ctx.agent, app.jobId);
-    store.switchApplication(app.jobId, system, applyUrl);
+    store.applications.switchApplication(app.jobId, system, applyUrl);
     classified(ctx, kind, detail);
   });
   return result(ctx, kind, { next: "apply", state: "applying", system, applyUrl, runbook, detail });
@@ -373,7 +373,7 @@ function siteWarning(ctx: Ctx, site: Site): LandingResult {
  * posting page, its staged files and whether Submit was cleared. Null otherwise.
  */
 export function easyApplyHold(store: RunStore, stagingDir: string): EasyApplyHold | null {
-  const app = store.applyingNow();
+  const app = store.applications.applyingNow();
   if (!app || app.system !== EASY_APPLY || app.landing?.status !== "classified" || app.landing.kind !== "linkedin-easy-apply") return null;
   const staging = readStaging({ stagingDir }, app.jobId);
   const uploads = staging ? [...staging.documents.map((d) => d.path), staging.anlagen.path] : [];
@@ -420,10 +420,10 @@ function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url
   const same = (page: string): boolean => samePage(page, url) && (!portal || samePostingIds(page, url));
   const config = deps.applying;
   const origins = deps.sites?.origins ?? {};
-  const run = store.runningRunIn("applying");
-  for (const job of store.jobs(run.id)) {
+  const run = store.lookup.runningIn("applying");
+  for (const job of store.jobs.jobs(run.id)) {
     if (job.id === jobId || !TAKEN.has(job.state)) continue;
-    const other = store.application(job.id);
+    const other = store.applications.application(job.id);
     if (other && same(other.applyUrl)) return job;
     for (const s of job.sources) {
       const rb = findRunbook(config.runbooksDir, s.source, s.applyUrl);
