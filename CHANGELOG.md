@@ -1,9 +1,12 @@
 # Changelog
 
-All notable changes are listed here. The project is pre-1.0 and has no tagged releases yet, so entries are grouped
-by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project follows [Semantic Versioning](https://semver.org/); while it is below 1.0, a minor version may change behaviour.
+Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-otium-vX.Y.Z` tags).
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-11-29
 
 ### Changed
 
@@ -39,6 +42,9 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 - An approval or hand-back never releases a job that is already over.
 - A completed fake CAPTCHA no longer blocks the browser proxy, so an agent can submit once you solved the check.
 - Acceptance: the checker reads every run, the dashboard criterion compares the latest run, a deferred job needs no hand-back.
+
+[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/HarshVirani914/otium/releases/tag/v0.1.0
 
 ## Earlier work
 
