@@ -4,9 +4,10 @@
 // the review UI) at the end of every run: when it finishes and whenever it stops, by
 // stop_run, the review UI, `autopilot stop` or the run window.
 
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { writeFileAtomic } from "../files/atomic.ts";
 import type { LisaSnapshot } from "../lisa/controller.ts";
 import { JOB_STATES, type JobState } from "../pipeline/states.ts";
 import type { Job, Run, RunStore, RunUsage } from "../pipeline/store.ts";
@@ -177,9 +178,7 @@ export function writeRunSummary(store: RunStore, dir: string, run: Run, now: Dat
     ["md", renderSummary(s)],
     ["json", `${JSON.stringify(s, null, 2)}\n`],
   ] as const) {
-    const file = join(dir, `${run.id}.${ext}`);
-    writeFileSync(`${file}.tmp`, text);
-    renameSync(`${file}.tmp`, file);
+    writeFileAtomic(join(dir, `${run.id}.${ext}`), text);
   }
   return s;
 }

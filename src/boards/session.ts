@@ -10,9 +10,9 @@
 // wants a human. The pages and the markers are the boards' as of November 2026, checked by
 // hand only; src/boards/sites.ts says the same of the search URLs.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 
+import { writeJsonAtomic } from "../files/atomic.ts";
 import { SITES, type Site } from "./sites.ts";
 
 /** A page only a signed-in user sees, per board. A signed-out browser is sent to a login page instead. */
@@ -78,10 +78,7 @@ export function readSessions(path: string): Sessions {
 export function writeSession(path: string, site: Site, record: SessionRecord): void {
   const all = readSessions(path);
   all[site] = record;
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`);
-  renameSync(tmp, path);
+  writeJsonAtomic(path, all);
 }
 
 /** A result older than this says nothing about tonight. */

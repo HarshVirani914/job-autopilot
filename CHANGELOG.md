@@ -7,6 +7,10 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **One safe file write** (#134). The vault, the review settings, board sessions, run summaries, the Keep-going state and the
+  Hermes profile are all written through `src/files/atomic.ts`: a temporary file beside the target, flushed to disk, then one
+  rename, so a crash or a second writer never leaves half a file. The vault stays 0600 from the first byte. The review UI
+  keeps the built web app in memory and reloads a file only when a rebuild changes it.
 - **The project is now called Otium** (it was "Job Autopilot"). The command is `./otium` and `scripts/otium.sh`, the
   Hermes profile, skill and MCP server are `otium`, Keychain services are `otium.*` and launchd jobs `dev.otium.*`. The
   `AUTOPILOT_*` environment variables keep their names. On a Mac set up under the old name, run
