@@ -1,9 +1,13 @@
+// Init step "nights": test notification and the nightly schedule. Does not start any
+// service; the launcher owns that.
+
 import { readSchedule } from "../../review/schedule.ts";
 import { join } from "node:path";
 import { type Wizard, install } from "./shared.ts";
 
 const DASHBOARD = "http://127.0.0.1:6090/";
 
+/** Offers a test notification and the nightly run schedule. */
 export async function stepNights(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   p.section("Notifications");

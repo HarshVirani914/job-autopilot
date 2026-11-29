@@ -1,7 +1,6 @@
 // Reads documents.yml: which documents go with each application, under which upload
-// name, in which language variant, and the order of the merged Anlagen PDF (spec user
-// stories 31 to 33). An unreadable or invalid file stops the tool with an error naming
-// the problem.
+// name, in which language variant, and the order of the merged Anlagen PDF. An unreadable
+// or invalid file stops the tool with an error naming the problem.
 
 import { readFileSync } from "node:fs";
 

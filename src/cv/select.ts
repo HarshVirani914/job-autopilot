@@ -3,9 +3,7 @@
 // letter) and decisions.md. The same inputs give the same output, and nothing is
 // written unless every file can be built.
 //
-// Ported from the owner's Resumes repository (cv/select.mjs, MIT; see README). The
-// experience-to-story mapping and the availability wording now come from the user's
-// files instead of the code.
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";

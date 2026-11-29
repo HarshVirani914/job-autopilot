@@ -1,13 +1,8 @@
-// The acceptance run's morning (issue #110, section 3): after the night the checker acts as
-// the user, through the review UI's own API (the dashboard's backend, no clicks): it reads
-// the morning review, solves the fake CAPTCHA, answers the one question no fact covers, and
-// hands both jobs back. The review UI then starts the same agent again by itself (auto
-// apply, #104), and the jobs must reach the outcomes scenario.ts names under `morning`.
-//
-//   node src/acceptance/morning.ts [--review URL] [--site URL] [--state PATH] [--wait MINUTES]
-//
-// The steps it took go to runs/acceptance/morning.json, which the checker reads
-// (check-main.ts --stage morning). Exits 1 when a step failed.
+// The acceptance run's morning: after the night this acts as the user through the review
+// UI's own API (no clicks). It reads the morning review, solves the fake CAPTCHA, answers
+// the one question no fact covers, approves the held job and hands the jobs back. The UI then
+// starts the same agent again by itself, and the jobs must reach the outcomes scenario.ts
+// names under `morning`. It records its steps for check-morning.ts. Usage: docs/reference.md.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -17,6 +12,7 @@ import { keysOf, readPipeline, type PipelineRecord } from "./check.ts";
 import { MORNING_POSTINGS, type ScenarioPosting } from "./scenario.ts";
 import { errorMessage } from "../util/error.ts";
 
+/** One thing the morning did and whether it went through. */
 export interface MorningStep {
   step: string;
   ok: boolean;
@@ -38,6 +34,7 @@ const NOTES = {
   answer: "I answered the question you flagged in my answers. Fill it in from there and submit.",
 } as const;
 
+/** Acts as the user in the morning review for each scenario posting; a failed step is recorded, never thrown. */
 export async function actMorning(options: MorningOptions): Promise<MorningStep[]> {
   const fetchIt = options.fetch ?? fetch;
   const review = options.review.replace(/\/+$/, "");

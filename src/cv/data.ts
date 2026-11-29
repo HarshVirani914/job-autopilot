@@ -2,8 +2,7 @@
 // approved library and story cards, and the selection and synonym config. One CvData is
 // made per command; it reads each file once.
 //
-// Ported from the owner's Resumes repository (cv/lib/library.mjs, cv/lib/match.mjs and
-// loadProfile from cv/lib/resolve.mjs; MIT, see README).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";

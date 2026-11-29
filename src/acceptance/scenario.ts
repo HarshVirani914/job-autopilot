@@ -1,15 +1,14 @@
-// The acceptance run's contract (issue #110): every mock posting, the feature it covers and
-// the ONE outcome it must reach however the agent orders the night. The mock site builds
-// its postings elsewhere (src/mock-site/*); test/scenario.test.ts fails when a posting has
-// no entry here, or two, and src/acceptance/check-scenario.ts asserts the entries against
-// what the pipeline stored.
+// The acceptance run's contract: every mock posting, the feature it covers and the ONE
+// outcome it must reach however the agent orders the night. The mock site builds its
+// postings elsewhere (src/mock-site/*); test/scenario.test.ts fails when a posting has no
+// entry here, or two, and check-scenario.ts asserts the entries against the stored state.
 //
 // An outcome is one of:
 //   submitted               the application was sent (live runs; a dry run stops at Submit)
 //   needs-you:<flag kind>   handed to the user with that flag kind (src/applying/apply.ts)
 //   skipped:closed          the open check found the posting closed
 //   skipped:no-application  routing found no application form (an email-only page, a login
-//                           wall), so the job was skipped before tailoring (#108)
+//                           wall), so the job was skipped before tailoring
 //   skipped:duplicate       its application page is one another job of the run already stands
 //                           for: one application per posting
 //   deferred:<reason>       released and waiting for the next window; the reason names the group rule
@@ -46,7 +45,7 @@ export interface ScenarioPosting {
    * false: the posting is not in the acceptance night. It tests a rule the pipeline enforces
    * with no agent judgment in it, and a unit test already drives that rule through the
    * tools; `coveredBy` names that test file. Only a live agent run can show what an
-   * agent does, so only that is in the night (issue #110, section 9).
+   * agent does, so only that is in the night.
    */
   run?: false;
   coveredBy?: string;
@@ -55,6 +54,7 @@ export interface ScenarioPosting {
 /** LinkedIn Easy Apply applications allowed in one acceptance night (the real cap is 5). */
 export const ACCEPTANCE_LINKEDIN_CAP = 2;
 
+/** Per group: the alternative outcome a member may reach instead of its own, and the rule that makes it legitimate. */
 export const GROUPS: Record<GroupId, { alt: Outcome; rule: string }> = {
   "linkedin-cap": {
     alt: "deferred:cap",
@@ -137,7 +137,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     }),
   ),
 
-  // XING: the board's own form, redirects (#68), and the login wall that stops the board.
+  // XING: the board's own form, redirects, and the login wall that stops the board.
   { key: "board:5001", feature: "XING's own application form", expect: "submitted", group: "xing-stop" },
   {
     key: "board:5002",

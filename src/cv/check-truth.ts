@@ -9,8 +9,7 @@
 //   - a provisional item used outside the application it was proposed for, or without sources
 //   - a slot value ({start_date}, {city}, {tool}) that is not what job_posting.md gives
 //
-// Ported from the owner's Resumes repository (cv/check-truth.mjs, MIT; see README). The
-// rules about the owner's own facts moved to their config.
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";

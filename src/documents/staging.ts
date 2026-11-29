@@ -1,4 +1,4 @@
-// Document staging per job (spec user stories 31 to 34 and 76): for a released job,
+// Document staging per job: for a released job,
 // copy the uploads documents.yml picks for its role type and language into the job's
 // own staging folder, merge them into one Anlagen PDF in the configured order for
 // portals with a single upload slot, and read the approved letter text for portals
@@ -129,7 +129,7 @@ export async function stageDocuments(store: RunStore, config: StagingConfig & { 
     try {
       pdf = await loadPdf(rule.id, file.value, bytes);
     } catch (error) {
-      // #78: a curated document that cannot be read is left out with a warning; a built one fails the job.
+      // A curated document that cannot be read is left out with a warning; a built one fails the job.
       if (rule.from !== "documents" || !(error instanceof DocumentsError)) throw error;
       skipped.push({ id: rule.id, reason: `${file.value} cannot be read as a PDF` });
       warnings.push(`${error.message}; left out of the upload.`);

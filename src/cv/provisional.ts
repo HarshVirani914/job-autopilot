@@ -2,7 +2,7 @@
 // directory): approve moves an item into the main library as approved text, with the
 // user's edits; reject drops it. Tailoring adds the items (src/tailoring/provisional.ts).
 //
-// Ported from the owner's Resumes repository (cv/lib/provisional.mjs, MIT; see README).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

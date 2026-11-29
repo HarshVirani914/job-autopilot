@@ -1,4 +1,4 @@
-// The overnight submit gate (spec user stories 27 and 28): a drafted job is released for
+// The overnight submit gate: a drafted job is released for
 // applying unattended only when its fit verdict is apply with no must-have missing, its
 // truth and ATS checks passed, and it needed no critical new text. Every other job is
 // queued for the user with the reasons and written to their tracker as Queued (channel
@@ -56,8 +56,8 @@ export function gateReasons(draft: Draft): string[] {
  * Gates every drafted job of the running run. Each job is decided in its own
  * transaction, so two server processes never gate one job twice. A queued job is
  * written to the tracker before it moves; when the tracker script fails the job stays
- * drafted and a later call tries again. A LinkedIn-only posting is gated like any other
- * (#71): it is applied to through Easy Apply when it is released.
+ * drafted and a later call tries again. A LinkedIn-only posting is gated like any other:
+ * it is applied to through Easy Apply when it is released.
  */
 export function gateJobs(store: RunStore, dataDir: string): GateOutcome[] {
   const run = store.lookup.runningIn("tailoring", "applying");

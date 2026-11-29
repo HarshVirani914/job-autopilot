@@ -1,7 +1,6 @@
-// The scenario half of the acceptance checker (issue #110): each mock posting must reach
-// the outcome src/acceptance/scenario.ts names for it, in whatever order the agent took
-// the jobs, and each group's rule must hold. Pure, so test/scenario.test.ts runs it
-// against hand-built pipeline records in both orders.
+// Acceptance criteria for the scenario: each mock posting must reach the outcome
+// scenario.ts names for it, in whatever order the agent took the jobs, and each group's
+// rule must hold. Pure, so test/scenario.test.ts runs it against hand-built records.
 
 import { keysOf, type Criterion, type PipelineJob, type PipelineRecord, type Stage } from "./check.ts";
 import { ACCEPTANCE_LINKEDIN_CAP, expectedOutcome, GROUPS, inRun, SCENARIO as ALL, type GroupId, type Outcome } from "./scenario.ts";

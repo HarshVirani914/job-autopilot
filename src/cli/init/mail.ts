@@ -1,3 +1,7 @@
+// Init step "mail": the mailbox that receives portal verification mails, as an IMAP account
+// or a Mailflare MCP key, with a live sign-in check. Secrets go to the Keychain.
+// Does not read mail; probes.ts does the sign-in.
+
 import { mailProvider, type MailProviderName } from "../context.ts";
 import { mailboxSignIn, mailflareKey } from "../probes.ts";
 import { SERVICES } from "../system.ts";
@@ -30,6 +34,7 @@ const IMAP_KINDS: Record<string, ImapKind> = {
   other: { label: "Another IMAP server", host: "", plus: false, password: "Use an app password if your provider offers one, else the account password." },
 };
 
+/** Asks which mailbox to use, checks the sign-in and saves the settings. */
 export async function stepMail(w: Wizard): Promise<void> {
   const { p } = w;
   p.note(

@@ -16,6 +16,7 @@ export interface Context {
   paths: DataPaths;
 }
 
+/** Reads autopilot.env under the process environment (the environment wins) and resolves the user data paths. */
 export function loadContext(root: string, system: System, processEnv: Record<string, string | undefined>): Context {
   const envFile = new EnvFile(join(root, "autopilot.env"));
   return resolve(root, system, envFile, processEnv);

@@ -1,9 +1,9 @@
-// Employer replies (issue #28; spec "Replies", stories 64 to 66). classify_replies reads
+// Employer replies. classify_replies reads
 // the dedicated mailbox through Mailflare, classifies each reply, matches it to the
 // application it answers, and moves the application in the tracker (a rejection to
 // Rejected, an interview invite to Interviewing), always through the tracker script.
 // A confirmation is matched to its application and the saved confirmation screenshot
-// is deleted (spec "Retention"). Interview invites stay listed by get_replies, which
+// is deleted. Interview invites stay listed by get_replies, which
 // the review UI is a view of.
 //
 // Privacy, as for verification mail: a body is opened only for mail to the account
@@ -112,7 +112,7 @@ const key = (a: SentApplication): string => `${a.runId}/${a.jobId}`;
 /**
  * The mailboxes employer mail is read from: the account address (it must be readable),
  * the reserve, and the user's own address from the profile, which application forms give
- * as the contact email (decided 2026-11-24). The last two are read only when Mailflare
+ * as the contact email. The last two are read only when Mailflare
  * allows them; until then they come back as unreadable.
  */
 export function mailboxes(deps: RepliesDeps): { primary: string; optional: string[] } {
@@ -148,7 +148,7 @@ export interface PendingApplication {
 
 /**
  * The employer's confirmation mail for one application, when its portal does not land on
- * a confirmation page the runbook recognises (a candidate profile instead, 2026-11-24):
+ * a confirmation page the runbook recognises (a candidate profile instead):
  * mail to the account address, the reserve or the user's own address since the Submit click, from the
  * application system's sender or a domain carrying the company's name, that reads as a
  * confirmation and, from a system sender, names the company. It is recorded as that

@@ -1,8 +1,7 @@
-// The acceptance checker (issue #73): reads what the mock application site recorded
-// (its inspection API) and what the pipeline stored for the latest run, and says pass,
-// fail or skip for each acceptance criterion. `checkAcceptance` is pure, so the criteria
-// are unit-tested against a recorded mock-site session; `readSite` and `readPipeline`
-// gather its input; src/acceptance/check-main.ts is the command line.
+// The acceptance checker: compares what the mock application site recorded with what the
+// pipeline stored for the latest run, and says pass, fail or skip for each criterion.
+// `checkAcceptance` is pure, so it is unit-tested against a recorded mock-site session;
+// `readSite` and `readPipeline` gather its input. The command line is check-main.ts.
 
 import type { MailMessage } from "../mock-site/mailbox.ts";
 import type { SiteEvent, Submission } from "../mock-site/recorder.ts";
@@ -34,7 +33,7 @@ export interface PipelineJob {
   openCheck: string | null;
 }
 
-/** What discovery, tailoring and applying recorded beyond each job's state (#110 section 4). */
+/** What discovery, tailoring and applying recorded beyond each job's state. */
 export interface NightRecord {
   /** The discovery sessions of the run: sources read and left unread, and how each ended. */
   discovery: { sources: number; read: number; unread: number; outcome: string | null }[];
@@ -101,12 +100,14 @@ export function mockKey(url: string): string | null {
   return null;
 }
 
+/** The mock-posting keys a job stands for: its apply URL and every merged posting's. */
 export function keysOf(job: PipelineJob): string[] {
   return [job.applyUrl, ...job.sourceUrls].flatMap((u) => (u === null ? [] : [mockKey(u)])).filter((k): k is string => k !== null);
 }
 
 const keyOfSubmission = (s: Submission): string => `${s.flow}:${s.job}`;
 
+/** Criteria for the mock site's record against the pipeline's; pure, a dry run is checked only for what it can show. */
 export function checkAcceptance(site: SiteRecord, pipeline: PipelineRecord, options: CheckOptions): Criterion[] {
   const out: Criterion[] = [];
   const add = (id: string, name: string, ok: boolean | null, detail: string): void => {

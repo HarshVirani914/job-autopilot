@@ -1,6 +1,6 @@
 // The one-time import of applications/tracker.yml, the tracker from before otium.db (and its
-// generated TRACKER.md, no longer written). Ported from the owner's Resumes repository
-// (cv/lib/tracker-io.mjs, MIT; see README). The file is renamed to tracker.yml.imported, a
+// generated TRACKER.md, no longer written). Credit: ported from the owner's Resumes
+// repository (MIT, see README). The file is renamed to tracker.yml.imported, a
 // backup that is never read again.
 
 import { existsSync, readFileSync, renameSync } from "node:fs";

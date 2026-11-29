@@ -1,4 +1,4 @@
-// Reads what an employer's reply says (issue #28): a confirmation, a rejection, an
+// Reads what an employer's reply says: a confirmation, a rejection, an
 // interview invite or something else. Plain rules over the subject and text in English
 // and German, no model: the result decides a tracker status, so it must be repeatable
 // and explainable. When a mail reads as a rejection and an invite at once it is `other`

@@ -1,4 +1,4 @@
-// What the apply skill's Step 1 asks the user, answered without them (spec user story 20):
+// What the apply skill's Step 1 asks the user, answered without them (see the apply skill):
 // the CV language follows the posting, a cover letter goes with every application
 // whose form accepts one, the start date comes from the profile's rule, the send date
 // is the run's night, and the contact person comes from the posting or the letter

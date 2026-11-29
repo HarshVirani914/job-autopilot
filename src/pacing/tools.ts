@@ -1,4 +1,4 @@
-// The run window gate and the site tools (issue #18): use_site counts an action on a
+// The run window gate and the site tools : use_site counts an action on a
 // job board against the night's caps and pacing, report_site_warning stops a site for
 // the night, get_site_limits shows the window and every site's budget.
 
@@ -37,7 +37,7 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_site_limits",
   "report_site_warning",
   "get_model_status",
-  // The pipelined run's progress and timings (issue #39): reading only.
+  // The pipelined run's progress and timings: reading only.
   "get_discovery",
   "get_run_timings",
   "lookup_answer",
@@ -50,16 +50,16 @@ export const OUTSIDE_WINDOW_TOOLS: ReadonlySet<string> = new Set([
   "get_replies",
   // File housekeeping: touches no site and no browser, and the user may call it in the morning.
   "run_retention",
-  // The morning review (#25): The user asks the agent about last night by day; it only reads.
+  // The morning review: the user asks the agent about last night by day; it only reads.
   "get_run_summary",
 ]);
 
 export interface PacingOptions {
-  /** pipeline.yml; read on every call, the spec's values when it does not exist. */
+  /** pipeline.yml; read on every call, the defaults when it does not exist. */
   configPath: string;
   limits: SiteLimits;
   now: () => Date;
-  /** runs/board-sessions.json (AUTOPILOT_BOARD_SESSIONS): the login preflight's result; start_run stops the boards it says are signed out. */
+  /** runs/board-sessions.json: the login preflight's result; start_run stops the boards it says are signed out. */
   boardSessions?: string;
 }
 
@@ -71,7 +71,7 @@ type Handler = (...args: unknown[]) => CallToolResult | Promise<CallToolResult>;
  * the running run, so its unfinished jobs carry over: resume_run continues it the next
  * night. Call before registering the tools.
  *
- * An apply-only run (#104) is the user's own Apply now, for jobs they approved or handed back:
+ * An apply-only run is the user's own Apply now, for jobs they approved or handed back:
  * start_run with apply_only, and every tool while the running run is apply-only, work at
  * any hour.
  */

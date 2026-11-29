@@ -1,8 +1,8 @@
-// Retention (issue #29; spec "Retention", story 79). Step screenshots, agent logs, failed
+// Retention. Step screenshots, agent logs, failed
 // drafts and unselected scraped jobs are deleted when an application finishes and after
 // 15 days at the latest, so personal data does not pile up. Never deleted: the sent CV and
 // cover letter (they live in the application folder, which this module touches
-// only for a failed draft), the confirmation screenshot of a submission (issue #28 deletes
+// only for a failed draft), the confirmation screenshot of a submission (the reply module deletes
 // it once its confirmation mail is matched) and the confirmation page.
 //
 // Deletion happens only under four known artefact folders (proof, staging, agent logs, the

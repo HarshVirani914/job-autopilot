@@ -1,5 +1,5 @@
-// The retention tool of the pipeline server (issue #29): run_retention deletes what the
-// spec's retention rule says is due. The server also runs it when a run starts and
+// The retention tool of the pipeline server: run_retention deletes what the
+// retention rule says is due. The server also runs it when a run starts and
 // right after each submission (applying/apply.ts), so nothing depends on an agent calling it.
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

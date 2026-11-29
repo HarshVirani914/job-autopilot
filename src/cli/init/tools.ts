@@ -1,6 +1,10 @@
+// Init step "tools": installs the missing programs the other steps need, through
+// Homebrew, and points at the Hermes installer. Installs nothing without asking.
+
 import { HERMES_INSTALL, TOOLS } from "../checks.ts";
 import { type Wizard, install } from "./shared.ts";
 
+/** Lists missing tools and offers to install them; `only` limits the check to those ids. */
 export async function stepTools(w: Wizard, only?: string[]): Promise<void> {
   const { ctx, p } = w;
   const wanted = only ? TOOLS.filter((t) => only.includes(t.id)) : TOOLS;

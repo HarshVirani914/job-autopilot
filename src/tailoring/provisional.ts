@@ -1,4 +1,4 @@
-// Provisional library items (spec user stories 22 and 23): a new sentence an agent
+// Provisional library items : a new sentence an agent
 // proposes for one application, traced to a story card or the profile, written to
 // library/provisional.yml with that application as its for_app. The pipeline
 // classes each one: new numbers, new skills or tools, company claims, letter openings

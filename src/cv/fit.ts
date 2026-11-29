@@ -3,9 +3,7 @@
 // checked; must-haves it cannot classify are listed under "Needs judgement" for the
 // agent, with story cards as evidence.
 //
-// Ported from the owner's Resumes repository (cv/fit.mjs, MIT; see README). The
-// owner-specific wording became profile fields (logistics.current_location,
-// excluded_role_types, permit_full_days_per_year).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

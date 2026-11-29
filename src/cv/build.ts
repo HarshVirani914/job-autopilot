@@ -1,16 +1,10 @@
 // The build and ats-check commands.
-//
-// build renders cv.html/pdf, and cover-letter.html/pdf when the application has a
-// letter. A single-column CV tries normal, compact and tight spacing and keeps the first
-// that fits on one page; when none does, it keeps the normal layout on two pages.
-//
-// ats-check reads cv.pdf back with pdftotext (plain reading order, as a portal parser
-// would) and fails when a section heading is missing or out of order, when a bullet does
-// not come out as one unbroken run of text, when the CV has more than two pages, or when
-// the letter is not exactly one page. It needs poppler (pdftotext, pdfinfo).
-//
-// Ported from the owner's Resumes repository (cv/build.mjs and cv/ats-check.mjs, MIT;
-// see README).
+// build renders the CV (and letter) to HTML and PDF; a single-column CV tries normal,
+// compact and tight spacing and keeps the first that fits one page, else two pages.
+// ats-check reads cv.pdf back with pdftotext, as a portal parser would, and fails on a
+// missing or misordered heading, a broken bullet, more than two CV pages or a letter that
+// is not one page. It needs poppler (pdftotext, pdfinfo).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";

@@ -1,7 +1,7 @@
-// The acceptance run's result record (issue #110, section 6): who ran it, with what, when,
-// what it used, and every criterion with its detail. The table the checker prints is made
-// from it, and a pass is what the verified list (#109) is built from. The night and the
-// morning each add their criteria, so the record is merged across the checker's stages.
+// The acceptance run's result record: who ran it, with what, when, what it used, and every
+// criterion with its detail. The checker's table is made from it, and a pass is what the
+// verified list is built from. The night and the morning each add their criteria, so the
+// record is merged across the checker's stages.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -34,6 +34,7 @@ export interface ResultRecord extends ResultMeta {
   criteria: ResultCriterion[];
 }
 
+/** The record in `path`, or null when the file is missing or not a result record. */
 export function readResult(path: string): ResultRecord | null {
   if (!existsSync(path)) return null;
   try {
@@ -71,6 +72,7 @@ export function mergeResult(
   };
 }
 
+/** Writes the record as JSON, creating the folder. */
 export function writeResult(path: string, record: ResultRecord): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);

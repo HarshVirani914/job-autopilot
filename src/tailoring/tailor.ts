@@ -1,4 +1,4 @@
-// Tailoring (spec, "Pipeline MCP server"): hand each selected job to one agent, write
+// Tailoring: hand each selected job to one agent, write
 // its job_posting.md with the intake answers defaulted, run the CV commands (src/cv)
 // for it, record its fit rows and provisional proposals, and close the draft as
 // drafted or failed.
@@ -24,7 +24,7 @@ export interface TailoringConfig {
   profilePath: string;
   /** The Node binary that runs the CV commands. */
   node: string;
-  /** The CV program (src/cv/main.ts; AUTOPILOT_CV_SCRIPT points tests at a fake). */
+  /** The CV program (src/cv/main.ts; tests point it at a fake). */
   cvScript: string;
   /** How long one cv command may run (build starts a browser). */
   timeoutMs: number;
@@ -67,7 +67,7 @@ export function nextJob(store: RunStore, config: TailoringConfig, agent: string)
 
 /**
  * A job's posting as it is tailored: with the employer's own job description in place of
- * the board's when selection read a longer one on the way to the application page (#108).
+ * the board's when selection read a longer one on the way to the application page.
  */
 export function postingOf(store: RunStore, jobId: string): Posting | undefined {
   const posting = store.postings.posting(jobId);

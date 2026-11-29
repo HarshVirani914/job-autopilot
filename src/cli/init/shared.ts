@@ -1,3 +1,6 @@
+// What every init step shares: the Wizard (context, prompter, process environment), saving
+// settings to autopilot.env, path display, and the Keychain-backed secret prompt.
+
 import { isAbsolute, resolve } from "node:path";
 import { type Context, refresh } from "../context.ts";
 import { expandHome, homePath } from "../envfile.ts";
@@ -10,6 +13,7 @@ export interface Wizard {
   processEnv: Record<string, string | undefined>;
 }
 
+/** Sets keys in autopilot.env; a null value comments the key out. */
 export function saveEnv(w: Wizard, values: Record<string, string | null>): void {
   for (const [k, v] of Object.entries(values)) v === null ? w.ctx.envFile.unset(k) : w.ctx.envFile.set(k, v);
   w.ctx.envFile.save();
@@ -35,6 +39,7 @@ export async function localKey(w: Wizard): Promise<string> {
   return "local";
 }
 
+/** The secret from the Keychain, or a masked prompt that stores the answer there; `fresh` skips the stored one. */
 export async function storedSecret(w: Wizard, service: string, what: string, note?: string, fresh = false): Promise<string> {
   const { ctx, p } = w;
   const stored = fresh ? null : await ctx.system.keychain.get(service);

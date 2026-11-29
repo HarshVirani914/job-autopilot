@@ -2,8 +2,7 @@
 // description the CV commands work from (the markdown body is for people), and the
 // logistics derived from it and the profile.
 //
-// Ported from the owner's Resumes repository (cv/lib/jd.mjs and cv/lib/logistics.mjs;
-// MIT, see README).
+// Credit: ported from the owner's earlier Resumes repository (MIT, see README).
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

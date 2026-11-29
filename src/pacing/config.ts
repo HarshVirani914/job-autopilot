@@ -1,6 +1,5 @@
-// Reads pipeline.yml: the run window, the per-site daily caps and pacing (spec user
-// stories 2, 47, 48 and 49; "Configuration files"). A missing file or key takes the
-// spec's value; an invalid file stops the tool with an error naming the problem.
+// Reads pipeline.yml: the run window, the per-site daily caps and pacing . A missing file or key takes the
+// default value; an invalid file stops the tool with an error naming the problem.
 
 import { existsSync, readFileSync } from "node:fs";
 
@@ -49,17 +48,17 @@ export interface PipelineConfig {
   minGapSeconds: number;
   maxGapSeconds: number;
   /**
-   * The Mailflare addresses ATS accounts are created with (spec "Accounts and email"):
+   * The Mailflare addresses ATS accounts are created with:
    * address for every site ("" until the user sets one: no accounts are made), reserve
    * (null until the user creates it) for a site that blocks the first. CVs, letters and
    * application forms keep the profile's own address.
    */
   accounts: { address: string; reserve: string | null };
-  /** Discovery rounds a run may have (#87): after applying drains a round, start_round reads again. */
+  /** Discovery rounds a run may have : after applying drains a round, start_round reads again. */
   maxRounds: number;
 }
 
-/** The spec's values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications (#71), XING 5, StepStone and Indeed 10 each. */
+/** The default values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 each. */
 export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   timezone: "Europe/Berlin",
   runWindow: { enabled: true, start: 22 * 60, end: 7 * 60 },

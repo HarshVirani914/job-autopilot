@@ -1,10 +1,8 @@
-// The init step "agents" (issue #109, section 5): which agent runs the nights, and which of
-// the user's agents get Otium. Hermes is recommended for nights nobody watches, since
-// it runs unattended on any model endpoint; Claude Code and Codex can be started headless by
-// the dashboard; any other agent (Antigravity, OpenCode, Cursor...) is used attended: the
-// user opens it, asks it to start tonight's run, and it drives the same tools. Installing
-// goes through each agent's own commands (src/agents/install.ts); nothing here edits an
-// agent's config. The free check of the result is `doctor`'s Agent section (the finish step).
+// Init step "agents": which agent runs the nights, and which of the user's agents get Otium.
+// Hermes runs unattended on any model endpoint; Claude Code and Codex can be started
+// headless by the dashboard; any other agent is used attended, driving the same tools.
+// Installing goes through each agent's own commands (src/agents/install.ts); nothing here
+// edits an agent's config.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,6 +34,7 @@ export function platformOf(ctx: Context, processEnv: Record<string, string | und
   return { ...real, exists: ctx.system.exists };
 }
 
+/** Chooses the night agent and installs Otium into the agents the user picks. */
 export async function stepAgents(w: AgentsStepEnv): Promise<void> {
   const { ctx, p } = w;
   const platform = platformOf(ctx, w.processEnv);

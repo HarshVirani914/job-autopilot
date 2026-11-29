@@ -1,17 +1,7 @@
-// The acceptance run's configs (issue #73, #110), derived from FIXED inputs, never the
-// user's: src/acceptance/fixtures/search.yml (a frozen copy of the repository's) and
-// examples/user-data/pipeline.yml, so the verdict does not change when the user tunes
-// their own. The run uses that scoring and those caps but reads only the mock site:
-//   search.yml    sources: the mock site's Greenhouse, Workday and Personio boards only; no
-//                 Bundesagentur searches; every mock title passes the title filters (the
-//                 mock postings include "Intern Computer Vision" and "Robotics Software");
-//                 a freshness window wide enough for the board postings' fixed dates; one
-//                 job-board search per board (the mock boards list every posting whatever
-//                 the search).
-//   batch_size    every mock posting is selected, so the special ones are never cut by rank.
-//   pipeline.yml  run window off (the acceptance runs at any hour), the example's caps
-//                 except LinkedIn Easy Apply (the scenario's cap, 2), shorter pacing, and the ATS account address on the fake Mailflare's mailbox.
-//   companies.yml no hand-added companies.
+// Builds the acceptance run's three configs from FIXED inputs, never the user's, so the
+// verdict does not change when the user tunes their own: fixtures/search.yml (a frozen
+// copy) and examples/user-data/pipeline.yml. The result reads only the mock site, with
+// every mock posting selected, no run window, the scenario's LinkedIn cap and short pacing.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,13 +18,13 @@ export const ACCEPTANCE_MAILBOX = "autopilot@mailflare.mock";
 const EXTRA_TITLES = ["Computer Vision", "Robotics"];
 /** Exclusions that would drop a mock posting the acceptance run must apply to. */
 const DROPPED_EXCLUSIONS = ["Computer Vision"];
-/** Days: the board postings carry fixed dates (November 2026). */
+/** Days: the board postings carry fixed dates, so the window must reach far back. */
 const FRESHNESS_DAYS = 3650;
 
 /**
- * Every mock posting is selected (issue #78): the criteria need Greenhouse 1003, Personio
- * 3001 and Workday 2001 and 2002 in the run, and the real batch_size of 15 cut some of
- * them by rank. early_select_score keeps its meaning; only the cap is lifted.
+ * Every mock posting is selected: the criteria need Greenhouse 1003, Personio 3001 and
+ * Workday 2001 and 2002 in the run, and the real batch_size of 15 cut some of them by
+ * rank. early_select_score keeps its meaning; only the cap is lifted.
  */
 export const ACCEPTANCE_BATCH_SIZE = SCENARIO_RUN_KEYS.length;
 
@@ -91,7 +81,7 @@ export function writeAcceptanceConfigs(dir: string, real: { search: string; pipe
   const paths = { search: join(dir, "search.yml"), pipeline: join(dir, "pipeline.yml"), companies: join(dir, "companies.yml") };
   const header = "# Written by src/acceptance/config.ts for the acceptance run (docs/acceptance.md); not the user's config.\n";
   writeFileSync(paths.search, header + stringify(acceptanceSearch(readFileSync(real.search, "utf8"))));
-  // pipeline.yml may be missing: the spec's values, with the acceptance changes.
+  // pipeline.yml may be missing: the defaults then take the acceptance changes.
   let pipeline = "";
   try {
     pipeline = readFileSync(real.pipeline, "utf8");

@@ -1,4 +1,4 @@
-// Runs the CV commands as a black box (spec, "Seam 2"; ADR 0001): `node src/cv/main.ts
+// Runs the CV commands as a black box (ADR 0001): `node src/cv/main.ts
 // {command} applications/{app}` in the user data directory, and reports the exit code,
 // what the command printed and the files in the application folder it wrote. A
 // subprocess, so a build that hangs (it starts Chromium) can be killed on its timeout.
