@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
 import { RegistryStore } from "./store/registry.ts";
+import { ReplyStore } from "./store/replies.ts";
 import { errorMessage } from "../util/error.ts";
 import {
   JOB_TRANSITIONS,
@@ -57,13 +58,11 @@ import {
   type CvRunRow,
   type ProposalRow,
   type ApplicationRow,
-  type ReplyRow,
   type RunRow,
   type JobRow,
   type PostingRow,
   toSent,
   toRun,
-  toReply,
   toApplication,
   toPosting,
   toJobState,
@@ -81,12 +80,14 @@ export class RunStore {
   readonly #core: StoreCore;
   readonly #db: DatabaseSync;
   readonly #registry: RegistryStore;
+  readonly #replies: ReplyStore;
   readonly #runEnd: ((run: Run) => void)[] = [];
 
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#core = new StoreCore(path, now);
     this.#db = this.#core.db;
     this.#registry = new RegistryStore(this.#core);
+    this.#replies = new ReplyStore(this.#core);
   }
 
   close(): void {
@@ -1694,72 +1695,26 @@ export class RunStore {
   }
 
   hasReply(id: string): boolean {
-    return (
-      this.#db.prepare("SELECT 1 FROM replies WHERE id = ?").get(id) !==
-      undefined
-    );
+    return this.#replies.hasReply(id);
   }
 
-  /** Records a classified reply once; a reply with the same id is left as it was. */
   addReply(reply: Omit<Reply, "at">): Reply {
-    const at = this.#timestamp();
-    this.#db
-      .prepare(
-        `INSERT OR IGNORE INTO replies (id, received_at, sender, class, run_id, job_id, company, role, needs_review, tracker, screenshot_deleted, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        reply.id,
-        reply.receivedAt,
-        reply.from,
-        reply.class,
-        reply.runId,
-        reply.jobId,
-        reply.company,
-        reply.role,
-        reply.needsReview ? 1 : 0,
-        JSON.stringify(reply.tracker),
-        reply.screenshotDeleted ? 1 : 0,
-        at,
-      );
-    return this.#mustGetReply(reply.id);
+    return this.#replies.addReply(reply);
   }
 
   setReplyTracker(id: string, tracker: ReplyTracker): Reply {
-    this.#db
-      .prepare("UPDATE replies SET tracker = ? WHERE id = ?")
-      .run(JSON.stringify(tracker), id);
-    return this.#mustGetReply(id);
+    return this.#replies.setReplyTracker(id, tracker);
   }
 
-  /** Ties a reply read earlier, which matched no application then, to one. */
   setReplyApplication(
     id: string,
     app: { runId: string; jobId: string; company: string; role: string },
   ): Reply {
-    this.#db
-      .prepare(
-        "UPDATE replies SET run_id = ?, job_id = ?, company = ?, role = ?, needs_review = 0 WHERE id = ?",
-      )
-      .run(app.runId, app.jobId, app.company, app.role, id);
-    return this.#mustGetReply(id);
+    return this.#replies.setReplyApplication(id, app);
   }
 
-  /** Every reply read so far, newest first. */
   replies(): Reply[] {
-    return (
-      this.#db
-        .prepare("SELECT * FROM replies ORDER BY received_at DESC, id")
-        .all() as unknown as ReplyRow[]
-    ).map(toReply);
-  }
-
-  #mustGetReply(id: string): Reply {
-    const row = this.#db
-      .prepare("SELECT * FROM replies WHERE id = ?")
-      .get(id) as ReplyRow | undefined;
-    if (!row) throw new Error(`Reply ${id} vanished from the store.`);
-    return toReply(row);
+    return this.#replies.replies();
   }
 
   // ---- morning review (issue #25) ----
