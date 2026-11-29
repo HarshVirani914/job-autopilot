@@ -7,6 +7,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 ## [Unreleased]
 
 ### Added
+- **`otium update`**. Pulls the newest Otium (fast-forward only, refuses uncommitted edits to tracked files), runs `npm ci` when the lockfile changed and rebuilds the dashboard when `web/` changed. `otium doctor` has a new "Otium" section that warns when the copy is behind `origin/main` or the packages or dashboard build are older than their sources. `./otium` reinstalls packages when `package-lock.json` is newer, and `scripts/otium.sh up` rebuilds a stale dashboard.
 
 - **Manual CV-tools mode** (#137). `otium cv fit|select|check-truth|build|ats-check|provisional` and `otium tracker ...` run the CV tools from any folder against your data directory. `otium skills install|remove [claude|agents] [--project DIR]` copies three skills for your own agent into its skills folder: `otium-apply` (a manual variant of `apply`, with no pipeline, browser or submit steps), `otium-tracker` and `otium-sync-profile`, ported from the Resumes repository into `cv-skills/`. `otium init cv-tools` sets up only this: data, details, CV, Chromium and poppler, and the skills, with no Hermes, browser, vault, mailbox or model. See `docs/setup/cv-tools.md`.
 

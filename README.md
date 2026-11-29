@@ -153,6 +153,14 @@ otium doctor       # check the setup, each problem with its fix
 Do the dry run first and read the drafts. `otium help` lists every command. The setup by
 hand is in [docs/setup/prerequisites.md](docs/setup/prerequisites.md).
 
+### Updating
+
+```bash
+otium update      # pull the newest Otium, reinstall packages and rebuild the dashboard if they changed
+```
+
+`otium doctor` warns when your copy is behind, or when the packages or the dashboard build are older than the code. Running services keep the old code until `otium stop` and `otium start`. `update` needs a git clone on `main` with no edits to tracked files; your data, `autopilot.env` and `runs/` are never touched.
+
 ## Use your own agent
 
 Hermes is the default, not a requirement. Choose the agent in the dashboard (Settings) or let `init`

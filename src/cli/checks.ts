@@ -12,6 +12,7 @@ import { agentChecks } from "./agent-check.ts";
 import { type Context, mailProvider } from "./context.ts";
 import { listModels, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import { SERVICES } from "./system.ts";
+import { updateChecks } from "./update.ts";
 import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
 
 export type Status = "ok" | "warn" | "fail";
@@ -122,6 +123,8 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
       ? { section: "Tools", label: tool.label, status: "ok" }
       : { section: "Tools", label: tool.label, status: tool.missing, detail: tool.why, fix: tool.fix });
   }
+
+  out.push(...(await updateChecks(ctx, options)));
 
   // Your data
   const S = "Your data";
