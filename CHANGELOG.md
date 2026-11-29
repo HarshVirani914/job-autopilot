@@ -8,6 +8,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Changed
 
+- **Applying routing without a store** (#133, first slice). `target`, `needsRoute`, the board hold rules and `rewrite` moved from `src/applying/apply.ts` to `src/applying/routing.ts` and take a job, its route and its landing as plain values, so `test/routing.test.ts` checks them with no store or server. Behaviour is unchanged.
+- **No hidden state in the Bundesagentur reader** (#136). The v6-to-v4 fallback is remembered on the run's `HostLimiter` instead of a module-level `WeakSet`.
 - **The tracker is one module and lives in `otium.db`** (#130). Every application row is read and written through
   `src/tracker/tracker.ts` (SQLite in the user data directory), so two processes writing at once no longer lose an update
   and a crash cannot leave a half-written file. An existing `applications/tracker.yml` is imported once and renamed

@@ -57,6 +57,12 @@ interface HostState {
 export class HostLimiter {
   limits: HostLimits;
   readonly #hosts = new Map<string, HostState>();
+  /**
+   * What a source learned about its host during this run and later reads of the run should
+   * act on (the Bundesagentur reading v4 after v6 failed). Lives and dies with the limiter,
+   * so nothing carries over between runs or tests.
+   */
+  readonly fallbacks = new Set<string>();
 
   constructor(limits: HostLimits = DEFAULT_LIMITS) {
     this.limits = limits;
