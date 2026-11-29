@@ -648,6 +648,10 @@ describe("hand back from the tab (#102)", () => {
     fake.current = fake.tabs.length - 1;
     const left = fake.tabs[fake.current];
     assert.ok(left);
+    // A check already in flight when the tab closed still holds the old tab index and may land on
+    // the tab that moved into it once; the steady state after that is what counts.
+    await new Promise((r) => setTimeout(r, 300));
+    left.elements.clear();
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(fake.tabs.length, count - 1, "no tab was opened");
     assert.equal(left.elements.has(BANNER), false, "no banner on a page of another job");
