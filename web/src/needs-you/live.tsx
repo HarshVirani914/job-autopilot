@@ -22,7 +22,7 @@ export function ApplyNowButton(props: { status: LiveStatus | null; busy: string 
   )
 }
 
-/** What the agent is doing right now (#102), refreshed with the queue. */
+/** What the agent is doing right now, refreshed with the queue. */
 export function LiveLine({ status }: { status: LiveStatus | null }) {
   const run = status?.run
   if (!status || !run || run.status !== "running") {

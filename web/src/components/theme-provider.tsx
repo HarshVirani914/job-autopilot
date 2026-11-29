@@ -1,3 +1,5 @@
+// Theme context for the dashboard: dark, light or system, kept in localStorage.
+// Owns only the theme; the colours themselves live in index.css.
 import * as React from "react"
 
 type Theme = "dark" | "light" | "system"

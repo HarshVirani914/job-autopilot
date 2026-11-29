@@ -39,7 +39,7 @@
 #   scripts/otium.sh down      Stop every process (state is kept) and let the Mac sleep.
 #   scripts/otium.sh status    Which processes run, and whether the Mac is kept awake.
 #   scripts/otium.sh on-demand install|uninstall|status
-#       On-demand start (#105): launchd holds the ports (8930, 8932, 4100, 6090) and the
+#       On-demand start: launchd holds the ports (8930, 8932, 4100, 6090) and the
 #       first connection to one, a Hermes.app chat in the otium profile or the
 #       review UI, starts the stack (`up --on-demand`); it stops itself after
 #       AUTOPILOT_IDLE_DOWN_MINUTES (default 60) with no request, no run running and no
@@ -70,11 +70,7 @@
 #                                      the earlier name (job-autopilot).
 #   scripts/otium.sh acceptance-down   Stop the acceptance processes.
 #
-# Settings: AUTOPILOT_DATA, the user data directory (default: user/ in this repository;
-# AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
-# HERMES_HOME (default ~/.hermes), the mailbox (AUTOPILOT_IMAP_HOST, AUTOPILOT_IMAP_PORT and
-# AUTOPILOT_IMAP_USER, or MAILFLARE_MCP_URL; AUTOPILOT_MAIL chooses, see docs/setup/mail.md)
-# and the AUTOPILOT_MODEL_* endpoint (AUTOPILOT_LISA_* are its older names); any of them can also be set in autopilot.env (below).
+# Settings: see docs/reference.md. Any of them can also be set in autopilot.env (below).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -104,7 +100,7 @@ hermes_home="${HERMES_HOME:-$HOME/.hermes}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
 # The model endpoint and models: no built-in default, the user chooses them (otium init model).
-# AUTOPILOT_LISA_* are the older names of AUTOPILOT_MODEL_*.
+# The older AUTOPILOT_LISA_* names still work.
 MODEL_API="${AUTOPILOT_MODEL_API:-${AUTOPILOT_LISA_API:-}}"
 MODEL_MODELS="${AUTOPILOT_MODEL_MODELS:-${AUTOPILOT_LISA_MODELS:-}}"
 MODEL_VISION_MODELS="${AUTOPILOT_MODEL_VISION_MODELS:-${AUTOPILOT_LISA_VISION_MODELS:-}}"
@@ -166,7 +162,7 @@ read_secrets() {
   # With the on-demand start the token is kept in a file (0600) instead: Hermes.app reads
   # the profile when a chat opens, before the stack it starts is up.
   if [ -n "$prefix" ]; then
-    # The acceptance stack (#110) listens on 127.0.0.1 only and holds no real data, so its
+    # The acceptance stack listens on 127.0.0.1 only and holds no real data, so its
     # token is a constant. Hermes keeps one gateway daemon per home that outlives a run and
     # keeps the token of the pipeline it first met: a fresh token per run left the next run's
     # agent refused ("a valid token is required").
@@ -284,7 +280,7 @@ set_stack() {
   fi
 }
 
-# --- On-demand start (#105) ----------------------------------------------------------
+# --- On-demand start ----------------------------------------------------------
 
 launch_agents="${AUTOPILOT_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
 launchctl_cmd="${AUTOPILOT_LAUNCHCTL:-launchctl}"
@@ -410,7 +406,7 @@ start_browser() {
 # Paths both the pipeline and the review UI read, for this stack.
 export_paths() {
   unset AUTOPILOT_RESUMES
-  # The acceptance stack's data folder is its own copy of the example user (#110), documents
+  # The acceptance stack's data folder is its own copy of the example user, documents
   # and their rules included; the real stack's is the user's.
   export AUTOPILOT_DATA="$stack_data" \
     AUTOPILOT_DOCUMENTS_CONFIG="$stack_data/documents.yml" \
@@ -522,8 +518,7 @@ stop_stack() {
 
 # --- Mac awake -------------------------------------------------------------------------
 
-# Seconds from now until HH:MM, today or tomorrow. AUTOPILOT_CLOCK (HH:MM:SS) fixes
-# "now" for tests.
+# Seconds from now until HH:MM, today or tomorrow. Tests can fix "now" (docs/reference.md).
 seconds_until() {
   local now h m s uh um now_s end_s d
   now="${AUTOPILOT_CLOCK:-$(date +%H:%M:%S)}"
@@ -595,7 +590,7 @@ cmd_up() {
     case "$1" in
       --until) until="${2:?--until needs HH:MM}"; shift 2 ;;
       --no-fetch) fetch=0; shift ;;
-      # The relay's start (#105): no fetch, and nothing to do when the stack already runs.
+      # The relay's start: no fetch, and nothing to do when the stack already runs.
       --on-demand) on_demand=1; fetch=0; shift ;;
       *) usage ;;
     esac
@@ -774,7 +769,7 @@ cmd_status() {
   cmd_on_demand status
 }
 
-# The acceptance run's inputs (#73, #110): a fresh copy of the fictional user in
+# The acceptance run's inputs: a fresh copy of the fictional user in
 # examples/user-data, never the real user's data, so the verdict does not depend on who
 # runs it. Arguments: the scratch folder, then the inputs folder (default: the example).
 acceptance_scratch() {
@@ -838,7 +833,7 @@ ANSWERS
 MOCK_SITE="http://127.0.0.1:4319"
 MOCK_MAILFLARE_KEY="acceptance-mailflare-key"
 
-# Where a run's result is kept; the rest of a passed run is removed (#110, section 8).
+# Where a run's result is kept; the rest of a passed run is removed.
 RESULTS="$runs/acceptance-results"
 
 # What the result record says ran the night (result.ts); set by cmd_acceptance, empty values left out.
@@ -915,7 +910,7 @@ cmd_acceptance() {
     AUTOPILOT_CHAT_COMMAND= \
     AUTOPILOT_NOTIFY=off
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
-  # No notification reaches the user's Mac during the run, from either process (#110).
+  # No notification reaches the user's Mac during the run, from either process.
   start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET= \
     AUTOPILOT_AGENT="$agent" AUTOPILOT_AGENT_MODEL="$model" AUTOPILOT_AGENT_EFFORT="$effort"
   wait_up acceptance-review "http://127.0.0.1:$p_review/"
@@ -978,7 +973,7 @@ EOF
 
 # After a run only the result stays: the stack is stopped and the scratch state, the Chrome
 # profile, the services' logs and the Hermes profile's sessions are removed. A run that
-# failed keeps them for finding out why; so does AUTOPILOT_ACCEPTANCE_KEEP=1.
+# failed keeps them for finding out why; so does the keep setting (docs/reference.md).
 acceptance_finish() {
   if [ "$1" != 0 ] || [ "${AUTOPILOT_ACCEPTANCE_KEEP:-}" = 1 ]; then
     echo "The acceptance files stay in $state ($([ "$1" != 0 ] && echo "a criterion failed" || echo "AUTOPILOT_ACCEPTANCE_KEEP=1")); '$0 acceptance clean' removes them."

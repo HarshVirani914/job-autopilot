@@ -1,5 +1,5 @@
 #!/bin/bash
-# On-demand start (#105). launchd holds the stack's usual ports (scripts/otium.sh
+# On-demand start: launchd holds the stack's usual ports (scripts/otium.sh
 # on-demand install) and runs this once per connection, inetd style: stdin and stdout are
 # the connection. When the service behind the port is not up, the first connection starts
 # the whole stack (`scripts/otium.sh up --on-demand`, one at a time through a lock
