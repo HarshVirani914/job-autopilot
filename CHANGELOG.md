@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Changed
 
+- **No hidden state in the Bundesagentur reader** (#136). The v6-to-v4 fallback is remembered on the run's `HostLimiter` instead of a module-level `WeakSet`.
 - **Pipeline server tools in modules** (#132). `src/pipeline/server.ts` shrank from 1,119 to about 170 lines: the tools live in `src/pipeline/tools/` by group (run, discovery, registry, tailoring, applying, LISA), each taking one `ToolDeps` object. The tool list and behaviour are unchanged.
 - **Run store split into modules** (#131). The types, row mappers and SQL schema of `src/pipeline/store.ts` moved to `src/pipeline/store/` (`types.ts`, `rows.ts`, `schema.ts`); `store.ts` shrank from 2,707 to 1,862 lines and re-exports them, so no import changed. `RunStore` itself is split in the modularization work (#139).
 - **Faster status and history reads** (#131). The live status the dashboard polls counts jobs and reads the applying jobs' last step in two queries instead of loading every job and one application each (about 140 ms to 2 ms on 6,000 jobs); run history counts in SQL; the unproven-applications check no longer queries per row. New indexes on `applications(job_id)`, `job_moves(job_id, state)` and `jobs(job_id, state)`; existing databases get them on the next start.

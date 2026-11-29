@@ -18,7 +18,6 @@
 // and reused for details_max_age_days like SmartRecruiters and Workday details.
 
 import { fetchDetails, reusableDetail } from "./details.ts";
-import type { HostLimiter } from "./limiter.ts";
 import { normalised, stableId, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
 import { isoDate, joined, preview, text, withWorkMode } from "./text.ts";
 import { errorMessage } from "../util/error.ts";
@@ -32,8 +31,8 @@ const OFFER_TYPES = "1;34";
 const JOB_PAGE = "https://www.arbeitsagentur.de/jobsuche/jobdetail/";
 
 type Version = "v6" | "v4";
-/** Runs (by their limiter) whose v6 search failed and v4 answered: later searches use v4. */
-const onV4 = new WeakSet<HostLimiter>();
+/** The fallback key under which a run remembers that v6 failed and v4 answered: later searches use v4. */
+const V4_FALLBACK = "bundesagentur:v4";
 
 export interface Search {
   keywords: string;
@@ -80,7 +79,7 @@ async function readSearch(board: string, ctx: AdapterContext): Promise<BoardResu
 
   const listed: Listed[] = [];
   const seen = new Set<string>();
-  let version: Version = onV4.has(ctx.limiter) ? "v4" : "v6";
+  let version: Version = ctx.limiter.fallbacks.has(V4_FALLBACK) ? "v4" : "v6";
   let v6Error: string | null = null;
   for (let page = 1; page <= ctx.search.maxPages; page++) {
     let res = await ctx.limiter.json(searchUrl(ctx, version, search, page), { headers: HEADERS });
@@ -90,7 +89,7 @@ async function readSearch(board: string, ctx: AdapterContext): Promise<BoardResu
       version = "v4";
       res = await ctx.limiter.json(searchUrl(ctx, version, search, page), { headers: HEADERS });
       list = res.ok ? listOf(res.body) : null;
-      if (list !== null) onV4.add(ctx.limiter);
+      if (list !== null) ctx.limiter.fallbacks.add(V4_FALLBACK);
     }
     if (!res.ok || list === null) {
       const failure = res.ok ? "response has no result list" : res.error;
