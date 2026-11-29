@@ -6,6 +6,12 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-29
+
+### Changed
+
+- **`otium update` refreshes the menu bar item.** If the SwiftBar plugin is installed, an update rewrites it from the new version, so there is no second command to run. It never installs the plugin by itself.
+
 ## [0.3.0] - 2026-11-29
 
 ### Changed
@@ -96,7 +102,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 - A completed fake CAPTCHA no longer blocks the browser proxy, so an agent can submit once you solved the check.
 - Acceptance: the checker reads every run, the dashboard criterion compares the latest run, a deferred job needs no hand-back.
 
-[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/HarshVirani914/otium/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/HarshVirani914/otium/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HarshVirani914/otium/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HarshVirani914/otium/releases/tag/v0.1.0

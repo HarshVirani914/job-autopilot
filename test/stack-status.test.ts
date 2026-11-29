@@ -3,13 +3,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { loadContext } from "../src/cli/context.ts";
-import { runMenubar } from "../src/cli/menubar.ts";
+import { refreshMenubar, runMenubar } from "../src/cli/menubar.ts";
 import { splash } from "../src/cli/splash.ts";
 import { stackState } from "../src/cli/stack.ts";
 import { macSystem, type System } from "../src/cli/system.ts";
@@ -87,4 +87,19 @@ test("menubar says how to get SwiftBar, and uninstall removes the plugin", async
   assert.equal(await runMenubar(ctxOf(root, system), "uninstall", () => {}), 0);
   assert.equal(existsSync(file), false);
   assert.equal(await runMenubar(ctxOf(root, system), "bogus", (l) => said.push(l)), 2);
+});
+
+test("otium update refreshes an installed menu bar plugin and never installs one", async () => {
+  const { root } = scratch();
+  const none: System = { ...macSystem(), exists: () => false };
+  assert.equal(await refreshMenubar(ctxOf(root, none)), false);
+
+  const { file, system } = await install(root);
+  writeFileSync(file, "#!/bin/sh\n# an older version\n");
+  assert.equal(await refreshMenubar(ctxOf(root, system)), true);
+  assert.ok(readFileSync(file, "utf8").includes(`ROOT="${root}"`), "rewritten from the current template");
+
+  rmSync(file);
+  assert.equal(await refreshMenubar(ctxOf(root, system)), false);
+  assert.equal(existsSync(file), false, "an update does not add the plugin");
 });

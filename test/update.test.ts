@@ -54,7 +54,8 @@ function context(root: string, onPath = true) {
   const real = macSystem();
   const system: System = {
     ...real,
-    exists: (p) => real.exists(p),
+    // No SwiftBar here: an update must not touch the real menu bar plugin of whoever runs the tests.
+    exists: (p) => !p.includes("SwiftBar") && real.exists(p),
     which: (c) => (c === "otium" ? (onPath ? "/usr/local/bin/otium" : null) : real.which(c)),
     interactive: async (c, args) => {
       ran.push(`${c} ${args.join(" ")}`);
