@@ -1,6 +1,6 @@
 {
   "name": "create-otium",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Set up Otium, the overnight job-application pipeline: npm create otium",
   "license": "MIT",
   "type": "module",

@@ -139,6 +139,8 @@ CV text, asks what you are looking for, sets up the mailbox, the model and the v
 everything. Run it again at any time; each step shows what is set and offers to keep it.
 Secrets go to the macOS Keychain, never to a file.
 
+The last step of `init` puts the `otium` command on your PATH (until then, run it as `./otium` in the checkout; `otium doctor` warns when it is missing). Run `npm create otium` again later to reopen the setup in the same checkout.
+
 Then:
 
 ```bash
