@@ -6,8 +6,17 @@
 # It reads the pid files in runs/services and asks the dashboard for the run, nothing else.
 
 ROOT="__ROOT__"
-export PATH="__NODE_DIR__:/opt/homebrew/bin:/usr/local/bin:$PATH"
+ACTION_PATH="__NODE_DIR__:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$ACTION_PATH:$PATH"
 services="${AUTOPILOT_SERVICES_DIR:-$ROOT/runs/services}"
+
+# SwiftBar runs a menu action in its own environment, not this script's, so PATH goes in
+# through env (a short PATH without spaces, which SwiftBar's line format cannot hold); without it the otium command does not find node and nothing happens.
+act() {
+  local out="bash=/usr/bin/env param1=PATH=$ACTION_PATH param2=$ROOT/otium" i=3 a
+  for a in "$@"; do out="$out param$i=$a"; i=$((i + 1)); done
+  echo "$out terminal=false refresh=true"
+}
 
 alive() {
   local f="$services/$1.pid" pid
@@ -25,7 +34,7 @@ if [ -z "$running" ]; then
   echo "○ Otium | color=#8a8f98"
   echo "---"
   echo "Stopped"
-  echo "Start the services | bash=$ROOT/otium param1=start terminal=true refresh=true"
+  echo "Start the services | $(act start)"
   exit 0
 fi
 
@@ -38,5 +47,5 @@ echo "---"
 echo "Running:$running"
 echo "Open the dashboard | href=http://127.0.0.1:6090/"
 echo "---"
-echo "Stop the run | bash=$ROOT/otium param1=run param2=stop terminal=false refresh=true"
-echo "Stop everything | bash=$ROOT/otium param1=stop terminal=false refresh=true"
+echo "Stop the run | $(act run stop)"
+echo "Stop everything | $(act stop)"
