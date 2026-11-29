@@ -18,9 +18,10 @@
 // Stopping the run from the dashboard (or `autopilot stop`) turns the loop off. State is in
 // {servicesDir}/loop.json, so a restart of the review UI keeps it.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
+import { writeJsonAtomic } from "../files/atomic.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { windowAt } from "../pacing/window.ts";
 import type { RunStore } from "../pipeline/store.ts";
@@ -83,10 +84,7 @@ export function readLoop(dir: string): LoopState {
 }
 
 function writeLoop(dir: string, state: LoopState): LoopState {
-  mkdirSync(dirname(file(dir)), { recursive: true });
-  const tmp = `${file(dir)}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`);
-  renameSync(tmp, file(dir));
+  writeJsonAtomic(file(dir), state);
   return state;
 }
 

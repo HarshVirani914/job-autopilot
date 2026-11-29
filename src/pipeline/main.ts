@@ -11,8 +11,7 @@
 // AUTOPILOT_PROFILE sets the user's profile, read for its logistics and skills
 //   (default: $AUTOPILOT_DATA/profile/personal_profile.yml).
 // AUTOPILOT_SEARCH sets the search config (default: search.yml).
-// AUTOPILOT_TRACKER sets the user's application tracker, read-only
-//   (default: $AUTOPILOT_DATA/applications/tracker.yml).
+// The user's application tracker is otium.db in $AUTOPILOT_DATA (src/tracker/tracker.ts); discovery reads it.
 // AUTOPILOT_REGISTRY_SEEDS sets the folder of vendored registry seed lists
 //   (default: registry/seeds); AUTOPILOT_COMPANIES the hand-edited company list
 //   (default: companies.yml).
@@ -216,7 +215,7 @@ const processState = newProcessState();
 const makeServer =() => createPipelineServer(store, {
   profilePath,
   searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
-  trackerPath: data.trackerPath,
+  dataDir: data.dataDir,
   seedsDir: env["AUTOPILOT_REGISTRY_SEEDS"] ?? defaultDiscoveryConfig.seedsDir,
   companiesPath: env["AUTOPILOT_COMPANIES"] ?? defaultDiscoveryConfig.companiesPath,
   collectedPath: env["AUTOPILOT_COLLECTED"] ?? defaultDiscoveryConfig.collectedPath,

@@ -40,7 +40,6 @@ function resolve(root: string, system: System, envFile: EnvFile, processEnv: Rec
     paths: {
       dataDir: abs(paths.dataDir),
       profilePath: abs(paths.profilePath),
-      trackerPath: abs(paths.trackerPath),
       answersPath: abs(paths.answersPath),
       documentsConfigPath: abs(paths.documentsConfigPath),
       documentsDir: abs(paths.documentsDir),

@@ -404,7 +404,6 @@ export_paths() {
     AUTOPILOT_DOCUMENTS_CONFIG="$stack_data/documents.yml" \
     AUTOPILOT_DOCUMENTS="$stack_data/documents" \
     AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
-    AUTOPILOT_TRACKER="$stack_data/applications/tracker.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
     AUTOPILOT_BOARD_SESSIONS="$state/board-sessions.json" \
     AUTOPILOT_SUMMARY_DIR="$state/summaries" \
@@ -774,7 +773,6 @@ acceptance_scratch() {
     if [ -d "$inputs/$dir" ]; then cp -R "$inputs/$dir" "$scratch/data/$dir"; else mkdir -p "$scratch/data/$dir"; fi
   done
   cp "$inputs/documents.yml" "$scratch/data/documents.yml"
-  printf '[]\n' >"$scratch/data/applications/tracker.yml"
   # The example's answers plus answers for the mock site's questions. One of its questions
   # (XING_UNANSWERABLE_QUESTION in src/mock-site/boards.ts) stays unanswered on purpose:
   # no fact of the fictional user answers it, so the job must be flagged. Workday 2002's
