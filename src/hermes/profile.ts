@@ -1,8 +1,7 @@
-// The Hermes job profile (issue #27): the thin harness adapter. It turns the launcher's
-// settings into Hermes Agent's config.yaml for the `otium` profile. The pipeline server
-// and Playwright (through the pipeline's redacting proxy) are the only tools the job
-// profile has; docs/hermes.md records what each setting does in Hermes and how that was
-// checked.
+// The Hermes job profile: a thin adapter that turns the launcher's settings into Hermes Agent's
+// config.yaml for the `otium` profile. The pipeline server and Playwright (through the redacting
+// proxy) are the only tools the job profile has; docs/hermes.md records what each setting does.
+// It builds and checks the config; writing files is src/hermes/main.ts.
 
 export const PROFILE_NAME = "otium";
 
@@ -18,13 +17,13 @@ export const DISABLED_TOOLSETS: readonly string[] = [
   "connections", "memory", "session_search", "clarify", "discord", "discord_admin", "feishu_doc", "feishu_drive",
 ];
 
-/** The built-in toolsets the job profile keeps: loading skills, a task list, and delegation. */
 /** How much the model thinks before it answers (Hermes agent.reasoning_effort); the apply steps judge fit and answers, so high. */
 export const REASONING_EFFORT = "high";
 
 /** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while the model endpoint is down (see lockedDown). */
 export const AUTO_RECOVERY_CYCLES = 200;
 
+/** The built-in toolsets the job profile keeps: loading skills, a task list, and delegation. */
 export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
 
 /** Playwright MCP tools left out (0.0.84 renamed browser_run_code to browser_run_code_unsafe): a page script could read a password back past the proxy's redaction. */
@@ -33,7 +32,7 @@ export const PLAYWRIGHT_EXCLUDED: readonly string[] = ["browser_evaluate", "brow
 /** Characters of one MCP answer the agent gets whole (Hermes's own ceiling); the browser proxy cuts pages to fit below it. */
 const MCP_RESULT_CHARS = 100_000;
 
-/** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s and a wait 60 s (#81), Hermes's own deadline is 420 s. */
+/** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s and a wait 60 s, Hermes's own deadline is 420 s. */
 const PIPELINE_TIMEOUT = 400;
 
 /** How Hermes reaches the pipeline server: a stdio subprocess (development), or its own process over HTTP (the launcher). */

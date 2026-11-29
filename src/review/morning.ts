@@ -1,11 +1,9 @@
-// The morning review (issue #25): what the review UI shows and does besides the needs-you
-// queue. Provisional library items are approved (as they are or edited) or rejected
-// in-process through src/cv/provisional.ts. Queued jobs are approved (released on a later night's run, a LinkedIn-only
-// one included since #71) or skipped; a skip sets the tracker row to Skipped through
-// src/tracker/tracker.ts, the one tracker write the review makes. Answers the user gives to flagged questions are saved into
-// answers.yml. Tracker history is read from the tracker (otium.db). The vault is
-// not opened here: the review server never holds its key, and the UI shows how to open
-// it on the Mac (scripts/otium.sh vault).
+// The morning review: what the review UI shows and does besides the needs-you queue. Provisional
+// library items are approved (as they are or edited) or rejected in-process; queued jobs are approved
+// (released on a later night's run, a LinkedIn-only one included) or skipped; answers to flagged
+// questions are saved into answers.yml; tracker history is read from the tracker. A skip and a status
+// change are the only tracker writes the review makes, and go through the tracker module. The vault is
+// not opened here: the review server never holds its key, and the UI shows how to open it on the Mac.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -344,7 +342,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
 }
 
 /**
- * The user sets a tracker row's status by hand (2026-11-24), for example Applied for a job they
+ * The user sets a tracker row's status by hand, for example Applied for a job they
  * sent themselves or Rejected for a reply the mail check did not match. The row is named by
  * its folder and changed only through the tracker script, as every other write is.
  */

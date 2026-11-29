@@ -1,20 +1,13 @@
-// The Hermes chat message for a block outside the run window (issue #24, spec story 58):
-// when a job needs the user while they are awake, they get a message saying where the browser is,
-// with the link to the review page, so they can solve it right away.
+// The chat message for a block outside the run window: when a job needs the user while they are awake,
+// they get a message saying where the browser is, with the link to the review page, so they can solve it
+// right away. Also announces the jobs the gate queues and the end of a run, only while the run window is
+// not open.
 //
-// The message goes through a ChatNotifier. Hermes 0.23.1 has one supported way for a
-// process to post a message: `hermes send --to <platform[:chat]>`, which delivers to a
-// messaging platform Hermes is configured for (Telegram, Slack, Signal, ...; message on
-// stdin). It cannot post into a Hermes.app chat; only a Hermes plugin could, by queueing a
-// prompt in the session (PluginContext.inject_message), which this stack does not install.
-// AUTOPILOT_CHAT_TARGET selects `hermes send` and its target (docs/hermes.md).
-// AUTOPILOT_NOTIFY=mac (the launcher's default, #102) posts a macOS notification instead,
-// which opens the job in the review UI when clicked. Without either the message goes to the
-// server's log. AUTOPILOT_CHAT_COMMAND (a shell command that gets the message on stdin)
-// takes precedence: the tests' fake, and a hook for anything else.
-//
-// Besides a job that needs the user, the pipeline announces the jobs the gate queues for their
-// approval and the end of a run (#102), all only while the run window is not open.
+// Hermes 0.23.1 has one supported way for a process to post a message: `hermes send --to
+// <platform[:chat]>`, which delivers to a messaging platform Hermes is configured for (message on
+// stdin). It cannot post into a Hermes.app chat; only a Hermes plugin could, by queueing a prompt in
+// the session (PluginContext.inject_message), which this stack does not install.
+// Settings and their order of precedence: see docs/reference.md.
 
 import { spawn } from "node:child_process";
 
@@ -22,7 +15,7 @@ import type { NeedsYouEvent } from "../applying/apply.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { windowAt } from "../pacing/window.ts";
 
-/** One announcement, for notifiers that show a title and a short line (#102). */
+/** One announcement, for notifiers that show a title and a short line. */
 export interface Notice {
   /** The headline, for example the job's company and title. */
   title: string;
@@ -83,7 +76,7 @@ export class HermesSendNotifier implements ChatNotifier {
 }
 
 /**
- * A macOS notification (#102) through terminal-notifier (`brew install terminal-notifier`),
+ * A macOS notification through terminal-notifier (`brew install terminal-notifier`),
  * whose click opens the job in the review UI; without it, osascript's notification, which
  * opens nothing. Every value goes as an argument, never through a shell. Never waits.
  */
@@ -192,7 +185,7 @@ export interface QueuedJob {
   reason: string;
 }
 
-/** The gate queued `jobs` for the user's approval (#102): one message for the batch. */
+/** The gate queued `jobs` for the user's approval: one message for the batch. */
 export function announceQueued(notifier: ChatNotifier, links: ChatLinks, configPath: string, now: () => Date, jobs: QueuedJob[]): void {
   if (jobs.length === 0 || windowOpen(configPath, now)) return;
   const lines = [
@@ -217,7 +210,7 @@ export interface RunEnd {
   counts: { submitted: number; needsYou: number; queued: number };
 }
 
-/** A run finished or stopped (#102): the counts, and where to look. */
+/** A run finished or stopped: the counts, and where to look. */
 export function announceRunEnd(notifier: ChatNotifier, links: ChatLinks, configPath: string, now: () => Date, end: RunEnd): void {
   if (windowOpen(configPath, now)) return;
   const kind = end.applyOnly ? "Apply-now run" : end.dryRun ? "Dry run" : "Run";

@@ -1,18 +1,13 @@
-// Apply now (#102): from the review UI, start Hermes on the jobs the user approved or handed
-// back, instead of waiting for the next night. With no run open it asks Hermes for an
-// apply-only run (start_run apply_only, which applies only those jobs); with the run
-// stopped it asks Hermes to resume it; with the run running in phase applying but no
-// agent on it (Hermes ended or died, and nothing moved for a while) it asks Hermes to
-// carry on with it. A run whose agent is at work takes the jobs at its next
-// next_application already, so there is nothing to start.
+// Apply now: starts the agent from the review UI on the jobs the user approved or handed back,
+// instead of waiting for the next night. With no run open it asks for an apply-only run; with the
+// run stopped, a resume; with the run in phase applying but no agent on it (the agent died and
+// nothing moved for a while), a carry on. A run whose agent is at work takes the jobs at its next
+// next_application anyway, so nothing is started.
 //
-// watchAutoApply (#104) does the same by itself: whenever the user hands a job back and no
-// agent will take it, the review UI starts Hermes for it, once per hand-back, so a
-// resolved job is always finished. Approved jobs go along with it.
+// watchAutoApply does the same by itself, once per hand-back, so a resolved job is always finished.
 //
-// Hermes runs detached, as `scripts/otium.sh run` starts it: its pid in
-// {servicesDir}/{name}.pid and its output appended to {servicesDir}/{name}.log, so the
-// launcher's status and down see it too.
+// The agent runs detached, as `scripts/otium.sh run` starts it: pid in {servicesDir}/{name}.pid and
+// output in {servicesDir}/{name}.log, so the launcher's status and down see it too.
 
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -76,6 +71,7 @@ const MESSAGES: Record<ApplyNowAction, string> = { apply: APPLY_MESSAGE, resume:
 /** How long a running run must show no movement before it counts as having no agent. */
 export const IDLE_MS = 10 * 60_000;
 
+/** What Apply now would do now, from the run's state and how long nothing has moved; null action when it cannot start. */
 export function applyNowState(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs = IDLE_MS): ApplyNowState {
   const pending = store.applications.carryPending();
   const hermesRunning = cfg ? hermesPid(cfg) !== null : false;
@@ -203,7 +199,7 @@ export function waitingHandbacks(store: RunStore): string[] {
 }
 
 /**
- * Every `ms`, starts Hermes by itself (#104) when a job the user handed back waits and no agent
+ * Every `ms`, starts Hermes by itself when a job the user handed back waits and no agent
  * will take it: the state's action (apply, resume or continue). Each hand-back triggers one
  * start at most, so a Hermes that fails is not started over and over; Apply now is still
  * there. Returns a function that stops the watch.

@@ -1,9 +1,7 @@
-// Builds each agent's own package from the one skill source (issue #109, section 2). Pure file
-// output into a folder the caller names: the install step (a later slice) hands that folder to
-// the agent's own command (`claude plugin install`, a copy into `~/.agents/skills`), so the
-// user can see and undo what was added. The pipeline's token is never written here: Claude
-// Code's package asks for it through `userConfig` (kept in the OS secure store), Codex reads
-// an environment variable named in its config.
+// Builds each agent's own package from the one skill source, as plain files in a folder the caller
+// names; install.ts hands that folder to the agent's own command. The pipeline's token is never
+// written here, except in the Antigravity plugin: Claude Code's package asks for it through
+// `userConfig` (kept in the OS secure store) and Codex reads an environment variable named in its config.
 
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,9 +10,12 @@ import { HARNESS_NOTE } from "../pipeline/runbook.ts";
 import { PIPELINE_SERVER, BROWSER_SERVER } from "../review/agents.ts";
 import { readSkills, type Skill } from "./skills.ts";
 
+/** Name of the Claude Code and Antigravity plugin. */
 export const PLUGIN_NAME = "otium";
+/** Name of the one-plugin Claude Code marketplace. */
 export const MARKETPLACE_NAME = "otium";
 
+/** What every package needs: the skills source, the version stamped in, and the two MCP URLs. */
 export interface PackageOptions {
   /** The skills folder (hermes/skills by default). */
   skillsDir?: string;

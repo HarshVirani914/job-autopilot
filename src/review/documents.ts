@@ -1,10 +1,9 @@
-// The documents each application got (#106): a read-only look at the PDFs tailoring wrote
-// into the job's application folder (applications/{Company}_{Role}), the CV and
-// the cover letter, per run. Nothing here changes anything; the user opens a PDF to spot a
-// serious problem and fixes it in the user data directory afterwards.
+// The documents each application got: a read-only look at the PDFs tailoring wrote into the job's
+// application folder (applications/{Company}_{Role}), the CV and the cover letter, per run. Nothing here
+// changes anything; the user opens a PDF to spot a serious problem and fixes it in the user data directory.
 //
-// A file is served only when it is a PDF directly inside the folder the job's draft names,
-// and that folder lies inside applications/ (real paths, so no link leads out).
+// A file is served only when it is a PDF directly inside the folder the job's draft names, and that
+// folder lies inside applications/ (real paths, so no link leads out).
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";

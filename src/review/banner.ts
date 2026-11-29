@@ -1,11 +1,11 @@
-// The "your turn" banner (issue #24): a fixed bar at the top of the page the job is
+// The "your turn" banner: a fixed bar at the top of the page the job is
 // blocked on, put up when the user takes the tab over and taken down when they hand it back.
 // All three are Playwright MCP browser_evaluate functions. A navigation removes the banner
 // with the page; while the user holds the tab the review UI puts it back (BANNER_POLL). It is
 // a hint for the user, not the hold itself (the hold is in the state database, and the browser
 // proxy enforces it).
 //
-// Its Continue button (#102) hands the job back from the tab itself: the click leaves a
+// Its Continue button hands the job back from the tab itself: the click leaves a
 // flag in a data attribute of the page, which the review UI's poll reads and acts on as
 // Done. A page script could set the flag too; the worst it can do is hand the job back
 // early, which the agent then finishes or flags again. So the flag carries nothing else:
