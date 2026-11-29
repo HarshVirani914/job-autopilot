@@ -4,7 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
 import { loadCollection } from "../../collect/set.ts";
-import { configuredBatchSize, routesBoardJobs, configuredSources, runDiscovery, selectJobs } from "../../discovery/discover.ts";
+import { configuredBatchSize, routesBoardJobs, configuredSources, runDiscovery } from "../../discovery/discover.ts";
+import { selectJobs } from "../../discovery/selection.ts";
 import { BOARD_SYSTEMS } from "../../discovery/registry.ts";
 import { SOURCES } from "../../discovery/posting.ts";
 import { routeNeeded } from "../../applying/route.ts";

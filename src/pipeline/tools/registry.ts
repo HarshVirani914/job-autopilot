@@ -3,7 +3,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { importRegistry, validateRegistry } from "../../discovery/discover.ts";
+import { importRegistry, validateRegistry } from "../../discovery/registry-ops.ts";
 import { BOARD_STATUSES, BOARD_SYSTEMS, REGISTRY_SOURCES } from "../../discovery/registry.ts";
 import { guarded, guardedAsync, result } from "./shared.ts";
 import type { ToolDeps } from "./deps.ts";

@@ -7,7 +7,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { boardKeyOf, loadCollection } from "../collect/set.ts";
-import { configuredSources, runDiscovery, selectJobs, type BoardReport, type DiscoveryConfig, type SourceRef } from "../discovery/discover.ts";
+import { configuredSources, runDiscovery, type BoardReport, type DiscoveryConfig, type SourceRef } from "../discovery/discover.ts";
+import { selectJobs } from "../discovery/selection.ts";
 import type { RunLimiters } from "../discovery/limiter.ts";
 import { LogisticsError } from "../discovery/logistics.ts";
 import { SOURCES } from "../discovery/posting.ts";
