@@ -3,6 +3,7 @@
 // setup and the checks live here; starting and stopping the services is handed to
 // scripts/otium.sh, which stays the process manager.
 
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,10 +18,12 @@ import { openBoardBrowser, profileInUse } from "./login-browser.ts";
 import { runInit, stepId, STEPS } from "./init.ts";
 import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
+import { splash } from "./splash.ts";
 import { runUpdate } from "./update.ts";
 import { errorMessage } from "../util/error.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
 const REVIEW_URL = "http://127.0.0.1:6090";
 
 const HELP = `otium: finds jobs, tailors your CV and applies overnight.
@@ -148,6 +151,8 @@ async function main(argv: string[]): Promise<number> {
   const ctx = () => loadContext(ROOT, system, process.env);
   switch (command) {
     case undefined:
+      process.stdout.write(splash({ version, columns: process.stdout.columns, color: process.stdout.isTTY === true && !process.env["NO_COLOR"] }));
+      return 0;
     case "help":
     case "--help":
     case "-h":

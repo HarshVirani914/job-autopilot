@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+### Added
+
+- **A splash screen for `otium`**. Run with no command it prints the Otium mark in text next to the name, version and the first commands (`init`, `login`, `run dry`, `open`, `help`). It drops the mark when the output is piped or narrow and follows `NO_COLOR`; `otium help` still lists every command.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
