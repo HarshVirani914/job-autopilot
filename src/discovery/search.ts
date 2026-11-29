@@ -10,6 +10,7 @@ import { z } from "zod";
 import { searchBoard } from "./bundesagentur.ts";
 import { DEFAULT_LIMITS, type HostLimits } from "./limiter.ts";
 import { SOURCES } from "./posting.ts";
+import { errorMessage } from "../util/error.ts";
 
 export const GERMAN_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2", "native"] as const;
 export type GermanLevel = (typeof GERMAN_LEVELS)[number];
@@ -126,7 +127,7 @@ export function loadSearch(path: string): SearchConfig {
     doc = parse(readFileSync(path, "utf8"));
   } catch (error) {
     throw new SearchConfigError(
-      `Cannot read the search config ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      `Cannot read the search config ${path}: ${errorMessage(error)}`,
     );
   }
   const parsed = schema.safeParse(doc);

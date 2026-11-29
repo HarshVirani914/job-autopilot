@@ -12,7 +12,8 @@
 // The request pattern follows the Join scraper in kalil0321/ats-scrapers (MIT).
 
 import { boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isRecord, isoDate, joined, text, withWorkMode } from "./text.ts";
+import { htmlToText, idOf, isoDate, joined, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const JOIN_API = "https://join.com";
 const PAGE = 100;

@@ -11,6 +11,7 @@ import { parse } from "yaml";
 
 import { normaliseCompany, sameRole } from "./dedupe.ts";
 import type { NormalisedPosting } from "./posting.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface TrackerRow {
   company: string;
@@ -26,7 +27,7 @@ export function loadTracker(path: string): TrackerRow[] {
   try {
     doc = parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new TrackerError(`Cannot read the tracker ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new TrackerError(`Cannot read the tracker ${path}: ${errorMessage(error)}`);
   }
   if (doc === null || doc === undefined) return [];
   if (!Array.isArray(doc)) throw new TrackerError(`The tracker ${path} is not a list of applications.`);

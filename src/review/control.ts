@@ -23,6 +23,7 @@ import { StateError, type Run, type RunStore, type RunUsage } from "../pipeline/
 import { agentName, applyNowState, preparingRun, startHermes, type ApplyNowConfig } from "./apply-now.ts";
 import { AGENT_INFO, AGENT_KINDS, agentLabel, isAgentKind, type AgentKind } from "./agents.ts";
 import { ReviewError } from "./morning.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface ControlConfig {
   /** search.yml: titles and batch size. */
@@ -354,7 +355,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     search.titles = { en: titles?.en ?? [], de: titles?.de ?? [] };
     search.batchSize = loadSearch(cfg.searchPath).batchSize;
   } catch (error) {
-    search.error = message(error);
+    search.error = errorMessage(error);
   }
 
   const pipeline: SettingsView["pipeline"] = {
@@ -374,7 +375,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pipeline.maxRounds = p.maxRounds;
     address = p.accounts.address || null;
   } catch (error) {
-    pipeline.error = message(error);
+    pipeline.error = errorMessage(error);
   }
 
   return {
@@ -479,7 +480,7 @@ function replaceChecked(path: string, doc: Document, check: (path: string) => vo
     check(next);
   } catch (error) {
     writeFileSync(next, "");
-    throw new ReviewError(400, message(error).replaceAll(next, path));
+    throw new ReviewError(400, errorMessage(error).replaceAll(next, path));
   }
   renameSync(next, path);
 }
@@ -498,6 +499,3 @@ function defined(env: Record<string, string | undefined>): Record<string, string
   return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}

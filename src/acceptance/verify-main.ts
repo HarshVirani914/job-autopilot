@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 
 import { readResult } from "./result.ts";
 import { appendVerified } from "./verified.ts";
+import { errorMessage } from "../util/error.ts";
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { file: { type: "string" } } });
 const resultPath = positionals[0];
@@ -25,6 +26,6 @@ try {
   const entry = appendVerified(values.file ?? "verified.json", record);
   process.stdout.write(`Verified: ${entry.agent}${entry.model ? ` with ${entry.model}` : ""}${entry.effort ? ` (${entry.effort})` : ""} on ${entry.date}, commit ${entry.commit ?? "unknown"}.\n`);
 } catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(`${errorMessage(error)}\n`);
   process.exit(1);
 }

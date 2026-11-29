@@ -7,7 +7,8 @@
 // `requirements`, which is where a language requirement usually sits.
 
 import { accountBase, boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isPast, isRecord, isoDate, joined, preview, text, withWorkMode } from "./text.ts";
+import { htmlToText, idOf, isPast, isoDate, joined, preview, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const RECRUITEE_API = "https://{board}.recruitee.com";
 

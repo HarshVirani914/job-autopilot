@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { SOURCES, type NormalisedPosting, type Source } from "../discovery/posting.ts";
 import { BOARD_SYSTEMS, type BoardRef } from "../discovery/registry.ts";
+import { errorMessage } from "../util/error.ts";
 
 export const COLLECTED_VERSION = 1;
 
@@ -98,7 +99,7 @@ export function readCollectedSet(path: string): CollectedSet {
   try {
     doc = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
   } catch (error) {
-    throw new Error(`${path} is not a gzip-compressed JSON file: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`${path} is not a gzip-compressed JSON file: ${errorMessage(error)}`);
   }
   const parsed = collectedSetSchema.safeParse(doc);
   if (!parsed.success) {
@@ -122,7 +123,7 @@ export function loadCollection(path: string, now: Date, maxAgeHours = COLLECTED_
   try {
     set = readCollectedSet(path);
   } catch (error) {
-    return { status: "invalid", collectedAt: null, detail: error instanceof Error ? error.message : String(error), set: null };
+    return { status: "invalid", collectedAt: null, detail: errorMessage(error), set: null };
   }
   const ageHours = (now.getTime() - Date.parse(set.collectedAt)) / 3_600_000;
   if (ageHours > maxAgeHours) {

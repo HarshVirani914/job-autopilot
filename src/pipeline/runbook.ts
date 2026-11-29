@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { errorMessage } from "../util/error.ts";
 
 /** The repository's hermes/skills: run (otium-run) and apply, with apply's references. */
 export const SKILLS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "hermes", "skills");
@@ -82,7 +83,7 @@ export function registerRunbookTool(server: McpServer, dir = SKILLS_DIR): void {
       try {
         return { content: [{ type: "text", text: runbook(skill, reference, dir) }] };
       } catch (error) {
-        return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true };
+        return { content: [{ type: "text", text: errorMessage(error) }], isError: true };
       }
     },
   );

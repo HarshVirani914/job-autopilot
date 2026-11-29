@@ -17,6 +17,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import type { Source } from "./posting.ts";
+import { errorMessage } from "../util/error.ts";
 
 export const REGISTRY_SOURCES = ["work-in-germany", "ats-scrapers", "manual", "discovered"] as const;
 export type RegistrySource = (typeof REGISTRY_SOURCES)[number];
@@ -311,7 +312,7 @@ export function loadManual(path: string): SeedList {
   try {
     doc = parse(readFileSync(path, "utf8")) ?? {};
   } catch (error) {
-    throw new RegistryError(`Cannot read the company list ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new RegistryError(`Cannot read the company list ${path}: ${errorMessage(error)}`);
   }
   const parsed = manualSchema.safeParse(doc);
   if (!parsed.success) {

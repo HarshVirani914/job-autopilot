@@ -12,6 +12,7 @@ import { germanRequirement, type GermanRequirement } from "./german.ts";
 import type { Logistics } from "./logistics.ts";
 import type { Posting } from "./posting.ts";
 import type { SearchConfig } from "./search.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface ScoreBreakdown {
   total: number;
@@ -31,7 +32,7 @@ export function loadSkills(profilePath: string): string[] {
     doc = parse(readFileSync(profilePath, "utf8"));
   } catch (error) {
     throw new ProfileSkillsError(
-      `Cannot read profile skills from ${profilePath}: ${error instanceof Error ? error.message : String(error)}`,
+      `Cannot read profile skills from ${profilePath}: ${errorMessage(error)}`,
     );
   }
   const groups = typeof doc === "object" && doc !== null ? (doc as Record<string, unknown>)["skills"] : undefined;

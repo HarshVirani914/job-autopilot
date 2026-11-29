@@ -8,7 +8,8 @@
 // a board whose API is off reads as not found.
 
 import { boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isoDate, isRecord, preview, text, withWorkMode } from "./text.ts";
+import { htmlToText, idOf, isoDate, preview, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const ASHBY_API = "https://api.ashbyhq.com";
 
