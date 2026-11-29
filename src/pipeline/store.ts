@@ -395,6 +395,17 @@ const KEEP_LANDING = `(json_extract(applications.handoff, '$.mode') IN ('continu
   AND json_extract(applications.landing, '$.status') = 'classified'
   AND json_extract(applications.landing, '$.kind') IN ('runbook', 'board-form', 'linkedin-easy-apply'))`;
 
+/** A job being applied to, with where its last step is (the review UI's live view). */
+export interface ApplyingJob {
+  id: string;
+  company: string | null;
+  title: string | null;
+  page: string | null;
+  step: string | null;
+  at: string | null;
+  handedBack: boolean;
+}
+
 /** A job the overnight gate queued for the user, with their morning-review decision (issue #25). */
 export interface QueuedJob {
   runId: string;
@@ -600,6 +611,9 @@ CREATE TABLE IF NOT EXISTS job_moves (
   at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS job_moves_run ON job_moves(run_id, state);
+CREATE INDEX IF NOT EXISTS job_moves_job ON job_moves(job_id, state);
+CREATE INDEX IF NOT EXISTS applications_job ON applications(job_id);
+CREATE INDEX IF NOT EXISTS jobs_job ON jobs(job_id, state);
 CREATE TABLE IF NOT EXISTS run_phases (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL,
@@ -1159,6 +1173,49 @@ export class RunStore {
       .prepare(`${JOB_SELECT} WHERE j.run_id = ? ORDER BY j.rowid`)
       .all(runId) as unknown as JobRow[];
     return rows.map((r) => this.#toJob(r));
+  }
+
+  /** How many jobs of the run are in each state: one query, no job rows loaded. */
+  stateCounts(runId: string): Partial<Record<JobState, number>> {
+    const rows = this.#db.prepare("SELECT state, COUNT(*) AS n FROM jobs WHERE run_id = ? GROUP BY state").all(runId) as unknown as { state: string; n: number }[];
+    const counts: Partial<Record<JobState, number>> = {};
+    for (const r of rows) counts[toJobState(r.state)] = r.n;
+    return counts;
+  }
+
+  /** The jobs of the run being applied to, each with the page and note of its last step: one query. */
+  applyingJobs(runId: string): ApplyingJob[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT j.job_id, p.company, p.title, a.apply_url, a.claimed_at, a.handoff IS NOT NULL AS handed_back,
+                json_extract(a.steps, '$[#-1].url') AS step_url, json_extract(a.steps, '$[#-1].note') AS step_note,
+                json_extract(a.steps, '$[#-1].at') AS step_at
+         FROM jobs j
+         LEFT JOIN postings p ON p.id = j.job_id
+         LEFT JOIN applications a ON a.run_id = j.run_id AND a.job_id = j.job_id
+         WHERE j.run_id = ? AND j.state = 'applying'
+         ORDER BY j.rowid`,
+      )
+      .all(runId) as unknown as {
+      job_id: string;
+      company: string | null;
+      title: string | null;
+      apply_url: string | null;
+      claimed_at: string | null;
+      handed_back: number | null;
+      step_url: string | null;
+      step_note: string | null;
+      step_at: string | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.job_id,
+      company: r.company,
+      title: r.title,
+      page: r.step_url ?? r.apply_url ?? null,
+      step: r.step_note,
+      at: r.step_at ?? r.claimed_at ?? null,
+      handedBack: r.handed_back === 1,
+    }));
   }
 
   /**
@@ -1778,21 +1835,11 @@ export class RunStore {
     const sent: SentApplication[] = [];
     for (const r of rows) {
       const submission = r.submission ? (JSON.parse(r.submission) as Record<string, unknown>) : {};
-      const fm = r.front_matter ? (JSON.parse(r.front_matter) as Record<string, unknown>) : {};
-      const company = typeof fm["company"] === "string" && fm["company"] ? fm["company"] : r.posting_company;
-      const role = typeof fm["role"] === "string" && fm["role"] ? fm["role"] : r.posting_title;
-      if (!company || typeof submission["at"] !== "string") continue;
-      sent.push({
-        runId: r.run_id,
-        jobId: r.job_id,
-        system: r.system,
-        applyUrl: r.apply_url,
-        company,
-        role: role ?? "",
-        folder: r.app ? `applications/${r.app}` : null,
-        submittedAt: submission["at"],
-        screenshot: typeof submission["screenshot"] === "string" ? submission["screenshot"] : null,
-      });
+      const at = submission["at"];
+      if (typeof at !== "string") continue;
+      const screenshot = typeof submission["screenshot"] === "string" ? submission["screenshot"] : null;
+      const one = toSent(r, at, screenshot);
+      if (one) sent.push(one);
     }
     return sent.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   }
@@ -1819,6 +1866,7 @@ export class RunStore {
          LEFT JOIN drafts d ON d.run_id = a.run_id AND d.job_id = a.job_id
          LEFT JOIN postings p ON p.id = a.job_id
          WHERE a.submission IS NULL
+           AND NOT EXISTS (SELECT 1 FROM jobs s WHERE s.job_id = a.job_id AND s.state = 'submitted')
          ORDER BY r.started_at DESC`,
       )
       .all() as unknown as {
@@ -1832,29 +1880,13 @@ export class RunStore {
       posting_company: string | null;
       posting_title: string | null;
     }[];
-    const seen = new Set<string>();
     const out: SentApplication[] = [];
+    const seen = new Set<string>();
     for (const r of rows) {
       if (seen.has(r.job_id)) continue;
       seen.add(r.job_id);
-      // A later run that has the job submitted already settles it.
-      const done = this.#db.prepare("SELECT 1 FROM jobs WHERE job_id = ? AND state = 'submitted' LIMIT 1").get(r.job_id);
-      if (done) continue;
-      const fm = r.front_matter ? (JSON.parse(r.front_matter) as Record<string, unknown>) : {};
-      const company = typeof fm["company"] === "string" && fm["company"] ? fm["company"] : r.posting_company;
-      const role = typeof fm["role"] === "string" && fm["role"] ? fm["role"] : r.posting_title;
-      if (!company) continue;
-      out.push({
-        runId: r.run_id,
-        jobId: r.job_id,
-        system: r.system,
-        applyUrl: r.apply_url,
-        company,
-        role: role ?? "",
-        folder: r.app ? `applications/${r.app}` : null,
-        submittedAt: r.claimed_at,
-        screenshot: null,
-      });
+      const one = toSent(r, r.claimed_at, null);
+      if (one) out.push(one);
     }
     return out.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   }
@@ -2562,6 +2594,37 @@ function registryWhere(filter: RegistryFilter): { sql: string; params: string[] 
     params.push(filter.source);
   }
   return { sql: clauses.length === 0 ? "" : `WHERE ${clauses.join(" AND ")}`, params };
+}
+
+/** The row shape sentApplications and unprovenApplications select: an application with its draft and posting. */
+interface SentRow {
+  run_id: string;
+  job_id: string;
+  system: string;
+  apply_url: string;
+  app: string | null;
+  front_matter: string | null;
+  posting_company: string | null;
+  posting_title: string | null;
+}
+
+/** The sent-application view of a row: the draft's company and role win over the posting's. Null without a company. */
+function toSent(r: SentRow, submittedAt: string, screenshot: string | null): SentApplication | null {
+  const fm = r.front_matter ? (JSON.parse(r.front_matter) as Record<string, unknown>) : {};
+  const company = typeof fm["company"] === "string" && fm["company"] ? fm["company"] : r.posting_company;
+  const role = typeof fm["role"] === "string" && fm["role"] ? fm["role"] : r.posting_title;
+  if (!company) return null;
+  return {
+    runId: r.run_id,
+    jobId: r.job_id,
+    system: r.system,
+    applyUrl: r.apply_url,
+    company,
+    role: role ?? "",
+    folder: r.app ? `applications/${r.app}` : null,
+    submittedAt,
+    screenshot,
+  };
 }
 
 function toRun(row: RunRow): Run {

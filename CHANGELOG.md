@@ -19,6 +19,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
   keeps the built web app in memory and reloads a file only when a rebuild changes it.
 
 ## [0.1.0] - 2026-11-29
+- **Faster status and history reads** (#131). The live status the dashboard polls counts jobs and reads the applying jobs' last step in two queries instead of loading every job and one application each (about 140 ms to 2 ms on 6,000 jobs); run history counts in SQL; the unproven-applications check no longer queries per row. New indexes on `applications(job_id)`, `job_moves(job_id, state)` and `jobs(job_id, state)`; existing databases get them on the next start.
 
 ### Changed
 
