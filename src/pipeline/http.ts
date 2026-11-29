@@ -24,6 +24,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { errorMessage } from "../util/error.ts";
+import { BodyTooLargeError, readBody } from "../util/http.ts";
 
 export const MCP_PATH = "/mcp";
 /** A shorter token is refused: the launcher makes 64 hex characters. */
@@ -177,15 +178,14 @@ function authorized(header: string | undefined, expected: Buffer): boolean {
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) return new Error("request body too large");
-    chunks.push(chunk);
+  let body: Buffer;
+  try {
+    body = await readBody(req, MAX_BODY_BYTES);
+  } catch (error) {
+    return error instanceof BodyTooLargeError ? error : new Error("request body could not be read");
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return JSON.parse(body.toString("utf8")) as unknown;
   } catch {
     return new Error("request body is not JSON");
   }
