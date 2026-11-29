@@ -105,7 +105,7 @@ describe("the free check of the agent", () => {
   test("the pipeline refusing the token fails and says to restart; without a token to try it only says it answers", async () => {
     const refused = await agentChecks(rig({ pipeline: 401 }).ctx, { online: false });
     assert.equal(by(refused, "Pipeline").status, "fail");
-    assert.match(by(refused, "Pipeline").fix ?? "", /down, then up/);
+    assert.match(by(refused, "Pipeline").fix ?? "", /otium stop, then otium start/);
     const noToken = await agentChecks(rig({ token: null }).ctx, { online: false });
     assert.equal(by(noToken, "Pipeline").status, "ok");
     assert.match(by(noToken, "Pipeline").detail ?? "", /not readable here/);
@@ -115,7 +115,7 @@ describe("the free check of the agent", () => {
     const checks = await agentChecks(rig({ pipeline: "down" }).ctx, { online: false });
     assert.equal(by(checks, "Pipeline").status, "warn");
     assert.equal(by(checks, "Browser proxy").status, "warn");
-    assert.match(by(checks, "Pipeline").fix ?? "", /otium\.sh up/);
+    assert.match(by(checks, "Pipeline").fix ?? "", /otium start/);
   });
 
   test("Hermes's profile lacking a server, with one disabled, or without the skill fails", async () => {
