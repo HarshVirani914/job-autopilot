@@ -5,6 +5,9 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { ProvisionalStore } from "./store/provisional.ts";
+import { UsageStore } from "./store/usage.ts";
+import { DiscoveryLog } from "./store/discovery-log.ts";
 import { DraftStore } from "./store/drafts.ts";
 import { RunLookup } from "./store/run-lookup.ts";
 import { RegistryStore } from "./store/registry.ts";
@@ -77,6 +80,9 @@ export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
 export class RunStore {
   readonly #core: StoreCore;
+  readonly #provisional: ProvisionalStore;
+  readonly #usage: UsageStore;
+  readonly #discovery: DiscoveryLog;
   readonly #db: DatabaseSync;
   readonly #lookup: RunLookup;
   readonly #drafts: DraftStore;
@@ -93,6 +99,9 @@ export class RunStore {
     this.#registry = new RegistryStore(this.#core);
     this.#replies = new ReplyStore(this.#core);
     this.#retention = new RetentionStore(this.#core);
+    this.#discovery = new DiscoveryLog(this.#core);
+    this.#usage = new UsageStore(this.#core, this.#lookup);
+    this.#provisional = new ProvisionalStore(this.#core);
   }
 
   close(): void {
@@ -540,101 +549,38 @@ export class RunStore {
       .run(runId, phase, at);
   }
 
-  /** Notes that discovery read a source in the run, and takes it off the carry-over list. */
   markSourceRead(runId: string, key: string): void {
-    this.#db
-      .prepare(
-        "INSERT OR IGNORE INTO discovery_reads (run_id, key, at) VALUES (?, ?, ?)",
-      )
-      .run(runId, key, this.#timestamp());
-    this.#db.prepare("DELETE FROM discovery_carryover WHERE key = ?").run(key);
+    this.#discovery.markSourceRead(runId, key);
   }
 
-  /** The sources discovery read in the run, by key. */
   sourcesRead(runId: string): Set<string> {
-    const rows = this.#db
-      .prepare("SELECT key FROM discovery_reads WHERE run_id = ?")
-      .all(runId) as unknown as { key: string }[];
-    return new Set(rows.map((r) => r.key));
+    return this.#discovery.sourcesRead(runId);
   }
 
-  /**
-   * Sources discovery did not read before its time budget ran out: the next run reads
-   * them first. A source already on the list keeps its place.
-   */
   carryOver(
     runId: string,
     sources: { key: string; system: string; board: string }[],
   ): void {
-    const ts = this.#timestamp();
-    const top = (
-      this.#db
-        .prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM discovery_carryover")
-        .get() as { n: number }
-    ).n;
-    const insert = this.#db.prepare(
-      "INSERT OR IGNORE INTO discovery_carryover (key, system, board, run_id, at, seq) VALUES (?, ?, ?, ?, ?, ?)",
-    );
-    for (const [i, s] of sources.entries())
-      insert.run(s.key, s.system, s.board, runId, ts, top + i + 1);
+    this.#discovery.carryOver(runId, sources);
   }
 
-  /** The carried-over sources, oldest first. */
   carriedOver(): { key: string; system: string; board: string; at: string }[] {
-    return this.#db
-      .prepare(
-        "SELECT key, system, board, at FROM discovery_carryover ORDER BY seq",
-      )
-      .all() as unknown as {
-      key: string;
-      system: string;
-      board: string;
-      at: string;
-    }[];
+    return this.#discovery.carriedOver();
   }
 
-  /** Opens a record of one discovery read (run_discovery or start_discovery) and returns its id. */
   startDiscoverySession(runId: string, sources: number): number {
-    const res = this.#db
-      .prepare(
-        "INSERT INTO discovery_sessions (run_id, started_at, sources) VALUES (?, ?, ?)",
-      )
-      .run(runId, this.#timestamp(), sources);
-    return Number(res.lastInsertRowid);
+    return this.#discovery.startDiscoverySession(runId, sources);
   }
 
   endDiscoverySession(
     id: number,
     end: { read: number; unread: number; outcome: string },
   ): void {
-    this.#db
-      .prepare(
-        "UPDATE discovery_sessions SET ended_at = ?, read = ?, unread = ?, outcome = ? WHERE seq = ?",
-      )
-      .run(this.#timestamp(), end.read, end.unread, end.outcome, id);
+    this.#discovery.endDiscoverySession(id, end);
   }
 
   discoverySessions(runId: string): DiscoverySession[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT started_at, ended_at, sources, read, unread, outcome FROM discovery_sessions WHERE run_id = ? ORDER BY seq",
-      )
-      .all(runId) as unknown as {
-      started_at: string;
-      ended_at: string | null;
-      sources: number;
-      read: number;
-      unread: number;
-      outcome: string | null;
-    }[];
-    return rows.map((r) => ({
-      startedAt: r.started_at,
-      endedAt: r.ended_at,
-      sources: r.sources,
-      read: r.read,
-      unread: r.unread,
-      outcome: r.outcome,
-    }));
+    return this.#discovery.discoverySessions(runId);
   }
 
   jobs(runId: string): Job[] {
@@ -1590,77 +1536,24 @@ export class RunStore {
     return (rows as unknown as ApplicationRow[]).map(toApplication);
   }
 
-  /** Adds one model call's token use to the open run (the LISA proxy counts them). */
   addUsage(u: {
     promptTokens: number;
     completionTokens: number;
     totalTokens: number;
   }): void {
-    const run = this.latestRun();
-    if (!run || run.status === "finished") return;
-    this.#db
-      .prepare(
-        `INSERT INTO run_usage (run_id, calls, prompt_tokens, completion_tokens, total_tokens) VALUES (?, 1, ?, ?, ?)
-         ON CONFLICT (run_id) DO UPDATE SET calls = calls + 1, prompt_tokens = prompt_tokens + excluded.prompt_tokens,
-           completion_tokens = completion_tokens + excluded.completion_tokens, total_tokens = total_tokens + excluded.total_tokens`,
-      )
-      .run(run.id, u.promptTokens, u.completionTokens, u.totalTokens);
+    this.#usage.addUsage(u);
   }
 
-  /**
-   * Notes one pipeline tool call by the agent `name` (the MCP client's own name: hermes,
-   * claude-code, antigravity and so on) on the latest run, so the dashboard can say which
-   * agent drives a night and whether it is still at work, whatever harness it is.
-   */
   noteAgent(name: string): void {
-    const run = this.latestRun();
-    if (!run) return;
-    const at = this.#timestamp();
-    this.#db
-      .prepare(
-        `INSERT INTO run_agents (run_id, name, first_seen, last_seen, calls) VALUES (?, ?, ?, ?, 1)
-         ON CONFLICT (run_id, name) DO UPDATE SET last_seen = excluded.last_seen, calls = calls + 1`,
-      )
-      .run(run.id, name, at, at);
+    this.#usage.noteAgent(name);
   }
 
-  /** The agents that called the pipeline's tools in a run, the one heard from last first. */
   agents(runId: string): RunAgent[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT * FROM run_agents WHERE run_id = ? ORDER BY last_seen DESC",
-      )
-      .all(runId) as {
-      name: string;
-      first_seen: string;
-      last_seen: string;
-      calls: number;
-    }[];
-    return rows.map((r) => ({
-      name: r.name,
-      firstSeen: r.first_seen,
-      lastSeen: r.last_seen,
-      calls: r.calls,
-    }));
+    return this.#usage.agents(runId);
   }
 
   usage(runId: string): RunUsage {
-    const row = this.#db
-      .prepare("SELECT * FROM run_usage WHERE run_id = ?")
-      .get(runId) as
-      | {
-          calls: number;
-          prompt_tokens: number;
-          completion_tokens: number;
-          total_tokens: number;
-        }
-      | undefined;
-    return {
-      calls: row?.calls ?? 0,
-      promptTokens: row?.prompt_tokens ?? 0,
-      completionTokens: row?.completion_tokens ?? 0,
-      totalTokens: row?.total_tokens ?? 0,
-    };
+    return this.#usage.usage(runId);
   }
 
   /**
@@ -1883,35 +1776,11 @@ export class RunStore {
   addProvisionalDecision(
     d: Omit<ProvisionalDecision, "at">,
   ): ProvisionalDecision {
-    const at = this.#timestamp();
-    this.#db
-      .prepare(
-        "INSERT INTO provisional_decisions (item_id, decision, edited, ok, output, at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(d.itemId, d.decision, d.edited ? 1 : 0, d.ok ? 1 : 0, d.output, at);
-    return { ...d, at };
+    return this.#provisional.addProvisionalDecision(d);
   }
 
-  /** Every provisional decision, newest first. */
   provisionalDecisions(): ProvisionalDecision[] {
-    const rows = this.#db
-      .prepare("SELECT * FROM provisional_decisions ORDER BY seq DESC")
-      .all() as unknown as {
-      item_id: string;
-      decision: string;
-      edited: number;
-      ok: number;
-      output: string;
-      at: string;
-    }[];
-    return rows.map((r) => ({
-      itemId: r.item_id,
-      decision: r.decision === "reject" ? "reject" : "approve",
-      edited: r.edited === 1,
-      ok: r.ok === 1,
-      output: r.output,
-      at: r.at,
-    }));
+    return this.#provisional.provisionalDecisions();
   }
 
   /** Runs `fn` in one transaction: all of its changes are committed, or none. */
