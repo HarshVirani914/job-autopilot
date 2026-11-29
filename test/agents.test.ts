@@ -1,8 +1,8 @@
-// Any agent harness can run a night (v2): the pipeline server hands every MCP client its
-// runbook and notes which client calls its tools, the dashboard shows that agent on the
-// night, and Start runs in the agent chosen on Settings: Hermes, Claude Code, Antigravity CLI or
-// Codex, each headless with only the pipeline and the browser connected. The agent CLIs are
-// stubs that record their arguments, environment and working directory.
+// Any agent harness can run a night: the pipeline server hands every MCP client its runbook and notes
+// which client calls its tools, the dashboard shows that agent on the night, and Start runs in the agent
+// chosen on Settings (Hermes, Claude Code, Antigravity CLI or Codex), each headless with only the
+// pipeline and the browser connected. The agent CLIs are stubs that record their arguments,
+// environment and working directory.
 
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";

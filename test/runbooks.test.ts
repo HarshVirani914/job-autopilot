@@ -1,5 +1,5 @@
-// Issue #22: runbooks for the remaining application systems. Every runbook in runbooks/
-// must define the rules the spec lists, and the mock application site's flows confirm
+// Runbooks for the application systems. Every runbook in runbooks/
+// must define the required rules, and the mock application site's flows confirm
 // them: no runbook takes the Workday review page or the hidden duplicate Submit's
 // thank-you page for a submission, the Workday and Personio runbooks recognise their
 // success pages, and a Workday job goes through the pipeline tools with its runbook
@@ -17,9 +17,9 @@ import { Browser } from "./mock-browser.ts";
 
 const RUNBOOKS = new URL("../runbooks/", import.meta.url).pathname;
 const SYSTEMS = ["greenhouse", "lever", "ashby", "personio", "recruitee", "smartrecruiters", "workday", "successfactors", "join"];
-/** The generic runbook for a job board's own form (#68): it covers no host. */
+/** The generic runbook for a job board's own form: it covers no host. */
 const BOARD_FORM = "board-form";
-/** LinkedIn's Easy Apply (#71): it covers no host either. */
+/** LinkedIn's Easy Apply: it covers no host either. */
 const EASY_APPLY = "linkedin-easy-apply";
 
 const kit = new DiscoveryKit();
@@ -219,7 +219,7 @@ describe("runbooks against the mock site", () => {
     }
     const personio = runbook("personio");
     const url = "https://acme.jobs.personio.de/job/1/apply";
-    // The pages of the run of 2026-11-24 that were flagged though they were sent.
+    // Pages from a real run that were flagged though the application had been sent.
     const sent = [
       "<main><h1>Vielen Dank für Ihre Bewerbung</h1><p>Wir haben Ihre Bewerbung erhalten und werden uns in Kürze bei Ihnen melden!</p></main>",
       "<div><h2>Bewerbung abgeschlossen</h2><p>Vielen Dank für deine Bewerbung! Dein Segmüller Recruiting Team</p></div>",

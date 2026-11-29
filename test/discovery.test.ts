@@ -1,3 +1,6 @@
+// Discovery from a Greenhouse board and selection, driven through the pipeline server's tools:
+// normalised jobs with stable ids, hard filters, paging, bot walls, and the top-N selection.
+
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

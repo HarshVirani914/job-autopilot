@@ -1,4 +1,4 @@
-// Issue #24: the needs-you handoff and the review UI. The pipeline server runs as the
+// The needs-you handoff and the review UI. The pipeline server runs as the
 // agent harness runs it (test/harness.ts), with its browser proxy in front of a fake
 // Playwright MCP that keeps tabs; the review UI runs as its own process on the same
 // state database and is driven over HTTP, the way its web app drives it. The test plays
@@ -8,7 +8,7 @@
 // it first; while the user holds a tab no agent browser call reaches the browser and no job
 // is handed out; Done hands the job back to applying from the user's page; Stop and
 // `autopilot stop` halt the run; a block outside the run window posts a chat message
-// with the noVNC link; actions from another site are refused. #102: the banner's Continue
+// with the noVNC link; actions from another site are refused. the banner's Continue
 // button and the note reach the agent as handoff.note; Apply now refuses while a run runs,
 // a tab is held or Hermes works, and starts Hermes once; the Mac notifier gets argv only.
 

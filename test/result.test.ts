@@ -1,4 +1,4 @@
-// The acceptance result record (issue #110, section 6): the night and the morning merge
+// The acceptance result record: the night and the morning merge
 // into one record, a failure anywhere fails it, and a kept result gets a safe file name.
 
 import assert from "node:assert/strict";

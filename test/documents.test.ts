@@ -1,9 +1,8 @@
-// Issue #16: document staging per job. For a released job, stage_documents copies the
-// uploads documents.yml picks for its role type and language into the job's staging
-// folder (the only files the browser container ever receives), merges them into one
-// Anlagen PDF in the configured order, and returns the approved letter text for portals
-// with a text field. Only the built CV and letter of the job's own application folder
-// and curated copies from the documents folder are ever staged.
+// Document staging per job. For a released job, stage_documents copies the uploads documents.yml picks
+// for its role type and language into the job's staging folder (the only files the browser ever
+// receives), merges them into one Anlagen PDF in the configured order, and returns the approved
+// letter text for portals with a text field. Only the built CV and letter of the job's own application
+// folder and curated copies from the documents folder are ever staged.
 
 import assert from "node:assert/strict";
 import {

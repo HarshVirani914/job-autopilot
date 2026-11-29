@@ -1,5 +1,5 @@
-// Install and remove through each agent's own commands (issue #109, section 2). The agent's
-// CLI is a recording fake; the files copied are real, in scratch folders.
+// Install and remove through each agent's own commands. The agent's CLI is a recording fake; the files
+// copied are real, in scratch folders.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";

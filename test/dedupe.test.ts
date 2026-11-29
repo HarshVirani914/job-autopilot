@@ -1,5 +1,5 @@
-// Issue #7: dedupe against the tracker, cross-source merging and change detection,
-// driven through the pipeline server's tools.
+// Dedupe against the tracker, cross-source merging and change detection, driven through the pipeline
+// server's tools.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

@@ -1,5 +1,5 @@
-// Shared setup for the discovery tests: a fixture board server, the pipeline server
-// with the test profile, search config and tracker, and short ways to call its tools.
+// Shared setup for the discovery tests: a fixture board server, the pipeline server with the test
+// profile, search config and tracker, and short ways to call its tools.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -74,12 +74,12 @@ export const SYSTEMS = [
 ] as const;
 export type System = (typeof SYSTEMS)[number];
 
-/** The id the spec defines: a hash of the source and the source's own posting id (Greenhouse). */
+/** The job id: a hash of the source and the source's own posting id (Greenhouse). */
 export function expectedId(sourceId: string): string {
   return idIn("greenhouse", sourceId);
 }
 
-/** The id the spec defines for a posting of any system. */
+/** The job id for a posting of any system. */
 export function idIn(system: System, sourceId: string): string {
   return `job-${createHash("sha256").update(`${system}:${sourceId}`).digest("hex").slice(0, 20)}`;
 }
@@ -138,7 +138,7 @@ export class DiscoveryKit {
     return this.#h;
   }
 
-  /** `transport: "http"` serves the pipeline over Streamable HTTP, as in its container (#52). */
+  /** `transport: "http"` serves the pipeline over Streamable HTTP, as Hermes reaches it. */
   async startServer(env: Record<string, string> = {}, options: { transport?: "stdio" | "http" } = {}): Promise<void> {
     // The user data directory holds the old-format tracker.yml of the fixture: the first open of the
     // tracker imports it into otium.db (the tracker has no tool that adds rows without a run).

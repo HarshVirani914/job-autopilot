@@ -1,14 +1,12 @@
-// A fake the model endpoint: an OpenAI-compatible chat endpoint with scripted answers, injected
-// outages and latency, so the model controller tests run against a real HTTP server.
-//
+// A fake model endpoint: an OpenAI-compatible chat endpoint with scripted answers, injected outages and
+// latency, so the model controller tests run against a real HTTP server.
 // - Every POST answers a chat completion naming the requested model, after `delayMs`.
-// - `down` makes every request fail: "503" answers 503, "drop" closes the connection.
-// - script() queues answers (a status, an error message, a delay) that the next
-//   requests get, one each, before the default answer.
-// - A request with an image_url part to a model in `blind` (default main-model) answers
-//   400 "image input is not supported", as fast-model does on the live server.
-// - A request to a model in `missing` answers 400 {"detail":"Model not found"}, as the model endpoint
-//   did for main-model after renaming its models (#83).
+// - `down` fails every request: "503" answers 503, "drop" closes the connection.
+// - script() queues answers (a status, an error message, a delay), one per request, before the default.
+// - An image_url part to a model in `blind` (default main-model) answers 400 "image input is not
+//   supported", as fast-model does on the live server.
+// - A model in `missing` answers 400 {"detail":"Model not found"}, as the live endpoint did for
+//   main-model after its models were renamed.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";

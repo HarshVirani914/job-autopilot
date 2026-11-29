@@ -1,5 +1,5 @@
 // `otium cv` and `otium tracker`: the CV tools run by hand through the otium command, with no pipeline,
-// browser, vault or model (#137). Driven as the user runs them, on a copy of examples/user-data.
+// browser, vault or model. Driven as the user runs them, on a copy of examples/user-data.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

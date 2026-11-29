@@ -1,3 +1,6 @@
+// Run control through the pipeline server's tools: one run at a time, start and stop,
+// phase moves, and the job listing. Jobs the tools cannot create yet are seeded through the store.
+
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 

@@ -1,7 +1,7 @@
-// The free check of init and doctor (issue #110, section 7): is the chosen agent wired to
-// the stack, with no model call. The agent is a stub that fails the test on anything but
-// a listing, so a prompt sent to it cannot pass unnoticed; the network is a fake that records
-// every request, so a call to a model endpoint other than its model list shows up too.
+// The free check of init and doctor: is the chosen agent wired to the stack, with no model call. The
+// agent is a stub that fails the test on anything but a listing, so a prompt sent to it cannot pass
+// unnoticed; the network is a fake that records every request, so a call to a model endpoint other
+// than its model list shows up too.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

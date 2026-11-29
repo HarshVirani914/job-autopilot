@@ -1,4 +1,4 @@
-// Issue #28: reply classification and tracker updates, through the pipeline server's
+// Reply classification and tracker updates, through the pipeline server's
 // tools. A Greenhouse job of the mock application site is submitted through the tools,
 // as the applying agent does; employer replies then arrive in the dedicated mailbox (the
 // mock site's Mailbox behind a fake Mailflare server) and classify_replies reads them.

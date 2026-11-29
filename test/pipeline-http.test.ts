@@ -1,6 +1,6 @@
-// The pipeline server over Streamable HTTP (issue #52), as Hermes reaches it in the
-// pipeline container: the real server started with AUTOPILOT_PIPELINE_LISTEN, called as an
-// MCP client with the bearer token, and refused without it.
+// The pipeline server over Streamable HTTP, as Hermes reaches it in its container:
+// the real server listening on a port, called as an MCP client with the bearer token,
+// and refused without it.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

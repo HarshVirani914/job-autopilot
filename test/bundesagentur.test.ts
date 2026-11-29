@@ -1,5 +1,5 @@
-// Issue #10: the Bundesagentur Jobsuche client, driven through run_discovery against
-// recorded responses (test/fixtures/bundesagentur/).
+// The Bundesagentur Jobsuche client, driven through run_discovery against recorded responses
+// (test/fixtures/bundesagentur/).
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

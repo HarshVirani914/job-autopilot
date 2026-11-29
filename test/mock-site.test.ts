@@ -1,6 +1,5 @@
-// Issue #19: the mock application site. Tests drive it over HTTP the way a browser
-// would (forms, multipart uploads, redirects, cookies) and check the pages it answers
-// with and what its inspection API recorded.
+// The mock application site. Tests drive it over HTTP the way a browser would (forms, multipart
+// uploads, redirects, cookies) and check the pages it answers with and what its inspection API recorded.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

@@ -1,4 +1,4 @@
-// Issue #39: the pipelined overnight run. Discovery reads in the background
+// The pipelined overnight run. Discovery reads in the background
 // (start_discovery) while jobs selected early are drafted and released jobs applied to,
 // one at a time; selection fills the rest at the end; a time budget stops discovery and
 // carries unread sources over to the next run; stop and restart continue mid-pipeline.

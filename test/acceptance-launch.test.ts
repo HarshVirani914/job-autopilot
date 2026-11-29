@@ -1,3 +1,6 @@
+// The acceptance launcher's plan (src/acceptance/launch.ts): what each agent is started with, how the
+// token is handed over, which choices are refused, and the verified list. No agent or stack is started.
+
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

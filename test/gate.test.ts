@@ -1,10 +1,8 @@
-// Issue #14: the overnight submit gate. Drafted jobs are released for applying only when
-// the fit verdict is apply with no must-have missing, truth and ATS checks passed and no
-// critical new text was needed; the rest are queued for the user with the reasons and
-// written to the tracker through the (fake) Resumes tracker script.
-//
-// A drafted job always has passing truth and ATS checks: finish_draft refuses drafted
-// otherwise (tailoring.test.ts), so no tool can bring a job with a failed check to the gate.
+// The overnight submit gate. Drafted jobs are released for applying only when the fit verdict is apply
+// with no must-have missing, truth and ATS checks passed and no critical new text was needed; the rest
+// are queued for the user with the reasons and written to the tracker through the (fake) Resumes script.
+// A drafted job always has passing truth and ATS checks: finish_draft refuses drafted otherwise
+// (tailoring.test.ts), so no tool can bring a job with a failed check to the gate.
 
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";

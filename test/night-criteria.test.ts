@@ -1,4 +1,4 @@
-// The night and dashboard criteria of the acceptance checker (issue #110, section 4),
+// The night and dashboard criteria of the acceptance checker,
 // against hand-built records: a good night passes, and each thing the criteria watch for
 // fails them. Pure: no server, no model.
 

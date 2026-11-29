@@ -1,4 +1,4 @@
-// Issue #29: retention cleanup, through the pipeline server's tools. A run of the mock
+// Retention cleanup, through the pipeline server's tools. A run of the mock
 // application site's Greenhouse jobs is drafted and applied to as in the applying tests;
 // run_retention (and the server's own sweeps at submission and at start_run) must delete
 // step screenshots, staged uploads, agent logs, failed drafts and unselected scraped jobs
@@ -6,7 +6,7 @@
 //
 // Files the tools do not create (the browser's step screenshots, the agent harness's logs)
 // are put on disk by the test, as the harness would; their age is set with utimes against
-// the server's fixed clock (AUTOPILOT_NOW, moved with restartAt).
+// the server's fixed clock (moved with restartAt).
 
 import assert from "node:assert/strict";
 import { existsSync, lutimesSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";

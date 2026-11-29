@@ -1,6 +1,6 @@
-// The Mac stays awake until the run completes, not only until a set hour: the pipeline,
-// as the launcher starts it (AUTOPILOT_KEEP_AWAKE), holds caffeinate while a run runs and
-// lets go when it ends. A stand-in caffeinate on PATH records its pid and arguments.
+// The Mac stays awake until the run completes, not only until a set hour: the pipeline, as the launcher
+// starts it, holds caffeinate while a run runs and lets go when it ends. A stand-in caffeinate on PATH
+// records its pid and arguments.
 
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

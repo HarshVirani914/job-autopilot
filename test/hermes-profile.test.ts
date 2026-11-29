@@ -1,7 +1,6 @@
-// The Hermes adapter (issue #27) checked through its public seam: the installer
-// scripts/otium.sh runs at every `up` (`node src/hermes/main.ts install`), given the
-// environment the launcher gives it. The tests read only what it writes into the Hermes
-// home: the job profile and the skills.
+// The Hermes adapter checked through its public seam: the installer scripts/otium.sh runs at every `up`
+// (`node src/hermes/main.ts install`), given the environment the launcher gives it. The tests read only
+// what it writes into the Hermes home: the job profile and the skills.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -116,7 +115,7 @@ test("the job profile has no local terminal: a throwaway container backend with 
 test("MCP servers are the pipeline process over HTTP with the token, and Playwright, with a timeout that covers a cv command", () => {
   assert.deepEqual(Object.keys(job["mcp_servers"]).sort(), ["pipeline", "playwright"]);
   const pipeline = job["mcp_servers"]["pipeline"];
-  // #52: the pipeline server is a process of its own (one state, one model proxy), not a subprocess of Hermes.
+  // The pipeline server is a process of its own (one state, one model proxy), not a subprocess of Hermes.
   assert.equal(pipeline["url"], "http://127.0.0.1:8930/mcp");
   assert.deepEqual(pipeline["headers"], { Authorization: "Bearer ${AUTOPILOT_PIPELINE_TOKEN}" });
   assert.equal(pipeline["command"], undefined);

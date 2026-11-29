@@ -1,12 +1,9 @@
-// Issue #26: job-board discovery in the logged-in browser under the caps. The test plays
-// the browser agent: it asks get_board_searches for the search pages, opens the mock
-// site's LinkedIn-, XING-, StepStone- and Indeed-style pages (calling use_site before
-// each), reads the job pages and hands them to record_board_postings. Then it follows
-// the jobs to the gate and to applying: a posting that links to a company page is
-// applied to there, a LinkedIn-only one is released like any other and classified on
-// screen (Easy Apply itself is test/easy-apply.test.ts), and applications on XING's own
-// form count against its nightly cap. The browser proxy's job-board rules are checked
-// through a fake Playwright MCP.
+// Job-board discovery in the logged-in browser under the caps. The test plays the browser agent: it
+// reads the mock site's LinkedIn-, XING-, StepStone- and Indeed-style pages (calling use_site before
+// each), hands them to record_board_postings, then follows the jobs to the gate and to applying.
+// A company-page posting is applied to there, a LinkedIn-only one is classified on screen (Easy Apply:
+// easy-apply.test.ts), and XING's own form counts against its nightly cap. The browser proxy's
+// job-board rules are checked through a fake Playwright MCP.
 
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -70,7 +67,7 @@ interface Recorded {
   postings: { sourceId: string; id: string; jobId: string; state: string | null; applyOn: string; applyUrl: string; note: string | null }[];
 }
 
-/** The mock site's boards in place of the real ones, and a pipeline config (spec caps) with `extra`. */
+/** The mock site's boards in place of the real ones, and a pipeline config (the caps the product ships with) with `extra`. */
 function boardEnv(t: TestContext, pipeline = "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"): Record<string, string> {
   const dir = tempDir(t, "autopilot-boards-");
   const path = join(dir, "pipeline.yml");
@@ -173,7 +170,7 @@ describe("job-board discovery", () => {
   });
 
   test("get_board_searches lists the board read longest ago first and a stopped board last, so the agent takes turns between them", async (t) => {
-    // 2026-11-23: the boards were read in their fixed order at 20 to 60 s a page, and
+    // Trap: the boards were read in their fixed order at 20 to 60 s a page, and
     // every round ended while XING was still being read: StepStone and Indeed never were.
     await kit.startServer(boardEnv(t));
     await kit.startInDiscovery();
@@ -203,7 +200,7 @@ describe("job-board discovery", () => {
     assert.equal(byId(fromLinkedIn, "4001").applyOn, "company");
     assert.equal(byId(fromLinkedIn, "4001").applyUrl, "https://job-boards.greenhouse.io/mockco/jobs/1001");
     assert.deepEqual(fromLinkedIn.discovered, [{ system: "greenhouse", board: "mockco" }]);
-    // 4002 has only Easy Apply: applied to on LinkedIn (#71); its apply URL stays the LinkedIn page.
+    // 4002 has only Easy Apply: applied to on LinkedIn; its apply URL stays the LinkedIn page.
     assert.equal(byId(fromLinkedIn, "4002").applyOn, "board");
     assert.equal(byId(fromLinkedIn, "4002").applyUrl, "https://www.linkedin.com/jobs/view/4002/");
     assert.equal(byId(fromLinkedIn, "4002").state, "discovered");
@@ -215,7 +212,7 @@ describe("job-board discovery", () => {
       [["5001", "board"], ["5002", "board"], ["5003", "company"]],
     );
 
-    // The company board's own posting of 4001 merges into the same job (one job per posting, spec 17a).
+    // The company board's own posting of 4001 merges into the same job (one job per posting).
     await kit.discover("mockco");
     const jobs = await kit.jobs();
     const job4001 = jobs.get(byId(fromLinkedIn, "4001").jobId);
@@ -275,7 +272,7 @@ describe("job-board discovery", () => {
     await kit.ok("use_site", { site: "xing", action: "view" });
     await kit.ok("use_site", { site: "xing", action: "view" });
     await kit.afterEach();
-    // With the spec's pacing (20 to 60 s), the next page on a board waits.
+    // With the shipped pacing (20 to 60 s), the next page on a board waits.
     await kit.startServer(boardEnv(t, ""));
     await kit.startInDiscovery();
     await kit.ok("use_site", { site: "xing", action: "view" });
@@ -368,7 +365,7 @@ describe("applying to job-board postings", () => {
   test("applications on XING's own form count against its nightly cap; a job past the cap waits, released", async (t) => {
     const runbooks = tempDir(t, "autopilot-runbooks-");
     cpSync(RUNBOOKS, runbooks, { recursive: true });
-    // A runbook named after XING: never used, every board posting is classified on screen (#68).
+    // A runbook named after XING: never used, every board posting is classified on screen.
     writeFileSync(
       join(runbooks, "xing.yml"),
       "system: xing\nhosts: [www.xing.com]\nclosed:\n  statuses: [404, 410]\nsuccess:\n  url_pattern: \"/confirmation\"\nstep_cap: 6\n",

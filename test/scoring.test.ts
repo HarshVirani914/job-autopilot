@@ -1,4 +1,4 @@
-// Issue #6: the German-level rule, search.yml and weighted scoring, driven through the
+// The German-level rule, search.yml and weighted scoring, driven through the
 // pipeline server's tools.
 
 import assert from "node:assert/strict";

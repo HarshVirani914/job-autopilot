@@ -1,9 +1,8 @@
-// Issue #17: the model controller. The server talks to a fake the model endpoint (test/fake-model.ts)
-// with scripted answers, outages, latency and 429s; the tests act as the agent harness,
-// sending model calls through the server's model proxy and calling its tools. The
-// controller's clock runs 100 times faster (AUTOPILOT_MODEL_TIME_SCALE), so a 30-second
-// backoff takes 300 ms and a 600 ms answer counts as 60 seconds; the outage test runs it
-// 500 times faster, so a two-hour outage passes in under 15 seconds.
+// The model controller. The server talks to a fake model endpoint (test/fake-model.ts) with scripted
+// answers, outages, latency and 429s; the tests act as the agent harness, sending model calls through
+// the server's model proxy and calling its tools. The controller's clock runs 100 times faster, so a
+// 30-second backoff takes 300 ms and a 600 ms answer counts as 60 seconds; the outage test runs it 500
+// times faster, so a two-hour outage passes in under 15 seconds.
 
 import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -360,7 +359,7 @@ describe("Model controller", () => {
     assert.equal(paused.job, null);
     assert.equal(paused.wait?.reason, "model-down");
 
-    // #81: while the model endpoint is paused, with a model call held, pipeline calls still answer at
+    // While the model endpoint is paused, with a model call held, pipeline calls still answer at
     // once; a wait is asked for in pieces of at most 60 s, and longer is refused.
     const heldCall = chat(proxy);
     const asked = Date.now();

@@ -1,9 +1,8 @@
-// Issue #21: the applying tracer bullet. The browser agent gets the next released job
-// with its staged documents, resolved personal fields and the Greenhouse runbook, after
-// an open check; it records each page, resolves screening questions, is cleared to click
-// Submit once, and records the proof or flags the job for the user. The test plays the
-// browser agent: it calls the pipeline tools and posts the mock application site's
-// Greenhouse form itself.
+// The applying path end to end. The browser agent gets the next released job with its staged documents,
+// resolved personal fields and the Greenhouse runbook, after an open check; it records each page,
+// resolves screening questions, is cleared to click Submit once, and records the proof or flags the
+// job for the user. The test plays the browser agent: it calls the pipeline tools and posts the mock
+// application site's Greenhouse form itself.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";

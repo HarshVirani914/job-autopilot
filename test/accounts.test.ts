@@ -1,13 +1,9 @@
-// Issue #23: the vault, ATS accounts and verification mail, through the pipeline
-// server's tools and its browser proxy. The test plays the applying agent on a Workday
-// job of the mock application site: it works the browser (a fake Playwright MCP that
-// keeps one page) through the proxy, as the agent harness does, and creates and
-// verifies the account on the mock site with what the tools typed and returned. The
-// verification mail is read through a fake Mailflare server over the mock site's
-// mailbox. Checked: no tool result, browser answer the agent reads, or server log ever
-// holds a vault password; each site gets its own password; only mail from the expected
-// sender to the account address inside the window is read; the CV and letter keep
-// The user's own address.
+// The vault, ATS accounts and verification mail, through the pipeline server's tools and its browser proxy.
+// The test plays the applying agent on a Workday job of the mock site, working a fake Playwright MCP
+// through the proxy, and reads the verification mail through a fake Mailflare over the site's mailbox.
+// Checked: no vault password reaches a tool result, a browser answer or the log; each site gets its own
+// password; only mail from the expected sender to the account address in the window is read; the CV
+// and letter keep the user's own address.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -346,7 +342,7 @@ describe("vault and ATS accounts", () => {
   });
 
   test("fill_password clears the field before typing, and two calls at once never mix their keys", async (t) => {
-    // Siemens, 2026-11-23: two agent sessions typed into one password field at once and
+    // Seen at Siemens: two agent sessions typed into one password field at once and
     // a retry typed after what was left, so the field held 48 characters and the site
     // kept a password the vault did not have.
     const run = await workdayJob(t);
@@ -368,7 +364,7 @@ describe("vault and ATS accounts", () => {
   });
 
   test("a sign-in the site rejects: a never-confirmed account is forgotten and made again, a confirmed one gets a new password through the site's reset mail", async (t) => {
-    // Siemens and Mercedes, 2026-11-23: the vault kept a password for a registration
+    // Seen at Siemens and Mercedes: the vault kept a password for a registration
     // that never finished, so every later sign-in failed and only the user could get in.
     const run = await workdayJob(t);
     const browser = await agentBrowser(t, run.proxy);

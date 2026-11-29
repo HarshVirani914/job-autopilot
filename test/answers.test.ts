@@ -1,8 +1,7 @@
-// Issue #15: the answer bank, personal fields and answer provenance. Screening questions
-// are answered from answers.yml (exact or normalised match) or written by the agent from
-// The user's facts (source written), personal form fields
-// only from the profile's application_details, optional diversity and disability
-// questions with "prefer not to say"; every value written into a form is recorded with
+// The answer bank, personal fields and answer provenance. Screening questions are answered from
+// answers.yml (exact or normalised match) or written by the agent from the user's facts (source
+// written); personal form fields come only from the profile's application_details; optional diversity
+// and disability questions get "prefer not to say". Every value written into a form is recorded with
 // its source and confidence.
 
 import assert from "node:assert/strict";

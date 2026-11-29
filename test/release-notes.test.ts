@@ -1,3 +1,6 @@
+// Changelog extraction for a release: the section of the requested version becomes the
+// release notes; an unknown or empty version gives null.
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

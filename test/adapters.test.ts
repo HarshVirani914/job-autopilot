@@ -295,7 +295,7 @@ describe("source settings", () => {
   });
 });
 
-// --- The adapters written new for issue #9 ------------------------------------------
+// --- Personio, Recruitee, Join, Workable, softgarden and d.vinci ------------------------
 
 describe("Personio XML adapter", () => {
   test("normalises positions, joins the description sections and skips malformed entries", async () => {
