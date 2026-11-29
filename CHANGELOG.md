@@ -6,6 +6,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - **`otium update`**. Pulls the newest Otium (fast-forward only, refuses uncommitted edits to tracked files), runs `npm ci` when the lockfile changed and rebuilds the dashboard when `web/` changed. `otium doctor` has a new "Otium" section that warns when the copy is behind `origin/main` or the packages or dashboard build are older than their sources. `./otium` reinstalls packages when `package-lock.json` is newer, and `scripts/otium.sh up` rebuilds a stale dashboard.
@@ -76,7 +78,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 - A completed fake CAPTCHA no longer blocks the browser proxy, so an agent can submit once you solved the check.
 - Acceptance: the checker reads every run, the dashboard criterion compares the latest run, a deferred job needs no hand-back.
 
-[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/HarshVirani914/otium/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HarshVirani914/otium/releases/tag/v0.1.0
 
 ## Earlier work
