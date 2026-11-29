@@ -18,7 +18,7 @@ Everything runs on one Mac as plain processes, started by the launcher
 
 | Process | What it is |
 | --- | --- |
-| **pipeline** | The MCP server over HTTP with a bearer token. It holds the run's state (SQLite), runs the CV and tracker commands, enforces pacing, and serves the model proxy (LISA) and the browser proxy. |
+| **pipeline** | The MCP server over HTTP with a bearer token. It holds the run's state (SQLite), runs the CV and tracker commands, enforces pacing, and serves the model proxy and the browser proxy. |
 | **browser** | Playwright MCP driving Google Chrome with a profile of its own. The agent reaches it only through the pipeline's browser proxy. |
 | **review UI** | The dashboard and its API (`http://127.0.0.1:6090`): start, stop and schedule, the morning review, settings. |
 | **agent** | Hermes Agent by default, or Claude Code, Codex, Antigravity CLI or OpenCode. It holds no secret and has no shell, file or web tool while it works. |

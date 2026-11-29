@@ -66,13 +66,13 @@ const statusOutput = {
 };
 
 export function registerRunTools(server: McpServer, deps: ToolDeps): void {
-  const { store, discovery, pacing, lisa, background, retention, applyingDeps } = deps;
+  const { store, discovery, pacing, modelProxy, background, retention, applyingDeps } = deps;
   server.registerTool(
     "start_run",
     {
       title: "Start run",
       description:
-        "Start a new overnight run in phase warm-up, and send LISA its warm-up request (see get_lisa). With dry_run true the run does everything except the final Submit click. With apply_only true (The user asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs the user approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
+        "Start a new overnight run in phase warm-up, and send the model endpoint its warm-up request (see get_model_status). With dry_run true the run does everything except the final Submit click. With apply_only true (The user asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs the user approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
       inputSchema: { dry_run: z.boolean().default(false), apply_only: z.boolean().default(false) },
       outputSchema: runOutput,
     },
@@ -94,7 +94,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
             console.error(`login preflight failed: ${error instanceof Error ? error.name : typeof error}`);
           }
         }
-        void lisa?.controller.warmUp();
+        void modelProxy?.controller.warmUp();
         return runResult(run);
       }),
   );
@@ -134,14 +134,14 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     {
       title: "Resume run",
       description:
-        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after the run window or the user stopped it), and send LISA a warm-up request. Resuming a running run changes nothing.",
+        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after the run window or the user stopped it), and send the model endpoint a warm-up request. Resuming a running run changes nothing.",
       outputSchema: runOutput,
     },
     () =>
       guarded(() => {
         const wasRunning = store.latestRun()?.status === "running";
         const run = store.lifecycle.resumeRun();
-        if (!wasRunning) void lisa?.controller.warmUp();
+        if (!wasRunning) void modelProxy?.controller.warmUp();
         return runResult(run);
       }),
   );
@@ -202,7 +202,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           if (run_id !== undefined) throw new StateError(`No run ${run_id}.`);
           return result({ runId: null, text: "No run yet." });
         }
-        return result({ runId: run.id, text: renderSummary(buildSummary(store, run, discovery.now(), lisa?.controller.snapshot() ?? null)) });
+        return result({ runId: run.id, text: renderSummary(buildSummary(store, run, discovery.now(), modelProxy?.controller.snapshot() ?? null)) });
       }),
   );
 }

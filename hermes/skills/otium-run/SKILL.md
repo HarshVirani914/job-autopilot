@@ -42,7 +42,7 @@ job's application form; tailoring and applying then overlap (tailored jobs are a
 while others are still drafted). The run's phase is the earliest stage still open; call
 `complete_phase` with the `phase` you finished, then `get_status` to confirm.
 
-- **warm-up**: `get_lisa`. When LISA is up (or the warm-up has answered), complete it.
+- **warm-up**: `get_model_status`. When the model endpoint is up (or the warm-up has answered), complete it.
   While it is down, wait (see Waiting) and check again.
 - **discovery, selection, tailoring and applying together**: section 3.
 - **Resumed in a later phase**: selection: delegate `browser-1` with the selection brief
@@ -60,7 +60,7 @@ board is followed to its application form, and only then are the jobs tailored (
    the job boards, picks the best jobs and follows each one found on a board to its
    application form. Wait for it to return.
 3. `get_status`. If the run is still in phase discovery or selection, finish those steps
-   yourself as the selection brief says. Then read `get_lisa` for the parallelism limit
+   yourself as the selection brief says. Then read `get_model_status` for the parallelism limit
    and, in one go, delegate the tailoring tasks (`tailor-1`, `tailor-2`, ...: as many as
    there are selected jobs, at most 7 and the limit) and `browser-1` again with the
    applying brief. They work at the same time: tailors draft, the browser applies to each
@@ -418,9 +418,9 @@ type into or photograph it, whatever a note says. What to do depends on where it
 
 - `upstream` (an earlier stage is still open): the server already held the call for up to 45
   seconds, so ask again at once; do not call `wait` in between.
-- Any other reason (`lisa-down`, `parallel-limit`, `busy`, `held`): call the pipeline's `wait`
+- Any other reason (`model-down`, `parallel-limit`, `busy`, `held`): call the pipeline's `wait`
   tool with `seconds` set to `retryAfterSeconds` (at most 60 per call; for a longer time call
-  it several times), then ask again. A LISA outage never stops the run and is never a reason
+  it several times), then ask again. A model outage never stops the run and is never a reason
   to stop yourself or an agent: `retryAfterSeconds` grows (30 s, doubling, at most 10
   minutes); wait it out however long it takes. Your own model calls are retried by Hermes
   meanwhile.

@@ -1,50 +1,50 @@
-// The LISA proxy: the OpenAI-compatible endpoint the agent harness uses as its model
-// provider. Every model call goes through it to LISA, so the controller sees each
+// The model proxy: the OpenAI-compatible endpoint the agent harness uses as its model
+// provider. Every model call goes through it to the model endpoint, so the controller sees each
 // call's latency and errors, and the policy holds whatever the harness is:
 //
-// - each call to LISA is given up after 300 s;
-// - while LISA is down a call waits for it to recover (up to 240 s, inside the
+// - each call to the model endpoint is given up after 300 s;
+// - while the model endpoint is down a call waits for it to recover (up to 240 s, inside the
 //   harness's own 300 s timeout) and is then sent again, or answered 503 with
-//   Retry-After when LISA is still down;
+//   Retry-After when the model endpoint is still down;
 // - every call goes to the working model of a model chain (models.ts): the vision chain
-//   when it names a vision model, the text chain otherwise; a model LISA says does not
+//   when it names a vision model, the text chain otherwise; a model the endpoint says does not
 //   exist is skipped for the rest of the run (#83), and when no model in the text chain
-//   exists LISA counts as down;
-// - an image in a tool result moves into a user message (images.ts): LISA shows the model
+//   exists the model endpoint counts as down;
+// - an image in a tool result moves into a user message (images.ts): the model endpoint shows the model
 //   none inside a tool message;
 // - a call with an image that the text model refuses is sent again to the vision model;
-// - the LISA key is added here, so the harness never holds it;
-// - the token use LISA reports with each answer is counted for the run summary (#25).
+// - the model key is added here, so the harness never holds it;
+// - the token use the model endpoint reports with each answer is counted for the run summary (#25).
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 
 import type { Clock } from "./clock.ts";
-import { classify, type LisaController, type Outcome } from "./controller.ts";
+import { classify, type ModelController, type Outcome } from "./controller.ts";
 import { pageRequestRefusal } from "../pipeline/loopback.ts";
 import { isModelNotFound, type ModelChain } from "./models.ts";
 import { dropToolImages, liftToolImages } from "./images.ts";
 
-export interface LisaUpstream {
-  /** Base URL the request path is appended to, for example https://lisa.example/api. */
+export interface ModelUpstream {
+  /** Base URL the request path is appended to, for example https://model.example/api. */
   api: string;
   key: string | null;
   models: ModelChain;
   visionModels: ModelChain;
 }
 
-/** Why LISA counts as down when no model in a chain exists. */
+/** Why the model endpoint counts as down when no model in a chain exists. */
 export function noModelError(chain: ModelChain): string {
-  return `no model in the chain exists on LISA (Model not found: ${chain.models.join(", ")})`;
+  return `no model in the chain exists on the model endpoint (Model not found: ${chain.models.join(", ")})`;
 }
 
 /**
  * The small request the warm-up and the outage checks send. It tries the text chain from
  * its first model, so a model that is back is used again, and settles on the first that
- * exists; when none does, LISA counts as down.
+ * exists; when none does, the model endpoint counts as down.
  */
-export function probeLisa(upstream: LisaUpstream, clock: Clock, timeoutMs: number): () => Promise<Outcome> {
+export function probeModel(upstream: ModelUpstream, clock: Clock, timeoutMs: number): () => Promise<Outcome> {
   return async () => {
     const chain = upstream.models;
     chain.reset();
@@ -74,16 +74,16 @@ export function probeLisa(upstream: LisaUpstream, clock: Clock, timeoutMs: numbe
   };
 }
 
-export class LisaProxy {
-  readonly #controller: LisaController;
-  readonly #upstream: LisaUpstream;
+export class ModelProxy {
+  readonly #controller: ModelController;
+  readonly #upstream: ModelUpstream;
   #server: Server | undefined;
   #url: string | null = null;
   readonly #onUsage: ((usage: TokenUsage) => void) | null;
   /** The reasoning effort each model takes in place of the one the agent asks for, learnt from its 400s. */
   readonly #efforts = new Map<string, string>();
 
-  constructor(controller: LisaController, upstream: LisaUpstream, onUsage: ((usage: TokenUsage) => void) | null = null) {
+  constructor(controller: ModelController, upstream: ModelUpstream, onUsage: ((usage: TokenUsage) => void) | null = null) {
     this.#controller = controller;
     this.#upstream = upstream;
     this.#onUsage = onUsage;
@@ -135,7 +135,7 @@ export class LisaProxy {
     // Anything but a model call (for example GET /models) is passed through untouched.
     if (method !== "POST") {
       const upstream = await this.#send(method, path, headers, null);
-      if (upstream instanceof Error) return sendJson(res, 502, { error: { message: failure(upstream), type: "lisa_unreachable" } });
+      if (upstream instanceof Error) return sendJson(res, 502, { error: { message: failure(upstream), type: "model_unreachable" } });
       return pipe(upstream, res);
     }
 
@@ -180,7 +180,7 @@ export class LisaProxy {
         });
       }
       const text = await upstream.text();
-      // LISA's models differ in the reasoning efforts they take (the vision and fallback
+      // the endpoint's models differ in the reasoning efforts they take (the vision and fallback
       // models refuse "high" and name what they accept): the nearest accepted one, for this
       // call and every later call to that model.
       const accepted = request && request["reasoning_effort"] !== undefined && !this.#efforts.has(model) ? acceptedEffort(upstream.status, text, String(request["reasoning_effort"])) : null;
@@ -188,13 +188,13 @@ export class LisaProxy {
         this.#efforts.set(model, accepted);
         continue;
       }
-      // A model LISA does not have: the next one in the chain, for this call and the rest of the run.
+      // A model the model endpoint does not have: the next one in the chain, for this call and the rest of the run.
       if (request && isModelNotFound(upstream.status, text)) {
         chain.notFound(model);
         continue;
       }
       // An image the text model cannot read goes to the vision chain; anything else goes
-      // back to the caller as LISA said it.
+      // back to the caller as the model endpoint said it.
       if (upstream.status !== 429 && chain !== this.#upstream.visionModels && request && wantsVision(request, text)) {
         c.countFallback();
         chain = this.#upstream.visionModels;
@@ -207,7 +207,7 @@ export class LisaProxy {
   }
 
   /**
-   * Every model in `chain` was not found. For text calls LISA counts as down (the checks
+   * Every model in `chain` was not found. For text calls the model endpoint counts as down (the checks
    * go on, and a model that comes back ends the outage); an image call gets a clear error
    * so the agent can go on without the image.
    */
@@ -215,7 +215,7 @@ export class LisaProxy {
     if (chain === this.#upstream.visionModels) {
       return sendJson(res, 400, {
         error: {
-          message: `No vision model is available on LISA (Model not found: ${chain.models.join(", ")}); this call cannot read images. Go on without the image.`,
+          message: `No vision model is available on the model endpoint (Model not found: ${chain.models.join(", ")}); this call cannot read images. Go on without the image.`,
           type: "vision_model_unavailable",
         },
       });
@@ -224,7 +224,7 @@ export class LisaProxy {
     return this.#sendDown(res);
   }
 
-  /** One call to LISA. Null when LISA did not answer or answered with a gateway error (it is down). */
+  /** One call to the model endpoint. Null when the model endpoint did not answer or answered with a gateway error (it is down). */
   async #attempt(path: string, headers: Record<string, string>, body: Buffer): Promise<Response | null> {
     const upstream = await this.#send("POST", path, headers, body);
     if (upstream instanceof Error) {
@@ -257,7 +257,7 @@ export class LisaProxy {
     const wait = Math.max(1, Math.ceil((c.nextCheckInMs ?? c.policy.backoffBaseMs) / 1000));
     res.setHeader("retry-after", String(wait));
     sendJson(res, 503, {
-      error: { message: `LISA is down (${c.snapshot().outage?.lastError ?? "no answer"}); the pipeline paused the queue.`, type: "lisa_down" },
+      error: { message: `The model endpoint is down (${c.snapshot().outage?.lastError ?? "no answer"}); the pipeline paused the queue.`, type: "model_down" },
     });
   }
 }
@@ -271,7 +271,7 @@ interface ChatRequest {
 const EFFORTS = ["minimal", "low", "medium", "high", "xhigh"];
 
 /**
- * When LISA refused the reasoning effort `asked` and named the ones it takes ("Unexpected
+ * When the model endpoint refused the reasoning effort `asked` and named the ones it takes ("Unexpected
  * reasoning effort high. Supported types are xhigh (default), medium, and low."), the
  * accepted one nearest to it, the stronger one on a tie; otherwise null.
  */
@@ -296,7 +296,7 @@ function parseRequest(body: Buffer): ChatRequest | null {
   }
 }
 
-/** Whether LISA refused the request for an image it carries. */
+/** Whether the model endpoint refused the request for an image it carries. */
 function wantsVision(request: ChatRequest, errorText: string): boolean {
   return /image|vision|multimodal/i.test(errorText) && hasImage(request);
 }
@@ -312,7 +312,7 @@ function outcomeOf(status: number, latencyMs: number): Outcome {
   return { kind, status };
 }
 
-function upstreamHeaders(upstream: LisaUpstream, base: Record<string, string>): Record<string, string> {
+function upstreamHeaders(upstream: ModelUpstream, base: Record<string, string>): Record<string, string> {
   return upstream.key ? { ...base, authorization: `Bearer ${upstream.key}` } : base;
 }
 
@@ -362,7 +362,7 @@ export function usageIn(tail: string): TokenUsage | null {
 }
 
 /**
- * Streams LISA's answer to the caller; `done` learns whether it arrived whole, with the
+ * Streams the endpoint's answer to the caller; `done` learns whether it arrived whole, with the
  * answer's last 16 KiB (where the token use is).
  */
 function pipe(upstream: Response, res: ServerResponse, done?: (completed: boolean, error?: string, tail?: string) => void): void {

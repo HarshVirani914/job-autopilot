@@ -62,7 +62,7 @@ describe("run control tools", () => {
       "get_discovery",
       "get_draft",
       "get_form_values",
-      "get_lisa",
+      "get_model_status",
       "get_personal_field",
       "get_registry",
       "get_replies",

@@ -17,6 +17,7 @@ import { type Context, mailProvider, type MailProviderName, refresh } from "./co
 import { expandHome, homePath } from "./envfile.ts";
 import { contextWarning, isLocalEndpoint, listModels, localContext, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import type { Choice, Prompter } from "./prompter.ts";
+import { modelEnv, modelNames } from "../config/model-env.ts";
 import { Tracker } from "../tracker/tracker.ts";
 import { SERVICES } from "./system.ts";
 import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
@@ -594,7 +595,7 @@ async function accountAddress(w: Wizard, suggestion: string): Promise<string> {
 }
 
 async function localKey(w: Wizard): Promise<string> {
-  await w.ctx.system.keychain.set(SERVICES.lisa, "otium model API key (local server, no real key)", "local");
+  await w.ctx.system.keychain.set(SERVICES.model, "otium model API key (local server, no real key)", "local");
   w.p.log("info", "A local server needs no key: stored the placeholder \"local\" in the Keychain.");
   return "local";
 }
@@ -717,18 +718,18 @@ async function stepModel(w: Wizard): Promise<void> {
   for (;;) {
     const api = (await p.text({
       message: "Endpoint base URL (the part before /chat/completions)",
-      initial: ctx.env["AUTOPILOT_LISA_API"],
+      initial: modelEnv(ctx.env, "API"),
       placeholder: "https://openrouter.ai/api/v1, or a local one: http://localhost:11434/v1 (Ollama), http://localhost:8080/v1 (llama.cpp)",
       validate: (v) => (/^https?:\/\//.test(v) ? undefined : "An http:// or https:// URL."),
     })).replace(/\/+$/, "");
     // A server on this machine needs no real key; a placeholder keeps the proxy's header filled.
     const local = isLocalEndpoint(api);
-    const key = local ? (await ctx.system.keychain.get(SERVICES.lisa)) ?? (await localKey(w)) : await storedSecret(w, SERVICES.lisa, "model API key");
+    const key = local ? (await ctx.system.keychain.get(SERVICES.model)) ?? (await localKey(w)) : await storedSecret(w, SERVICES.model, "model API key");
     const listed = await p.spin("Asking the endpoint for its models", () => listModels(ctx.system.fetch, api, key), (r) => (r.ok ? `${r.models.length} models listed.` : "No model list."));
     let models: string[];
     let vision: string[];
-    const nowText = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const nowVision = (ctx.env["AUTOPILOT_LISA_VISION_MODELS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const nowText = modelNames(ctx.env, "MODELS");
+    const nowVision = modelNames(ctx.env, "VISION_MODELS");
     if (listed.ok && listed.models.length) {
       const opts: Choice<string>[] = listed.models.map((m) => ({ value: m, label: m }));
       const main = await p.select({ message: "Main model (reads pages and fills forms)", options: opts, initial: listed.models.includes(nowText[0] ?? "") ? nowText[0] : undefined });
@@ -769,9 +770,13 @@ async function stepModel(w: Wizard): Promise<void> {
       if (next === "again") continue;
     }
     saveEnv(w, {
-      AUTOPILOT_LISA_API: api,
-      AUTOPILOT_LISA_MODELS: models.join(","),
-      AUTOPILOT_LISA_VISION_MODELS: vision.length ? vision.join(",") : null,
+      AUTOPILOT_MODEL_API: api,
+      AUTOPILOT_MODEL_MODELS: models.join(","),
+      AUTOPILOT_MODEL_VISION_MODELS: vision.length ? vision.join(",") : null,
+      // The settings' older names, so the new ones are the only ones left in autopilot.env.
+      AUTOPILOT_LISA_API: null,
+      AUTOPILOT_LISA_MODELS: null,
+      AUTOPILOT_LISA_VISION_MODELS: null,
     });
     return;
   }

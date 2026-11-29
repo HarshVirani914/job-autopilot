@@ -275,7 +275,7 @@ export interface Reply {
   at: string;
 }
 
-/** Model calls and tokens a run used, as the LISA proxy counted them (issue #25). */
+/** Model calls and tokens a run used, as the model proxy counted them (issue #25). */
 export interface RunUsage {
   calls: number;
   promptTokens: number;

@@ -1,14 +1,13 @@
-// The LISA model chains (#83). LISA renames and retires models without notice, so the
-// proxy holds a list of model names for text calls (AUTOPILOT_LISA_MODELS) and one for
-// image calls (AUTOPILOT_LISA_VISION_MODELS). A call goes to the chain's working model;
-// when LISA answers that a model does not exist, the chain moves on to the next one and
+// The model chains (#83). Providers rename and retire models without notice, so the
+// proxy holds a list of model names for text calls (AUTOPILOT_MODEL_MODELS) and one for
+// image calls (AUTOPILOT_MODEL_VISION_MODELS). A call goes to the chain's working model;
+// when the endpoint answers that a model does not exist, the chain moves on to the next one and
 // keeps it for the rest of the run. The warm-up at each run start tries the chain from
 // the first model again.
 
-export const DEFAULT_MODELS = ["lisa-pro", "lisa-flash"] as const;
-export const DEFAULT_VISION_MODELS = ["lisa-vision"] as const;
+import { modelEnv } from "../config/model-env.ts";
 
-/** Whether LISA's answer says the requested model does not exist (400 or 404 "Model not found"). */
+/** Whether the endpoint's answer says the requested model does not exist (400 or 404 "Model not found"). */
 export function isModelNotFound(status: number, text: string): boolean {
   return (status === 400 || status === 404) && /model[^"]{0,80}not found|not found[^"]{0,40}model/i.test(text);
 }
@@ -25,16 +24,15 @@ export class ModelChain {
   #index = 0;
 
   constructor(models: readonly string[]) {
-    if (models.length === 0) throw new Error("a model chain needs at least one model");
     this.models = models;
   }
 
-  /** The model to use, or null once every model was not found. */
+  /** The model to use, or null once every model was not found (or when the chain is empty: no vision model set). */
   get active(): string | null {
     return this.models[this.#index] ?? null;
   }
 
-  /** Moves past `model` after LISA said it does not exist; returns the next model or null. */
+  /** Moves past `model` after the endpoint said it does not exist; returns the next model or null. */
   notFound(model: string): string | null {
     if (this.models[this.#index] === model) this.#index++;
     return this.active;
@@ -67,14 +65,18 @@ export function modelList(value: string | undefined): string[] | null {
 }
 
 /**
- * The text and vision chains the environment names. Without AUTOPILOT_LISA_MODELS the
- * text chain is AUTOPILOT_LISA_MODEL (default lisa-pro) followed by lisa-flash; without
- * AUTOPILOT_LISA_VISION_MODELS the vision chain is AUTOPILOT_LISA_VISION_MODEL (default
- * lisa-vision).
+ * The text and vision chains the environment names: AUTOPILOT_MODEL_MODELS and
+ * AUTOPILOT_MODEL_VISION_MODELS, or the single AUTOPILOT_MODEL_MODEL and
+ * AUTOPILOT_MODEL_VISION_MODEL (each also under its older AUTOPILOT_LISA_ name). There is no
+ * default: a chain nobody named is empty, and the caller says what is missing.
  */
 export function chainsFromEnv(env: NodeJS.ProcessEnv): { models: string[]; visionModels: string[] } {
-  const single = env["AUTOPILOT_LISA_MODEL"] || DEFAULT_MODELS[0];
-  const models = modelList(env["AUTOPILOT_LISA_MODELS"]) ?? [...new Set([single, ...DEFAULT_MODELS.slice(1)])];
-  const visionModels = modelList(env["AUTOPILOT_LISA_VISION_MODELS"]) ?? [env["AUTOPILOT_LISA_VISION_MODEL"] || DEFAULT_VISION_MODELS[0]];
-  return { models, visionModels };
+  const one = (name: "MODEL" | "VISION_MODEL"): string[] => {
+    const v = modelEnv(env, name);
+    return v ? [v] : [];
+  };
+  return {
+    models: modelList(modelEnv(env, "MODELS")) ?? one("MODEL"),
+    visionModels: modelList(modelEnv(env, "VISION_MODELS")) ?? one("VISION_MODEL"),
+  };
 }

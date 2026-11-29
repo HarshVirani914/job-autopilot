@@ -13,6 +13,7 @@ import { hasModelChoice, MODEL_OPTIONS, modelProblem } from "../agents/models.ts
 import { findCommand, realPlatform } from "../agents/platform.ts";
 import { loadBoards } from "../boards/config.ts";
 import { readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
+import { modelEnv, modelNames } from "../config/model-env.ts";
 import { EnvFile } from "../cli/envfile.ts";
 import { mailProvider } from "../cli/context.ts";
 import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
@@ -338,15 +339,14 @@ const hhmm = (minutes: number): string => `${String(Math.floor(minutes / 60)).pa
  */
 export async function modelContext(cfg: ControlConfig, fetcher: typeof fetch = fetch): Promise<{ warning: string | null }> {
   const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
-  const api = env["AUTOPILOT_LISA_API"] ?? "";
-  const model = (env["AUTOPILOT_LISA_MODELS"] ?? "").split(",")[0]?.trim() ?? "";
+  const api = modelEnv(env, "API") ?? "";
+  const model = modelNames(env, "MODELS")[0] ?? "";
   if (!api || !model || !isLocalEndpoint(api)) return { warning: null };
   return { warning: contextWarning(await localContext(fetcher, api, model), model) };
 }
 
 export function settingsView(cfg: ControlConfig): SettingsView {
   const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
-  const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
   const search: SettingsView["search"] = { path: cfg.searchPath, titles: { en: [], de: [] }, batchSize: null, error: null };
   try {
@@ -382,7 +382,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     search,
     pipeline,
     mail: { provider: mailProvider(env), address },
-    model: { api: env["AUTOPILOT_LISA_API"] || null, models: list(env["AUTOPILOT_LISA_MODELS"]), visionModels: list(env["AUTOPILOT_LISA_VISION_MODELS"]) },
+    model: { api: modelEnv(env, "API") ?? null, models: modelNames(env, "MODELS"), visionModels: modelNames(env, "VISION_MODELS") },
     agent: {
       ...chosen(cfg),
       // The user's model and effort for Claude Code or Codex (empty: the agent's own default), and what that agent offers; options is null for the others.

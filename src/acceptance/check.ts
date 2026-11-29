@@ -51,7 +51,7 @@ export interface PipelineRecord {
   latestJobs?: PipelineJob[];
   /** Absent in a record built by hand: the night criteria then skip. */
   night?: NightRecord;
-  /** The tokens the run used as LISA's proxy counted them; null when it counted none. */
+  /** The tokens the run used as the endpoint's proxy counted them; null when it counted none. */
   usage?: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
 }
 

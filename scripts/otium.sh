@@ -3,8 +3,8 @@
 # Docker, all listening on 127.0.0.1 only:
 #
 #   pipeline  node src/pipeline/main.ts: the pipeline MCP server (:8930/mcp, bearer token),
-#             its LISA proxy (:4100) and its redacting browser proxy (:8932). The only
-#             process that gets the LISA, Mailflare and vault secrets from the Keychain.
+#             its model proxy (:4100) and its redacting browser proxy (:8932). The only
+#             process that gets the model, Mailflare and vault secrets from the Keychain.
 #   browser   Playwright MCP (:8931) driving the Mac's Google Chrome with a profile of its
 #             own (runs/browser-profile): a normal Chrome window you can watch and take over.
 #   review    node src/review/main.ts: the review UI (:6090), the needs-you queue and Stop.
@@ -49,7 +49,7 @@
 #   scripts/otium.sh acceptance [--live] [--yes] [--agent hermes|claude|codex|antigravity|opencode] [--model M] [--effort E]
 #       The acceptance run (docs/acceptance.md): processes of their own on other ports, the
 #       mock application site and a fake Mailflare, fresh state and a scratch copy of the
-#       user data directory under runs/acceptance. Starts the run through Hermes on real LISA
+#       user data directory under runs/acceptance. Starts the run through Hermes on the real model endpoint
 #       (dry unless --live; live submits to the mock site only), waits for it, then runs
 #       acceptance-check; it states the time and cost first and asks to continue on a terminal
 #       (--yes skips the question); a live run then goes on with the user's morning (acceptance-morning)
@@ -74,7 +74,7 @@
 # AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
 # HERMES_HOME (default ~/.hermes), the mailbox (AUTOPILOT_IMAP_HOST, AUTOPILOT_IMAP_PORT and
 # AUTOPILOT_IMAP_USER, or MAILFLARE_MCP_URL; AUTOPILOT_MAIL chooses, see docs/setup/mail.md)
-# and the AUTOPILOT_LISA_* endpoint; any of them can also be set in autopilot.env (below).
+# and the AUTOPILOT_MODEL_* endpoint (AUTOPILOT_LISA_* are its older names); any of them can also be set in autopilot.env (below).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -103,9 +103,11 @@ data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
-LISA_API="${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}"
-LISA_MODELS="${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}"
-LISA_VISION_MODELS="${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}"
+# The model endpoint and models: no built-in default, the user chooses them (otium init model).
+# AUTOPILOT_LISA_* are the older names of AUTOPILOT_MODEL_*.
+MODEL_API="${AUTOPILOT_MODEL_API:-${AUTOPILOT_LISA_API:-}}"
+MODEL_MODELS="${AUTOPILOT_MODEL_MODELS:-${AUTOPILOT_LISA_MODELS:-}}"
+MODEL_VISION_MODELS="${AUTOPILOT_MODEL_VISION_MODELS:-${AUTOPILOT_LISA_VISION_MODELS:-}}"
 # The Mailflare MCP server that reads the account mailbox, when the mailbox is not IMAP.
 MAILFLARE_URL="${MAILFLARE_MCP_URL:-}"
 
@@ -129,7 +131,7 @@ usage() { sed -n '15,71p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
 SECRETS=(
-  "otium.lisa:AUTOPILOT_LISA_KEY"
+  "otium.model:AUTOPILOT_MODEL_KEY"
   "otium.mailflare:MAILFLARE_MCP_KEY"
   "otium.imap:AUTOPILOT_IMAP_PASSWORD"
   "otium.vault:AUTOPILOT_VAULT_KEY"
@@ -148,7 +150,12 @@ read_secrets() {
   for entry in "${SECRETS[@]}"; do
     service="${entry%%:*}"; var="${entry#*:}"
     case "$skip" in *" $service "*) continue ;; esac
-    if value="$(security find-generic-password -a "$USER" -s "$service" -w 2>/dev/null)" && [ -n "$value" ]; then
+    value="$(security find-generic-password -a "$USER" -s "$service" -w 2>/dev/null)" || value=""
+    # The model key was stored as otium.lisa before the rename.
+    if [ -z "$value" ] && [ "$service" = otium.model ]; then
+      value="$(security find-generic-password -a "$USER" -s otium.lisa -w 2>/dev/null)" || value=""
+    fi
+    if [ -n "$value" ]; then
       printf -v "$var" '%s' "$value"
     else
       missing+=("$service")
@@ -172,7 +179,7 @@ read_secrets() {
   [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "autopilot: missing from the login Keychain: ${missing[*]}" >&2
-    echo "  Store them with scripts/keychain-setup.sh (lisa, vault, and imap or mailflare)." >&2
+    echo "  Store them with scripts/keychain-setup.sh (model, vault, and imap or mailflare)." >&2
     exit 1
   fi
 }
@@ -261,19 +268,19 @@ set_stack() {
   if [ "${1:-}" = acceptance ]; then
     prefix="acceptance-"; profile="otium-acceptance"
     state="$runs/acceptance"; stack_data="$state/data"
-    p_pipeline=8940; p_browser=8941; p_proxy=8942; p_lisa=4110; p_review=6091
+    p_pipeline=8940; p_browser=8941; p_proxy=8942; p_model=4110; p_review=6091
   else
     prefix=""; profile="otium"
     state="$runs"; stack_data="$data"
-    p_pipeline=8930; p_browser=8931; p_proxy=8932; p_lisa=4100; p_review=6090
+    p_pipeline=8930; p_browser=8931; p_proxy=8932; p_model=4100; p_review=6090
   fi
   # The ports Hermes, the notifications and the browser use (f_*); with the on-demand
   # start launchd holds them and the services listen 10000 higher (p_*).
-  f_pipeline=$p_pipeline; f_proxy=$p_proxy; f_lisa=$p_lisa; f_review=$p_review
+  f_pipeline=$p_pipeline; f_proxy=$p_proxy; f_model=$p_model; f_review=$p_review
   front_ports=""
   if [ -z "$prefix" ] && on_demand_installed; then
-    p_pipeline=$((f_pipeline + 10000)); p_proxy=$((f_proxy + 10000)); p_lisa=$((f_lisa + 10000)); p_review=$((f_review + 10000))
-    front_ports="$p_pipeline:$f_pipeline,$p_proxy:$f_proxy,$p_lisa:$f_lisa,$p_review:$f_review"
+    p_pipeline=$((f_pipeline + 10000)); p_proxy=$((f_proxy + 10000)); p_model=$((f_model + 10000)); p_review=$((f_review + 10000))
+    front_ports="$p_pipeline:$f_pipeline,$p_proxy:$f_proxy,$p_model:$f_model,$p_review:$f_review"
   fi
 }
 
@@ -285,7 +292,7 @@ token_file="$services/pipeline.token"
 # The acceptance stack's pipeline token: a constant, 64 characters (see read_secrets).
 ACCEPTANCE_TOKEN="acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac"
 # launchd job name and the port it holds.
-ON_DEMAND_JOBS=("pipeline:8930" "browser-proxy:8932" "lisa:4100" "review:6090")
+ON_DEMAND_JOBS=("pipeline:8930" "browser-proxy:8932" "model-proxy:4100" "review:6090")
 
 on_demand_installed() { [ -f "$launch_agents/dev.otium.pipeline.plist" ]; }
 
@@ -339,6 +346,9 @@ cmd_on_demand() {
         (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$token_file")
       fi
       chmod 600 "$token_file"
+      # The model proxy's job had an earlier name (lisa) before the rename.
+      "$launchctl_cmd" bootout "gui/$(id -u)/dev.otium.lisa" >/dev/null 2>&1 || true
+      rm -f "${launch_agents:?}/dev.otium.lisa.plist"
       for entry in "${ON_DEMAND_JOBS[@]}"; do
         name="${entry%%:*}"; front="${entry#*:}"; label="dev.otium.$name"
         "$launchctl_cmd" bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
@@ -355,6 +365,8 @@ cmd_on_demand() {
       ;;
     uninstall)
       set_stack
+      "$launchctl_cmd" bootout "gui/$(id -u)/dev.otium.lisa" >/dev/null 2>&1 || true
+      rm -f "${launch_agents:?}/dev.otium.lisa.plist"
       for entry in "${ON_DEMAND_JOBS[@]}"; do
         label="dev.otium.${entry%%:*}"
         "$launchctl_cmd" bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
@@ -418,15 +430,15 @@ start_pipeline() {
   local entry="$1"; shift
   (
     export_paths
-    export AUTOPILOT_LISA_KEY AUTOPILOT_VAULT_KEY AUTOPILOT_PIPELINE_TOKEN
+    export AUTOPILOT_MODEL_KEY AUTOPILOT_VAULT_KEY AUTOPILOT_PIPELINE_TOKEN
     [ -n "${MAILFLARE_MCP_KEY:-}" ] && export MAILFLARE_MCP_KEY
     [ -n "${AUTOPILOT_IMAP_PASSWORD:-}" ] && export AUTOPILOT_IMAP_PASSWORD
     export AUTOPILOT_PIPELINE_LISTEN="127.0.0.1:$p_pipeline" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$p_proxy" \
-      AUTOPILOT_LISA_API="$LISA_API" \
-      AUTOPILOT_LISA_PROXY="127.0.0.1:$p_lisa" \
-      AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
-      AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
+      AUTOPILOT_MODEL_API="$MODEL_API" \
+      AUTOPILOT_MODEL_PROXY="127.0.0.1:$p_model" \
+      AUTOPILOT_MODEL_MODELS="$MODEL_MODELS" \
+      AUTOPILOT_MODEL_VISION_MODELS="$MODEL_VISION_MODELS" \
       AUTOPILOT_REVIEW_URL="http://127.0.0.1:$f_review/" \
       AUTOPILOT_FRONT_PORTS="$front_ports" \
       AUTOPILOT_LOGS="$state/logs" \
@@ -494,9 +506,9 @@ install_profile() {
       PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$f_proxy" \
       AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
-      AUTOPILOT_LISA_PROXY="127.0.0.1:$f_lisa" \
-      AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
-      AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
+      AUTOPILOT_MODEL_PROXY="127.0.0.1:$f_model" \
+      AUTOPILOT_MODEL_MODELS="$MODEL_MODELS" \
+      AUTOPILOT_MODEL_VISION_MODELS="$MODEL_VISION_MODELS" \
       AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run"
     cd "$root" && node src/hermes/main.ts install --home "$hermes_home" --profile "$profile" >/dev/null
   ) || die "could not write the Hermes profile $profile"
@@ -944,7 +956,7 @@ EOF
   [ -n "$version" ] && ACCEPT_META+=(--agent-version "$version")
   [ -n "$commit" ] && ACCEPT_META+=(--commit "$commit")
   if [ "$agent" = hermes ]; then
-    [ -n "${LISA_MODELS%%,*}" ] && ACCEPT_META+=(--model "${LISA_MODELS%%,*}")
+    [ -n "${MODEL_MODELS%%,*}" ] && ACCEPT_META+=(--model "${MODEL_MODELS%%,*}")
   else
     [ -n "$model" ] && ACCEPT_META+=(--model "$model")
     [ -n "$effort" ] && ACCEPT_META+=(--effort "$effort")
@@ -1024,8 +1036,9 @@ cmd_acceptance_down() {
 # the Hermes profile are moved. Safe to run again; it does nothing on a fresh install.
 cmd_migrate() {
   local old new service secret moved=0
-  for service in lisa mailflare imap vault; do
+  for service in model mailflare imap vault; do
     old="job-autopilot.$service"; new="otium.$service"
+    [ "$service" = model ] && old="job-autopilot.lisa"
     security find-generic-password -a "$USER" -s "$new" >/dev/null 2>&1 && continue
     secret="$(security find-generic-password -a "$USER" -s "$old" -w 2>/dev/null)" || continue
     # The secret goes to `security -i` on stdin, never into argv where `ps` would show it.
@@ -1033,6 +1046,13 @@ cmd_migrate() {
     printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" "$new" "$secret" | security -i >/dev/null 2>&1 &&
       { echo "Keychain: copied $old to $new"; moved=1; }
   done
+  # The model key was stored as otium.lisa before the rename (the readers fall back to it, so this only tidies up).
+  if ! security find-generic-password -a "$USER" -s otium.model >/dev/null 2>&1 &&
+    secret="$(security find-generic-password -a "$USER" -s otium.lisa -w 2>/dev/null)"; then
+    secret="${secret//\\/\\\\}"; secret="${secret//\"/\\\"}"
+    printf 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' "$USER" otium.model "$secret" | security -i >/dev/null 2>&1 &&
+      { echo "Keychain: copied otium.lisa to otium.model"; moved=1; }
+  fi
   unset secret
   local plist
   for plist in "$launch_agents"/dev.job-autopilot.*.plist; do

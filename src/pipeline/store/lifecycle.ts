@@ -140,7 +140,7 @@ export class RunLifecycle {
 
   /**
    * Calls `listener` whenever a run ends in this process: stopped (stop_run, the review
-   * UI, `autopilot stop`, the run window, a LISA outage) or finished. A failing listener
+   * UI, `autopilot stop`, the run window, a model outage) or finished. A failing listener
    * is logged and never keeps a run from stopping.
    */
   onRunEnd(listener: (run: Run) => void): void {

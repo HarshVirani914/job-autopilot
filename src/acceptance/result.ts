@@ -27,7 +27,7 @@ export interface ResultRecord extends ResultMeta {
   live: boolean;
   endedAt: string;
   durationSeconds: number;
-  /** Tokens the run used, where the pipeline counted them (LISA's); null when it reports none. */
+  /** Tokens the run used, where the pipeline counted them (the endpoint's); null when it reports none. */
   usage: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
   /** No criterion failed, in any stage. A skipped one (a dry run's) neither passes nor fails. */
   passed: boolean;

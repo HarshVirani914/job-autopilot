@@ -10,7 +10,7 @@ each problem.
 | 1. User data directory | Your profile, library and answers, made from `examples/user-data` |
 | 2. Account mailbox | An address for portal accounts the pipeline can read: a plus address over IMAP ([mail.md](mail.md)), or a dedicated Mailflare address |
 | 3. Mailflare MCP key | Mailflare only: read and search, limited to that mailbox (and your own address) |
-| 4. Keychain | The model key (LISA), the IMAP password or the Mailflare key, and the vault key |
+| 4. Keychain | The model key, the IMAP password or the Mailflare key, and the vault key |
 | 5. Model endpoint | An OpenAI-compatible endpoint the agent's model calls go to |
 | 6. Chrome profile | The autopilot's own browser profile, signed in where a session helps |
 
@@ -91,7 +91,7 @@ read.
 All three live in the login Keychain under the service names the launcher reads.
 
 ```bash
-bash scripts/keychain-setup.sh lisa
+bash scripts/keychain-setup.sh model
 ```
 
 ```bash
@@ -123,19 +123,23 @@ removes it (close other terminals first, open a new one afterwards).
 ## 5. Model endpoint
 
 The pipeline server proxies the agent's model calls to an OpenAI-compatible endpoint and
-watches it (the code calls it LISA, the endpoint it was built for). Point it at yours in
-`autopilot.env`:
+watches it (the code calls it the model proxy). There is no built-in
+endpoint or model: `otium init model` asks for yours, or set it in `autopilot.env`
+(`doctor` fails until you do):
 
 ```
-AUTOPILOT_LISA_API=https://llm.example.com/api
-AUTOPILOT_LISA_MODELS=main-model,fast-model
-AUTOPILOT_LISA_VISION_MODELS=vision-model
+AUTOPILOT_MODEL_API=https://llm.example.com/api
+AUTOPILOT_MODEL_MODELS=main-model,fast-model
+AUTOPILOT_MODEL_VISION_MODELS=vision-model
 ```
 
-The key is the `lisa` Keychain entry from step 4. Check it works:
+The earlier names `AUTOPILOT_LISA_API`, `AUTOPILOT_LISA_MODELS` and
+`AUTOPILOT_LISA_VISION_MODELS` still work.
+
+The key is the `model` Keychain entry from step 4. Check it works:
 
 ```bash
-uv run --no-project python -I scripts/lisa-model-test.py --parallel 2
+uv run --no-project python -I scripts/model-test.py --parallel 2
 ```
 
 ## 6. Chrome profile for the autopilot

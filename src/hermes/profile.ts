@@ -22,7 +22,7 @@ export const DISABLED_TOOLSETS: readonly string[] = [
 /** How much the model thinks before it answers (Hermes agent.reasoning_effort); the apply steps judge fit and answers, so high. */
 export const REASONING_EFFORT = "high";
 
-/** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while LISA is down (see lockedDown). */
+/** Hermes agent.auto_recovery_cycles: how many more rounds of retries a model call gets while the model endpoint is down (see lockedDown). */
 export const AUTO_RECOVERY_CYCLES = 200;
 
 export const BUILTIN_TOOLSETS: readonly string[] = ["skills", "todo", "delegation"];
@@ -45,7 +45,7 @@ export interface JobProfileOptions {
   pipeline: PipelineServer;
   /** Playwright MCP as the pipeline's browser proxy serves it. */
   playwrightUrl: string;
-  /** The pipeline's LISA proxy, OpenAI-compatible (`.../v1`). */
+  /** The pipeline's model proxy, OpenAI-compatible (`.../v1`). */
   modelUrl: string;
   model: string;
   visionModel: string;
@@ -62,11 +62,11 @@ function lockedDown(toolsets: string[]): Config {
     agent: {
       disabled_toolsets: [...DISABLED_TOOLSETS],
       reasoning_effort: REASONING_EFFORT,
-      // While LISA is down the pipeline's proxy holds each model call up to 240 s, then
+      // While the model endpoint is down the pipeline's proxy holds each model call up to 240 s, then
       // answers 503 with Retry-After. Hermes retries a call 3 times, then waits and tries
       // again in recovery cycles (15, 30, then 60 s apart, or Retry-After up to 120 s). Each
-      // cycle with LISA down takes about 13 minutes, so 200 cycles keep an agent waiting for
-      // LISA well past a night instead of ending its turn (which stopped the browser agent).
+      // cycle with the model endpoint down takes about 13 minutes, so 200 cycles keep an agent waiting for
+      // the model endpoint well past a night instead of ending its turn (which stopped the browser agent).
       api_max_retries: 3,
       auto_recovery_cycles: AUTO_RECOVERY_CYCLES,
     },
@@ -92,20 +92,20 @@ function lockedDown(toolsets: string[]): Config {
 export function jobProfile(o: JobProfileOptions): Config {
   const base = lockedDown([...BUILTIN_TOOLSETS, "pipeline", "playwright"]);
   return {
-    model: { provider: "lisa", default: o.model },
+    model: { provider: "otium", default: o.model },
     providers: {
-      lisa: {
+      otium: {
         base_url: o.modelUrl,
         api_mode: "chat_completions",
         default_model: o.model,
         // Hermes passes an MCP screenshot on as an image only to a model declared to see (else
-        // as a file path, which this profile cannot open). The LISA proxy makes it visible.
+        // as a file path, which this profile cannot open). The model proxy makes it visible.
         models: { [o.model]: { supports_vision: true }, [o.visionModel]: { supports_vision: true } },
         request_timeout_seconds: 300,
         stale_timeout_seconds: 300,
       },
     },
-    fallback_providers: [{ provider: "lisa", model: o.visionModel }],
+    fallback_providers: [{ provider: "otium", model: o.visionModel }],
     ...base,
     // The most Hermes passes on whole; a longer answer goes to a file this profile cannot read.
     tool_budget: { mcp_result_size_chars: MCP_RESULT_CHARS },
@@ -162,7 +162,7 @@ function pipelineServer(p: PipelineServer): Config {
 
 /**
  * Why a job profile must not be written: Playwright not behind the proxy (over HTTP: not the
- * proxy on the pipeline's host), the model not the pipeline's LISA proxy, the pipeline
+ * proxy on the pipeline's host), the model not the pipeline's model proxy, the pipeline
  * called without its token, or a host-acting toolset left on.
  */
 export function checkJobProfile(config: Config, expect: { browserProxy: string; browserUpstream: string | undefined }): string[] {
@@ -182,7 +182,7 @@ export function checkJobProfile(config: Config, expect: { browserProxy: string; 
       problems.push(`Playwright MCP points at Playwright itself (${url.host}), past the browser proxy`);
     }
   }
-  // Over HTTP the browser proxy and the LISA proxy live in the pipeline process, on its host,
+  // Over HTTP the browser proxy and the model proxy live in the pipeline process, on its host,
   // and every pipeline call carries the token.
   const pipeline = servers["pipeline"];
   const pipelineUrl = parseUrl(pipeline?.["url"]);
@@ -193,10 +193,10 @@ export function checkJobProfile(config: Config, expect: { browserProxy: string; 
       if (url && url.hostname !== pipelineUrl.hostname) {
         problems.push(`Playwright MCP must be the browser proxy on the pipeline's host (${pipelineUrl.hostname}), not ${url.hostname}`);
       }
-      const provider = ((config["providers"] as Record<string, Config> | undefined)?.["lisa"] ?? {}) as Config;
+      const provider = ((config["providers"] as Record<string, Config> | undefined)?.["otium"] ?? {}) as Config;
       const model = parseUrl(provider["base_url"]);
       if (!model || model.hostname !== pipelineUrl.hostname) {
-        problems.push(`the model must be the LISA proxy on the pipeline's host (${pipelineUrl.hostname}), not ${model?.host ?? "nothing"}`);
+        problems.push(`the model must be the model proxy on the pipeline's host (${pipelineUrl.hostname}), not ${model?.host ?? "nothing"}`);
       }
     }
     const auth = ((pipeline["headers"] ?? {}) as Record<string, unknown>)["Authorization"];

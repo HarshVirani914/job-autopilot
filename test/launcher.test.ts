@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 const SECRETS: Record<string, string> = {
-  "otium.lisa": "AUTOPILOT_LISA_KEY",
+  "otium.model": "AUTOPILOT_MODEL_KEY",
   "otium.mailflare": "MAILFLARE_MCP_KEY",
   "otium.vault": "AUTOPILOT_VAULT_KEY",
 };
@@ -164,8 +164,9 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8930");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8932");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_UPSTREAM"], "http://127.0.0.1:8931");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://chat-1.ki-awz.iisys.de/api");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:4100");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_API"], "", "no built-in model endpoint: the user chooses one");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_MODELS"], "");
     assert.equal(pipeline.env["AUTOPILOT_DATA"], s.data);
     assert.equal(pipeline.env["AUTOPILOT_RESUMES"], undefined);
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
@@ -367,7 +368,7 @@ test("autopilot.env supplies the settings the environment leaves unset, and the 
     let pipeline = started(fromFile.node, "src/pipeline/main.ts");
     assert.equal(pipeline.env["AUTOPILOT_DATA"], s.data);
     assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "https://mail.example.test/mcp");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://llm.example.test/api");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_API"], "https://llm.example.test/api", "the older AUTOPILOT_LISA_API name is read");
     launch(s, ["down"]);
 
     const set = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", MAILFLARE_MCP_URL: "https://other.example.test/mcp" });
@@ -515,14 +516,14 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     writeFileSync(join(s.data, "applications/tracker.yml"), "- company: Real\n");
     writeFileSync(join(s.data, "library/provisional.yml"), "items: [real]\n");
     // The acceptance run never needs the real Mailflare key.
-    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "otium.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1" });
+    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "otium.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1", AUTOPILOT_MODEL_MODELS: "main-model,fast-model" });
     assert.equal(run.status, 0, run.output);
     const scratch = join(s.repo, "runs/acceptance");
 
     const pipeline = started(run.node, "src/acceptance/pipeline.ts");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8940");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8942");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_KEY"], fakeSecret("otium.lisa"));
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_KEY"], fakeSecret("otium.model"));
     assert.equal(pipeline.env["MAILFLARE_MCP_KEY"], "acceptance-mailflare-key");
     // No notification reaches the user's Mac during the run, from either process.
     assert.equal(pipeline.env["AUTOPILOT_NOTIFY"], "off");
@@ -549,7 +550,7 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.deepEqual(check.argv.slice(1), [
       "--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml"),
       "--review", "http://127.0.0.1:6091/", "--morning", join(scratch, "morning.json"), "--result", join(scratch, "result.json"),
-      "--agent", "hermes", "--started", check.argv[check.argv.indexOf("--started") + 1] ?? "", "--model", "lisa-pro",
+      "--agent", "hermes", "--started", check.argv[check.argv.indexOf("--started") + 1] ?? "", "--model", "main-model",
       "--keep-dir", join(s.repo, "runs/acceptance-results"), "--answer", check.argv[check.argv.indexOf("--answer") + 1] ?? "",
     ]);
     assert.match(check.argv[check.argv.indexOf("--started") + 1] ?? "", /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
@@ -601,7 +602,7 @@ test("a passed acceptance run keeps only its result: the scratch state, the serv
   const s = setup();
   try {
     mkdirSync(join(s.repo, "runs/acceptance-results"), { recursive: true });
-    writeFileSync(join(s.repo, "runs/acceptance-results/2026-11-20-hermes-lisa-pro.json"), "{}\n");
+    writeFileSync(join(s.repo, "runs/acceptance-results/2026-11-20-hermes-main-model.json"), "{}\n");
     const before = snapshot(s);
     const run = launch(s, ["acceptance", "--live"]);
     assert.equal(run.status, 0, run.output);
@@ -610,7 +611,7 @@ test("a passed acceptance run keeps only its result: the scratch state, the serv
     const left = readdirSync(join(s.repo, "runs"));
     assert.deepEqual(left.filter((f) => f.includes("acceptance")), ["acceptance-results"], "nothing named acceptance but the results is left");
     assert.ok(readdirSync(join(s.repo, "runs/services")).every((f) => !f.startsWith("acceptance-")), "the services' acceptance logs are removed");
-    assert.deepEqual(readdirSync(join(s.repo, "runs/acceptance-results")), ["2026-11-20-hermes-lisa-pro.json"]);
+    assert.deepEqual(readdirSync(join(s.repo, "runs/acceptance-results")), ["2026-11-20-hermes-main-model.json"]);
     const prune = run.hermes.find((h) => h.includes("prune")) ?? [];
     assert.deepEqual(prune.slice(0, 4), ["-p", "otium-acceptance", "sessions", "prune"], "only the acceptance profile's sessions");
   } finally {
@@ -655,9 +656,13 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
   chmodSync(join(s.stubs, "launchctl"), 0o755);
   const env = { AUTOPILOT_LAUNCH_AGENTS: agents, AUTOPILOT_CLOCK: "15:00:00" };
   try {
+    // The model proxy's launchd job was called lisa before the rename; install removes it.
+    mkdirSync(agents, { recursive: true });
+    writeFileSync(join(agents, "dev.otium.lisa.plist"), "old\n");
     const install = launch(s, ["on-demand", "install"], env);
     assert.equal(install.status, 0, install.output);
-    const jobs: Record<string, [string, string]> = { pipeline: ["8930", "18930"], "browser-proxy": ["8932", "18932"], lisa: ["4100", "14100"], review: ["6090", "16090"] };
+    assert.ok(!existsSync(join(agents, "dev.otium.lisa.plist")), "the earlier job is removed");
+    const jobs: Record<string, [string, string]> = { pipeline: ["8930", "18930"], "browser-proxy": ["8932", "18932"], "model-proxy": ["4100", "14100"], review: ["6090", "16090"] };
     for (const [name, [front, back]] of Object.entries(jobs)) {
       const plist = readFileSync(join(agents, `dev.otium.${name}.plist`), "utf8");
       assert.match(plist, new RegExp(`<key>SockServiceName</key><string>${front}</string>`));
@@ -673,7 +678,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     const profile = started(install.node, "src/hermes/main.ts");
     assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp", "Hermes uses the launchd ports");
-    assert.equal(profile.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
+    assert.equal(profile.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:4100");
     assert.ok(!install.output.includes(token), "the token is not printed");
 
     // The relay's start: the services listen behind launchd, with the kept token, and the profile is left alone.
@@ -682,7 +687,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     const pipeline = started(up.node, "src/pipeline/main.ts");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:18930");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:18932");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:14100");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:14100");
     assert.equal(pipeline.env["AUTOPILOT_FRONT_PORTS"], "18930:8930,18932:8932,14100:4100,16090:6090");
     assert.equal(pipeline.env["AUTOPILOT_REVIEW_URL"], "http://127.0.0.1:6090/");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], token);
@@ -705,7 +710,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     for (const name of Object.keys(jobs)) assert.ok(!existsSync(join(agents, `dev.otium.${name}.plist`)), name);
     assert.ok(!existsSync(tokenFile));
     assert.ok(!existsSync(join(s.repo, "runs/services/pipeline.pid")), "the stack is stopped");
-    assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootout")).length, 8);
+    assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootout")).length, 10, "four jobs and the earlier lisa job, at install and at uninstall");
     const plain = launch(s, ["up", "--on-demand"], env);
     assert.equal(plain.status, 1);
     assert.match(plain.output, /on-demand install/);

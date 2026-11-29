@@ -41,11 +41,14 @@ export interface System {
 
 /** Keychain service names; scripts/otium.sh reads the same ones. */
 export const SERVICES = {
-  lisa: "otium.lisa",
+  model: "otium.model",
   imap: "otium.imap",
   mailflare: "otium.mailflare",
   vault: "otium.vault",
 } as const;
+
+/** The model key's service name before it was renamed; still read when the new one is not stored. */
+const LEGACY_SERVICES: Readonly<Record<string, string>> = { [SERVICES.model]: "otium.lisa" };
 
 function quote(s: string): string {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -81,11 +84,17 @@ export function macSystem(): System {
     exists: (path) => existsSync(path),
     keychain: {
       async has(service) {
-        return (await run("security", ["find-generic-password", "-a", user, "-s", service])).code === 0;
+        const found = async (s: string) => (await run("security", ["find-generic-password", "-a", user, "-s", s])).code === 0;
+        const older = LEGACY_SERVICES[service];
+        return (await found(service)) || (older !== undefined && (await found(older)));
       },
       async get(service) {
-        const r = await run("security", ["find-generic-password", "-a", user, "-s", service, "-w"]);
-        return r.code === 0 ? r.stdout.replace(/\n$/, "") : null;
+        for (const s of [service, LEGACY_SERVICES[service]]) {
+          if (s === undefined) continue;
+          const r = await run("security", ["find-generic-password", "-a", user, "-s", s, "-w"]);
+          if (r.code === 0) return r.stdout.replace(/\n$/, "");
+        }
+        return null;
       },
       async set(service, label, value) {
         const r = spawnSync("security", ["-i"], {

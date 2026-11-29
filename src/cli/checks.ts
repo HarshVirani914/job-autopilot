@@ -6,6 +6,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { loadBoards } from "../boards/config.ts";
+import { modelEnv, modelNames } from "../config/model-env.ts";
 import { ago, readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
 import { agentChecks } from "./agent-check.ts";
 import { type Context, mailProvider } from "./context.ts";
@@ -193,20 +194,20 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
 
   // Model
   const L = "Model";
-  const api = ctx.env["AUTOPILOT_LISA_API"];
-  if (!api) add({ section: L, label: "Endpoint", status: "fail", detail: "AUTOPILOT_LISA_API is not set", fix: "otium init" });
+  const api = modelEnv(ctx.env, "API");
+  if (!api) add({ section: L, label: "Endpoint", status: "fail", detail: "no model endpoint is set (AUTOPILOT_MODEL_API); there is no built-in one", fix: "otium init model" });
   else {
     add({ section: L, label: "Endpoint", status: "ok", detail: api });
-    const key = await ctx.system.keychain.get(SERVICES.lisa);
-    if (!key) add({ section: L, label: "Keychain", status: "fail", detail: `${SERVICES.lisa} missing`, fix: "otium init" });
+    const key = await ctx.system.keychain.get(SERVICES.model);
+    if (!key) add({ section: L, label: "Keychain", status: "fail", detail: `${SERVICES.model} missing`, fix: "otium init" });
     else {
-      add({ section: L, label: "Keychain", status: "ok", detail: `${SERVICES.lisa} present` });
-      const models = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-      if (!models.length) add({ section: L, label: "Models", status: "fail", detail: "AUTOPILOT_LISA_MODELS is not set", fix: "otium init" });
+      add({ section: L, label: "Keychain", status: "ok", detail: `${SERVICES.model} present` });
+      const models = modelNames(ctx.env, "MODELS");
+      if (!models.length) add({ section: L, label: "Models", status: "fail", detail: "AUTOPILOT_MODEL_MODELS is not set", fix: "otium init model" });
       if (options.online && models.length) {
         const listed = await listModels(ctx.system.fetch, api, key);
         if (listed.ok && listed.models.length) {
-          const unknown = [...models, ...(ctx.env["AUTOPILOT_LISA_VISION_MODELS"] ?? "").split(",").map((m) => m.trim()).filter(Boolean)].filter((m) => !listed.models.includes(m));
+          const unknown = [...models, ...modelNames(ctx.env, "VISION_MODELS")].filter((m) => !listed.models.includes(m));
           add(unknown.length
             ? { section: L, label: "Models", status: "warn", detail: `not listed by the endpoint: ${unknown.join(", ")}` }
             : { section: L, label: "Models", status: "ok", detail: models.join(", ") });

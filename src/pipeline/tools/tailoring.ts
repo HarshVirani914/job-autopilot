@@ -10,7 +10,7 @@ import { CV_COMMANDS } from "../../tailoring/cv.ts";
 import { FIT_STATUSES, VERDICTS } from "../../tailoring/fit.ts";
 import { ITEM_KINDS } from "../../tailoring/provisional.ts";
 import { finishDraft, nextJob, proposeItem, recordFitRows, recordJobPosting, runCommand, buildApplication } from "../../tailoring/tailor.ts";
-import { nextJobWait, WAIT_REASONS } from "../../lisa/run.ts";
+import { nextJobWait, WAIT_REASONS } from "../../model-proxy/run.ts";
 import { JOB_STATES } from "../states.ts";
 import { holdWhileUpstream, tailoringUpstreamWait } from "../upstream.ts";
 import { guarded, guardedAsync, result } from "./shared.ts";
@@ -119,7 +119,7 @@ const draftShape = z.object({
 });
 
 export function registerTailoringTools(server: McpServer, deps: ToolDeps): void {
-  const { store, discovery, tailoring, pacing, lisa, chat } = deps;
+  const { store, discovery, tailoring, pacing, modelProxy, chat } = deps;
   const agent = z.string().min(1).describe("The calling agent's own name; a job is worked on only by the agent it was handed to.");
   const jobId = z.string().min(1);
   const today = (): string => discovery.now().toISOString().slice(0, 10);
@@ -129,7 +129,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
     {
       title: "Next job to draft",
       description:
-        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While LISA is down, or while as many jobs are drafting as LISA's parallelism limit allows (get_lisa), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, build_application (select, check-truth, build and ats-check in one call), propose_provisional where the library lacks a sentence, and finish_draft.",
+        "In phase tailoring, or earlier from phase discovery on (the pipelined run: jobs selected early during discovery are drafted while discovery goes on): hand this agent a selected job to tailor. Each selected job is handed to exactly one agent, best score first, and moves to drafting; an agent that already holds a drafting job gets that one back (resumed true), for example after a restart. job is null when no selected job is left; while the run is still in phase discovery or selection, wait (reason upstream) says to ask again later instead, since more jobs may be selected. The job comes with its posting text and its application folder in the user data directory (applications/{Company}_{Role}, created empty), plus the intake answers that do not depend on the posting: send_date is the run's night and start_date follows the profile's earliest-start rule from it. While the model endpoint is down, or while as many jobs are drafting as the endpoint's parallelism limit allows (get_model_status), no new job is handed out: job is null and wait gives the reason and when to ask again; keep the agent and ask again then. Then: record_job_posting, run_cv fit, record_fit, build_application (select, check-truth, build and ats-check in one call), propose_provisional where the library lacks a sentence, and finish_draft.",
       inputSchema: { agent },
       outputSchema: nextJobOutput,
     },
@@ -138,7 +138,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
         store.lookup.runningIn("tailoring");
         // An empty answer is held server-side (holdWhileUpstream) rather than sent back for the agent to wait and ask again.
         const answer = await holdWhileUpstream(() => {
-          const wait = lisa ? nextJobWait(store, lisa.controller, agent) : null;
+          const wait = modelProxy ? nextJobWait(store, modelProxy.controller, agent) : null;
           if (wait) return { job: null, resumed: false, wait };
           const next = nextJob(store, tailoring, agent);
           return { ...next, wait: next.job === null ? tailoringUpstreamWait(store) : null };

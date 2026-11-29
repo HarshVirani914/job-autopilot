@@ -9,7 +9,7 @@ labels: needs-triage
 **Steps to reproduce**
 
 **Your setup**
-- Agent and model (for example Hermes with `lisa-pro`, or Claude Code with `opus`):
+- Agent and model (for example Hermes with `main-model`, or Claude Code with `opus`):
 - macOS and Node versions:
 - Commit (`git rev-parse --short HEAD`):
 - `otium doctor --offline` output:

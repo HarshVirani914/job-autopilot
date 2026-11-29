@@ -4,7 +4,7 @@
 # from here (spec: "Secrets and the vault").
 #
 # Usage:
-#   bash scripts/keychain-setup.sh lisa        # paste the LISA API key at a hidden prompt
+#   bash scripts/keychain-setup.sh model       # paste the model API key at a hidden prompt
 #   bash scripts/keychain-setup.sh imap        # paste the IMAP (app) password at a hidden prompt
 #   bash scripts/keychain-setup.sh mailflare   # paste the Mailflare MCP key at a hidden prompt
 #   bash scripts/keychain-setup.sh vault       # generate a new age identity for the vault
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 ACCOUNT="$USER"
-SVC_LISA="otium.lisa"
+SVC_MODEL="otium.model"
 SVC_MAILFLARE="otium.mailflare"
 SVC_IMAP="otium.imap"
 SVC_VAULT="otium.vault"
@@ -41,8 +41,8 @@ store_pasted() { # service, label, what
 }
 
 case "${1:-}" in
-  lisa)
-    store_pasted "$SVC_LISA" "otium LISA API key" "NEW LISA API key"
+  model)
+    store_pasted "$SVC_MODEL" "otium model API key" "NEW model API key"
     ;;
   imap)
     # Gmail and iCloud need an app password (2-Step Verification on); others take the account's.
@@ -84,7 +84,7 @@ case "${1:-}" in
     echo "Commit collection-guard.json; the Collect workflow checks with the same key."
     ;;
   status)
-    for s in "$SVC_LISA" "$SVC_IMAP" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD"; do
+    for s in "$SVC_MODEL" "$SVC_IMAP" "$SVC_MAILFLARE" "$SVC_VAULT" "$SVC_GUARD"; do
       if exists "$s"; then echo "  $s: present"; else echo "  $s: MISSING"; fi
     done
     ;;

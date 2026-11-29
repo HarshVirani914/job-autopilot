@@ -12,11 +12,12 @@
 //                               and over HTTP unless it is on the pipeline's host)
 //   AUTOPILOT_BROWSER_PROXY     where the browser proxy listens (default 127.0.0.1:8932)
 //   AUTOPILOT_BROWSER_UPSTREAM  Playwright MCP itself, never used directly
-//   AUTOPILOT_LISA_PROXY        the pipeline's LISA proxy (default 127.0.0.1:4100);
+//   AUTOPILOT_MODEL_PROXY       the pipeline's model proxy (default 127.0.0.1:4100);
 //   AUTOPILOT_MODEL_URL         or the model base URL in full
-//   AUTOPILOT_LISA_MODELS / AUTOPILOT_LISA_VISION_MODELS (or AUTOPILOT_LISA_MODEL,
-//   AUTOPILOT_LISA_VISION_MODEL): the profile names the first of each chain (default
-//   lisa-pro, lisa-vision); the LISA proxy maps it to the chain's working model
+//   AUTOPILOT_MODEL_MODELS / AUTOPILOT_MODEL_VISION_MODELS (or AUTOPILOT_MODEL_MODEL,
+//   AUTOPILOT_MODEL_VISION_MODEL): the profile names the first of each chain (the text
+//   model is required; the vision one defaults to it); the proxy maps it to the chain's
+//   working model. Each also reads its older AUTOPILOT_LISA_ name.
 //   AUTOPILOT_PIPELINE_MCP_URL  the pipeline server over HTTP with the bearer token in
 //                               AUTOPILOT_PIPELINE_TOKEN, which must be set (the
 //                               launcher's way); unset: a stdio subprocess (development)
@@ -38,7 +39,8 @@ import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
 
 import { writeFileAtomic } from "../files/atomic.ts";
-import { chainsFromEnv } from "../lisa/models.ts";
+import { modelEnv } from "../config/model-env.ts";
+import { chainsFromEnv } from "../model-proxy/models.ts";
 import { checkJobProfile, jobProfile, PROFILE_NAME, referencedVariables, type PipelineServer } from "./profile.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -82,13 +84,14 @@ function install(home: string, profile: string, env: NodeJS.ProcessEnv): string[
   const skillDirs = [env["AUTOPILOT_RUN_SKILLS"] || join(app, "hermes/skills")];
 
   const chains = chainsFromEnv(env);
+  if (chains.models.length === 0) throw new InstallError("no model is set: AUTOPILOT_MODEL_MODELS names the model Hermes calls (run `otium init model`)");
   const config = jobProfile({
     pipeline,
     playwrightUrl,
-    modelUrl: env["AUTOPILOT_MODEL_URL"] || `http://${env["AUTOPILOT_LISA_PROXY"] || "127.0.0.1:4100"}/v1`,
+    modelUrl: env["AUTOPILOT_MODEL_URL"] || `http://${modelEnv(env, "PROXY") || "127.0.0.1:4100"}/v1`,
     // The first name of each chain: the proxy sends a call to its chain's working model.
     model: chains.models[0] as string,
-    visionModel: chains.visionModels[0] as string,
+    visionModel: chains.visionModels[0] ?? chains.models[0] as string,
     skillDirs,
   });
   const problems = checkJobProfile(config, { browserProxy, browserUpstream: env["AUTOPILOT_BROWSER_UPSTREAM"] });

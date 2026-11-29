@@ -100,7 +100,7 @@ export function longPollMs(): number {
 /**
  * Calls `next` again, once a second, while it answers "no job, ask again later because an
  * earlier stage is still open" (wait.reason upstream), for up to longPollMs(). Any other answer
- * (a job, the end of the loop, a LISA hold) returns at once.
+ * (a job, the end of the loop, a model hold) returns at once.
  */
 export async function holdWhileUpstream<T extends { job: unknown; wait: { reason: string } | null }>(
   next: () => T | Promise<T>,

@@ -6,7 +6,7 @@
 // The token is compared in constant time.
 //
 // Each MCP session gets its own server from `makeServer`, as each stdio subprocess did:
-// they share the state database, the LISA controller, the browser proxy and the process
+// they share the state database, the model controller, the browser proxy and the process
 // state (per-host limiters, the background discovery read; main.ts). A session
 // ends when the client deletes it. When there are more than MAX_SESSIONS, the least
 // recently used idle sessions are closed, so a harness that reconnects without deleting

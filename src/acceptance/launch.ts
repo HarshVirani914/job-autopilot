@@ -47,7 +47,7 @@ export function planLaunch(c: LaunchChoice): LaunchPlan {
   const model = c.model ?? "";
   const effort = c.effort ?? "";
   if (c.agent === "hermes" && (model || effort)) {
-    return { mode: "refused", why: "Hermes takes its model from LISA's configuration (AUTOPILOT_LISA_MODELS), not from --model or --effort." };
+    return { mode: "refused", why: "Hermes takes its model from the model configuration (AUTOPILOT_MODEL_MODELS), not from --model or --effort." };
   }
   if (c.agent === "antigravity" || c.agent === "opencode") {
     const label = c.agent === "antigravity" ? AGENT_INFO.antigravity.label : "OpenCode";

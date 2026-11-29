@@ -13,7 +13,7 @@ export class UsageStore {
     this.lookup = lookup;
   }
 
-  /** Adds one model call's token use to the open run (the LISA proxy counts them). */
+  /** Adds one model call's token use to the open run (the model proxy counts them). */
   addUsage(u: {
     promptTokens: number;
     completionTokens: number;

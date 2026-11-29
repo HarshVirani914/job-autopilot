@@ -1,4 +1,4 @@
-// The clock the LISA controller measures and waits with. Its time is in milliseconds
+// The clock the model controller measures and waits with. Its time is in milliseconds
 // from an arbitrary start, so only differences mean anything.
 //
 // A scale above 1 runs it faster than real time: with scale 1000 a 30-second backoff
@@ -13,7 +13,7 @@ export interface Clock {
 }
 
 export function scaledClock(scale = 1): Clock {
-  if (!(scale > 0)) throw new Error(`The LISA time scale must be a positive number, not ${scale}.`);
+  if (!(scale > 0)) throw new Error(`The model time scale must be a positive number, not ${scale}.`);
   const real = (ms: number): number => Math.max(0, ms / scale);
   return {
     now: () => performance.now() * scale,

@@ -1,6 +1,6 @@
 // The agent harness a night runs in. The pipeline server owns the run, so any agent that
 // has its tools (and the browser tools through the pipeline's proxy) runs the same night,
-// and the dashboard shows it the same way: Hermes (the default, on LISA), or Claude Code,
+// and the dashboard shows it the same way: Hermes (the default), or Claude Code,
 // Antigravity CLI or Codex on the user's own subscription. Each adapter turns "start Hermes with
 // this message" into that CLI's headless command, with only the two MCP servers connected
 // and the harness's own shell, file and web tools left out where the CLI allows it.
@@ -18,7 +18,7 @@ export type AgentKind = (typeof AGENT_KINDS)[number];
 
 /** What each agent is called on screen, and whether its headless start was checked against a real night. */
 export const AGENT_INFO: Record<AgentKind, { label: string; command: string; note: string }> = {
-  hermes: { label: "Hermes", command: "hermes", note: "Runs on LISA with the otium profile." },
+  hermes: { label: "Hermes", command: "hermes", note: "Runs on your model endpoint with the otium profile." },
   claude: { label: "Claude Code", command: "claude", note: "Runs on your Claude subscription; only the pipeline and browser tools are allowed." },
   antigravity: { label: "Antigravity CLI", command: "agy", note: "Runs on your Google account in agy's sandbox; it cannot leave out its own tools, so the sandbox restricts the terminal." },
   codex: { label: "Codex", command: "codex", note: "Runs on your OpenAI account, read-only sandbox, no approval prompts." },

@@ -21,7 +21,7 @@ import { SiteLimits } from "../pacing/limits.ts";
 import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
 import { defaultTailoringConfig, type TailoringConfig } from "../tailoring/tailor.ts";
-import type { Lisa } from "../lisa/run.ts";
+import type { ModelService } from "../model-proxy/run.ts";
 import { BackgroundDiscovery, registerFlowTools } from "./flow.ts";
 import type { RunStore } from "./store.ts";
 import { noteCallingAgent, registerRunbookTool, SERVER_INSTRUCTIONS } from "./runbook.ts";
@@ -31,7 +31,7 @@ import { registerDiscoveryTools } from "./tools/discovery.ts";
 import { registerRegistryTools } from "./tools/registry.ts";
 import { registerTailoringTools } from "./tools/tailoring.ts";
 import { registerApplyTools } from "./tools/applying.ts";
-import { registerLisaTools } from "./tools/lisa.ts";
+import { registerModelTools } from "./tools/model.ts";
 
 /** What the account tools need from main.ts. */
 export type AccountsSetup = Pick<AccountsDeps, "vault" | "browser" | "mail" | "mailFrom">;
@@ -52,7 +52,7 @@ export function createPipelineServer(
   tailoring: TailoringConfig = { ...defaultTailoringConfig, profilePath: discovery.profilePath },
   // main.ts passes counters kept in the state database; this default keeps them in memory.
   pacing: PacingOptions = { configPath: dataPaths({}).pipelinePath, limits: new SiteLimits(":memory:", discovery.now), now: discovery.now },
-  lisa: Lisa | null = null,
+  modelProxy: ModelService | null = null,
   answers: AnswersConfig = { ...defaultAnswersConfig, profilePath: discovery.profilePath },
   staging: StagingConfig = defaultStagingConfig,
   applying: ApplyingConfig = defaultApplyingConfig,
@@ -135,7 +135,7 @@ export function createPipelineServer(
     discovery,
     tailoring,
     pacing,
-    lisa,
+    modelProxy,
     answers,
     staging,
     applying,
@@ -159,7 +159,7 @@ export function createPipelineServer(
   registerSiteTools(server, store, pacing);
   registerBoardTools(server, store, { discovery, pacing, origins: applying.origins });
   registerFlowTools(server, store, { discovery, limiters, background, pacing });
-  registerLisaTools(server, deps);
+  registerModelTools(server, deps);
 
   return server;
 }
