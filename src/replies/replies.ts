@@ -47,10 +47,10 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const now = deps.now();
   const retried = retryTrackerWrites(store, deps);
   const earliest = new Date(now.getTime() - REPLY_WINDOW_DAYS * 86_400_000);
-  const submitted = store.sentApplications().filter((a) => new Date(a.submittedAt) >= earliest);
+  const submitted = store.proof.sentApplications().filter((a) => new Date(a.submittedAt) >= earliest);
   // Applications that may have gone out without proof (flagged after Submit, sent by
   // The user, or left applying): their confirmation mail records them as submitted.
-  const unproven = store.unprovenApplications().filter((a) => new Date(a.submittedAt) >= earliest);
+  const unproven = store.proof.unprovenApplications().filter((a) => new Date(a.submittedAt) >= earliest);
   const sent = [...submitted, ...unproven].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const first = sent[0];
   if (!first) return { opened: 0, replies: [], retried, unreadable: [], confirmed: [] };
@@ -65,7 +65,7 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   for (const to of [address, ...optional]) {
     try {
       mails.push(
-        ...(await deps.mail.find({ to, since: new Date(first.submittedAt), until: now, from: canBeEmployer, skip: (id) => store.hasReply(id) })),
+        ...(await deps.mail.find({ to, since: new Date(first.submittedAt), until: now, from: canBeEmployer, skip: (id) => store.replies.hasReply(id) })),
       );
     } catch (error) {
       // The primary mailbox must be readable; the reserve and the user's own may not be allowed yet.
@@ -79,21 +79,21 @@ export async function classifyReplies(store: RunStore, deps: RepliesDeps): Promi
   const pending = new Set(unproven.map(key));
   const confirm = (app: SentApplication, mail: { id: string; from: string; receivedAt: string; subject: string }): void => {
     pending.delete(key(app));
-    store.confirmSubmittedByMail(app.runId, app.jobId, mail);
+    store.proof.confirmSubmittedByMail(app.runId, app.jobId, mail);
     const error = app.folder === null ? "no tracker folder is recorded for the application" : setStatus(deps.applying.staging.dataDir, app.folder, "Submitted");
     confirmed.push({ runId: app.runId, jobId: app.jobId, company: app.company, tracker: error === null ? "set" : "failed", error });
   };
   // A confirmation read earlier that matched no application then: its sender alone (the
   // company's tenant on the system, or a domain carrying its name) can tie it to exactly
   // one unproven application now. Its text is not kept, so nothing else is read.
-  for (const reply of store.replies()) {
+  for (const reply of store.replies.all()) {
     if (reply.class !== "confirmation" || reply.jobId !== null) continue;
     const fits = unproven.filter(
       (a) => pending.has(key(a)) && a.submittedAt <= reply.receivedAt && (senderIsTenant(reply.from, a.applyUrl) || domainNamesCompany(reply.from, a.company)),
     );
     const only = fits.length === 1 ? fits[0] : undefined;
     if (!only) continue;
-    store.setReplyApplication(reply.id, only);
+    store.replies.setReplyApplication(reply.id, only);
     confirm(only, { id: reply.id, from: reply.from, receivedAt: reply.receivedAt, subject: "" });
   }
   const replies = mails.map((mail) => {
@@ -163,7 +163,7 @@ export async function findConfirmation(store: RunStore, deps: RepliesDeps, app: 
   for (const to of [address, ...optional]) {
     let mails: Mail[];
     try {
-      mails = await deps.mail.find({ to, since, until: deps.now(), from: fits, skip: (id) => store.hasReply(id) });
+      mails = await deps.mail.find({ to, since, until: deps.now(), from: fits, skip: (id) => store.replies.hasReply(id) });
     } catch (error) {
       if (to === address) throw error;
       continue;
@@ -177,7 +177,7 @@ export async function findConfirmation(store: RunStore, deps: RepliesDeps, app: 
         (lead !== null && text.includes(lead)) ||
         senderIsTenant(mail.from, app.applyUrl);
       if (!named || classifyReply(mail.subject, mail.text).class !== "confirmation") continue;
-      store.addReply({
+      store.replies.addReply({
         id: mail.id,
         receivedAt: mail.receivedAt,
         from: mail.from,
@@ -216,7 +216,7 @@ function record(
   let screenshotDeleted = false;
   if (app && kind === "confirmation" && app.screenshot) screenshotDeleted = deleteScreenshot(store, deps, app);
 
-  return store.addReply({
+  return store.replies.addReply({
     id: mail.id,
     receivedAt: mail.receivedAt,
     from: mail.from,
@@ -234,12 +234,12 @@ function record(
 /** Tries again every tracker write that failed, for replies that still decide their application's status. */
 function retryTrackerWrites(store: RunStore, deps: RepliesDeps): Reply[] {
   const retried: Reply[] = [];
-  const sent = store.sentApplications();
-  for (const reply of [...store.replies()].reverse()) {
+  const sent = store.proof.sentApplications();
+  for (const reply of [...store.replies.all()].reverse()) {
     if (reply.tracker.status !== "failed" || !reply.tracker.to) continue;
     const app = sent.find((a) => a.runId === reply.runId && a.jobId === reply.jobId);
     if (!app || !isLatestStatusReply(store, app, reply.receivedAt)) continue;
-    retried.push(store.setReplyTracker(reply.id, writeStatus(deps, app, reply.tracker.to)));
+    retried.push(store.replies.setReplyTracker(reply.id, writeStatus(deps, app, reply.tracker.to)));
   }
   return retried;
 }
@@ -252,7 +252,7 @@ function writeStatus(deps: RepliesDeps, app: SentApplication, to: ReplyStatus): 
 /** An older mail that arrives late must not undo what a newer rejection or invite set. */
 function isLatestStatusReply(store: RunStore, app: SentApplication, receivedAt: string): boolean {
   return !store
-    .replies()
+    .replies.all()
     .some(
       (r) =>
         r.jobId === app.jobId && r.runId === app.runId && (r.class === "rejection" || r.class === "interview-invite") && r.receivedAt > receivedAt,
@@ -264,7 +264,7 @@ function deleteScreenshot(store: RunStore, deps: RepliesDeps, app: SentApplicati
   // Only a file under the proof folder, never another path the store might hold.
   if (!path.startsWith(resolve(deps.applying.applying.proofDir) + sep)) return false;
   rmSync(path, { force: true });
-  store.clearScreenshot(app.runId, app.jobId);
+  store.proof.clearScreenshot(app.runId, app.jobId);
   return true;
 }
 

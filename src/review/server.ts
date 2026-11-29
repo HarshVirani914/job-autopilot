@@ -230,7 +230,7 @@ async function morningRoute(
   const now = opts.now ?? (() => new Date());
   if (method === "GET" && path === "/api/vault") return VAULT_VIEW;
   if (method === "GET" && path === "/api/summary") {
-    const runs = store.runs();
+    const runs = store.lifecycle.runs();
     const wanted = url.searchParams.get("run");
     const run = wanted ? runs.find((r) => r.id === wanted) : runs[0];
     if (wanted && !run) throw new ReviewError(404, `No run ${wanted}.`);
@@ -370,8 +370,8 @@ export interface LiveStatus {
 
 export function liveStatus(store: RunStore, cfg: ApplyNowConfig | null, now: () => Date = () => new Date(), idleMs?: number): LiveStatus {
   const run = store.latestRun() ?? null;
-  const counts = run ? store.stateCounts(run.id) : {};
-  const applying = run ? store.applyingJobs(run.id) : [];
+  const counts = run ? store.jobs.stateCounts(run.id) : {};
+  const applying = run ? store.applications.applyingJobs(run.id) : [];
   return {
     run: run && { id: run.id, phase: run.phase, status: run.status, dryRun: run.dryRun, applyOnly: run.applyOnly, stopReason: run.stopReason },
     counts,

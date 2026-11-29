@@ -332,7 +332,7 @@ describe("the acceptance checker", () => {
     assert.deepEqual(readPipeline(path), { run: null, jobs: [] });
     // Seeded through the store: the checker reads a state file, and a run is all it needs here.
     const store = new RunStore(path);
-    const run = store.startRun(true);
+    const run = store.lifecycle.startRun(true);
     store.close();
     assert.deepEqual(readPipeline(path), {
       run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" },

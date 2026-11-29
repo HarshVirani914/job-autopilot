@@ -129,11 +129,11 @@ export function discoveryContext(config: DiscoveryConfig): DiscoveryContext {
  */
 export function configuredSources(config: DiscoveryConfig, store: RunStore): SourceRef[] {
   const search = loadSearch(config.searchPath);
-  store.syncRegistrySource("manual", loadManual(config.companiesPath).entries);
+  store.registry.syncRegistrySource("manual", loadManual(config.companiesPath).entries);
   const seen = new Set(search.sources.flatMap((s) => (isBoardSystem(s.system) ? [boardKey(s.system, s.board)] : [])));
   const registry: SourceRef[] = [];
   for (const source of ["manual", "discovered"] as const) {
-    for (const e of store.registryEntries({ source })) {
+    for (const e of store.registry.registryEntries({ source })) {
       const key = boardKey(e.system, e.board);
       if (e.status === "pruned" || seen.has(key)) continue;
       seen.add(key);
@@ -145,7 +145,7 @@ export function configuredSources(config: DiscoveryConfig, store: RunStore): Sou
     ...registry,
     ...search.bundesagenturSearches.map((board) => ({ system: "bundesagentur" as const, board })),
   ];
-  const carried = new Map(store.carriedOver().map((c, i) => [c.key, i]));
+  const carried = new Map(store.discovery.carriedOver().map((c, i) => [c.key, i]));
   const rank = (s: SourceRef): number => carried.get(boardKeyOf(s.system, s.board)) ?? carried.size;
   // A stable sort: the rest keep their order.
   return sources
@@ -210,14 +210,14 @@ export async function runDiscovery(
   limiters: RunLimiters,
   options: DiscoveryOptions = {},
 ): Promise<DiscoveryResult> {
-  const run = store.runningRunIn("discovery");
+  const run = store.lookup.runningIn("discovery");
   const ctx = discoveryContext(config);
   const budgetMinutes = ctx.search.discoveryBudgetMinutes;
-  const session = store.startDiscoverySession(run.id, sources.length);
+  const session = store.discovery.startDiscoverySession(run.id, sources.length);
   const reports: (BoardReport | null)[] = sources.map(() => null);
   const finish = (outcome: string): void => {
     const read = reports.filter((r) => r !== null).length;
-    store.endDiscoverySession(session, { read, unread: sources.length - read, outcome });
+    store.discovery.endDiscoverySession(session, { read, unread: sources.length - read, outcome });
   };
   const halted = (): StateError => new StateError(`Discovery of run ${run.id} was halted: the run was stopped.`);
 
@@ -227,18 +227,18 @@ export async function runDiscovery(
 
   const storeOne = (i: number, read: BoardResult, set: CollectedBoard | null): void => {
     // Checked again after each fetch: a stop that arrived meanwhile wins.
-    store.runningRunIn("discovery");
+    store.lookup.runningIn("discovery");
     if (options.signal?.aborted) throw halted();
     const source = sources[i] as SourceRef;
     const seen = set === null ? null : new Map(set.postings.map((p) => [p.id, { firstSeen: p.firstSeen, lastSeen: p.lastSeen }]));
     const report = storeBoard(store, source, withCompany(read, source.company), ctx, seen);
     report.discovered = noteInRegistry(store, source, read, ctx.search.pruneAfter);
-    store.markSourceRead(run.id, boardKeyOf(source.system, source.board));
+    store.discovery.markSourceRead(run.id, boardKeyOf(source.system, source.board));
     reports[i] = report;
     options.onBoard?.(report);
   };
 
-  const batchFull = (): boolean => ctx.search.earlySelectScore !== null && store.selectedCount() >= ctx.search.batchSize;
+  const batchFull = (): boolean => ctx.search.earlySelectScore !== null && store.jobs.selectedCount() >= ctx.search.batchSize;
   let outcome: DiscoveryResult["outcome"] = "done";
   try {
     // The collected set's boards first: there is nothing to wait for.
@@ -296,7 +296,7 @@ export async function runDiscovery(
 
   const unread = sources.filter((_, i) => reports[i] === null);
   if (outcome !== "done") {
-    store.carryOver(run.id, unread.map((s) => ({ key: boardKeyOf(s.system, s.board), system: s.system, board: s.board })));
+    store.discovery.carryOver(run.id, unread.map((s) => ({ key: boardKeyOf(s.system, s.board), system: s.system, board: s.board })));
   }
   finish(outcome);
   return { boards: reports.filter((r) => r !== null), unread, outcome, budgetMinutes };
@@ -317,7 +317,7 @@ function adapterContext(store: RunStore, search: SearchConfig, config: Discovery
     limiter,
     apis: config.apis,
     now,
-    stored: (id: string) => store.posting(id),
+    stored: (id: string) => store.postings.posting(id),
     detailMaxAgeDays: search.detailMaxAgeDays,
     search: {
       relevant: (title: string) => titlePasses(title, search),
@@ -334,18 +334,18 @@ function adapterContext(store: RunStore, search: SearchConfig, config: Discovery
  * gains as discovered.
  */
 export function noteInRegistry(store: RunStore, source: { system: PostingSource; board: string }, read: BoardResult, pruneAfter: number): BoardReport["discovered"] {
-  if (isBoardSystem(source.system)) store.recordBoardCheck(source.system, source.board, checkOf(read), pruneAfter);
+  if (isBoardSystem(source.system)) store.registry.recordBoardCheck(source.system, source.board, checkOf(read), pruneAfter);
   const own = isBoardSystem(source.system) ? boardKey(source.system, source.board) : null;
   const discovered: BoardReport["discovered"] = [];
   for (const posting of read.postings) {
     const found = boardFromUrl(posting.applyUrl);
     if (found === null || boardKey(found.system, found.board) === own) continue;
-    if (store.addDiscoveredBoard({ ...found, company: posting.company.trim() || null }, posting.id)) discovered.push(found);
+    if (store.registry.addDiscoveredBoard({ ...found, company: posting.company.trim() || null }, posting.id)) discovered.push(found);
   }
   return discovered;
 }
 
-function checkOf(read: BoardResult): Parameters<RunStore["recordBoardCheck"]>[2] {
+function checkOf(read: BoardResult): Parameters<RunStore["registry"]["recordBoardCheck"]>[2] {
   if (read.error === null) return { kind: "live" };
   return isBoardNotFound(read.error) ? { kind: "not-found", error: read.error } : { kind: "failed", error: read.error };
 }
@@ -367,7 +367,7 @@ export interface ImportReport {
 export function importRegistry(store: RunStore, config: DiscoveryConfig): ImportReport[] {
   return [...loadSeeds(config.seedsDir), loadManual(config.companiesPath)].map((list) => ({
     source: list.source,
-    ...store.syncRegistrySource(list.source, list.entries),
+    ...store.registry.syncRegistrySource(list.source, list.entries),
     rejected: list.rejected.length,
     rejectedSample: list.rejected.slice(0, 10),
   }));
@@ -407,12 +407,12 @@ export async function validateRegistry(
   if (options.boards !== undefined) {
     entries = [];
     for (const b of options.boards) {
-      const entry = store.registryEntry(b.system, b.board);
+      const entry = store.registry.registryEntry(b.system, b.board);
       if (entry) entries.push(entry);
       else report.unknown.push(b);
     }
   } else {
-    entries = store.registryDue(options.limit ?? search.validateLimit, options.filter, options.includePruned);
+    entries = store.registry.registryDue(options.limit ?? search.validateLimit, options.filter, options.includePruned);
   }
   const run = store.latestRun();
   const limiter = run?.status === "running" ? limiters.for(run.id, search.limits) : new HostLimiter(search.limits);
@@ -424,7 +424,7 @@ export async function validateRegistry(
   try {
     for (const [i, entry] of entries.entries()) {
       const read = await (fetched.results[i] as Promise<BoardResult>);
-      const updated = store.recordBoardCheck(entry.system, entry.board, checkOf(read), search.pruneAfter) ?? entry;
+      const updated = store.registry.recordBoardCheck(entry.system, entry.board, checkOf(read), search.pruneAfter) ?? entry;
       report.checked.push({ ...updated, error: read.error });
     }
   } finally {
@@ -513,18 +513,18 @@ export function storeBoard(
     error: board.error,
   };
   // In a later round (#87) a job an earlier round skipped stays handled, changed or not.
-  const reopenable = store.round().round > 1 ? LATER_ROUND_REOPENABLE : REOPENABLE;
+  const reopenable = store.jobs.round().round > 1 ? LATER_ROUND_REOPENABLE : REOPENABLE;
   store.transaction(() => {
     for (const normalised of board.postings) {
-      const { posting, change } = store.upsertPosting(normalised, mergeKey(normalised), seen?.get(normalised.id));
+      const { posting, change } = store.postings.upsertPosting(normalised, mergeKey(normalised), seen?.get(normalised.id));
       const jobId = posting.canonicalId ?? posting.id;
       if (posting.canonicalId !== null) report.merged++;
-      const state = store.jobState(jobId);
+      const state = store.jobs.jobState(jobId);
       if (state === undefined) {
-        store.addJob(jobId, change);
+        store.jobs.addJob(jobId, change);
         report.added++;
       } else if (change === "changed" && posting.canonicalId === null && reopenable.has(state)) {
-        store.reopenJob(jobId, change);
+        store.jobs.reopenJob(jobId, change);
         report.changed++;
       } else {
         continue;
@@ -533,15 +533,15 @@ export function storeBoard(
     }
     // Only a complete read shows what is gone; a failed or partial one removes nothing.
     if (complete) {
-      report.removed = store.markRemoved(source.system, source.board, new Set(board.postings.map((p) => p.id)));
+      report.removed = store.postings.markRemoved(source.system, source.board, new Set(board.postings.map((p) => p.id)));
       for (const id of report.removed) {
-        const posting = store.posting(id);
+        const posting = store.postings.posting(id);
         const jobId = posting?.canonicalId ?? id;
         // A job selected early but not handed out yet goes too; one drafting or later is
         // left to the open check before applying.
-        const state = store.jobState(jobId);
-        if ((state === "discovered" || state === "selected") && store.jobRemoved(jobId)) {
-          store.moveJob(jobId, "skipped", `removed: the posting is gone from ${source.system} board ${source.board}`);
+        const state = store.jobs.jobState(jobId);
+        if ((state === "discovered" || state === "selected") && store.postings.jobRemoved(jobId)) {
+          store.jobs.moveJob(jobId, "skipped", `removed: the posting is gone from ${source.system} board ${source.board}`);
         }
       }
     }
@@ -562,24 +562,24 @@ const LATER_ROUND_REOPENABLE: ReadonlySet<JobState> = new Set(["discovered", "fi
  * batch_size jobs of the run were ever selected.
  */
 function evaluate(store: RunStore, jobId: string, ctx: Context, report: BoardReport): void {
-  const posting = store.posting(jobId) as Posting;
+  const posting = store.postings.posting(jobId) as Posting;
   const tracked = ctx.tracked(posting);
   if (tracked) {
-    store.moveJob(jobId, "skipped", `tracker: already applied as "${tracked.role}" at ${tracked.company} (${tracked.status || "no status"})`);
+    store.jobs.moveJob(jobId, "skipped", `tracker: already applied as "${tracked.role}" at ${tracked.company} (${tracked.status || "no status"})`);
     report.tracked++;
     return;
   }
   const reason = hardFilterReason(posting, ctx.logistics, ctx.search, ctx.now);
   if (reason) {
-    store.moveJob(jobId, "filtered", reason);
+    store.jobs.moveJob(jobId, "filtered", reason);
     report.filtered++;
     return;
   }
   const breakdown = scorePosting(posting, ctx.logistics, ctx.search, ctx.skills, ctx.now);
-  store.setScore(jobId, breakdown.total, breakdown);
+  store.jobs.setScore(jobId, breakdown.total, breakdown);
   const threshold = ctx.search.earlySelectScore;
-  if (threshold !== null && breakdown.total >= threshold && store.selectedCount() < ctx.search.batchSize) {
-    store.moveJob(jobId, "selected", `selected early: score ${breakdown.total} is at least early_select_score ${threshold}`);
+  if (threshold !== null && breakdown.total >= threshold && store.jobs.selectedCount() < ctx.search.batchSize) {
+    store.jobs.moveJob(jobId, "selected", `selected early: score ${breakdown.total} is at least early_select_score ${threshold}`);
   }
 }
 
@@ -611,13 +611,13 @@ export function rankJobs<J extends { score: number | null; postedAt: string | nu
  * is replaced by the next best. Only when none is pending is the rest skipped.
  */
 export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Job) => boolean): SelectionReport {
-  const run = store.runningRunIn("selection");
+  const run = store.lookup.runningIn("selection");
   return store.transaction(() => {
-    const jobs = store.jobs(run.id);
-    const already = store.selectedCount();
+    const jobs = store.jobs.inRun(run.id);
+    const already = store.jobs.selectedCount();
     const discovered = jobs.filter((j) => j.state === "discovered");
-    const pending = needsRoute ? discovered.filter((j) => store.route(j.id)?.status === "pending") : [];
-    const ranked = rankJobs(discovered.filter((j) => !pending.includes(j) && store.route(j.id) === undefined));
+    const pending = needsRoute ? discovered.filter((j) => store.applications.route(j.id)?.status === "pending") : [];
+    const ranked = rankJobs(discovered.filter((j) => !pending.includes(j) && store.applications.route(j.id) === undefined));
     let room = Math.max(0, limit - already - pending.length);
     const report: SelectionReport = { limit, selected: [], skipped: [], routing: pending.map((j) => j.id) };
     const spares: Job[] = [];
@@ -625,10 +625,10 @@ export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Jo
       if (room > 0) {
         room--;
         if (needsRoute?.(job)) {
-          store.setRoute(job.id, { status: "pending" });
+          store.applications.setRoute(job.id, { status: "pending" });
           report.routing.push(job.id);
         } else {
-          store.moveJob(job.id, "selected");
+          store.jobs.moveJob(job.id, "selected");
           report.selected.push(job.id);
         }
       } else spares.push(job);
@@ -636,7 +636,7 @@ export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Jo
     if (report.routing.length > 0) return report;
     for (const [i, job] of spares.entries()) {
       const score = job.score === null ? "no score" : `score ${job.score}`;
-      store.moveJob(job.id, "skipped", `selection: ranked ${already + report.selected.length + i + 1} (${score}), below the top ${limit}`);
+      store.jobs.moveJob(job.id, "skipped", `selection: ranked ${already + report.selected.length + i + 1} (${score}), below the top ${limit}`);
       report.skipped.push(job.id);
     }
     return report;

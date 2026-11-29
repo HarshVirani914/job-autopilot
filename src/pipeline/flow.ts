@@ -86,14 +86,14 @@ export class BackgroundDiscovery {
   }
 
   start(store: RunStore, config: DiscoveryConfig, limiters: RunLimiters): DiscoveryView {
-    const run = store.runningRunIn("discovery");
+    const run = store.lookup.runningIn("discovery");
     const current = this.#current;
-    const { round } = store.round(run.id);
+    const { round } = store.jobs.round(run.id);
     if (current?.runId === run.id && current.round === round && ["reading", "done", "out-of-time", "batch-full"].includes(current.state)) {
       return this.view(store);
     }
     const search = loadSearch(config.searchPath);
-    const read = store.sourcesRead(run.id);
+    const read = store.discovery.sourcesRead(run.id);
     const sources = configuredSources(config, store).filter((s) => !read.has(boardKeyOf(s.system, s.board)));
     const { set, status } = loadCollection(config.collectedPath, config.now());
     const started = Date.now();
@@ -133,11 +133,11 @@ export class BackgroundDiscovery {
 
   view(store: RunStore): DiscoveryView {
     const run = store.latestRun();
-    const selected = run && run.status !== "finished" ? store.selectedCount() : 0;
+    const selected = run && run.status !== "finished" ? store.jobs.selectedCount() : 0;
     const r = this.#current;
-    const round = run ? store.round(run.id).round : null;
+    const round = run ? store.jobs.round(run.id).round : null;
     if (!run || r?.runId !== run.id || r.round !== round) {
-      const alreadyRead = run ? store.sourcesRead(run.id).size : 0;
+      const alreadyRead = run ? store.discovery.sourcesRead(run.id).size : 0;
       return {
         runId: run?.id ?? null,
         round,
@@ -191,9 +191,9 @@ export class BackgroundDiscovery {
  */
 function moveOnFromDiscovery(store: RunStore, batchSize: number): void {
   try {
-    store.completePhase("discovery");
+    store.lifecycle.completePhase("discovery");
     selectJobs(store, batchSize);
-    store.completePhase("selection");
+    store.lifecycle.completePhase("selection");
   } catch (error) {
     if (!(error instanceof StateError)) console.error(`moving on from discovery failed: ${errorMessage(error)}`);
   }
@@ -259,7 +259,7 @@ export function runTimings(store: RunStore, config: DiscoveryConfig): RunTimings
   }
   const start = Date.parse(run.startedAt);
   const secs = (at: string | null): number | null => (at === null ? null : Math.round((Date.parse(at) - start) / 1000));
-  const moves = store.jobMoves(run.id);
+  const moves = store.jobs.jobMoves(run.id);
   const stages = JOB_STATES.flatMap((state): StageTiming[] => {
     const at = moves.filter((m) => m.state === state).map((m) => m.at);
     if (at.length === 0) return [];
@@ -272,8 +272,8 @@ export function runTimings(store: RunStore, config: DiscoveryConfig): RunTimings
   return {
     runId: run.id,
     startedAt: run.startedAt,
-    phases: store.runPhases(run.id).map((p) => ({ phase: p.phase, at: p.at, seconds: secs(p.at) ?? 0 })),
-    discovery: store.discoverySessions(run.id).map((d) => ({
+    phases: store.lifecycle.runPhases(run.id).map((p) => ({ phase: p.phase, at: p.at, seconds: secs(p.at) ?? 0 })),
+    discovery: store.discovery.discoverySessions(run.id).map((d) => ({
       ...d,
       seconds: d.endedAt === null ? null : Math.round((Date.parse(d.endedAt) - Date.parse(d.startedAt)) / 1000),
     })),
@@ -326,18 +326,18 @@ export interface RoundStart {
  * last round selected nothing new, or every job board is out of applications tonight.
  */
 export function startRound(store: RunStore, deps: { discovery: DiscoveryConfig; pacing: PacingOptions }): RoundStart {
-  const run = store.runningRunIn("applying");
+  const run = store.lookup.runningIn("applying");
   if (run.phase !== "applying") throw new StateError(`Run ${run.id} is in phase ${run.phase}; start_round works in phase applying.`);
-  const inHand = store.jobs(run.id).filter((j) => IN_HAND.includes(j.state)).length;
+  const inHand = store.jobs.inRun(run.id).filter((j) => IN_HAND.includes(j.state)).length;
   if (inHand > 0) {
     throw new StateError(`${inHand} job(s) of this round are still selected, drafting, drafted, released or applying; finish them before the next round.`);
   }
   const config = loadPipelineConfig(deps.pacing.configPath);
-  const { round } = store.round(run.id);
+  const { round } = store.jobs.round(run.id);
   const stop = (detail: string): RoundStart => ({ started: false, round, maxRounds: config.maxRounds, detail });
   if (run.applyOnly) return stop("This is an apply-only run: it applies the jobs the user approved or handed back, and has no discovery rounds.");
   if (round >= config.maxRounds) return stop(`Round ${round} was the last one (max_rounds ${config.maxRounds} in pipeline.yml).`);
-  if (store.selectedCount() === 0) return stop(`Round ${round} selected no new job, so another round would find nothing new.`);
+  if (store.jobs.selectedCount() === 0) return stop(`Round ${round} selected no new job, so another round would find nothing new.`);
   const sites = loadBoards(deps.discovery.searchPath).sites;
   const spent = sites.filter((site) => {
     const view = deps.pacing.limits.view(config, site);
@@ -346,10 +346,10 @@ export function startRound(store: RunStore, deps: { discovery: DiscoveryConfig; 
   if (sites.length > 0 && spent.length === sites.length) {
     return stop(`Every job board is stopped or out of applications tonight (${spent.join(", ")}).`);
   }
-  const next = store.startRound();
+  const next = store.lifecycle.startRound();
   return {
     started: true,
-    round: store.round(next.id).round,
+    round: store.jobs.round(next.id).round,
     maxRounds: config.maxRounds,
     detail: "The run is back in phase discovery: call start_discovery, then go on as in the first round.",
   };

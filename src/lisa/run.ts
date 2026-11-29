@@ -29,11 +29,11 @@ export interface NextJobWait {
  * is left the answer is null too (next_job then says there is nothing left).
  */
 export function nextJobWait(store: RunStore, lisa: LisaController, agent: string): NextJobWait | null {
-  const run = store.runningRunIn("tailoring");
-  const jobs = store.jobs(run.id);
+  const run = store.lookup.runningIn("tailoring");
+  const jobs = store.jobs.inRun(run.id);
   if (!jobs.some((j) => j.state === "selected")) return null;
   const drafting = jobs.filter((j) => j.state === "drafting");
-  if (drafting.some((j) => store.draft(j.id)?.agent === agent)) return null;
+  if (drafting.some((j) => store.drafts.draft(j.id)?.agent === agent)) return null;
   if (lisa.state === "down") {
     const next = lisa.nextCheckInMs ?? lisa.policy.backoffBaseMs;
     return {
@@ -75,7 +75,7 @@ export async function lisaFromEnv(
     probe: probeLisa(upstream, clock, LISA_POLICY.callTimeoutMs),
     models: () => ({ text: upstream.models.view(), vision: upstream.visionModels.view() }),
   });
-  const proxy = new LisaProxy(controller, upstream, (usage) => store.addUsage(usage));
+  const proxy = new LisaProxy(controller, upstream, (usage) => store.usage.addUsage(usage));
   const [host, port] = splitHostPort(env["AUTOPILOT_LISA_PROXY"] ?? "127.0.0.1:4100");
   await proxy.listen(port, host);
   return { controller, proxy };

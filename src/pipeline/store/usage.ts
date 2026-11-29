@@ -67,7 +67,7 @@ export class UsageStore {
     }));
   }
 
-  usage(runId: string): RunUsage {
+  ofRun(runId: string): RunUsage {
     const row = this.core.db
       .prepare("SELECT * FROM run_usage WHERE run_id = ?")
       .get(runId) as

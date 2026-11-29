@@ -128,7 +128,7 @@ export function registerAnswerTools(server: McpServer, store: RunStore, config: 
       outputSchema: { values: z.array(formValueShape) },
       annotations: { readOnlyHint: true },
     },
-    ({ job_id }) => guarded(() => result({ values: store.formValues(job_id) })),
+    ({ job_id }) => guarded(() => result({ values: store.drafts.formValues(job_id) })),
   );
 }
 

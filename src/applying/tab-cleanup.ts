@@ -20,12 +20,12 @@ export async function closeIdleTabs(store: RunStore, tabs: TabControl): Promise<
     const tab = app && findJobTab(list, app);
     if (tab) kept.add(tab.index);
   };
-  for (const job of store.jobs(run.id)) {
-    const app = store.application(job.id);
+  for (const job of store.jobs.inRun(run.id)) {
+    const app = store.applications.application(job.id);
     if (KEEP.has(job.state) || (job.state === "released" && app?.handoff)) keep(app);
   }
   // Hand-backs waiting for a later run, from this run or an earlier one.
-  for (const h of store.pendingHandbacks()) keep(store.applications(h.runId).find((a) => a.jobId === h.jobId));
+  for (const h of store.applications.pendingHandbacks()) keep(store.applications.inRun(h.runId).find((a) => a.jobId === h.jobId));
   // From the highest index down, so the indexes still to close stay valid.
   const drop = list.map((t) => t.index).filter((i) => !kept.has(i)).sort((a, b) => b - a);
   for (const index of drop) await tabs.closeTab(index);

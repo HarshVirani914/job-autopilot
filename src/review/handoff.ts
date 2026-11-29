@@ -39,7 +39,7 @@ export interface Queue {
 /** Why agents may not use the browser now, or null: the browser proxy's guard. */
 export function browserGuard(store: RunStore): () => string | null {
   return () => {
-    const held = store.heldTab();
+    const held = store.applications.heldTab();
     if (held) {
       return `The user holds the browser (job ${held.jobId}, since ${held.heldSince ?? "now"}): do not use the browser until they hand it back; ask next_application again later.`;
     }
@@ -53,10 +53,10 @@ export function queue(store: RunStore): Queue {
   const run = store.latestRun() ?? null;
   if (!run) return { run: null, held: null, items: [] };
   // First, so a hold that lapsed is cleared before the items show it.
-  const held = store.heldTab()?.jobId ?? null;
+  const held = store.applications.heldTab()?.jobId ?? null;
   const items: QueueItem[] = [];
-  for (const job of store.jobs(run.id)) {
-    const app = store.application(job.id);
+  for (const job of store.jobs.inRun(run.id)) {
+    const app = store.applications.application(job.id);
     const refilling = job.state === "released" && app?.handoff?.mode === "refill";
     if (job.state !== "needs-you" && !refilling) continue;
     items.push(item(job, app, refilling));
@@ -93,7 +93,7 @@ function item(job: Job, app: Application | undefined, refilling: boolean): Queue
 
 /** The saved screenshot of a job's flag, as a file path, or null. */
 export function screenshotPath(store: RunStore, jobId: string): string | null {
-  const flag = store.application(jobId)?.flag;
+  const flag = store.applications.application(jobId)?.flag;
   const path = flag?.["screenshot"];
   return typeof path === "string" ? path : null;
 }
@@ -110,7 +110,7 @@ export interface ResolveResult {
 
 export async function resolve(store: RunStore, tabs: TabControl | null, jobId: string): Promise<ResolveResult> {
   // First, so a hold that lapsed is cleared before the job is read.
-  const other = store.heldTab();
+  const other = store.applications.heldTab();
   const { app } = needsYou(store, jobId);
   if (other && other.jobId !== jobId) throw new StateError(`You already hold the tab of job ${other.jobId}; press Done there first.`);
   if (app.heldSince) return { outcome: "live-tab", detail: "You already hold this job's tab." };
@@ -123,17 +123,17 @@ export async function resolve(store: RunStore, tabs: TabControl | null, jobId: s
       if (found) {
         await tabs.select(found.index);
         const shown = await tabs.evaluate(bannerScript());
-        store.holdTab(jobId);
+        store.applications.holdTab(jobId);
         return { outcome: "live-tab", detail: shown === "shown" ? "The job's tab is in front with the your-turn banner." : "The job's tab is in front." };
       }
     } catch {
-      store.holdTab(jobId);
+      store.applications.holdTab(jobId);
       return { outcome: "held", detail: "The browser could not be reached to find the tab; it is yours, look for it in the Chrome window." };
     }
-    store.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "The user asked for a refill: the job's tab was closed");
+    store.applications.handBack(jobId, { mode: "refill", url: target, flag: app.flag, note: null }, "The user asked for a refill: the job's tab was closed");
     return { outcome: "refill", detail: "The tab is gone. The agent refills the form up to where it stopped and hands it to you with the your-turn banner (a company portal's sign-in it does itself)." };
   }
-  store.holdTab(jobId);
+  store.applications.holdTab(jobId);
   return { outcome: "held", detail: "No browser is connected to check the tab; it is yours, look for it in the Chrome window." };
 }
 
@@ -172,7 +172,7 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
       // The banner stays up; the agent's next page removes it.
     }
   }
-  store.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by the user: continue from the current page");
+  store.applications.handBack(jobId, { mode: "continue", url, flag: app.flag, note: text }, "handed back by the user: continue from the current page");
   return { state: "released", url, ...afterHandBack(store) };
 }
 
@@ -186,20 +186,20 @@ export type SkipTracker = ((folder: string) => string | null) | null;
  * the row is set to Skipped first, so a failed write leaves the job as it was.
  */
 export function remove(store: RunStore, skipTracker: SkipTracker, jobId: string): { state: "skipped" } {
-  const app = store.application(jobId);
+  const app = store.applications.application(jobId);
   const run = store.latestRun();
-  const draft = store.draft(jobId);
+  const draft = store.drafts.draft(jobId);
   if (run && !run.dryRun && app?.tracker?.["status"] === "written" && draft) {
     if (!skipTracker) throw new StateError("The review server has no user data directory (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
     const failure = skipTracker(`applications/${draft.app}`);
     if (failure) throw new StateError(`The job was not removed: the tracker could not be set to Skipped (${failure}).`);
   }
-  store.removeJob(jobId, "removed by the user in the review UI");
+  store.removal.removeJob(jobId, "removed by the user in the review UI");
   return { state: "skipped" };
 }
 
 export function stop(store: RunStore): Run {
-  return store.stopRun("stopped by the user from the review UI");
+  return store.lifecycle.stopRun("stopped by the user from the review UI");
 }
 
 /** Where a job handed back just now goes: see DoneResult. */
@@ -216,9 +216,9 @@ export function afterHandBack(store: RunStore): Pick<DoneResult, "waits" | "next
 function needsYou(store: RunStore, jobId: string): { run: Run; app: Application } {
   const run = store.latestRun();
   if (!run) throw new StateError("There is no run.");
-  const state = store.jobs(run.id).find((j) => j.id === jobId)?.state;
+  const state = store.jobs.inRun(run.id).find((j) => j.id === jobId)?.state;
   if (state !== "needs-you") throw new StateError(`Job ${jobId} is ${state ?? "not in this run"}, not waiting for you.`);
-  const app = store.application(jobId);
+  const app = store.applications.application(jobId);
   if (!app) throw new StateError(`Job ${jobId} was never handed out for applying.`);
   return { run, app };
 }
@@ -274,7 +274,7 @@ export function watchContinue(store: RunStore, tabs: TabControl, ms: number): ()
   let busy = false;
   const tick = async (): Promise<void> => {
     if (busy) return;
-    const held = store.heldTab();
+    const held = store.applications.heldTab();
     if (!held) return;
     busy = true;
     try {

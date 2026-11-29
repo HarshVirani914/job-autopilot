@@ -100,7 +100,7 @@ function refuseOutsideWindow(tool: string, window: WindowView, store: RunStore):
   let text = `Outside the run window (${hours}): ${tool} works only inside it. The window opens at ${window.opensAt}.`;
   const run = store.latestRun();
   if (run?.status === "running") {
-    store.stopRun(`run window closed (${hours}); unfinished jobs carry over to the next night`);
+    store.lifecycle.stopRun(`run window closed (${hours}); unfinished jobs carry over to the next night`);
     text += ` Run ${run.id} was stopped in phase ${run.phase}; resume_run in the next window carries its unfinished jobs over.`;
   } else if (run?.status === "stopped") {
     text += ` Run ${run.id} is stopped in phase ${run.phase}; resume_run in the next window carries its unfinished jobs over.`;
@@ -146,7 +146,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     },
     ({ site, action }) =>
       guarded(() => {
-        store.runningRunIn(...PHASES);
+        store.lookup.runningIn(...PHASES);
         return result({ site: opts.limits.use(config(), site, action) });
       }),
   );

@@ -122,7 +122,7 @@ export class JobStore {
     return { round: row.round, since: row.round_seq };
   }
 
-  jobs(runId: string): Job[] {
+  inRun(runId: string): Job[] {
     const rows = this.core.db
       .prepare(`${JOB_SELECT} WHERE j.run_id = ? ORDER BY j.rowid`)
       .all(runId) as unknown as JobRow[];

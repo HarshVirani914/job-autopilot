@@ -70,7 +70,7 @@ export function createPipelineServer(
   // Before any tool is registered: outside the run window every tool but a few is refused.
   gateByRunWindow(server, store, pacing);
   // Outermost: every call, refused ones too, notes which agent harness is at work (any MCP client).
-  noteCallingAgent(server, (name) => store.noteAgent(name));
+  noteCallingAgent(server, (name) => store.usage.noteAgent(name));
   registerRunbookTool(server);
   const { limiters, background } = processState;
   const retention: RetentionConfig = {
@@ -99,13 +99,13 @@ export function createPipelineServer(
     },
     sites: { limits: pacing.limits, configPath: pacing.configPath, origins: applying.origins },
     // Queued jobs the user approved in the morning review go out in the next live run (#25).
-    releaseApproved: () => store.releaseApproved(),
+    releaseApproved: () => store.queue.releaseApproved(),
     // A portal that lands on its candidate profile after Submit: the employer's
     // confirmation mail is the proof (accountsDeps is set below, before any call).
     confirmationMail: async (jobId: string, since: Date) => {
       const run = store.latestRun();
-      const job = run ? store.jobs(run.id).find((j) => j.id === jobId) : undefined;
-      const app = store.application(jobId);
+      const job = run ? store.jobs.inRun(run.id).find((j) => j.id === jobId) : undefined;
+      const app = store.applications.application(jobId);
       if (!run || !job || !app) return null;
       const mail = await findConfirmation(
         store,

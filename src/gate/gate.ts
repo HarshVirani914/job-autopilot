@@ -60,23 +60,23 @@ export function gateReasons(draft: Draft): string[] {
  * (#71): it is applied to through Easy Apply when it is released.
  */
 export function gateJobs(store: RunStore, dataDir: string): GateOutcome[] {
-  const run = store.runningRunIn("tailoring", "applying");
-  const drafted = store.jobs(run.id).filter((j) => j.state === "drafted");
+  const run = store.lookup.runningIn("tailoring", "applying");
+  const drafted = store.jobs.inRun(run.id).filter((j) => j.state === "drafted");
   const outcomes: GateOutcome[] = [];
   for (const job of drafted) {
     const { id } = job;
     const outcome = store.transaction((): GateOutcome | undefined => {
-      if (store.jobState(id) !== "drafted") return undefined;
-      const draft = store.draft(id);
+      if (store.jobs.jobState(id) !== "drafted") return undefined;
+      const draft = store.drafts.draft(id);
       if (!draft) return { id, state: "drafted", reasons: [], tracker: null, error: "no draft recorded" };
       const reasons = gateReasons(draft);
       if (reasons.length === 0) {
-        store.moveJob(id, "released");
+        store.jobs.moveJob(id, "released");
         return { id, state: "released", reasons, tracker: null, error: null };
       }
       const reason = reasons.join("; ");
       if (run.dryRun) {
-        store.moveJob(id, "queued", reason);
+        store.jobs.moveJob(id, "queued", reason);
         return { id, state: "queued", reasons, tracker: "dry-run", error: null };
       }
       const fm = draft.frontMatter ?? {};
@@ -89,7 +89,7 @@ export function gateJobs(store: RunStore, dataDir: string): GateOutcome[] {
         note: `Queued by autopilot: ${reason}`,
       });
       if (error) return { id, state: "drafted", reasons, tracker: null, error };
-      store.moveJob(id, "queued", reason);
+      store.jobs.moveJob(id, "queued", reason);
       return { id, state: "queued", reasons, tracker: "written", error: null };
     });
     if (outcome) outcomes.push(outcome);

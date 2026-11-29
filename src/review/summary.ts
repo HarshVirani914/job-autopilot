@@ -44,7 +44,7 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
   const jobs = jobViews(store, run.id);
   const byId = new Map(jobs.map((j) => [j.id, j]));
   const describe = (job: JobView | undefined, id: string): SummaryJob => {
-    const draft = store.draftIn(run.id, id);
+    const draft = store.drafts.draftIn(run.id, id);
     const fm = draft?.frontMatter ?? {};
     return {
       id,
@@ -66,7 +66,7 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
     flagged: [],
     errors: [],
     mismatches: [],
-    usage: store.usage(run.id),
+    usage: store.usage.ofRun(run.id),
     lisa: lisa
       ? { outageSeconds: lisa.outage?.forSeconds ?? null, lastError: lisa.outage?.lastError ?? null, calls: lisa.calls, models: lisa.models }
       : null,
@@ -96,7 +96,7 @@ export function buildSummary(store: RunStore, run: Run, now: Date, lisa: LisaSna
       summary.errors.push({ ...base, error: `tracker not written: ${String(tracker["error"] ?? "unknown error")}` });
     }
   }
-  for (const v of store.mismatchedFormValues(run.id)) {
+  for (const v of store.drafts.mismatchedFormValues(run.id)) {
     summary.mismatches.push({ ...describe(byId.get(v.jobId), v.jobId), field: v.field, value: v.value, resolved: v.resolved, source: v.source, ref: v.ref });
   }
   return summary;
@@ -184,7 +184,7 @@ export function writeRunSummary(store: RunStore, dir: string, run: Run, now: Dat
 
 /** Has `store` write every ended run's summary into `dir`. */
 export function summariseRunEnds(store: RunStore, dir: string, now: () => Date, lisa: () => LisaSnapshot | null = () => null): void {
-  store.onRunEnd((run) => {
+  store.lifecycle.onRunEnd((run) => {
     writeRunSummary(store, dir, run, now(), lisa());
   });
 }

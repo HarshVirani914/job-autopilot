@@ -81,13 +81,13 @@ const MANIFEST = "staging.json";
 const STAGEABLE = ["released", "applying", "needs-you"];
 
 export async function stageDocuments(store: RunStore, config: StagingConfig & { dataDir: string }, jobId: string): Promise<Staging> {
-  const run = store.runningRunIn("tailoring", "applying");
-  const state = store.jobState(jobId);
+  const run = store.lookup.runningIn("tailoring", "applying");
+  const state = store.jobs.jobState(jobId);
   if (!state) throw new StateError(`Job ${jobId} is not in run ${run.id}.`);
   if (!STAGEABLE.includes(state)) {
     throw new StateError(`Job ${jobId} is ${state}; documents are staged only for a job released for applying (${STAGEABLE.join(", ")}).`);
   }
-  const draft = store.draft(jobId);
+  const draft = store.drafts.draft(jobId);
   const fm = draft?.frontMatter;
   if (!draft || !fm) throw new StateError(`Job ${jobId} has no recorded draft to stage documents from.`);
   const language: Language = fm["cv_lang"] === "de" ? "de" : "en";

@@ -407,7 +407,7 @@ describe("Resolve and Done", () => {
       // A flag from before agents made portal accounts: no tool writes one any more, so it is seeded.
       const store = new RunStore(kit.h.dbPath);
       try {
-        store.setFlag(n.job.id, { kind: "login", detail: "logging in is never automated, apply by hand", url: portal });
+        store.applications.setFlag(n.job.id, { kind: "login", detail: "logging in is never automated, apply by hand", url: portal });
       } finally {
         store.close();
       }
@@ -440,7 +440,7 @@ describe("Resolve and Done", () => {
     await flag(n, portal);
     const store = new RunStore(kit.h.dbPath);
     try {
-      store.setFlag(n.job.id, { kind: "login", detail: "logging in is never automated, apply by hand", url: portal });
+      store.applications.setFlag(n.job.id, { kind: "login", detail: "logging in is never automated, apply by hand", url: portal });
     } finally {
       store.close();
     }

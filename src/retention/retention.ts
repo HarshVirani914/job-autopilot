@@ -54,7 +54,7 @@ export function runRetention(store: RunStore, config: RetentionConfig, now: Date
   const cutoffMs = now.getTime() - RETENTION_DAYS * DAY_MS;
   const cutoff = new Date(cutoffMs).toISOString();
   const deleted: Deletion[] = [];
-  const finished = store.finishedJobIds();
+  const finished = store.retention.finishedJobIds();
 
   sweepProof(config, cutoffMs, finished, deleted);
   for (const entry of listDir(config.stagingDir)) {
@@ -64,15 +64,15 @@ export function runRetention(store: RunStore, config: RetentionConfig, now: Date
   }
   sweepTree(config.logsDir, cutoffMs, deleted);
 
-  const sent = new Set(store.sentApplications().map((a) => a.folder));
-  for (const draft of store.failedDrafts(cutoff)) {
+  const sent = new Set(store.proof.sentApplications().map((a) => a.folder));
+  for (const draft of store.retention.failedDrafts(cutoff)) {
     // One folder name, never a sent application's, never anything outside the applications folder.
     if (draft.app !== basename(draft.app) || draft.app === "." || draft.app === "..") continue;
     if (sent.has(`applications/${draft.app}`)) continue;
     const folder = join(config.applicationsDir, draft.app);
     if (remove(config.applicationsDir, folder)) deleted.push({ kind: "failed-draft", path: folder });
   }
-  for (const id of store.deleteUnselectedPostings(cutoff)) deleted.push({ kind: "unselected-job", path: id });
+  for (const id of store.retention.deleteUnselectedPostings(cutoff)) deleted.push({ kind: "unselected-job", path: id });
 
   forgetDeletedFlagScreenshots(store);
   const counts = Object.fromEntries(RETENTION_KINDS.map((k) => [k, deleted.filter((d) => d.kind === k).length])) as Record<RetentionKind, number>;
@@ -98,11 +98,11 @@ export function finishApplication(store: RunStore, config: RetentionConfig, runI
 
 /** A flag whose screenshot file is gone no longer points at it. */
 function forgetDeletedFlagScreenshots(store: RunStore): void {
-  for (const f of store.flagScreenshots()) {
+  for (const f of store.retention.flagScreenshots()) {
     try {
       lstatSync(f.screenshot);
     } catch {
-      store.clearFlagScreenshot(f.runId, f.jobId);
+      store.retention.clearFlagScreenshot(f.runId, f.jobId);
     }
   }
 }

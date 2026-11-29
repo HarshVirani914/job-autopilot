@@ -55,8 +55,8 @@ export interface HandedJob {
 
 export function nextJob(store: RunStore, config: TailoringConfig, agent: string): { job: HandedJob | null; resumed: boolean } {
   const applications = join(config.dataDir, "applications");
-  const claim = store.claimJob(agent, (job, taken) => {
-    const posting = store.posting(job.id);
+  const claim = store.claims.claimJob(agent, (job, taken) => {
+    const posting = store.postings.posting(job.id);
     const name = folderName(posting?.company ?? job.company ?? "Company", posting?.title ?? job.title ?? "Role", applications, taken);
     mkdirSync(join(applications, name), { recursive: true });
     return name;
@@ -70,8 +70,8 @@ export function nextJob(store: RunStore, config: TailoringConfig, agent: string)
  * the board's when selection read a longer one on the way to the application page (#108).
  */
 export function postingOf(store: RunStore, jobId: string): Posting | undefined {
-  const posting = store.posting(jobId);
-  const own = store.route(jobId)?.description;
+  const posting = store.postings.posting(jobId);
+  const own = store.applications.route(jobId)?.description;
   if (!posting || !own || own.trim().length <= posting.description.trim().length) return posting;
   return { ...posting, description: own };
 }
@@ -105,7 +105,7 @@ export function recordJobPosting(
   config: TailoringConfig,
   input: { agent: string; jobId: string; posting: ParsedPosting; coverLetter: boolean },
 ): { path: string; frontMatter: Record<string, unknown>; intake: Intake } {
-  const { job, draft } = store.heldDraft(input.jobId, input.agent);
+  const { job, draft } = store.claims.heldDraft(input.jobId, input.agent);
   const posting = postingOf(store, job.id);
   if (!posting) throw new StateError(`Job ${job.id} has no stored posting.`);
   const intake = intakeFor({
@@ -117,7 +117,7 @@ export function recordJobPosting(
   });
   const frontMatter = frontMatterFor(posting, input.posting, intake);
   writeJobPosting(join(config.dataDir, "applications", draft.app), frontMatter, posting);
-  store.setDraftPosting(job.id, frontMatter, intake);
+  store.drafts.setDraftPosting(job.id, frontMatter, intake);
   return { path: join("applications", draft.app, "job_posting.md"), frontMatter, intake };
 }
 
@@ -126,11 +126,11 @@ export async function runCommand(
   config: TailoringConfig,
   input: { agent: string; jobId: string; command: CvCommand },
 ): Promise<CvResult> {
-  const { draft } = store.heldDraft(input.jobId, input.agent);
+  const { draft } = store.claims.heldDraft(input.jobId, input.agent);
   if (!draft.frontMatter) throw new StateError(`Record the job posting of job ${input.jobId} first (record_job_posting).`);
   const result = await runCv(config, input.command, draft.app);
   // The run may have been stopped while the script ran; the result is still recorded.
-  store.addCvRun(input.jobId, input.command, result.exitCode, result);
+  store.drafts.addCvRun(input.jobId, input.command, result.exitCode, result);
   return result;
 }
 
@@ -181,11 +181,11 @@ export function recordFitRows(
   config: TailoringConfig,
   input: { agent: string; jobId: string; judgements: Judgement[]; verdict: Verdict; reason: string; fixFirst: string | null },
 ): FitRecord {
-  const { draft } = store.heldDraft(input.jobId, input.agent);
+  const { draft } = store.claims.heldDraft(input.jobId, input.agent);
   const fit = draft.commands.find((c) => c.command === "fit");
   if (!fit || fit.exitCode !== 0) throw new StateError(`Run fit for job ${input.jobId} until it passes before recording fit rows.`);
   const record = recordFit(join(config.dataDir, "applications", draft.app, "fit.md"), input);
-  store.setDraftFit(input.jobId, record);
+  store.drafts.setDraftFit(input.jobId, record);
   return record;
 }
 
@@ -194,7 +194,7 @@ export function proposeItem(
   config: TailoringConfig,
   input: { agent: string; jobId: string; item: ProposedItem; critical: boolean; today: string },
 ): Classification & { id: string; forApp: string; file: string } {
-  const { job, draft } = store.heldDraft(input.jobId, input.agent);
+  const { job, draft } = store.claims.heldDraft(input.jobId, input.agent);
   const libraryDir = join(config.dataDir, "library");
   // The store's write lock keeps two agents from writing provisional.yml at once.
   return store.transaction(() => {
@@ -203,11 +203,11 @@ export function proposeItem(
     const c = classify(input.item, {
       library,
       skills: loadSkills(config.profilePath),
-      company: store.posting(job.id)?.company ?? job.company ?? "",
+      company: store.postings.posting(job.id)?.company ?? job.company ?? "",
       agentCritical: input.critical,
     });
     appendItem(join(libraryDir, "provisional.yml"), input.item, { forApp: draft.app, critical: c.critical, proposed: input.today });
-    store.addProposal(job.id, { id: input.item.id, kind: input.item.kind, critical: c.critical, reasons: c.reasons });
+    store.drafts.addProposal(job.id, { id: input.item.id, kind: input.item.kind, critical: c.critical, reasons: c.reasons });
     return { id: input.item.id, forApp: draft.app, file: join("library", "provisional.yml"), ...c };
   });
 }
@@ -225,10 +225,10 @@ export function finishDraft(
   store: RunStore,
   input: { agent: string; jobId: string; outcome: "drafted" | "failed"; reason: string | null },
 ): Job {
-  const { draft } = store.heldDraft(input.jobId, input.agent);
+  const { draft } = store.claims.heldDraft(input.jobId, input.agent);
   if (input.outcome === "failed") {
     if (!input.reason) throw new StateError("A failed draft needs a reason.");
-    return store.moveJob(input.jobId, "failed", input.reason);
+    return store.jobs.moveJob(input.jobId, "failed", input.reason);
   }
   const problems: string[] = [];
   if (!draft.frontMatter) problems.push("the job posting is not recorded");
@@ -248,7 +248,7 @@ export function finishDraft(
   if (problems.length > 0) {
     throw new StateError(`Job ${input.jobId} is not drafted yet: ${problems.join("; ")}. Fix it, or finish the draft as failed with the reason.`);
   }
-  return store.moveJob(input.jobId, "drafted", input.reason);
+  return store.jobs.moveJob(input.jobId, "drafted", input.reason);
 }
 
 function runStartedAt(store: RunStore): string {
@@ -287,15 +287,15 @@ export async function addCoverLetter(
   if (!posting) throw new StateError(`Job ${jobId} has no stored posting.`);
   const frontMatter = { ...fm, cover_letter: true };
   writeJobPosting(join(config.dataDir, "applications", draft.app), frontMatter, posting);
-  store.setDraftPosting(jobId, frontMatter, draft.intake ?? {});
+  store.drafts.setDraftPosting(jobId, frontMatter, draft.intake ?? {});
   const commands: AddedLetter["commands"] = [];
   for (const command of ["select", "check-truth", "build", "ats-check"] as const) {
     const result = await runCv(config, command, draft.app);
-    store.addCvRun(jobId, command, result.exitCode, result);
+    store.drafts.addCvRun(jobId, command, result.exitCode, result);
     commands.push({ command, exitCode: result.exitCode, stderr: result.stderr });
     if (result.exitCode !== 0) return { ok: false, reasons: [`${command} failed: ${result.stderr || result.stdout}`], commands };
   }
-  const after = store.draft(jobId);
+  const after = store.drafts.draft(jobId);
   const reasons = after ? gateReasons(after).filter((r) => r.startsWith("critical new text") || r.includes("check did not pass")) : ["no draft recorded"];
   return { ok: reasons.length === 0, reasons, commands };
 }

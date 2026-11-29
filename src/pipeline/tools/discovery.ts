@@ -82,7 +82,7 @@ export function registerDiscoveryTools(server: McpServer, deps: ToolDeps): void 
             unread: unread.map((s) => ({ system: s.system, board: s.board })),
           });
         }
-        store.runningRunIn("discovery");
+        store.lookup.runningIn("discovery");
         const { set, ...collection } = loadCollection(discovery.collectedPath, discovery.now());
         const done = await runDiscovery(store, configuredSources(discovery, store), discovery, limiters, { collected: set });
         return result({

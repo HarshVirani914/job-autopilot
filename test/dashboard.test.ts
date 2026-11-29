@@ -62,9 +62,9 @@ test("Tonight shows the night's number, phase and time per stage; a night cannot
   // run's phases and their times matter here.
   let clock = at(0);
   const store = new RunStore(w.db, () => clock);
-  store.startRun(false);
+  store.lifecycle.startRun(false);
   clock = at(5);
-  store.completePhase("warm-up");
+  store.lifecycle.completePhase("warm-up");
   store.close();
 
   const review = await startReviewUi(t, w.env);

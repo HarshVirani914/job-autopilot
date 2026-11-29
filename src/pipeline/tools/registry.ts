@@ -62,7 +62,7 @@ export function registerRegistryTools(server: McpServer, deps: ToolDeps): void {
         "Read the company registry's lists into it: the vendored seed lists (work-in-germany's config.yml and ats-scrapers' CSVs under registry/seeds) and companies.yml, the companies the user adds by hand (source manual). Each board records every list that names it; a board a list no longer names loses that source, and one left with no source is removed. Entries naming no board an adapter can read are counted as rejected. Works with or without a run.",
       outputSchema: importOutput,
     },
-    () => guarded(() => result({ lists: importRegistry(store, discovery), counts: store.registryCounts() })),
+    () => guarded(() => result({ lists: importRegistry(store, discovery), counts: store.registry.registryCounts() })),
   );
 
   server.registerTool(
@@ -93,7 +93,7 @@ export function registerRegistryTools(server: McpServer, deps: ToolDeps): void {
           filter,
           includePruned: include_pruned,
         });
-        return result({ ...report, counts: store.registryCounts() });
+        return result({ ...report, counts: store.registry.registryCounts() });
       }),
   );
 
@@ -119,7 +119,7 @@ export function registerRegistryTools(server: McpServer, deps: ToolDeps): void {
           ...(source === undefined ? {} : { source }),
           ...(status === undefined ? {} : { status }),
         };
-        return result({ counts: store.registryCounts(filter), entries: store.registryEntries(filter, limit) });
+        return result({ counts: store.registry.registryCounts(filter), entries: store.registry.registryEntries(filter, limit) });
       }),
   );
 }

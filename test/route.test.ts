@@ -202,7 +202,7 @@ describe("routes (#108)", () => {
     // The user approves it in the morning review (its own process; the review tests drive that API).
     const store = new RunStore(kit.h.dbPath);
     try {
-      store.decideQueued(first, jobId, "approved");
+      store.queue.decideQueued(first, jobId, "approved");
     } finally {
       store.close();
     }

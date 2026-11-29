@@ -433,7 +433,7 @@ export class ApplicationStore {
   }
 
   /** The applications of one run, in the order they were handed out. */
-  applications(runId: string): Application[] {
+  inRun(runId: string): Application[] {
     const rows = this.core.db
       .prepare(
         "SELECT * FROM applications WHERE run_id = ? ORDER BY claimed_at, job_id",

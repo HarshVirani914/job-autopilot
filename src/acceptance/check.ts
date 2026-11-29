@@ -280,7 +280,7 @@ export function readPipeline(statePath: string): PipelineRecord {
   try {
     const latest = store.latestRun();
     if (latest === undefined) return { run: null, jobs: [] };
-    const runs = [...store.runs()].reverse(); // oldest first, so a later run's job state wins
+    const runs = [...store.lifecycle.runs()].reverse(); // oldest first, so a later run's job state wins
     const byJob = new Map<string, PipelineJob>();
     for (const run of runs) {
       for (const j of jobViews(store, run.id)) {
@@ -301,18 +301,18 @@ export function readPipeline(statePath: string): PipelineRecord {
     const latestIds = new Set(jobViews(store, latest.id).map((j) => j.id));
     const latestJobs = jobs.filter((j) => latestIds.has(j.jobId));
     const night: NightRecord = {
-      discovery: runs.flatMap((run) => store.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome }))),
+      discovery: runs.flatMap((run) => store.discovery.discoverySessions(run.id).map((d) => ({ sources: d.sources, read: d.read, unread: d.unread, outcome: d.outcome }))),
       drafts: runs.flatMap((run) =>
-        store.drafts(run.id).map((d) => ({
+        store.drafts.inRun(run.id).map((d) => ({
           jobId: d.jobId,
           verdict: typeof d.fit?.["verdict"] === "string" ? d.fit["verdict"] : null,
           commands: Object.fromEntries(d.commands.map((c) => [c.command, c.exitCode])),
           criticalProposals: d.proposals.filter((p) => p.critical).length,
         })),
       ),
-      formValues: jobs.flatMap((j) => store.formValues(j.jobId).map((v) => ({ jobId: j.jobId, field: v.field, source: v.source, ref: v.ref }))),
+      formValues: jobs.flatMap((j) => store.drafts.formValues(j.jobId).map((v) => ({ jobId: j.jobId, field: v.field, source: v.source, ref: v.ref }))),
     };
-    const total = runs.map((run) => store.usage(run.id)).reduce((t, u) => ({ calls: t.calls + u.calls, promptTokens: t.promptTokens + u.promptTokens, completionTokens: t.completionTokens + u.completionTokens, totalTokens: t.totalTokens + u.totalTokens }), { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+    const total = runs.map((run) => store.usage.ofRun(run.id)).reduce((t, u) => ({ calls: t.calls + u.calls, promptTokens: t.promptTokens + u.promptTokens, completionTokens: t.completionTokens + u.completionTokens, totalTokens: t.totalTokens + u.totalTokens }), { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 });
     const usage = total.calls > 0 ? { promptTokens: total.promptTokens, completionTokens: total.completionTokens, totalTokens: total.totalTokens } : null;
     return { run: { id: latest.id, dryRun: latest.dryRun, status: latest.status, phase: latest.phase }, jobs, latestJobs, night, usage };
   } finally {
