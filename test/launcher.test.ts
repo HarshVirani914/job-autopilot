@@ -211,7 +211,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     // A second `up` refuses while the processes run; after `down` it starts with a new token.
     const twice = launch(s, ["up", "--no-fetch"]);
     assert.equal(twice.status, 1);
-    assert.match(twice.output, /already running.*down first/);
+    assert.match(twice.output, /already running.*otium stop first/);
     const down = launch(s, ["down"]);
     assert.equal(down.status, 0, down.output);
     for (const name of ["pipeline", "browser", "review"]) assert.ok(!existsSync(join(s.repo, `runs/services/${name}.pid`)), name);
@@ -236,7 +236,7 @@ test("run starts tonight's run through Hermes in the otium profile, live or dry"
   try {
     const before = launch(s, ["run", "live"]);
     assert.equal(before.status, 1);
-    assert.match(before.output, /up first/);
+    assert.match(before.output, /otium start first/);
 
     assert.equal(launch(s, ["up", "--no-fetch"]).status, 0);
     const run = launch(s, ["run", "live"]);

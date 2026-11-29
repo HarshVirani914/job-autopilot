@@ -75,7 +75,7 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
     return { command, args: ["-p", s.hermesProfile, "chat", "-Q", "-s", "otium-run", "-q", message], env: {}, cwd: s.repo };
   }
   const c = s.connection;
-  if (!c) throw new AgentSetupError(`${AGENT_INFO[s.kind].label} needs the pipeline's address and token; start the stack with scripts/otium.sh up first.`);
+  if (!c) throw new AgentSetupError(`${AGENT_INFO[s.kind].label} needs the pipeline's address and token; start the stack with otium start first.`);
   mkdirSync(s.dir, { recursive: true, mode: 0o700 });
   const model = s.model ?? "";
   const effort = s.effort ?? "";

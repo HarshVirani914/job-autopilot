@@ -368,7 +368,7 @@ export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Reco
 
 /** How the user opens the vault: on the Mac, never through the review server. */
 export const VAULT_VIEW = {
-  command: "scripts/otium.sh vault",
+  command: "otium vault",
   location: "runs/vault.age in the otium folder",
   note: "The Vault page lists the accounts and shows a password when you ask, reading the key from your Keychain only then. The command decrypts it on your Mac too and prints each site's login email and password in your terminal.",
 } as const;

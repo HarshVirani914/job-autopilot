@@ -155,6 +155,10 @@ otium doctor       # check the setup, each problem with its fix
 Do the dry run first and read the drafts. `otium help` lists every command. The setup by
 hand is in [docs/setup/prerequisites.md](docs/setup/prerequisites.md).
 
+### Is it running?
+
+Bare `otium` shows a status line (`● running: pipeline, browser, review, hermes` or `○ stopped`), and `otium status` lists each service. `otium stop` stops everything and keeps your state; `otium run stop` stops only tonight's run. For a dot in the macOS menu bar, install [SwiftBar](https://swiftbar.app) (`brew install --cask swiftbar`), open it once to choose a plugin folder, then run `otium menubar install`. The dot is grey when stopped and orange when running, and its menu opens the dashboard or stops the run or everything.
+
 ### Updating
 
 ```bash

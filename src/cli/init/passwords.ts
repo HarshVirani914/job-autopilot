@@ -30,7 +30,7 @@ export async function stepPasswords(w: Wizard): Promise<void> {
     [
       `The agent signs up on company portals as ${address} with one password of yours.`,
       "Pick one you use nowhere else. It is stored encrypted and typed into the portal for you;",
-      "the agent never sees it. `scripts/otium.sh vault` shows the accounts made.",
+      "the agent never sees it. `otium vault` shows the accounts made.",
     ].join("\n"),
     "Portal password",
   );

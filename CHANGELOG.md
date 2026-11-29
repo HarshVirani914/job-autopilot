@@ -8,10 +8,12 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Fixed
 
+- **Hints name the `otium` command**. `otium start`, `doctor`, the dashboard and the launcher's errors now tell you to run `otium start`, `otium stop`, `otium vault` and `otium on-demand install` instead of `scripts/otium.sh ...`. After `otium start`, the launcher suggests `otium run dry` first.
 - **`otium login` read a signed-in Indeed as signed out.** Indeed sends a signed-in browser from its account page to `secure.indeed.com/settings`, which the check took for a login page. It now counts as signed in, and Cloudflare's "Additional Verification Required" page counts as a security check.
 
 ### Added
 
+- **Status you can see**. Bare `otium` shows whether the services run (`● running: ...` or `○ stopped`) with the command that fits. `otium menubar install` adds a SwiftBar plugin that shows a grey or orange dot in the macOS menu bar and a menu with Open the dashboard, Stop the run and Stop everything.
 - **`otium doctor` checks the `otium` command**. It warns when `otium` is not on the PATH and points to `./otium init finish`, which links it. `npm create otium` run again reopens the setup in the existing checkout instead of refusing (create-otium 0.1.2).
 - **A splash screen for `otium`**. Run with no command it prints the Otium mark in text next to the name, version and the first commands (`init`, `login`, `run dry`, `open`, `help`). It drops the mark when the output is piped or narrow and follows `NO_COLOR`; `otium help` still lists every command.
 

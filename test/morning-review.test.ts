@@ -631,7 +631,7 @@ describe("vault and local only", () => {
   test("the vault view says how to open it on the Mac and carries no secret; actions from another site are refused", async (t) => {
     const n = await night(t);
     const vault = await n.review.json<{ command: string; note: string }>("/api/vault");
-    assert.equal(vault.command, "scripts/otium.sh vault");
+    assert.equal(vault.command, "otium vault");
     assert.doesNotMatch(JSON.stringify(vault), /AGE-SECRET-KEY|password":/i);
 
     const listed = (await n.review.json<{ items: { id: string }[] }>("/api/queued")).items;

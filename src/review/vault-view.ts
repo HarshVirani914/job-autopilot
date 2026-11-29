@@ -41,7 +41,7 @@ export function keychainVaultKey(): string | null {
 function open(access: VaultAccess | null): Vault {
   const key = access?.key() ?? null;
   if (!access || !key) {
-    throw new ReviewError(503, "No vault key: store it with scripts/keychain-setup.sh vault, or open the vault with scripts/otium.sh vault.");
+    throw new ReviewError(503, "No vault key: store it with scripts/keychain-setup.sh vault, or open the vault with otium vault.");
   }
   return new Vault(access.path, key, () => new Date());
 }

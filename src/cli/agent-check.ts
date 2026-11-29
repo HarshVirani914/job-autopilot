@@ -79,13 +79,13 @@ async function pipelineAnswers(ctx: Context, url: string): Promise<Line> {
     await res.body?.cancel();
     if (res.status === 401 || res.status === 403) {
       return token
-        ? { label, status: "fail", detail: `${url} refused the token (HTTP ${res.status})`, fix: "scripts/otium.sh down, then up; an agent that kept its own copy of the token needs restarting too" }
+        ? { label, status: "fail", detail: `${url} refused the token (HTTP ${res.status})`, fix: "otium stop, then otium start; an agent that kept its own copy of the token needs restarting too" }
         : { label, status: "ok", detail: `${url} answers (it asks for the token, which is not readable here)` };
     }
-    if (!res.ok) return { label, status: "fail", detail: `${url} answered HTTP ${res.status}`, fix: "scripts/otium.sh up" };
+    if (!res.ok) return { label, status: "fail", detail: `${url} answered HTTP ${res.status}`, fix: "otium start" };
     return { label, status: "ok", detail: token ? `${url} answers, token accepted` : `${url} answers` };
   } catch {
-    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "scripts/otium.sh up (the on-demand start wakes it on the first connection)" };
+    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "otium start (the on-demand start wakes it on the first connection)" };
   }
 }
 
@@ -106,14 +106,14 @@ async function browserAnswers(ctx: Context, url: string): Promise<Line> {
     await res.body?.cancel();
     return { label, status: "ok", detail: `${url} answers` };
   } catch {
-    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "scripts/otium.sh up" };
+    return { label, status: "warn", detail: `${url} does not answer: the stack is not running`, fix: "otium start" };
   }
 }
 
 async function hermesServers(ctx: Context, command: string): Promise<Line> {
   const label = "MCP servers";
   const r = await ctx.system.run(command, ["-p", HERMES_PROFILE, "mcp", "list"]);
-  if (r.code !== 0) return { label, status: "fail", detail: `${command} mcp list failed`, fix: "scripts/otium.sh up writes the otium profile" };
+  if (r.code !== 0) return { label, status: "fail", detail: `${command} mcp list failed`, fix: "otium start writes the otium profile" };
   const missing: string[] = [];
   const off: string[] = [];
   for (const name of HERMES_SERVERS) {
@@ -121,7 +121,7 @@ async function hermesServers(ctx: Context, command: string): Promise<Line> {
     if (!row) missing.push(name);
     else if (!/enabled|connected/i.test(row)) off.push(name);
   }
-  if (missing.length > 0) return { label, status: "fail", detail: `Hermes's otium profile lacks ${missing.join(", ")}`, fix: "scripts/otium.sh up writes the profile" };
+  if (missing.length > 0) return { label, status: "fail", detail: `Hermes's otium profile lacks ${missing.join(", ")}`, fix: "otium start writes the profile" };
   if (off.length > 0) return { label, status: "fail", detail: `${off.join(", ")} not enabled in Hermes's otium profile`, fix: `hermes -p ${HERMES_PROFILE} mcp configure` };
   return { label, status: "ok", detail: `${HERMES_SERVERS.join(" and ")} enabled in the otium profile` };
 }
@@ -141,7 +141,7 @@ async function hermesSkill(ctx: Context, command: string): Promise<Line> {
   const label = "Skill";
   const r = await ctx.system.run(command, ["-p", HERMES_PROFILE, "skills", "list"]);
   const row = r.code === 0 ? r.stdout.split("\n").find((l) => l.includes(HERMES_SKILL)) : undefined;
-  if (row === undefined) return { label, status: "fail", detail: `${HERMES_SKILL} is not in Hermes's otium profile`, fix: "scripts/otium.sh up installs it" };
+  if (row === undefined) return { label, status: "fail", detail: `${HERMES_SKILL} is not in Hermes's otium profile`, fix: "otium start installs it" };
   return /enabled/i.test(row) ? { label, status: "ok", detail: `${HERMES_SKILL} enabled` } : { label, status: "fail", detail: `${HERMES_SKILL} is installed but disabled`, fix: `hermes -p ${HERMES_PROFILE} skills config` };
 }
 
