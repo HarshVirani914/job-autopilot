@@ -5,6 +5,9 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { QueueStore } from "./store/queue.ts";
+import { Takeover } from "./store/takeover.ts";
+import { PostingStore } from "./store/postings.ts";
 import { ApplicationStore } from "./store/applications.ts";
 import { JobStore } from "./store/jobs.ts";
 import { ProofStore } from "./store/proof.ts";
@@ -61,13 +64,10 @@ import {
 import {
   type RunRow,
   type JobRow,
-  type PostingRow,
   toRun,
-  toPosting,
 } from "./store/rows.ts";
 import {
   JOB_SELECT,
-  TAKEN_OVER,
 } from "./store/schema.ts";
 
 export * from "./store/types.ts";
@@ -75,6 +75,9 @@ export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
 export class RunStore {
   readonly #core: StoreCore;
+  readonly #queue: QueueStore;
+  readonly #takeover: Takeover;
+  readonly #postings: PostingStore;
   readonly #applications: ApplicationStore;
   readonly #jobs: JobStore;
   readonly #proof: ProofStore;
@@ -103,6 +106,9 @@ export class RunStore {
     this.#proof = new ProofStore(this.#core);
     this.#jobs = new JobStore(this.#core, this.#lookup);
     this.#applications = new ApplicationStore(this.#core, this.#lookup, this.#jobs);
+    this.#postings = new PostingStore(this.#core);
+    this.#takeover = new Takeover(this.#core);
+    this.#queue = new QueueStore(this.#core, this.#lookup, this.#jobs, this.#takeover, this.#retention, this.#drafts);
   }
 
   close(): void {
@@ -139,68 +145,12 @@ export class RunStore {
         )
         .run(id, dryRun ? 1 : 0, applyOnly ? 1 : 0, phase, ts, ts);
       this.#notePhase(id, phase, ts);
-      this.#carryNeedsYou(id, dryRun, ts);
+      this.#takeover.carryNeedsYou(id, dryRun, ts);
     });
     return this.#mustGetRun(id);
   }
 
-  /**
-   * Jobs that still need the user when a run ends stay in their queue: the next run of the same
-   * kind (live after live, dry after dry; a dry run's job never reaches a live run) takes
-   * them over in state needs-you, with their draft, application and flag, so Resolve and
-   * Done work on them there. Discovery leaves a job the run already has alone.
-   */
-  #carryNeedsYou(runId: string, dryRun: boolean, ts: string): void {
-    const from = this.#db
-      .prepare(
-        "SELECT id FROM runs WHERE id <> ? AND dry_run = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
-      )
-      .get(runId, dryRun ? 1 : 0) as { id: string } | undefined;
-    if (!from) return;
-    const ids = this.#db
-      .prepare(
-        "SELECT job_id FROM jobs WHERE run_id = ? AND state = 'needs-you' ORDER BY updated_at, job_id",
-      )
-      .all(from.id) as unknown as {
-      job_id: string;
-    }[];
-    for (const { job_id: jobId } of ids) {
-      this.#db
-        .prepare(
-          `INSERT INTO jobs (run_id, job_id, state, updated_at, reason, change, score, breakdown)
-           SELECT ?, job_id, state, ?, reason, change, score, breakdown FROM jobs WHERE run_id = ? AND job_id = ?`,
-        )
-        .run(runId, ts, from.id, jobId);
-      this.#db
-        .prepare(
-          "INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'needs-you', ?)",
-        )
-        .run(runId, jobId, ts);
-      this.#takeOver(from.id, runId, jobId);
-    }
-  }
 
-  /**
-   * Copies the records TAKEN_OVER lists from `from` to `to` for one job: what a later run needs
-   * to go on with it. Columns come from the table itself, so one added later travels too.
-   */
-  #takeOver(from: string, to: string, jobId: string): void {
-    for (const [table, spec] of Object.entries(TAKEN_OVER)) {
-      const columns = (
-        this.#db
-          .prepare(`SELECT name FROM pragma_table_info('${table}')`)
-          .all() as unknown as { name: string }[]
-      )
-        .map((c) => c.name)
-        .filter((name) => name !== "run_id" && !spec.skip.includes(name))
-        .join(", ");
-      this.#db
-        .prepare(
-          `INSERT OR ${spec.onConflict} INTO ${table} (run_id, ${columns}) SELECT ?, ${columns} FROM ${table} WHERE run_id = ? AND job_id = ? ORDER BY rowid`,
-        )
-        .run(to, from, jobId);
-    }
-  }
 
   stopRun(reason: string | null): Run {
     const run = this.#openRun();
@@ -261,107 +211,24 @@ export class RunStore {
     return this.#lookup.runningIn(...phases);
   }
 
-  /**
-   * Stores a posting found by discovery and says how it compares with the stored
-   * version. A new posting gets first seen = last seen = now, or the times `seen` gives
-   * (a posting from the collected set); a known one keeps the earlier first seen and
-   * the later last seen, and its fields are updated. A posting that was gone
-   * from its board and is listed again counts as changed.
-   *
-   * A new posting whose merge key matches a listed posting already stored merges into
-   * that posting's job (canonicalId). The link is kept from then on, so the job id
-   * stays the same across runs.
-   */
   upsertPosting(
     p: NormalisedPosting,
     mergeKey: string,
     seen?: { firstSeen: string; lastSeen: string },
   ): { posting: Posting; change: Change } {
-    const prev = this.posting(p.id);
-    const change: Change = !prev
-      ? "new"
-      : prev.contentHash !== p.contentHash || prev.removedAt !== null
-        ? "changed"
-        : "unchanged";
-    const ts = this.#timestamp();
-    this.#db
-      .prepare(
-        `INSERT INTO postings (id, source, source_id, board, company, title, location, description, posted_at, apply_url, content_hash, merge_key, first_seen, last_seen, detail_read_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET board = excluded.board, company = excluded.company, title = excluded.title,
-           location = excluded.location, description = excluded.description, posted_at = excluded.posted_at,
-           apply_url = excluded.apply_url, content_hash = excluded.content_hash, merge_key = excluded.merge_key,
-           first_seen = min(first_seen, excluded.first_seen), last_seen = max(last_seen, excluded.last_seen),
-           removed_at = NULL, detail_read_at = excluded.detail_read_at`,
-      )
-      .run(
-        p.id,
-        p.source,
-        p.sourceId,
-        p.board,
-        p.company,
-        p.title,
-        p.location,
-        p.description,
-        p.postedAt,
-        p.applyUrl,
-        p.contentHash,
-        mergeKey,
-        seen?.firstSeen ?? ts,
-        seen?.lastSeen ?? ts,
-        p.detailReadAt ?? null,
-      );
-    if (!prev && mergeKey !== "") {
-      const twin = this.#db
-        .prepare(
-          `SELECT id FROM postings WHERE merge_key = ? AND id != ? AND canonical_id IS NULL AND removed_at IS NULL
-           ORDER BY first_seen, id LIMIT 1`,
-        )
-        .get(mergeKey, p.id) as { id: string } | undefined;
-      if (twin)
-        this.#db
-          .prepare("UPDATE postings SET canonical_id = ? WHERE id = ?")
-          .run(twin.id, p.id);
-    }
-    const posting = this.posting(p.id);
-    if (!posting) throw new Error(`Posting ${p.id} vanished from the store.`);
-    return { posting, change };
+    return this.#postings.upsertPosting(p, mergeKey, seen);
   }
 
   posting(id: string): Posting | undefined {
-    const row = this.#db
-      .prepare("SELECT * FROM postings WHERE id = ?")
-      .get(id) as PostingRow | undefined;
-    return row && toPosting(row);
+    return this.#postings.posting(id);
   }
 
-  /**
-   * Marks the listed postings of a board that a complete read of it no longer
-   * returned as removed, and returns their ids.
-   */
   markRemoved(source: string, board: string, seen: Set<string>): string[] {
-    const rows = this.#db
-      .prepare(
-        "SELECT id FROM postings WHERE source = ? AND board = ? AND removed_at IS NULL",
-      )
-      .all(source, board) as unknown as { id: string }[];
-    const gone = rows.map((r) => r.id).filter((id) => !seen.has(id));
-    const ts = this.#timestamp();
-    const mark = this.#db.prepare(
-      "UPDATE postings SET removed_at = ? WHERE id = ?",
-    );
-    for (const id of gone) mark.run(ts, id);
-    return gone;
+    return this.#postings.markRemoved(source, board, seen);
   }
 
-  /** Whether every posting merged into this job is gone from its board. */
   jobRemoved(jobId: string): boolean {
-    const live = this.#db
-      .prepare(
-        "SELECT 1 FROM postings WHERE (id = ? OR canonical_id = ?) AND removed_at IS NULL",
-      )
-      .get(jobId, jobId);
-    return live === undefined;
+    return this.#postings.jobRemoved(jobId);
   }
 
   addJob(jobId: string, change: Change | null = null): Job {
@@ -953,221 +820,16 @@ export class RunStore {
     return this.#usage.usage(runId);
   }
 
-  /**
-   * Every job the gate queued for the user, in any run, newest run first, with their decision.
-   * A job queued in several runs is listed once, from the newest.
-   */
   queuedJobs(): QueuedJob[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT j.run_id, j.job_id FROM jobs j JOIN runs r ON r.id = j.run_id
-         LEFT JOIN queue_decisions q ON q.run_id = j.run_id AND q.job_id = j.job_id
-         WHERE j.state = 'queued' OR q.job_id IS NOT NULL
-         ORDER BY r.started_at DESC, r.rowid DESC, j.score IS NULL, j.score DESC, j.job_id`,
-      )
-      .all() as unknown as { run_id: string; job_id: string }[];
-    const seen = new Set<string>();
-    const out: QueuedJob[] = [];
-    for (const { run_id: runId, job_id: jobId } of rows) {
-      if (seen.has(jobId)) continue;
-      seen.add(jobId);
-      const d = this.#db
-        .prepare(
-          "SELECT * FROM queue_decisions WHERE run_id = ? AND job_id = ?",
-        )
-        .get(runId, jobId) as
-        | {
-            decision: string;
-            at: string;
-            released_run_id: string | null;
-            released_at: string | null;
-          }
-        | undefined;
-      out.push({
-        runId,
-        job: this.#jobs.mustGetJob(runId, jobId),
-        draft: this.#drafts.get(runId, jobId) ?? null,
-        decision: d ? (d.decision as QueueDecision) : null,
-        decidedAt: d?.at ?? null,
-        releasedInRun: d?.released_run_id ?? null,
-        releasedAt: d?.released_at ?? null,
-      });
-    }
-    return out;
+    return this.#queue.queuedJobs();
   }
 
-  /**
-   * Records the user's decision on a job queued in `runId`. Approved waits for a later
-   * night's run (releaseApproved); skipped ends the job at once. A job is decided once.
-   */
   decideQueued(runId: string, jobId: string, decision: QueueDecision): void {
-    this.transaction(() => {
-      const row = this.#db
-        .prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?")
-        .get(runId, jobId) as { state: string } | undefined;
-      if (!row)
-        throw new StateError(`Job ${jobId} is not part of run ${runId}.`);
-      if (
-        this.#db
-          .prepare(
-            "SELECT 1 FROM queue_decisions WHERE run_id = ? AND job_id = ?",
-          )
-          .get(runId, jobId)
-      ) {
-        throw new StateError(`Job ${jobId} was already decided.`);
-      }
-      if (row.state !== "queued")
-        throw new StateError(`Job ${jobId} is ${row.state}, not queued.`);
-      const ts = this.#timestamp();
-      this.#db
-        .prepare(
-          "INSERT INTO queue_decisions (job_id, run_id, decision, at) VALUES (?, ?, ?, ?)",
-        )
-        .run(jobId, runId, decision, ts);
-      if (decision === "skipped") {
-        this.#db
-          .prepare(
-            "UPDATE jobs SET state = 'skipped', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?",
-          )
-          .run("skipped by the user in the morning review", ts, runId, jobId);
-      }
-    });
+    this.#queue.decideQueued(runId, jobId, decision);
   }
 
-  /**
-   * Releases into the running live run (never a dry run) every job the user approved and no run
-   * took yet, the moment it is asked, not on a later night. A job queued in this run moves
-   * from queued to released; one from an earlier run joins this run as released, with its
-   * draft. Returns the released job ids.
-   */
   releaseApproved(): string[] {
-    return this.transaction(() => {
-      const run = this.#openRun();
-      if (run.status !== "running" || run.dryRun) return [];
-      const pending = this.#db
-        .prepare(
-          "SELECT job_id, run_id, at FROM queue_decisions WHERE decision = 'approved' AND released_run_id IS NULL ORDER BY at, job_id",
-        )
-        .all() as unknown as { job_id: string; run_id: string; at: string }[];
-      const released: string[] = [];
-      const ts = this.#timestamp();
-      const reason = "approved by the user in the morning review";
-      // A job whose application is over (submitted or skipped in a later run, or proven by
-      // mail) is never released again: the approval is used up, so it stops waiting and the
-      // job is not applied to twice (HUK, 2026-11-24).
-      const over = this.finishedJobIds();
-      const useUp = this.#db.prepare(
-        "UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?",
-      );
-      for (const d of pending) {
-        const queued = this.#db
-          .prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`)
-          .get(d.run_id, d.job_id) as JobRow | undefined;
-        if (!queued) continue;
-        if (over.has(d.job_id)) {
-          useUp.run(run.id, ts, d.run_id, d.job_id);
-          continue;
-        }
-        if (d.run_id === run.id) {
-          if (queued.state !== "queued") continue;
-          this.#db
-            .prepare(
-              "UPDATE jobs SET state = 'released', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?",
-            )
-            .run(reason, ts, run.id, d.job_id);
-        } else {
-          // Tonight's discovery may have listed the job again (and skipped it as already in
-          // the tracker); the approval takes over such a row, never one already in work.
-          const here = this.#db
-            .prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?")
-            .get(run.id, d.job_id) as { state: string } | undefined;
-          if (
-            here &&
-            !["discovered", "filtered", "skipped"].includes(here.state)
-          )
-            continue;
-          this.#db
-            .prepare(
-              `INSERT INTO jobs (run_id, job_id, state, updated_at, reason, change, score, breakdown) VALUES (?, ?, 'released', ?, ?, ?, ?, ?)
-               ON CONFLICT (run_id, job_id) DO UPDATE SET state = 'released', reason = excluded.reason, updated_at = excluded.updated_at,
-                 score = excluded.score, breakdown = excluded.breakdown`,
-            )
-            .run(
-              run.id,
-              d.job_id,
-              ts,
-              reason,
-              queued.change,
-              queued.score,
-              queued.breakdown,
-            );
-          this.#takeOver(d.run_id, run.id, d.job_id);
-        }
-        this.#db
-          .prepare(
-            "UPDATE queue_decisions SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?",
-          )
-          .run(run.id, ts, d.run_id, d.job_id);
-        released.push(d.job_id);
-      }
-      // Jobs the user handed back after their run finished (#102): the same takeover, with the
-      // application too, so the agent gets the handoff (continue or refill) and knows
-      // whether Submit was clicked before.
-      const handbacks = this.#db
-        .prepare(
-          "SELECT job_id, run_id FROM handbacks WHERE released_run_id IS NULL AND run_id <> ? ORDER BY at, job_id",
-        )
-        .all(run.id) as unknown as { job_id: string; run_id: string }[];
-      for (const h of handbacks) {
-        const from = this.#db
-          .prepare(`${JOB_SELECT} WHERE j.run_id = ? AND j.job_id = ?`)
-          .get(h.run_id, h.job_id) as JobRow | undefined;
-        const here = this.#db
-          .prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?")
-          .get(run.id, h.job_id) as { state: string } | undefined;
-        if (
-          !from ||
-          from.state !== "released" ||
-          over.has(h.job_id) ||
-          (here && !["discovered", "filtered", "skipped"].includes(here.state))
-        ) {
-          this.#db
-            .prepare(
-              "UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?",
-            )
-            .run(run.id, ts, h.run_id, h.job_id);
-          continue;
-        }
-        this.#db
-          .prepare(
-            `INSERT INTO jobs (run_id, job_id, state, updated_at, reason, change, score, breakdown) VALUES (?, ?, 'released', ?, ?, ?, ?, ?)
-             ON CONFLICT (run_id, job_id) DO UPDATE SET state = 'released', reason = excluded.reason, updated_at = excluded.updated_at,
-               score = excluded.score, breakdown = excluded.breakdown`,
-          )
-          .run(
-            run.id,
-            h.job_id,
-            ts,
-            from.reason,
-            from.change,
-            from.score,
-            from.breakdown,
-          );
-        this.#db
-          .prepare(
-            "INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'released', ?)",
-          )
-          .run(run.id, h.job_id, ts);
-        this.#takeOver(h.run_id, run.id, h.job_id);
-        this.#db
-          .prepare(
-            "UPDATE handbacks SET released_run_id = ?, released_at = ? WHERE run_id = ? AND job_id = ?",
-          )
-          .run(run.id, ts, h.run_id, h.job_id);
-        released.push(h.job_id);
-      }
-      return released;
-    });
+    return this.#queue.releaseApproved();
   }
 
   addProvisionalDecision(
