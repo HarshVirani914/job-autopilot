@@ -7,7 +7,7 @@
 // the macOS Keychain or the vault, never to a file and never to the screen.
 
 import { readSchedule } from "../review/control.ts";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
 import { stepAgents } from "./init-agents.ts";
@@ -16,6 +16,7 @@ import { type Context, mailProvider, type MailProviderName, refresh } from "./co
 import { expandHome, homePath } from "./envfile.ts";
 import { contextWarning, isLocalEndpoint, listModels, localContext, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import type { Choice, Prompter } from "./prompter.ts";
+import { Tracker } from "../tracker/tracker.ts";
 import { SERVICES } from "./system.ts";
 import { EXAMPLE_ACCOUNT, EXAMPLE_NAME, YamlFile } from "./yamlfile.ts";
 
@@ -169,7 +170,8 @@ async function stepData(w: Wizard): Promise<void> {
   if (how === "new") {
     cpSync(join(ctx.root, EXAMPLE_DIR), dir, { recursive: true });
     rmSync(join(dir, EXAMPLE_APPLICATION), { recursive: true, force: true });
-    writeFileSync(join(dir, "applications", "tracker.yml"), "[]\n");
+    rmSync(join(dir, "applications", "tracker.yml"), { force: true });
+    Tracker.use(dir, () => undefined);
     p.log("success", `Made ${shown(w, dir)} from the example. The next steps replace the example person with you.`);
   }
   const insideRepo = !relative(ctx.root, dir).startsWith("..");

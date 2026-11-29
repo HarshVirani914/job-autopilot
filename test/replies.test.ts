@@ -7,14 +7,12 @@
 // deleted), and that mail other than an employer's reply is never opened.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
-import { parse } from "yaml";
-
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, lockTracker, submitForm, tempDir, type Handed } from "./applying-kit.ts";
+import { applyingRun, lockTracker, submitForm, tempDir, trackerRows, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { FakeMailflare } from "./fake-mailflare.ts";
 import { startReviewUi } from "./review-kit.ts";
@@ -115,9 +113,7 @@ async function submittedJob(t: TestContext, env: Record<string, string> = {}): P
 }
 
 function trackerRow(resumes: string): { company: string; status: string; notes: string } | undefined {
-  const file = join(resumes, "applications", "tracker.yml");
-  const rows = existsSync(file) ? ((parse(readFileSync(file, "utf8")) ?? []) as { company: string; status: string; notes: string }[]) : [];
-  return rows.find((r) => r.company === "MockCo");
+  return trackerRows(resumes).find((r) => r.company === "MockCo");
 }
 
 type Classified = { opened: number; replies: Reply[]; retried: Reply[]; unreadable: string[]; confirmed: { jobId: string; tracker: string }[] };
@@ -378,7 +374,7 @@ describe("classify_replies", () => {
       failed.replies.map((r) => [r.class, r.tracker.status, r.tracker.to]),
       [["interview-invite", "failed", "Interviewing"]],
     );
-    assert.match(failed.replies[0]?.tracker.error ?? "", /EACCES/);
+    assert.match(failed.replies[0]?.tracker.error ?? "", /readonly database/);
     assert.equal(trackerRow(run.resumes)?.status, "Submitted");
 
     unlock();
@@ -420,7 +416,6 @@ describe("morning review (#25)", () => {
     const review = await startReviewUi(t, {
       AUTOPILOT_STATE_DB: kit.h.dbPath,
       AUTOPILOT_RESUMES: run.resumes,
-      AUTOPILOT_TRACKER: join(run.resumes, "applications", "tracker.yml"),
       AUTOPILOT_NOW: LATER,
     });
     const history = await review.json<{

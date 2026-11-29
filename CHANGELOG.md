@@ -1,16 +1,27 @@
 # Changelog
 
-All notable changes are listed here. The project is pre-1.0 and has no tagged releases yet, so entries are grouped
-by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes are listed here, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project follows [Semantic Versioning](https://semver.org/); while it is below 1.0, a minor version may change behaviour.
+Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-otium-vX.Y.Z` tags).
 
 ## [Unreleased]
 
 ### Changed
 
+- **The tracker is one module and lives in `otium.db`** (#130). Every application row is read and written through
+  `src/tracker/tracker.ts` (SQLite in the user data directory), so two processes writing at once no longer lose an update
+  and a crash cannot leave a half-written file. An existing `applications/tracker.yml` is imported once and renamed
+  `tracker.yml.imported`; `TRACKER.md` and `AUTOPILOT_TRACKER` are gone (`tracker list` and the dashboard show the rows).
+  `node src/cv/main.ts tracker ...` works as before.
 - **One safe file write** (#134). The vault, the review settings, board sessions, run summaries, the Keep-going state and the
   Hermes profile are all written through `src/files/atomic.ts`: a temporary file beside the target, flushed to disk, then one
   rename, so a crash or a second writer never leaves half a file. The vault stays 0600 from the first byte. The review UI
   keeps the built web app in memory and reloads a file only when a rebuild changes it.
+
+## [0.1.0] - 2026-11-29
+
+### Changed
+
 - **The project is now called Otium** (it was "Job Autopilot"). The command is `./otium` and `scripts/otium.sh`, the
   Hermes profile, skill and MCP server are `otium`, Keychain services are `otium.*` and launchd jobs `dev.otium.*`. The
   `AUTOPILOT_*` environment variables keep their names. On a Mac set up under the old name, run
@@ -43,6 +54,9 @@ by month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.
 - An approval or hand-back never releases a job that is already over.
 - A completed fake CAPTCHA no longer blocks the browser proxy, so an agent can submit once you solved the check.
 - Acceptance: the checker reads every run, the dashboard criterion compares the latest run, a deferred job needs no hand-back.
+
+[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/HarshVirani914/otium/releases/tag/v0.1.0
 
 ## Earlier work
 

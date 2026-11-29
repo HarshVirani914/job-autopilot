@@ -1,14 +1,15 @@
 // The tracker command (src/cv/main.ts tracker), driven as the user runs it, against a
-// scratch user data directory. Ported from the Resumes repository's cv/test/tracker.test.mjs.
+// scratch user data directory, and the tracker module behind it. Ported from the Resumes
+// repository's cv/test/tracker.test.mjs; the storage is otium.db since #130.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { parse } from "yaml";
+import { Tracker, type TrackerEntry } from "../src/tracker/tracker.ts";
 
 const MAIN = new URL("../src/cv/main.ts", import.meta.url).pathname;
 
@@ -25,8 +26,7 @@ function run(dir: string, ...args: string[]): { code: number | null; out: string
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
-type Row = { company: string; role: string; folder: string; status: string; notes: string; archived: boolean; date_added: string };
-const rows = (dir: string): Row[] => parse(readFileSync(join(dir, "applications", "tracker.yml"), "utf8")) as Row[];
+const rows = (dir: string): TrackerEntry[] => Tracker.use(dir, (t) => t.list({ all: true }));
 
 const addAcme = (dir: string, status = "Drafting") =>
   run(dir, "add", "--company", "Acme", "--role", "AI Intern", "--folder", "applications/Acme_AI", "--status", status);
@@ -47,13 +47,24 @@ test("add inserts once, set and note find the row by folder or name, and a bad s
   assert.match(run(dir, "set", "nothing", "Applied").err, /no application matches "nothing"/);
 });
 
-test("dates are written quoted, so YAML 1.1 readers keep them as text", (t) => {
+test("list shows the active rows, and archived ones only with --all", (t) => {
   const dir = dataDir(t);
-  addAcme(dir);
-  assert.match(readFileSync(join(dir, "applications", "tracker.yml"), "utf8"), /date_added: "\d{4}-\d{2}-\d{2}"/);
+  addAcme(dir, "Rejected");
+  run(dir, "add", "--company", "Beta", "--role", "Dev");
+  run(dir, "archive", "Acme_AI");
+  assert.doesNotMatch(run(dir, "list").out, /Acme/);
+  assert.match(run(dir, "list", "--all").out, /Acme — AI Intern {2}\[archived\]/);
+  assert.match(run(dir, "list").out, /Beta — Dev/);
 });
 
-test("archive moves the folder to applications/_archive and keeps the row; TRACKER.md lists it as archived", (t) => {
+test("the dates are today, and the status date moves only when the status does", (t) => {
+  const dir = dataDir(t);
+  addAcme(dir);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.deepEqual([rows(dir)[0]?.date_added, rows(dir)[0]?.date_status_changed], [today, today]);
+});
+
+test("archive moves the folder to applications/_archive and keeps the row", (t) => {
   const dir = dataDir(t);
   addAcme(dir, "Rejected");
   assert.equal(run(dir, "archive", "Acme_AI").code, 0);
@@ -62,7 +73,7 @@ test("archive moves the folder to applications/_archive and keeps the row; TRACK
   assert.equal(row?.folder, join("applications", "_archive", "Acme_AI"));
   assert.ok(existsSync(join(dir, "applications", "_archive", "Acme_AI", "cv.content.yml")));
   assert.ok(!existsSync(join(dir, "applications", "Acme_AI")));
-  assert.match(readFileSync(join(dir, "applications", "TRACKER.md"), "utf8"), /## Archived \(1\)/);
+  assert.ok(!existsSync(join(dir, "applications", "TRACKER.md")), "there is no generated TRACKER.md any more");
 });
 
 test("clean is a dry run until --yes, and --delete removes rows and folders only inside applications/", (t) => {
@@ -77,4 +88,58 @@ test("clean is a dry run until --yes, and --delete removes rows and folders only
   assert.equal(run(dir, "clean", "--delete", "--yes").code, 0);
   assert.deepEqual(rows(dir), []);
   assert.ok(!existsSync(join(dir, "applications", "Acme_AI")));
+});
+
+test("processes writing at the same time lose no update", async (t) => {
+  const dir = dataDir(t);
+  run(dir, "list"); // creates otium.db once, so the writers race on rows, not on creation
+  const writers = Array.from({ length: 12 }, (_, i) =>
+    new Promise<number | null>((done) => {
+      const child = spawn(process.execPath, [MAIN, "tracker", "add", "--company", `Company${i}`, "--role", "Engineer"], {
+        env: { ...process.env, AUTOPILOT_DATA: dir },
+        stdio: "ignore",
+      });
+      child.on("close", done);
+    }),
+  );
+  assert.deepEqual(await Promise.all(writers), Array(12).fill(0));
+  assert.equal(rows(dir).length, 12, "every row was kept");
+});
+
+test("a tracker.yml from before otium.db is imported once, then kept as tracker.yml.imported", (t) => {
+  const dir = dataDir(t);
+  const yml = join(dir, "applications", "tracker.yml");
+  writeFileSync(
+    yml,
+    [
+      "- company: Old Corp",
+      "  role: Data Engineer",
+      "  folder: applications/Old_DE",
+      "  status: Applied",
+      "  date_added: '2026-01-05'",
+      "  date_status_changed: '2026-01-09'",
+      "  archived: true",
+      "  notes: from the yml",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(rows(dir).map((r) => [r.company, r.role, r.status, r.date_added, r.date_status_changed, r.archived, r.channel, r.notes]), [
+    ["Old Corp", "Data Engineer", "Applied", "2026-01-05", "2026-01-09", true, "manual", "from the yml"],
+  ]);
+  assert.ok(!existsSync(yml), "the old file is not read again");
+  assert.ok(existsSync(`${yml}.imported`), "it is kept as a backup");
+
+  writeFileSync(yml, "- company: Ignored\n  role: Row\n"); // a file that appears later is imported, too, without losing rows
+  assert.deepEqual(rows(dir).map((r) => r.company).sort(), ["Ignored", "Old Corp"]);
+  assert.ok(existsSync(`${yml}.imported-2`));
+});
+
+test("a tracker.yml that cannot be read stops the tracker and is left where it is", (t) => {
+  const dir = dataDir(t);
+  const yml = join(dir, "applications", "tracker.yml");
+  writeFileSync(yml, "- company: [unclosed\n");
+  const res = run(dir, "list");
+  assert.equal(res.code, 1);
+  assert.match(res.err, /Cannot read the tracker .*tracker\.yml/);
+  assert.ok(existsSync(yml));
 });

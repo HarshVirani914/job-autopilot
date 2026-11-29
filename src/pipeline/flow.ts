@@ -14,7 +14,7 @@ import { SOURCES } from "../discovery/posting.ts";
 import { RegistryError } from "../discovery/registry.ts";
 import { ProfileSkillsError } from "../discovery/scoring.ts";
 import { loadSearch, SearchConfigError } from "../discovery/search.ts";
-import { TrackerError } from "../discovery/tracker.ts";
+import { TrackerError } from "../tracker/tracker.ts";
 import { loadBoards } from "../boards/config.ts";
 import { loadPipelineConfig, PipelineConfigError } from "../pacing/config.ts";
 import type { PacingOptions } from "../pacing/tools.ts";

@@ -3,6 +3,9 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { JOB_STATES } from "../src/pipeline/states.ts";
 import { FixtureServer } from "./fixture-server.ts";
@@ -105,6 +108,7 @@ export class DiscoveryKit {
   readonly fixtures = this.servers.greenhouse;
   readonly #apis: Record<string, string> = {};
   #h: PipelineHarness | undefined;
+  readonly #dirs: string[] = [];
 
   async before(): Promise<void> {
     for (const system of SYSTEMS) {
@@ -121,6 +125,7 @@ export class DiscoveryKit {
     for (const server of Object.values(this.servers)) server.reset();
     await this.#h?.dispose();
     this.#h = undefined;
+    for (const dir of this.#dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   }
 
   /** The AUTOPILOT_*_API variables that point every adapter at its fixture server. */
@@ -135,10 +140,16 @@ export class DiscoveryKit {
 
   /** `transport: "http"` serves the pipeline over Streamable HTTP, as in its container (#52). */
   async startServer(env: Record<string, string> = {}, options: { transport?: "stdio" | "http" } = {}): Promise<void> {
+    // The user data directory holds the old-format tracker.yml of the fixture: the first open of the
+    // tracker imports it into otium.db (the tracker has no tool that adds rows without a run).
+    const data = mkdtempSync(join(tmpdir(), "autopilot-discovery-data-"));
+    this.#dirs.push(data);
+    mkdirSync(join(data, "applications"));
+    cpSync(TRACKER, join(data, "applications", "tracker.yml"));
     this.#h = new PipelineHarness({
       AUTOPILOT_PROFILE: PROFILE,
       AUTOPILOT_SEARCH: SEARCH,
-      AUTOPILOT_TRACKER: TRACKER,
+      AUTOPILOT_DATA: data,
       AUTOPILOT_REGISTRY_SEEDS: SEEDS,
       AUTOPILOT_COMPANIES: COMPANIES,
       ...this.#apis,

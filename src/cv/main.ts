@@ -32,10 +32,7 @@ import { CvData } from "./data.ts";
 import { fitCommand } from "./fit.ts";
 import { loadProvisional, promote, reject } from "./provisional.ts";
 import { selectCommand } from "./select.ts";
-import {
-  archiveApplications, CHANNELS, deleteApplications, oneEntry, readTracker, TRACKER_STATUSES,
-  trackerYml, upsertEntry, writeTracker, type Channel, type TrackerEntry, type TrackerStatus,
-} from "./tracker.ts";
+import { CHANNELS, Tracker, TRACKER_STATUSES, type Channel, type TrackerEntry, type TrackerStatus } from "../tracker/tracker.ts";
 
 type Flags = Record<string, string | true>;
 
@@ -65,77 +62,73 @@ function table(entries: TrackerEntry[]): string {
 export function tracker(dataDir: string, args: string[]): string {
   const [cmd, ...rest] = args;
   const { flags, pos } = parseArgs(rest);
-  const entries = readTracker(trackerYml(dataDir));
-  const out: string[] = [];
-  const report = (done: string[], errors: { folder: string; message: string }[], verb: string): void => {
-    for (const f of done) out.push(`✓ ${verb} ${f}`);
-    if (errors.length) throw new Error(errors.map((e) => `${e.folder}: ${e.message}`).join("\n"));
-  };
-  switch (cmd) {
-    case "list": {
-      let rows = flags["all"] ? entries : entries.filter((e) => !e.archived);
-      const status = flag(flags, "status");
-      if (status) rows = rows.filter((e) => status.split(",").includes(e.status));
-      return table(rows);
-    }
-    case "add": {
-      const company = flag(flags, "company");
-      const role = flag(flags, "role");
-      if (!company || !role) throw new Error("add needs --company and --role");
-      writeTracker(dataDir, upsertEntry(entries, {
-        company,
-        role,
-        folder: flag(flags, "folder"),
-        source_url: flag(flags, "url"),
-        status: (flag(flags, "status") ?? "Drafting") as TrackerStatus,
-        verdict: flag(flags, "verdict"),
-        channel: flag(flags, "channel") as Channel | undefined,
-      }));
-      return `✓ ${company} — ${role}`;
-    }
-    case "set": {
-      const [query, status] = pos;
-      if (!query || !status) throw new Error(`usage: set <query> <${TRACKER_STATUSES.join("|")}>`);
-      const e = oneEntry(entries, query);
-      writeTracker(dataDir, upsertEntry(entries, { company: e.company, role: e.role, status: status as TrackerStatus }));
-      return `✓ ${e.company} — ${e.role}: ${e.status} → ${status}`;
-    }
-    case "note": {
-      const [query, text] = pos;
-      if (!query) throw new Error("usage: note <query> <text>");
-      const e = oneEntry(entries, query);
-      writeTracker(dataDir, upsertEntry(entries, { company: e.company, role: e.role, notes: text ?? "" }));
-      return `✓ note saved for ${e.company}`;
-    }
-    case "archive": {
-      const e = oneEntry(entries, pos[0] ?? "");
-      const r = archiveApplications(entries, [e], dataDir);
-      writeTracker(dataDir, r.entries);
-      report(r.moved, r.errors, "archived");
-      return out.join("\n");
-    }
-    case "clean": {
-      const statuses = (flag(flags, "status") ?? "Rejected").split(",");
-      const targets = entries.filter((e) => statuses.includes(e.status) && !(e.archived && !flags["delete"]));
-      if (!targets.length) return `nothing to clean (status: ${statuses.join(", ")})`;
-      out.push(`${flags["delete"] ? "DELETE permanently" : "Archive"} ${targets.length} application(s):`, table(targets));
-      if (!flags["yes"]) return [...out, "", "Dry run. Add --yes to do it."].join("\n");
-      if (flags["delete"]) {
-        const r = deleteApplications(entries, targets, dataDir);
-        writeTracker(dataDir, r.entries);
-        report(r.removed, r.errors, "deleted");
-      } else {
-        const r = archiveApplications(entries, targets, dataDir);
-        writeTracker(dataDir, r.entries);
-        report(r.moved, r.errors, "archived");
+  return Tracker.use(dataDir, (t) => {
+    const out: string[] = [];
+    const report = (done: string[], errors: { folder: string; message: string }[], verb: string): void => {
+      for (const f of done) out.push(`✓ ${verb} ${f}`);
+      if (errors.length) throw new Error(errors.map((e) => `${e.folder}: ${e.message}`).join("\n"));
+    };
+    switch (cmd) {
+      case "list": {
+        let rows = t.list({ all: Boolean(flags["all"]) });
+        const status = flag(flags, "status");
+        if (status) rows = rows.filter((e) => status.split(",").includes(e.status));
+        return table(rows);
       }
-      return out.join("\n");
-    }
-    default:
-      return `usage: node src/cv/main.ts tracker <list|add|set|note|archive|clean> …  (see src/cv/main.ts)
+      case "add": {
+        const company = flag(flags, "company");
+        const role = flag(flags, "role");
+        if (!company || !role) throw new Error("add needs --company and --role");
+        t.upsert({
+          company,
+          role,
+          folder: flag(flags, "folder"),
+          source_url: flag(flags, "url"),
+          status: (flag(flags, "status") ?? "Drafting") as TrackerStatus,
+          verdict: flag(flags, "verdict"),
+          channel: flag(flags, "channel") as Channel | undefined,
+        });
+        return `✓ ${company} — ${role}`;
+      }
+      case "set": {
+        const [query, status] = pos;
+        if (!query || !status) throw new Error(`usage: set <query> <${TRACKER_STATUSES.join("|")}>`);
+        const before = t.one(query);
+        const e = t.setStatus(query, status as TrackerStatus);
+        return `✓ ${e.company} — ${e.role}: ${before.status} → ${e.status}`;
+      }
+      case "note": {
+        const [query, text] = pos;
+        if (!query) throw new Error("usage: note <query> <text>");
+        const e = t.setNote(query, text ?? "");
+        return `✓ note saved for ${e.company}`;
+      }
+      case "archive": {
+        const r = t.archive([t.one(pos[0] ?? "")]);
+        report(r.moved, r.errors, "archived");
+        return out.join("\n");
+      }
+      case "clean": {
+        const statuses = (flag(flags, "status") ?? "Rejected").split(",");
+        const targets = t.list({ all: true }).filter((e) => statuses.includes(e.status) && !(e.archived && !flags["delete"]));
+        if (!targets.length) return `nothing to clean (status: ${statuses.join(", ")})`;
+        out.push(`${flags["delete"] ? "DELETE permanently" : "Archive"} ${targets.length} application(s):`, table(targets));
+        if (!flags["yes"]) return [...out, "", "Dry run. Add --yes to do it."].join("\n");
+        if (flags["delete"]) {
+          const r = t.remove(targets);
+          report(r.removed, r.errors, "deleted");
+        } else {
+          const r = t.archive(targets);
+          report(r.moved, r.errors, "archived");
+        }
+        return out.join("\n");
+      }
+      default:
+        return `usage: node src/cv/main.ts tracker <list|add|set|note|archive|clean> …  (see src/cv/main.ts)
 statuses: ${TRACKER_STATUSES.join(", ")}
 channels: ${CHANNELS.join(", ")}`;
-  }
+    }
+  });
 }
 
 /** Lists, approves (with optional --en / --de edits) or rejects provisional library items. */
