@@ -16,7 +16,7 @@ import { onPosting } from "../boards/guard.ts";
 import { isLinkedInUrl, siteOfUrl, withOrigin, type SiteOrigins } from "../boards/sites.ts";
 import { DocumentsError } from "../documents/config.ts";
 import { readStaging, stageDocuments, type Staging, type StagingConfig } from "../documents/staging.ts";
-import { writeApplication, type AutopilotStatus, type TrackerLocation } from "../gate/tracker.ts";
+import { writeApplication, type AutopilotStatus } from "../tracker/tracker.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { HOLD_LAPSE_MS, StateError, type Application, type Handoff, type Job, type Landing, type Route, type RunStore } from "../pipeline/store.ts";
@@ -57,7 +57,6 @@ export interface ApplyingDeps {
   applying: ApplyingConfig;
   staging: StagingConfig & { dataDir: string };
   answers: AnswersConfig;
-  tracker: TrackerLocation;
   now: () => Date;
   /**
    * The job boards' nightly caps and stops (pipeline.yml), for applications on XING,
@@ -946,7 +945,7 @@ function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status
   } else {
     const fm = draft.frontMatter ?? {};
     const error = writeApplication(
-      deps.tracker,
+      deps.staging.dataDir,
       {
         company: String(fm["company"] ?? ""),
         role: String(fm["role"] ?? ""),

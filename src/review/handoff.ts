@@ -176,7 +176,7 @@ export async function done(store: RunStore, tabs: TabControl | null, jobId: stri
   return { state: "released", url, ...afterHandBack(store) };
 }
 
-/** How remove sets the tracker row to Skipped: the tracker module (src/cv/tracker.ts), or null when the server has no user data directory. */
+/** How remove sets the tracker row to Skipped: the tracker module (src/tracker/tracker.ts), or null when the server has no user data directory. */
 export type SkipTracker = ((folder: string) => string | null) | null;
 
 /**

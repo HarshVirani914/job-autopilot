@@ -21,7 +21,7 @@ import { generateX25519Identity } from "age-encryption";
 import { Vault } from "../src/accounts/vault.ts";
 import { RunStore } from "../src/pipeline/store.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, lockTracker, refused, submitForm, tempDir, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
+import { applyingRun, lockTracker, refused, submitForm, tempDir, trackerRows, type AgentBrowser, type Handed, type Setup } from "./applying-kit.ts";
 import { DiscoveryKit, idIn, NOW } from "./discovery-kit.ts";
 import { startReviewUi, type ReviewClient } from "./review-kit.ts";
 
@@ -72,7 +72,6 @@ async function night(t: TestContext, opts: { jobs?: number; queued?: number; dry
     AUTOPILOT_STATE_DB: kit.h.dbPath,
     AUTOPILOT_SUMMARY_DIR: summaries,
     AUTOPILOT_RESUMES: setup.resumes,
-    AUTOPILOT_TRACKER: join(setup.resumes, "applications", "tracker.yml"),
     AUTOPILOT_ANSWERS: setup.answers,
     AUTOPILOT_NOW: MORNING,
     ...opts.reviewEnv,
@@ -203,8 +202,7 @@ describe("queued jobs", () => {
     assert.equal(approved.status, 200, JSON.stringify(approved.data));
     assert.equal((approved.data["item"] as Item).decision, "approved");
     const trackerStatus = (folder: string | null): string | undefined => {
-      const rows = parse(readFileSync(join(n.resumes, "applications", "tracker.yml"), "utf8")) as { folder: string; status: string }[];
-      return rows.find((r) => r.folder === folder)?.status;
+      return trackerRows(n.resumes).find((r) => r.folder === folder)?.status;
     };
     assert.equal(trackerStatus(skip.folder), "Queued", "the gate wrote the row as Queued");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(skip.id)}/skip`)).status, 200);
@@ -461,10 +459,10 @@ describe("skipping a queued job when the tracker write fails", () => {
     assert.ok(job);
     const res = await n.review.post(`/api/queued/${encodeURIComponent(job.id)}/skip`);
     assert.equal(res.status, 502, JSON.stringify(res.data));
-    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*EACCES/s);
+    assert.match(String(res.data["error"]), /tracker could not be set to Skipped.*readonly database/s);
     const [after] = (await n.review.json<{ items: Item[] }>("/api/queued")).items;
     assert.equal(after?.decision, null, "an unrecorded Skip can be retried");
-    const rows = parse(readFileSync(join(n.resumes, "applications", "tracker.yml"), "utf8")) as { folder: string; status: string }[];
+    const rows = trackerRows(n.resumes);
     assert.equal(rows.find((r) => r.folder === job.folder)?.status, "Queued");
   });
 });

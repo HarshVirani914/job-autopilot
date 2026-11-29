@@ -35,8 +35,8 @@ A library sentence proposed for one application only, used for it at once and ap
 rejected by the user later.
 
 **Tracker**:
-The user's list of every application and its status, kept in the user data directory and
-changed only through the tracker commands.
+The user's list of every application and its status, kept in the user data directory
+(`otium.db`) and changed only through the tracker module and its commands.
 _Avoid_: spreadsheet, log
 
 ## A run
