@@ -1,38 +1,23 @@
-// The discovery and selection phases: fetch boards, store postings, merge cross-source
-// duplicates, skip what the tracker already has, filter and score the rest as jobs of
-// the open run, then keep the top N by score.
+// The discovery phase: fetch boards, store postings, merge cross-source duplicates, skip
+// what the tracker already has, and filter and score the rest as jobs of the open run.
+// Selection (the top N by score) is in selection.ts, registry upkeep in registry-ops.ts.
 
 import { dataPaths } from "../config/data-dir.ts";
 import { boardKeyOf, type CollectedBoard, type CollectedSet } from "../collect/set.ts";
 import type { JobState } from "../pipeline/states.ts";
-import { StateError, type Job, type RegistryEntry, type RegistryFilter, type RunStore } from "../pipeline/store.ts";
+import { StateError, type RunStore } from "../pipeline/store.ts";
 import { mergeKey } from "./dedupe.ts";
-import { hardFilterReason, titlePasses } from "./filters.ts";
+import { hardFilterReason } from "./filters.ts";
 import { boardHost, DEFAULT_APIS, fetchBoard } from "./adapters.ts";
-import { HostLimiter, type RunLimiters } from "./limiter.ts";
+import { type RunLimiters } from "./limiter.ts";
 import { loadLogistics, type Logistics } from "./logistics.ts";
-import {
-  contentHash,
-  type AdapterContext,
-  type BoardResult,
-  type Posting,
-  type PostingSource,
-  type Source,
-  type SourceApis,
-} from "./posting.ts";
-import {
-  boardFromUrl,
-  boardKey,
-  isBoardNotFound,
-  isBoardSystem,
-  loadManual,
-  loadSeeds,
-  type BoardSystem,
-  type RegistrySource,
-} from "./registry.ts";
+import { type BoardResult, type Posting, type PostingSource, type Source, type SourceApis } from "./posting.ts";
+import { boardKey, isBoardSystem, loadManual, type BoardSystem } from "./registry.ts";
 import { loadSkills, scorePosting } from "./scoring.ts";
 import { loadSearch, type SearchConfig } from "./search.ts";
 import { Tracker, type TrackerEntry } from "../tracker/tracker.ts";
+import { adapterContext, fetchInParallel, withCompany } from "./board-read.ts";
+import { noteInRegistry } from "./registry-ops.ts";
 
 export interface DiscoveryConfig {
   /** the user's profile (profile/personal_profile.yml in the user data directory), read for its logistics and skills. */
@@ -312,178 +297,6 @@ function collectedRead(b: CollectedBoard): BoardResult {
   };
 }
 
-function adapterContext(store: RunStore, search: SearchConfig, config: DiscoveryConfig, limiter: HostLimiter, now: Date): AdapterContext {
-  return {
-    limiter,
-    apis: config.apis,
-    now,
-    stored: (id: string) => store.postings.posting(id),
-    detailMaxAgeDays: search.detailMaxAgeDays,
-    search: {
-      relevant: (title: string) => titlePasses(title, search),
-      // The Bundesagentur takes 0 to 100 days.
-      publishedWithinDays: Math.min(100, search.freshnessDays),
-      maxPages: search.bundesagenturMaxPages,
-    },
-  };
-}
-
-/**
- * What a board read tells the registry: whether the board answers (when the registry
- * has it), and which other boards its postings' apply URLs name, which the registry
- * gains as discovered.
- */
-export function noteInRegistry(store: RunStore, source: { system: PostingSource; board: string }, read: BoardResult, pruneAfter: number): BoardReport["discovered"] {
-  if (isBoardSystem(source.system)) store.registry.recordBoardCheck(source.system, source.board, checkOf(read), pruneAfter);
-  const own = isBoardSystem(source.system) ? boardKey(source.system, source.board) : null;
-  const discovered: BoardReport["discovered"] = [];
-  for (const posting of read.postings) {
-    const found = boardFromUrl(posting.applyUrl);
-    if (found === null || boardKey(found.system, found.board) === own) continue;
-    if (store.registry.addDiscoveredBoard({ ...found, company: posting.company.trim() || null }, posting.id)) discovered.push(found);
-  }
-  return discovered;
-}
-
-function checkOf(read: BoardResult): Parameters<RunStore["registry"]["recordBoardCheck"]>[2] {
-  if (read.error === null) return { kind: "live" };
-  return isBoardNotFound(read.error) ? { kind: "not-found", error: read.error } : { kind: "failed", error: read.error };
-}
-
-export interface ImportReport {
-  source: RegistrySource;
-  /** Boards the list names (each once). */
-  entries: number;
-  /** Boards that gained this source. */
-  added: number;
-  /** Boards that lost this source because the list no longer names them. */
-  dropped: number;
-  /** Entries naming no board an adapter can read: how many, and the first few. */
-  rejected: number;
-  rejectedSample: { entry: string; reason: string }[];
-}
-
-/** Reads the vendored seed lists and companies.yml into the registry, each with its source. */
-export function importRegistry(store: RunStore, config: DiscoveryConfig): ImportReport[] {
-  return [...loadSeeds(config.seedsDir), loadManual(config.companiesPath)].map((list) => ({
-    source: list.source,
-    ...store.registry.syncRegistrySource(list.source, list.entries),
-    rejected: list.rejected.length,
-    rejectedSample: list.rejected.slice(0, 10),
-  }));
-}
-
-export interface ValidationOptions {
-  /** Boards to read; at most validate_limit in search.yml when not given. */
-  limit?: number;
-  filter: RegistryFilter;
-  includePruned: boolean;
-  /** Read exactly these registry boards instead of the ones due. */
-  boards?: { system: BoardSystem; board: string }[];
-}
-
-export interface ValidationReport {
-  checked: (RegistryEntry & { error: string | null })[];
-  /** Boards asked for that the registry does not have. */
-  unknown: { system: BoardSystem; board: string }[];
-}
-
-/**
- * Reads registry boards to see whether they answer: never read ones first, then the
- * longest unread. A board that answers is live; one not found is dead, and pruned
- * after prune_after separate days in a row. Requests go through the open run's
- * limiter while a run is running, else through a limiter of this call's own.
- * SmartRecruiters and Workday boards are read one listing page deep, without details.
- */
-export async function validateRegistry(
-  store: RunStore,
-  config: DiscoveryConfig,
-  limiters: RunLimiters,
-  options: ValidationOptions,
-): Promise<ValidationReport> {
-  const search = loadSearch(config.searchPath);
-  const report: ValidationReport = { checked: [], unknown: [] };
-  let entries: RegistryEntry[];
-  if (options.boards !== undefined) {
-    entries = [];
-    for (const b of options.boards) {
-      const entry = store.registry.registryEntry(b.system, b.board);
-      if (entry) entries.push(entry);
-      else report.unknown.push(b);
-    }
-  } else {
-    entries = store.registry.registryDue(options.limit ?? search.validateLimit, options.filter, options.includePruned);
-  }
-  const run = store.latestRun();
-  const limiter = run?.status === "running" ? limiters.for(run.id, search.limits) : new HostLimiter(search.limits);
-  const now = config.now();
-  const adapter = { ...adapterContext(store, search, config, limiter, now), probe: true };
-  const fetched = fetchInParallel(entries, search.parallelBoards, (e) => boardHost(e.system, e.board, config.apis), (e) =>
-    fetchBoard(e.system, e.board, adapter),
-  );
-  try {
-    for (const [i, entry] of entries.entries()) {
-      const read = await (fetched.results[i] as Promise<BoardResult>);
-      const updated = store.registry.recordBoardCheck(entry.system, entry.board, checkOf(read), search.pruneAfter) ?? entry;
-      report.checked.push({ ...updated, error: read.error });
-    }
-  } finally {
-    fetched.halt();
-  }
-  return report;
-}
-
-/** Overrides the company the source gave with the one search.yml names for the board. */
-export function withCompany(read: BoardResult, company: string | undefined): BoardResult {
-  if (company === undefined) return read;
-  return {
-    ...read,
-    postings: read.postings.map((p) => {
-      const fields = { company, title: p.title, location: p.location, description: p.description };
-      return { ...p, company, contentHash: contentHash(fields) };
-    }),
-  };
-}
-
-/**
- * Starts `fetch` for every item, grouped by key: up to `parallel` groups at a time,
- * the items of a group one after another in their given order. halt() starts no
- * further fetches; those running finish and are dropped.
- */
-export function fetchInParallel<T, R>(
-  items: T[],
-  parallel: number,
-  keyOf: (item: T) => string,
-  fetch: (item: T) => Promise<R>,
-): { results: Promise<R>[]; halt: () => void } {
-  const pending = items.map(() => Promise.withResolvers<R>());
-  // Results nobody awaits after a halt must not surface as unhandled rejections.
-  for (const p of pending) p.promise.catch(() => undefined);
-  const groups = new Map<string, number[]>();
-  for (const [i, item] of items.entries()) {
-    const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), i]);
-  }
-  const queue = [...groups.values()];
-  let halted = false;
-  const worker = async (): Promise<void> => {
-    for (let group = queue.shift(); group !== undefined && !halted; group = queue.shift()) {
-      for (const i of group) {
-        if (halted) return;
-        const item = items[i] as T;
-        await fetch(item).then(pending[i]?.resolve, pending[i]?.reject);
-      }
-    }
-  };
-  void Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, worker));
-  return {
-    results: pending.map((p) => p.promise),
-    halt: () => {
-      halted = true;
-    },
-  };
-}
-
 /**
  * Stores one board's postings as jobs of the run and evaluates the new and changed ones.
  * Only a complete read (`complete`, by default when the board gave no error) marks the
@@ -581,64 +394,4 @@ function evaluate(store: RunStore, jobId: string, ctx: Context, report: BoardRep
   if (threshold !== null && breakdown.total >= threshold && store.jobs.selectedCount() < ctx.search.batchSize) {
     store.jobs.moveJob(jobId, "selected", `selected early: score ${breakdown.total} is at least early_select_score ${threshold}`);
   }
-}
-
-export interface SelectionReport {
-  limit: number;
-  selected: string[];
-  skipped: string[];
-  /** Jobs whose application page the browser agent finds before they are selected (#108): next_route hands them out. */
-  routing: string[];
-}
-
-/** Discovered jobs by rank: score, then newest posted date, then id. */
-export function rankJobs<J extends { score: number | null; postedAt: string | null; id: string }>(jobs: J[]): J[] {
-  return [...jobs].sort(
-    (a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.postedAt ?? "").localeCompare(a.postedAt ?? "") || a.id.localeCompare(b.id),
-  );
-}
-
-/**
- * Keeps the top `limit` discovered jobs of the run and skips the rest. Jobs rank by
- * score, then newest posted date, then id. Jobs already selected (early, during
- * discovery, or by an earlier call), wherever they are now, count toward the limit, so a
- * repeated call changes nothing and the run never selects more than the limit.
- *
- * With `needsRoute` (#108), a top job found on a job board is not selected yet: its route
- * is set pending, and it is selected once the browser agent has found its application
- * page (record_route). Pending routes hold their place in the top `limit`; while any is
- * pending the jobs below stay discovered as spares, so a job without an application page
- * is replaced by the next best. Only when none is pending is the rest skipped.
- */
-export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Job) => boolean): SelectionReport {
-  const run = store.lookup.runningIn("selection");
-  return store.transaction(() => {
-    const jobs = store.jobs.inRun(run.id);
-    const already = store.jobs.selectedCount();
-    const discovered = jobs.filter((j) => j.state === "discovered");
-    const pending = needsRoute ? discovered.filter((j) => store.applications.route(j.id)?.status === "pending") : [];
-    const ranked = rankJobs(discovered.filter((j) => !pending.includes(j) && store.applications.route(j.id) === undefined));
-    let room = Math.max(0, limit - already - pending.length);
-    const report: SelectionReport = { limit, selected: [], skipped: [], routing: pending.map((j) => j.id) };
-    const spares: Job[] = [];
-    for (const job of ranked) {
-      if (room > 0) {
-        room--;
-        if (needsRoute?.(job)) {
-          store.applications.setRoute(job.id, { status: "pending" });
-          report.routing.push(job.id);
-        } else {
-          store.jobs.moveJob(job.id, "selected");
-          report.selected.push(job.id);
-        }
-      } else spares.push(job);
-    }
-    if (report.routing.length > 0) return report;
-    for (const [i, job] of spares.entries()) {
-      const score = job.score === null ? "no score" : `score ${job.score}`;
-      store.jobs.moveJob(job.id, "skipped", `selection: ranked ${already + report.selected.length + i + 1} (${score}), below the top ${limit}`);
-      report.skipped.push(job.id);
-    }
-    return report;
-  });
 }

@@ -40,6 +40,7 @@ import { failureHint, pageView, readView } from "./page-view.ts";
 import { NO_PAGE, readPage, type Page } from "./page.ts";
 import { parseTabs, PlaywrightTabs, type Tab } from "../review/tabs.ts";
 import { pageRequestRefusal } from "../pipeline/loopback.ts";
+import { readBody, sendJson } from "../util/http.ts";
 import { AccountsError } from "./vault.ts";
 
 export const SECRET_PLACEHOLDER = "<secret>";
@@ -492,8 +493,7 @@ function withoutPageSections(text: string): string {
 }
 
 function answer(res: ServerResponse, value: unknown): void {
-  const text = JSON.stringify(value);
-  res.writeHead(200, { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) }).end(text);
+  sendJson(res, 200, value);
 }
 
 /** An error result with `reason` to each tool call in `messages`, as the agent's tool output. */
@@ -600,8 +600,3 @@ function header(req: IncomingMessage, name: string): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-async function readBody(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
-}

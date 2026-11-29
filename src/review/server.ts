@@ -26,7 +26,10 @@
 //   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
-import { modelContext, readSchedule, runsView, saveSettings, setSchedule, settingsView, startRun, tonightView, type ControlConfig } from "./control.ts";
+import type { ControlConfig } from "./control-config.ts";
+import { readSchedule, setSchedule } from "./schedule.ts";
+import { modelContext, saveSettings, settingsView } from "./settings.ts";
+import { runsView, startRun, tonightView } from "./tonight.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";
@@ -55,6 +58,7 @@ import { documentFile, documentsView } from "./documents.ts";
 import { buildSummary } from "./summary.ts";
 import { vaultAccounts, vaultLogin, vaultUpdate, type VaultAccess } from "./vault-view.ts";
 import type { TabControl } from "./tabs.ts";
+import { BodyTooLargeError, readBody } from "../util/http.ts";
 
 export interface ReviewOptions {
   store: RunStore;
@@ -341,14 +345,13 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    if (size > 64 * 1024) throw new ReviewError(413, "Request body too large.");
-    chunks.push(chunk as Buffer);
+  let text: string;
+  try {
+    text = (await readBody(req, 64 * 1024)).toString("utf8").trim();
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) throw new ReviewError(413, "Request body too large.");
+    throw error;
   }
-  const text = Buffer.concat(chunks).toString("utf8").trim();
   if (text === "") return {};
   let value: unknown;
   try {

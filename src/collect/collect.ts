@@ -3,7 +3,7 @@
 // collected set the nightly run merges (spec, "Scheduled collection").
 
 import { boardHost, fetchBoard } from "../discovery/adapters.ts";
-import { fetchInParallel, withCompany } from "../discovery/discover.ts";
+import { fetchInParallel, withCompany } from "../discovery/board-read.ts";
 import { titlePasses } from "../discovery/filters.ts";
 import { HostLimiter } from "../discovery/limiter.ts";
 import type { AdapterContext, BoardResult, Posting, Source, SourceApis } from "../discovery/posting.ts";

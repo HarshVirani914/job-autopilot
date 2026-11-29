@@ -2,7 +2,9 @@
 // to approve into the library, drafted jobs the overnight gate held, and questions to answer
 // once in answers.yml.
 
-import { AnswersPage, ProvisionalPage, QueuedPage } from "@/morning"
+import { AnswersPage } from "@/morning/answers"
+import { ProvisionalPage } from "@/morning/provisional"
+import { QueuedPage } from "@/morning/queued"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export function LibraryPage({ tab }: { tab?: string }) {

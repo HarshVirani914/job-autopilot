@@ -3,7 +3,7 @@
     {
       "agent": "hermes",
       "agentVersion": "Hermes Agent v0.23.4 (2026.9.24) · stable · local 8fc037444731",
-      "model": "lisa-pro",
+      "model": "lisa-pro (internal)",
       "effort": null,
       "commit": "1f41e03",
       "date": "2026-11-27",

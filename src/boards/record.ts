@@ -4,7 +4,8 @@
 // company's own application page is applied to there (the employer's channel); one without
 // is applied to where its apply button leads, on LinkedIn through Easy Apply (#68, #71).
 
-import { discoveryContext, noteInRegistry, storeBoard, type DiscoveryConfig } from "../discovery/discover.ts";
+import { discoveryContext, storeBoard, type DiscoveryConfig } from "../discovery/discover.ts";
+import { noteInRegistry } from "../discovery/registry-ops.ts";
 import { normalised, type BoardResult, type NormalisedPosting } from "../discovery/posting.ts";
 import type { BoardSystem } from "../discovery/registry.ts";
 import type { RunStore } from "../pipeline/store.ts";

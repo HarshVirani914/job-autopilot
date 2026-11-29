@@ -7,7 +7,7 @@ import { SaveIcon } from "lucide-react"
 
 import { control, type AgentKind, type SettingsChange, type SettingsView } from "@/api"
 import { Frame, NoticeAlert, Well, errorText, type Notice } from "@/components/frame"
-import { VaultPage } from "@/morning"
+import { VaultPage } from "@/morning/vault"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"

@@ -16,6 +16,7 @@ import { personio, PERSONIO_ACCOUNT, PERSONIO_JOBS } from "./personio.ts";
 import { Recorder, type Flow } from "./recorder.ts";
 import { accountViews, workday, WORKDAY_JOBS, WORKDAY_SITE, WORKDAY_TENANT, WorkdayState } from "./workday.ts";
 import { errorMessage } from "../util/error.ts";
+import { BodyTooLargeError, readBody as readBodyLimited } from "../util/http.ts";
 
 const MAX_BODY = 25 * 1024 * 1024;
 
@@ -177,15 +178,12 @@ function send(res: ServerResponse, reply: Reply): void {
 }
 
 async function readBody(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buffer = chunk as Buffer;
-    size += buffer.length;
-    if (size > MAX_BODY) throw new HttpError(413, "request body too large");
-    chunks.push(buffer);
+  try {
+    return await readBodyLimited(req, MAX_BODY);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) throw new HttpError(413, error.message);
+    throw error;
   }
-  return Buffer.concat(chunks);
 }
 
 function parseCookies(header: string | undefined): Map<string, string> {

@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { modelContext } from "../src/review/control.ts";
+import { modelContext } from "../src/review/settings.ts";
 import { contextWarning, isLocalEndpoint, localContext, MIN_CONTEXT_TOKENS } from "../src/cli/probes.ts";
 
 const server = (routes: Record<string, unknown>): typeof fetch =>

@@ -23,6 +23,7 @@ import { Readable } from "node:stream";
 import type { Clock } from "./clock.ts";
 import { classify, type ModelController, type Outcome } from "./controller.ts";
 import { pageRequestRefusal } from "../pipeline/loopback.ts";
+import { readBody, sendJson } from "../util/http.ts";
 import { isModelNotFound, type ModelChain } from "./models.ts";
 import { dropToolImages, liftToolImages } from "./images.ts";
 
@@ -384,16 +385,6 @@ function pipe(upstream: Response, res: ServerResponse, done?: (completed: boolea
   });
   stream.on("end", () => done?.(true, undefined, tail.toString("utf8")));
   stream.pipe(res);
-}
-
-async function readBody(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  return Buffer.concat(chunks);
-}
-
-function sendJson(res: ServerResponse, status: number, value: unknown): void {
-  res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
 }
 
 function failure(error: unknown): string {

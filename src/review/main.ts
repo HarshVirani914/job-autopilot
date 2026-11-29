@@ -53,7 +53,7 @@ import { createReviewServer } from "./server.ts";
 import { keychainVaultKey } from "./vault-view.ts";
 import { IDLE_MS, watchAutoApply, type ApplyNowConfig } from "./apply-now.ts";
 import { tickLoop } from "./loop.ts";
-import { chosenAgent } from "./control.ts";
+import { chosenAgent } from "./control-config.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
 import { errorMessage } from "../util/error.ts";
