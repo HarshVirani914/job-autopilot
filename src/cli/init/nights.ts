@@ -1,4 +1,4 @@
-import { readSchedule } from "../../review/control.ts";
+import { readSchedule } from "../../review/schedule.ts";
 import { join } from "node:path";
 import { type Wizard, install } from "./shared.ts";
 

@@ -26,7 +26,10 @@
 //   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
-import { modelContext, readSchedule, runsView, saveSettings, setSchedule, settingsView, startRun, tonightView, type ControlConfig } from "./control.ts";
+import type { ControlConfig } from "./control-config.ts";
+import { readSchedule, setSchedule } from "./schedule.ts";
+import { modelContext, saveSettings, settingsView } from "./settings.ts";
+import { runsView, startRun, tonightView } from "./tonight.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve as resolvePath, sep } from "node:path";

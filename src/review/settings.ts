@@ -1,0 +1,227 @@
+// What Settings shows and saves: search.yml and pipeline.yml values, and the agent and model choices.
+// Mail and model secrets are shown, never edited here: `otium init mail` and `init model` handle them.
+
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseDocument, type Document } from "yaml";
+import { hasModelChoice, MODEL_OPTIONS, modelProblem } from "../agents/models.ts";
+import { findCommand, realPlatform } from "../agents/platform.ts";
+import { modelEnv, modelNames } from "../config/model-env.ts";
+import { EnvFile } from "../cli/envfile.ts";
+import { mailProvider } from "../cli/context.ts";
+import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
+import { loadSearch } from "../discovery/search.ts";
+import { writeFileAtomic } from "../files/atomic.ts";
+import { loadPipelineConfig } from "../pacing/config.ts";
+import { AGENT_INFO, AGENT_KINDS, isAgentKind, type AgentKind } from "./agents.ts";
+import { ReviewError } from "./morning.ts";
+import { errorMessage } from "../util/error.ts";
+import { chosen, chosenAgent, defined, type ControlConfig } from "./control-config.ts";
+
+/** The on-demand stack's kept pipeline token (runs/services/pipeline.token), as an absolute path, or null. Its contents are never read here. */
+function tokenFile(env: Record<string, string | undefined>): string | null {
+  const file = resolve(env["AUTOPILOT_SERVICES_DIR"] || "runs/services", "pipeline.token");
+  return existsSync(file) ? file : null;
+}
+
+/** Whether `command` is found on the service's PATH or in the folders a login shell adds (src/agents/platform.ts). */
+function onPath(command: string, env: Record<string, string | undefined>): boolean {
+  return findCommand(realPlatform(env), command) !== null;
+}
+
+export interface SettingsView {
+  search: { path: string; titles: { en: string[]; de: string[] }; batchSize: number | null; error: string | null };
+  pipeline: {
+    path: string;
+    runWindow: { enabled: boolean; start: string; end: string };
+    pacing: { minGapSeconds: number; maxGapSeconds: number };
+    caps: Record<string, { views: number | null; applications: number | null }>;
+    maxRounds: number;
+    error: string | null;
+  };
+  mail: { provider: string; address: string | null };
+  model: { api: string | null; models: string[]; visionModels: string[] };
+  agent: {
+    /** The agent Start, Resume and Apply now run in. */
+    kind: AgentKind;
+    label: string;
+    /** Every agent a start can run in, with whether its command is on this Mac's PATH. */
+    choices: { kind: AgentKind; label: string; note: string; installed: boolean }[];
+    /** Whether the stack gave this server the pipeline's address and token, which every agent but Hermes needs. */
+    connected: boolean;
+    /** For connecting an agent's own app: the two MCP servers, and the file that keeps a token that lasts (on-demand stack), if any. */
+    pipelineUrl: string | null;
+    browserUrl: string | null;
+    tokenFile: string | null;
+    /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
+    model: string;
+    effort: string;
+    /** What that agent offers; null for the others, whose model comes from elsewhere. */
+    options: { models: string[]; efforts: string[] } | null;
+  };
+}
+
+const hhmm = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/**
+ * Whether the model endpoint is a local server (Ollama, llama.cpp) running with too small a
+ * context for a night: the same check init and doctor make, asked of the server now. Null when
+ * the endpoint is not local, the server does not answer, or the context is large enough.
+ */
+export async function modelContext(cfg: ControlConfig, fetcher: typeof fetch = fetch): Promise<{ warning: string | null }> {
+  const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
+  const api = modelEnv(env, "API") ?? "";
+  const model = modelNames(env, "MODELS")[0] ?? "";
+  if (!api || !model || !isLocalEndpoint(api)) return { warning: null };
+  return { warning: contextWarning(await localContext(fetcher, api, model), model) };
+}
+
+export function settingsView(cfg: ControlConfig): SettingsView {
+  const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
+
+  const search: SettingsView["search"] = { path: cfg.searchPath, titles: { en: [], de: [] }, batchSize: null, error: null };
+  try {
+    const doc = readDoc(cfg.searchPath);
+    const titles = (doc.toJS() as { titles?: { en?: string[]; de?: string[] } }).titles;
+    search.titles = { en: titles?.en ?? [], de: titles?.de ?? [] };
+    search.batchSize = loadSearch(cfg.searchPath).batchSize;
+  } catch (error) {
+    search.error = errorMessage(error);
+  }
+
+  const pipeline: SettingsView["pipeline"] = {
+    path: cfg.pipelinePath,
+    runWindow: { enabled: false, start: "22:00", end: "07:00" },
+    pacing: { minGapSeconds: 0, maxGapSeconds: 0 },
+    caps: {},
+    maxRounds: 0,
+    error: null,
+  };
+  let address: string | null = null;
+  try {
+    const p = loadPipelineConfig(cfg.pipelinePath);
+    pipeline.runWindow = { enabled: p.runWindow.enabled, start: hhmm(p.runWindow.start), end: hhmm(p.runWindow.end) };
+    pipeline.pacing = { minGapSeconds: p.minGapSeconds, maxGapSeconds: p.maxGapSeconds };
+    pipeline.caps = Object.fromEntries(Object.entries(p.caps).map(([site, c]) => [site, { views: c.view, applications: c.apply }]));
+    pipeline.maxRounds = p.maxRounds;
+    address = p.accounts.address || null;
+  } catch (error) {
+    pipeline.error = errorMessage(error);
+  }
+
+  return {
+    search,
+    pipeline,
+    mail: { provider: mailProvider(env), address },
+    model: { api: modelEnv(env, "API") ?? null, models: modelNames(env, "MODELS"), visionModels: modelNames(env, "VISION_MODELS") },
+    agent: {
+      ...chosen(cfg),
+      // The user's model and effort for Claude Code or Codex (empty: the agent's own default), and what that agent offers; options is null for the others.
+      model: chosenAgent(cfg.envFile, cfg.env).model,
+      effort: chosenAgent(cfg.envFile, cfg.env).effort,
+      options: hasModelChoice(chosen(cfg).kind) ? MODEL_OPTIONS[chosen(cfg).kind as "claude" | "codex"] : null,
+      choices: AGENT_KINDS.map((kind) => ({ kind, label: AGENT_INFO[kind].label, note: AGENT_INFO[kind].note, installed: onPath(AGENT_INFO[kind].command, env) })),
+      connected: Boolean(env["AUTOPILOT_PIPELINE_MCP_URL"] && env["PLAYWRIGHT_MCP_URL"]),
+      pipelineUrl: env["AUTOPILOT_PIPELINE_MCP_URL"] || null,
+      browserUrl: env["PLAYWRIGHT_MCP_URL"] || null,
+      tokenFile: tokenFile(env),
+    },
+  };
+}
+
+/**
+ * Saves the parts of the settings the body carries: titles and batch size into search.yml;
+ * run window, pacing, application caps and rounds into pipeline.yml. Comments stay. A file is
+ * replaced only once its new version loads as the pipeline would load it.
+ */
+export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>): SettingsView {
+  if (body["agent"] !== undefined) {
+    if (!isAgentKind(body["agent"])) throw new ReviewError(400, `agent is one of ${AGENT_KINDS.join(", ")}.`);
+    const file = new EnvFile(cfg.envFile);
+    file.set("AUTOPILOT_AGENT", body["agent"]);
+    file.save();
+  }
+  if (body["agentModel"] !== undefined || body["agentEffort"] !== undefined) {
+    const kind = chosenAgent(cfg.envFile, cfg.env).kind;
+    if (!hasModelChoice(kind)) throw new ReviewError(400, `${AGENT_INFO[kind].label} takes its model from its own settings.`);
+    const now = chosenAgent(cfg.envFile, cfg.env);
+    const model = body["agentModel"] === undefined ? now.model : String(body["agentModel"]).trim();
+    const effort = body["agentEffort"] === undefined ? now.effort : String(body["agentEffort"]).trim();
+    const problem = modelProblem(kind, model, effort);
+    if (problem) throw new ReviewError(400, problem);
+    const file = new EnvFile(cfg.envFile);
+    for (const [key, value] of [["AUTOPILOT_AGENT_MODEL", model], ["AUTOPILOT_AGENT_EFFORT", effort]] as const) value ? file.set(key, value) : file.unset(key);
+    file.save();
+  }
+  const search = body["search"] as Record<string, unknown> | undefined;
+  if (search) {
+    const doc = readDoc(cfg.searchPath);
+    const titles = search["titles"] as Record<string, unknown> | undefined;
+    if (titles) {
+      for (const lang of ["en", "de"] as const) {
+        if (titles[lang] === undefined) continue;
+        doc.setIn(["titles", lang], terms(titles[lang], `titles.${lang}`));
+      }
+    }
+    if (search["batchSize"] !== undefined) doc.set("batch_size", int(search["batchSize"], "batch size", 1, 100));
+    replaceChecked(cfg.searchPath, doc, (path) => void loadSearch(path));
+  }
+  const pipeline = body["pipeline"] as Record<string, unknown> | undefined;
+  if (pipeline) {
+    const doc = readDoc(cfg.pipelinePath);
+    const win = pipeline["runWindow"] as Record<string, unknown> | undefined;
+    if (win) {
+      if (win["enabled"] !== undefined) doc.setIn(["run_window", "enabled"], win["enabled"] === true);
+      for (const k of ["start", "end"] as const) {
+        if (win[k] === undefined) continue;
+        if (typeof win[k] !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(win[k])) throw new ReviewError(400, `run window ${k} is HH:MM.`);
+        doc.setIn(["run_window", k], win[k]);
+      }
+    }
+    const pacing = pipeline["pacing"] as Record<string, unknown> | undefined;
+    if (pacing) {
+      if (pacing["minGapSeconds"] !== undefined) doc.setIn(["pacing", "min_gap_seconds"], int(pacing["minGapSeconds"], "shortest gap", 0, 3600));
+      if (pacing["maxGapSeconds"] !== undefined) doc.setIn(["pacing", "max_gap_seconds"], int(pacing["maxGapSeconds"], "longest gap", 0, 3600));
+    }
+    const caps = pipeline["caps"] as Record<string, Record<string, unknown>> | undefined;
+    if (caps) {
+      for (const [site, c] of Object.entries(caps)) {
+        for (const k of ["views", "applications"] as const) {
+          if (c[k] === undefined) continue;
+          doc.setIn(["caps", site, k], c[k] === null ? null : int(c[k], `${site} ${k}`, 0, 1000));
+        }
+      }
+    }
+    if (pipeline["maxRounds"] !== undefined) doc.set("max_rounds", int(pipeline["maxRounds"], "rounds", 1, 20));
+    replaceChecked(cfg.pipelinePath, doc, (path) => void loadPipelineConfig(path));
+  }
+  return settingsView(cfg);
+}
+
+function readDoc(path: string): Document {
+  if (!existsSync(path)) throw new ReviewError(404, `No file at ${path}.`);
+  return parseDocument(readFileSync(path, "utf8"));
+}
+
+/** Writes `doc` beside `path`, loads it with `check`, and only then puts it in place. */
+function replaceChecked(path: string, doc: Document, check: (path: string) => void): void {
+  writeFileAtomic(path, doc.toString({ lineWidth: 0 }), {
+    check: (temp) => {
+      try {
+        check(temp);
+      } catch (error) {
+        throw new ReviewError(400, errorMessage(error).replaceAll(temp, path));
+      }
+    },
+  });
+}
+
+function terms(value: unknown, name: string): string[] {
+  if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new ReviewError(400, `${name} is a list of text.`);
+  return [...new Set((value as string[]).map((v) => v.trim()).filter(Boolean))];
+}
+
+function int(value: unknown, name: string, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new ReviewError(400, `${name} is a whole number from ${min} to ${max}.`);
+  return value;
+}
