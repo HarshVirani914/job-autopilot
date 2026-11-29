@@ -9,14 +9,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { detectAgents, type DetectedKind } from "../agents/detect.ts";
-import { installAntigravity, installClaude, installCodex, installOpenCode, type InstallResult, type Scope } from "../agents/install.ts";
-import { MODEL_OPTIONS, modelProblem, type ModelAgent } from "../agents/models.ts";
-import { realPlatform, type Platform } from "../agents/platform.ts";
-import { AGENT_INFO } from "../review/agents.ts";
-import { DEFAULT_BROWSER, DEFAULT_PIPELINE } from "./agent-check.ts";
-import type { Context } from "./context.ts";
-import type { Choice, Prompter } from "./prompter.ts";
+import { detectAgents, type DetectedKind } from "../../agents/detect.ts";
+import { installAntigravity, installClaude, installCodex, installOpenCode, type InstallResult, type Scope } from "../../agents/install.ts";
+import { MODEL_OPTIONS, modelProblem, type ModelAgent } from "../../agents/models.ts";
+import { realPlatform, type Platform } from "../../agents/platform.ts";
+import { AGENT_INFO } from "../../review/agents.ts";
+import { DEFAULT_BROWSER, DEFAULT_PIPELINE } from "../agent-check.ts";
+import type { Context } from "../context.ts";
+import type { Choice, Prompter } from "../prompter.ts";
 
 export interface AgentsStepEnv {
   ctx: Context;
