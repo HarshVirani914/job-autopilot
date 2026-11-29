@@ -6,14 +6,20 @@ on-demand stack running. The screenshots show a night against the built-in mock 
 
 ![Tonight](images/dashboard-tonight.png)
 
-| Page | What it is for |
-| --- | --- |
-| **Tonight** | Where the run is, as a line from Discover to Report with each job as a station coloured by outcome. Start a dry or live night, stop or resume it, set the daily schedule, and turn on **Keep going** ([guide](setup/keep-going.md)). Shows which agent is driving and when it last called, and whether the job boards' sessions are still signed in. |
-| **Needs you** | Jobs the agent handed back: a CAPTCHA, a login, a question your answers do not cover, or critical new text. **Resolve** opens the job's tab in the agent's Chrome; **Done** hands it back with an optional note and the agent finishes it; **Remove** drops it. |
-| **Pipeline** | Every application in your tracker by status (Drafting, Queued for you, Needs you, Submitted, Interviewing, and more). Drag a card to change its status; open one for the documents that were sent. |
-| **Library and answers** | The approved sentences a CV or letter may use, proposals waiting for your approval, and your answers to screening questions. Answering a question here is how a flagged job gets unblocked. |
-| **History** | Every night: what it sent with proof, what it handed back, how long each phase took and what the model used. Also the application documents (read only) and employer replies. |
-| **Settings** | What to search for and the nights' limits (run window, caps, pacing); the agent, its model and effort, the mailbox and the model endpoint; portal accounts in the vault. |
+The sidebar groups the pages; Past nights, Your facts and Settings fold open to their sub-pages. At its
+foot it says whether the services answer and what the run is doing. Stop everything with `otium stop` or
+the menu bar item (the dashboard cannot stop the services it is served by).
+
+| Section | Page | What it is for |
+| --- | --- | --- |
+| Night | **Tonight** | Where the run is, as a line from Discover to Report. Start a dry or live night, stop or resume it, set the daily schedule, and turn on **Keep going** ([guide](setup/keep-going.md)). Until the model, mailbox, agent, job titles and job-board logins are in place it opens with a **Get ready** checklist that says what is missing and how to fix it. |
+| Night | **Needs you** | Jobs the agent handed back: a CAPTCHA, a login, a question your answers do not cover, or critical new text. **Resolve** opens the job's tab in the agent's Chrome; **Done** hands it back with an optional note and the agent finishes it; **Remove** drops it. |
+| Jobs | **Pipeline** | Every application in your tracker by status. Drag a card to change its status; open one for the documents that were sent. |
+| Jobs | **Held for approval** | Drafted jobs the overnight gate held until you approve them. |
+| Past nights | **Nights** | One row per night: what it sent, what it handed back, how long it took. Pick a night to read its report. |
+| Past nights | **Documents**, **Employer replies** | The CV and letter written for each job (read only), and mail from employers. |
+| Your facts | **Answers**, **New library text** | Answers to screening questions the agent could not fill, and proposed library sentences waiting for your approval. |
+| Settings | **Search and schedule**, **Agent, mail and model**, **Portal accounts** | What to search for and the nights' limits; the agent, mailbox and model endpoint; portal accounts in the vault. |
 
 ## Needs you
 

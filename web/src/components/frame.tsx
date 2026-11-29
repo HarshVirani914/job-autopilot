@@ -35,6 +35,16 @@ export function Well({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("rounded-lg border bg-well p-4", className)} {...props} />
 }
 
+/** The title and one line of what a page is for. */
+export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <header className="flex flex-col gap-1">
+      <h1 className="text-2xl font-semibold text-balance">{title}</h1>
+      {children ? <p className="max-w-prose text-sm text-muted-foreground">{children}</p> : null}
+    </header>
+  )
+}
+
 export type Notice = { tone: "info" | "error"; title: string; text: string } | null
 
 export function NoticeAlert({ notice }: { notice: Notice }) {

@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { SaveIcon } from "lucide-react"
 
 import { control, type AgentKind, type SettingsChange, type SettingsView } from "@/api"
-import { Frame, NoticeAlert, Well, errorText, type Notice } from "@/components/frame"
+import { Frame, NoticeAlert, PageHeader, Well, errorText, type Notice } from "@/components/frame"
 import { VaultPage } from "@/morning/vault"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -23,29 +22,21 @@ import { usePoll } from "@/lib/use-poll"
 const SITE_LABELS: Record<string, string> = { linkedin: "LinkedIn", xing: "XING", stepstone: "StepStone", indeed: "Indeed" }
 const MAIL_LABELS: Record<string, string> = { imap: "IMAP mailbox", mailflare: "Mailflare", none: "None: no mail is read" }
 
+const PAGES: Record<string, { title: string; about: string }> = {
+  search: { title: "Search and schedule", about: "Changes are saved to your search.yml and pipeline.yml, with their comments kept, and apply from the next night." },
+  connections: { title: "Agent, mail and model", about: "Which agent a start from the dashboard runs in, and the mailbox and model it works with, as they are set now." },
+  vault: { title: "Portal accounts", about: "The logins the agent made or was given for job portals. The passwords stay encrypted on this Mac." },
+}
+
 export function SettingsPage({ tab }: { tab?: string }) {
+  const kind = tab && PAGES[tab] ? tab : "search"
+  const page = PAGES[kind]!
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">Changes are saved to your search.yml and pipeline.yml, with their comments kept, and apply from the next night.</p>
-      </header>
-      <Tabs defaultValue={tab && ["search", "connections", "vault"].includes(tab) ? tab : "search"}>
-        <TabsList>
-          <TabsTrigger value="search">Search and nights</TabsTrigger>
-          <TabsTrigger value="connections">Agent, mail and model</TabsTrigger>
-          <TabsTrigger value="vault">Portal accounts</TabsTrigger>
-        </TabsList>
-        <TabsContent value="search" className="mt-4">
-          <SearchAndNights />
-        </TabsContent>
-        <TabsContent value="connections" className="mt-4">
-          <Connections />
-        </TabsContent>
-        <TabsContent value="vault" className="mt-4 max-w-4xl">
-          <VaultPage />
-        </TabsContent>
-      </Tabs>
+      <PageHeader title={page.title}>{page.about}</PageHeader>
+      {kind === "search" ? <SearchAndNights /> : null}
+      {kind === "connections" ? <Connections /> : null}
+      {kind === "vault" ? <div className="max-w-4xl"><VaultPage /></div> : null}
     </div>
   )
 }
