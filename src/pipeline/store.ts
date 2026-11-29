@@ -1,9 +1,10 @@
 // Run state persisted in SQLite (node:sqlite), so a restarted server picks up
 // where it stopped. Every change is a single committed statement or transaction.
 
-import { DatabaseSync } from "node:sqlite";
 
 import { StoreCore } from "./store/core.ts";
+import { JobRemoval } from "./store/removal.ts";
+import { TailoringClaims } from "./store/claims.ts";
 import { RunLifecycle } from "./store/lifecycle.ts";
 import { QueueStore } from "./store/queue.ts";
 import { Takeover } from "./store/takeover.ts";
@@ -57,13 +58,10 @@ import {
   type ApplyingJob,
   type QueuedJob,
   type ProvisionalDecision,
-  StateError,
 } from "./store/types.ts";
 import {
-  type JobRow,
 } from "./store/rows.ts";
 import {
-  JOB_SELECT,
 } from "./store/schema.ts";
 
 export * from "./store/types.ts";
@@ -71,6 +69,8 @@ export { NOT_TAKEN_OVER, TAKEN_OVER } from "./store/schema.ts";
 
 export class RunStore {
   readonly #core: StoreCore;
+  readonly #removal: JobRemoval;
+  readonly #claims: TailoringClaims;
   readonly #lifecycle: RunLifecycle;
   readonly #queue: QueueStore;
   readonly #takeover: Takeover;
@@ -81,7 +81,6 @@ export class RunStore {
   readonly #provisional: ProvisionalStore;
   readonly #usage: UsageStore;
   readonly #discovery: DiscoveryLog;
-  readonly #db: DatabaseSync;
   readonly #lookup: RunLookup;
   readonly #drafts: DraftStore;
   readonly #registry: RegistryStore;
@@ -90,7 +89,6 @@ export class RunStore {
 
   constructor(path: string, now: () => Date = () => new Date()) {
     this.#core = new StoreCore(path, now);
-    this.#db = this.#core.db;
     this.#lookup = new RunLookup(this.#core);
     this.#drafts = new DraftStore(this.#core, this.#lookup);
     this.#registry = new RegistryStore(this.#core);
@@ -106,6 +104,8 @@ export class RunStore {
     this.#takeover = new Takeover(this.#core);
     this.#queue = new QueueStore(this.#core, this.#lookup, this.#jobs, this.#takeover, this.#retention, this.#drafts);
     this.#lifecycle = new RunLifecycle(this.#core, this.#lookup, this.#takeover);
+    this.#claims = new TailoringClaims(this.#core, this.#lookup, this.#jobs, this.#drafts);
+    this.#removal = new JobRemoval(this.#core, this.#lookup, this.#jobs, this.#applications);
   }
 
   close(): void {
@@ -414,80 +414,15 @@ export class RunStore {
     return this.#registry.registryDue(limit, filter, includePruned);
   }
 
-  /**
-   * Hands `agent` a job to draft in the running run's tailoring phase: the job it
-   * already holds (resumed), or else the best-ranked selected job, which moves to
-   * drafting and is held by `agent` from then on. `folderFor` names the job's
-   * application folder; it runs inside the claim, so two claims never pick the same
-   * job or folder, even from two server processes. Undefined when no job is left.
-   */
   claimJob(
     agent: string,
     folderFor: (job: Job, taken: Set<string>) => string,
   ): { job: Job; draft: Draft; resumed: boolean } | undefined {
-    return this.transaction(() => {
-      const run = this.runningRunIn("tailoring");
-      const held = this.#db
-        .prepare(
-          `SELECT d.job_id FROM drafts d JOIN jobs j ON j.run_id = d.run_id AND j.job_id = d.job_id
-           WHERE d.run_id = ? AND d.agent = ? AND j.state = 'drafting' ORDER BY d.claimed_at, d.job_id LIMIT 1`,
-        )
-        .get(run.id, agent) as { job_id: string } | undefined;
-      if (held) {
-        return {
-          job: this.#jobs.mustGetJob(run.id, held.job_id),
-          draft: this.#drafts.mustGet(run.id, held.job_id),
-          resumed: true,
-        };
-      }
-      const next = this.#db
-        .prepare(
-          `${JOB_SELECT} WHERE j.run_id = ? AND j.state = 'selected'
-           ORDER BY j.score IS NULL, j.score DESC, p.posted_at IS NULL, p.posted_at DESC, j.job_id LIMIT 1`,
-        )
-        .get(run.id) as JobRow | undefined;
-      if (!next) return undefined;
-      const taken = new Set(
-        (
-          this.#db.prepare("SELECT app FROM drafts").all() as unknown as {
-            app: string;
-          }[]
-        ).map((r) => r.app),
-      );
-      const app = folderFor(this.#jobs.toJob(next), taken);
-      const job = this.moveJob(next.job_id, "drafting");
-      this.#db
-        .prepare(
-          "INSERT INTO drafts (run_id, job_id, agent, app, claimed_at) VALUES (?, ?, ?, ?, ?)",
-        )
-        .run(run.id, next.job_id, agent, app, this.#timestamp());
-      return {
-        job,
-        draft: this.#drafts.mustGet(run.id, next.job_id),
-        resumed: false,
-      };
-    });
+    return this.#claims.claimJob(agent, folderFor);
   }
 
-  /**
-   * The draft of a job the running run is tailoring, when `agent` holds it. Tools that
-   * work on one draft call this first, so only the agent the job was handed to can.
-   */
   heldDraft(jobId: string, agent: string): { job: Job; draft: Draft } {
-    const run = this.runningRunIn("tailoring");
-    const draft = this.#drafts.get(run.id, jobId);
-    if (!draft)
-      throw new StateError(
-        `Job ${jobId} was not handed to an agent in run ${run.id}; ask next_job for one.`,
-      );
-    if (draft.agent !== agent)
-      throw new StateError(
-        `Job ${jobId} is held by agent ${draft.agent}, not ${agent}.`,
-      );
-    const job = this.#jobs.mustGetJob(run.id, jobId);
-    if (job.state !== "drafting")
-      throw new StateError(`Job ${jobId} is ${job.state}, no longer drafting.`);
-    return { job, draft };
+    return this.#claims.heldDraft(jobId, agent);
   }
 
   draft(jobId: string): Draft | undefined {
@@ -544,48 +479,8 @@ export class RunStore {
     return this.#drafts.proposal(itemId);
   }
 
-  /**
-   * The user removes a job from the review UI: one waiting for them (needs-you), or one they
-   * handed back that no agent has picked up yet (released with a handoff). It ends
-   * skipped, so no later run selects or hands it out again, and a pending carry into the
-   * next run is dropped. A job an agent is applying to is refused.
-   */
   removeJob(jobId: string, reason: string): Job {
-    return this.transaction(() => {
-      const run = this.#latestRun();
-      const row = this.#db
-        .prepare("SELECT state FROM jobs WHERE run_id = ? AND job_id = ?")
-        .get(run.id, jobId) as { state: string } | undefined;
-      const app = this.application(jobId);
-      const handedBack = row?.state === "released" && app?.handoff != null;
-      if (row?.state !== "needs-you" && !handedBack) {
-        throw new StateError(
-          `Job ${jobId} is ${row?.state ?? "not in the latest run"}; only a job waiting for you or handed back can be removed.`,
-        );
-      }
-      const ts = this.#timestamp();
-      this.#db
-        .prepare(
-          "UPDATE applications SET held_since = NULL WHERE run_id = ? AND job_id = ?",
-        )
-        .run(run.id, jobId);
-      this.#db
-        .prepare(
-          "UPDATE jobs SET state = 'skipped', reason = ?, updated_at = ? WHERE run_id = ? AND job_id = ?",
-        )
-        .run(reason, ts, run.id, jobId);
-      this.#db
-        .prepare(
-          "INSERT INTO job_moves (run_id, job_id, state, at) VALUES (?, ?, 'skipped', ?)",
-        )
-        .run(run.id, jobId, ts);
-      this.#db
-        .prepare(
-          "DELETE FROM handbacks WHERE run_id = ? AND job_id = ? AND released_run_id IS NULL",
-        )
-        .run(run.id, jobId);
-      return this.#jobs.mustGetJob(run.id, jobId);
-    });
+    return this.#removal.removeJob(jobId, reason);
   }
 
   sentApplications(): SentApplication[] {
@@ -704,15 +599,8 @@ export class RunStore {
     return this.#core.transaction(fn);
   }
 
-  #latestRun(): Run {
-    return this.#lookup.mustLatest();
-  }
-
   #openRun(): Run {
     return this.#lookup.open();
   }
 
-  #timestamp(): string {
-    return this.#core.timestamp();
-  }
 }
