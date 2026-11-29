@@ -109,7 +109,7 @@ Residual points:
 
 | Setting | Value | Notes |
 | --- | --- | --- |
-| Model | `providers.lisa`: `http://127.0.0.1:4100/v1` (the pipeline's LISA proxy), `lisa-pro`; `fallback_providers`: `lisa-vision` (the first model of `AUTOPILOT_LISA_MODELS` and `AUTOPILOT_LISA_VISION_MODELS`) | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked). The proxy sends a call naming a vision-chain model to the vision chain's working model and any other name to the text chain's, so a model LISA renamed or retired never fails Hermes on its name (#83) |
+| Model | `providers.otium`: `http://127.0.0.1:4100/v1` (the pipeline's model proxy) with the first model of `AUTOPILOT_MODEL_MODELS`; `fallback_providers`: the first of `AUTOPILOT_MODEL_VISION_MODELS` (else the same model) | Hermes resolves it as a custom OpenAI-compatible endpoint with no key (checked). The proxy sends a call naming a vision-chain model to the vision chain's working model and any other name to the text chain's, so a model LISA renamed or retired never fails Hermes on its name (#83) |
 | Vision and long answers | `providers.lisa.models`: `supports_vision` for the first text and vision model (Hermes then passes MCP screenshots on as images); `tool_budget.mcp_result_size_chars` 100000 | checked 2026-11-22 with Hermes 0.23.3 on LISA: text drawn on a canvas was read back correctly |
 | Call timeout | `request_timeout_seconds: 300`, `stale_timeout_seconds: 300` | Hermes reads 300 s for `lisa` (checked) |
 | Terminal | `backend: docker`, no forwarded variables, no cwd mount | the toolset is off and every command denied; should one get through, it runs in a throwaway container with nothing of the Mac mounted, and Hermes holds no pipeline secret to leak |

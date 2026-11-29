@@ -62,6 +62,9 @@ function lisaEnv(extra: Record<string, string> = {}): Record<string, string> {
   return {
     AUTOPILOT_LISA_API: lisaApi,
     AUTOPILOT_LISA_KEY: "test-lisa-key",
+    // The older AUTOPILOT_LISA_* names, which still work; there are no default models.
+    AUTOPILOT_LISA_MODELS: "lisa-pro,lisa-flash",
+    AUTOPILOT_LISA_VISION_MODELS: "lisa-vision",
     AUTOPILOT_LISA_PROXY: "127.0.0.1:0",
     AUTOPILOT_LISA_TIME_SCALE: String(SCALE),
     ...extra,

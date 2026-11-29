@@ -164,8 +164,9 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:8930");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:8932");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_UPSTREAM"], "http://127.0.0.1:8931");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://chat-1.ki-awz.iisys.de/api");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:4100");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_API"], "", "no built-in model endpoint: the user chooses one");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_MODELS"], "");
     assert.equal(pipeline.env["AUTOPILOT_DATA"], s.data);
     assert.equal(pipeline.env["AUTOPILOT_RESUMES"], undefined);
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
@@ -367,7 +368,7 @@ test("autopilot.env supplies the settings the environment leaves unset, and the 
     let pipeline = started(fromFile.node, "src/pipeline/main.ts");
     assert.equal(pipeline.env["AUTOPILOT_DATA"], s.data);
     assert.equal(pipeline.env["MAILFLARE_MCP_URL"], "https://mail.example.test/mcp");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_API"], "https://llm.example.test/api");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_API"], "https://llm.example.test/api", "the older AUTOPILOT_LISA_API name is read");
     launch(s, ["down"]);
 
     const set = launch(s, ["up", "--no-fetch"], { AUTOPILOT_CLOCK: "21:30:00", MAILFLARE_MCP_URL: "https://other.example.test/mcp" });
@@ -515,7 +516,7 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     writeFileSync(join(s.data, "applications/tracker.yml"), "- company: Real\n");
     writeFileSync(join(s.data, "library/provisional.yml"), "items: [real]\n");
     // The acceptance run never needs the real Mailflare key.
-    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "otium.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1" });
+    const run = launch(s, ["acceptance"], { KEYCHAIN_MISSING: "otium.mailflare", AUTOPILOT_ACCEPTANCE_KEEP: "1", AUTOPILOT_MODEL_MODELS: "lisa-pro,lisa-flash" });
     assert.equal(run.status, 0, run.output);
     const scratch = join(s.repo, "runs/acceptance");
 
@@ -673,7 +674,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     const profile = started(install.node, "src/hermes/main.ts");
     assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp", "Hermes uses the launchd ports");
-    assert.equal(profile.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:4100");
+    assert.equal(profile.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:4100");
     assert.ok(!install.output.includes(token), "the token is not printed");
 
     // The relay's start: the services listen behind launchd, with the kept token, and the profile is left alone.
@@ -682,7 +683,7 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     const pipeline = started(up.node, "src/pipeline/main.ts");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_LISTEN"], "127.0.0.1:18930");
     assert.equal(pipeline.env["AUTOPILOT_BROWSER_PROXY"], "127.0.0.1:18932");
-    assert.equal(pipeline.env["AUTOPILOT_LISA_PROXY"], "127.0.0.1:14100");
+    assert.equal(pipeline.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:14100");
     assert.equal(pipeline.env["AUTOPILOT_FRONT_PORTS"], "18930:8930,18932:8932,14100:4100,16090:6090");
     assert.equal(pipeline.env["AUTOPILOT_REVIEW_URL"], "http://127.0.0.1:6090/");
     assert.equal(pipeline.env["AUTOPILOT_PIPELINE_TOKEN"], token);

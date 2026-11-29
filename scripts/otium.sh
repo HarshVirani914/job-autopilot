@@ -74,7 +74,7 @@
 # AUTOPILOT_RESUMES_DIR is its older name; see docs/adr/0001-standalone-user-data-dir.md),
 # HERMES_HOME (default ~/.hermes), the mailbox (AUTOPILOT_IMAP_HOST, AUTOPILOT_IMAP_PORT and
 # AUTOPILOT_IMAP_USER, or MAILFLARE_MCP_URL; AUTOPILOT_MAIL chooses, see docs/setup/mail.md)
-# and the AUTOPILOT_LISA_* endpoint; any of them can also be set in autopilot.env (below).
+# and the AUTOPILOT_MODEL_* endpoint (AUTOPILOT_LISA_* are its older names); any of them can also be set in autopilot.env (below).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -103,9 +103,11 @@ data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
-LISA_API="${AUTOPILOT_LISA_API:-https://chat-1.ki-awz.iisys.de/api}"
-LISA_MODELS="${AUTOPILOT_LISA_MODELS:-lisa-pro,lisa-flash}"
-LISA_VISION_MODELS="${AUTOPILOT_LISA_VISION_MODELS:-lisa-vision}"
+# The model endpoint and models: no built-in default, the user chooses them (otium init model).
+# AUTOPILOT_LISA_* are the older names of AUTOPILOT_MODEL_*.
+MODEL_API="${AUTOPILOT_MODEL_API:-${AUTOPILOT_LISA_API:-}}"
+MODEL_MODELS="${AUTOPILOT_MODEL_MODELS:-${AUTOPILOT_LISA_MODELS:-}}"
+MODEL_VISION_MODELS="${AUTOPILOT_MODEL_VISION_MODELS:-${AUTOPILOT_LISA_VISION_MODELS:-}}"
 # The Mailflare MCP server that reads the account mailbox, when the mailbox is not IMAP.
 MAILFLARE_URL="${MAILFLARE_MCP_URL:-}"
 
@@ -423,10 +425,10 @@ start_pipeline() {
     [ -n "${AUTOPILOT_IMAP_PASSWORD:-}" ] && export AUTOPILOT_IMAP_PASSWORD
     export AUTOPILOT_PIPELINE_LISTEN="127.0.0.1:$p_pipeline" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$p_proxy" \
-      AUTOPILOT_LISA_API="$LISA_API" \
-      AUTOPILOT_LISA_PROXY="127.0.0.1:$p_lisa" \
-      AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
-      AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
+      AUTOPILOT_MODEL_API="$MODEL_API" \
+      AUTOPILOT_MODEL_PROXY="127.0.0.1:$p_lisa" \
+      AUTOPILOT_MODEL_MODELS="$MODEL_MODELS" \
+      AUTOPILOT_MODEL_VISION_MODELS="$MODEL_VISION_MODELS" \
       AUTOPILOT_REVIEW_URL="http://127.0.0.1:$f_review/" \
       AUTOPILOT_FRONT_PORTS="$front_ports" \
       AUTOPILOT_LOGS="$state/logs" \
@@ -494,9 +496,9 @@ install_profile() {
       PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$f_proxy" \
       AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
-      AUTOPILOT_LISA_PROXY="127.0.0.1:$f_lisa" \
-      AUTOPILOT_LISA_MODELS="$LISA_MODELS" \
-      AUTOPILOT_LISA_VISION_MODELS="$LISA_VISION_MODELS" \
+      AUTOPILOT_MODEL_PROXY="127.0.0.1:$f_lisa" \
+      AUTOPILOT_MODEL_MODELS="$MODEL_MODELS" \
+      AUTOPILOT_MODEL_VISION_MODELS="$MODEL_VISION_MODELS" \
       AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run"
     cd "$root" && node src/hermes/main.ts install --home "$hermes_home" --profile "$profile" >/dev/null
   ) || die "could not write the Hermes profile $profile"
@@ -944,7 +946,7 @@ EOF
   [ -n "$version" ] && ACCEPT_META+=(--agent-version "$version")
   [ -n "$commit" ] && ACCEPT_META+=(--commit "$commit")
   if [ "$agent" = hermes ]; then
-    [ -n "${LISA_MODELS%%,*}" ] && ACCEPT_META+=(--model "${LISA_MODELS%%,*}")
+    [ -n "${MODEL_MODELS%%,*}" ] && ACCEPT_META+=(--model "${MODEL_MODELS%%,*}")
   else
     [ -n "$model" ] && ACCEPT_META+=(--model "$model")
     [ -n "$effort" ] && ACCEPT_META+=(--effort "$effort")

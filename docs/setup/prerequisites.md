@@ -123,14 +123,18 @@ removes it (close other terminals first, open a new one afterwards).
 ## 5. Model endpoint
 
 The pipeline server proxies the agent's model calls to an OpenAI-compatible endpoint and
-watches it (the code calls it LISA, the endpoint it was built for). Point it at yours in
-`autopilot.env`:
+watches it (the code calls it LISA, the endpoint it was built for). There is no built-in
+endpoint or model: `otium init model` asks for yours, or set it in `autopilot.env`
+(`doctor` fails until you do):
 
 ```
-AUTOPILOT_LISA_API=https://llm.example.com/api
-AUTOPILOT_LISA_MODELS=main-model,fast-model
-AUTOPILOT_LISA_VISION_MODELS=vision-model
+AUTOPILOT_MODEL_API=https://llm.example.com/api
+AUTOPILOT_MODEL_MODELS=main-model,fast-model
+AUTOPILOT_MODEL_VISION_MODELS=vision-model
 ```
+
+The earlier names `AUTOPILOT_LISA_API`, `AUTOPILOT_LISA_MODELS` and
+`AUTOPILOT_LISA_VISION_MODELS` still work.
 
 The key is the `lisa` Keychain entry from step 4. Check it works:
 

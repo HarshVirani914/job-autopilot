@@ -1011,14 +1011,18 @@ so discovery, tailoring and applying overlap in one night:
   discovery read, the first and last job to enter each state, and when the `batch_size`-th
   job was drafted.
 
-### LISA controller
+### Model controller and proxy
 
-With `AUTOPILOT_LISA_API` set (LISA's OpenAI-compatible base URL, for example
-`https://chat-1.ki-awz.iisys.de/api`), the server runs a LISA proxy on
-`AUTOPILOT_LISA_PROXY` (default `127.0.0.1:4100`). The agent harness uses the proxy as
+The code calls this part LISA, after the endpoint it was built for. It works with any
+OpenAI-compatible endpoint and has no built-in one. Every setting is `AUTOPILOT_MODEL_*`;
+the earlier `AUTOPILOT_LISA_*` names (all but the key) are still read when the new one is not set.
+
+With `AUTOPILOT_MODEL_API` set (the endpoint's base URL, for example
+`https://openrouter.ai/api/v1`; `otium init model` asks for it), the server runs a proxy on
+`AUTOPILOT_MODEL_PROXY` (default `127.0.0.1:4100`). The agent harness uses the proxy as
 its model provider, so every model call passes the controller, whatever the harness:
 
-- The proxy adds `AUTOPILOT_LISA_KEY` to each call, so the harness needs no LISA key.
+- The proxy adds `AUTOPILOT_LISA_KEY` to each call, so the harness needs no model key.
 - `start_run` and `resume_run` send a warm-up request, so LISA's cold start (137 s
   measured) does not fail the first job. Every call to LISA is given up after 300 s.
 - No answer, a timeout or a 502/503/504 marks LISA **down**: `next_job` hands out no new
@@ -1037,11 +1041,10 @@ its model provider, so every model call passes the controller, whatever the harn
   each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
   fewer jobs are drafting than the limit (`wait.reason` `parallel-limit`); an agent
   always gets its own drafting job back.
-- Model chains (#83): text calls go to the first model of `AUTOPILOT_LISA_MODELS` (a
-  comma list, default `lisa-pro,lisa-flash`) that LISA has, image calls to the first of
-  `AUTOPILOT_LISA_VISION_MODELS` (default `lisa-vision`). Without the lists the chains are
-  `AUTOPILOT_LISA_MODEL` (default `lisa-pro`) then `lisa-flash`, and
-  `AUTOPILOT_LISA_VISION_MODEL` (default `lisa-vision`). The launcher passes the two lists. Whatever
+- Model chains (#83): text calls go to the first model of `AUTOPILOT_MODEL_MODELS` (a
+  comma list, required, no default) that the endpoint has, image calls to the first of
+  `AUTOPILOT_MODEL_VISION_MODELS` (optional; without it a screenshot is dropped and the agent goes on).
+  The single `AUTOPILOT_MODEL_MODEL` and `AUTOPILOT_MODEL_VISION_MODEL` name a one-model chain. The launcher passes the two lists. Whatever
   model the harness names, the proxy sends the call to its chain's working model: the
   vision chain when the name is in it, the text chain otherwise. When LISA answers a model
   with 400 or 404 "Model not found", the call goes to the next model, and the run keeps
@@ -1056,7 +1059,7 @@ its model provider, so every model call passes the controller, whatever the harn
 `get_lisa` shows the state, proxy URL, limit, median latency, warm-up, outage and the
 model chains (`models.text` and `models.vision`: chain, active model, models not found);
 the run summary names the models in use.
-Without `AUTOPILOT_LISA_API` the controller is off and `next_job` is not paced.
+Without `AUTOPILOT_MODEL_API` the controller is off and `next_job` is not paced.
 
 ### Over HTTP (the pipeline process)
 
@@ -1079,8 +1082,8 @@ chat in Hermes.app in that profile), and the `otium-run` skill
 pipeline tools only, tailoring with up to 8 delegated agents and applying one job at a
 time. From a chat it starts a dry run unless the user asks for a live one.
 
-- **Model**: LISA through the pipeline's LISA proxy (the first model of each chain,
-  `lisa-pro` falling back to `lisa-vision`, which the proxy maps to the chain's working
+- **Model**: the endpoint through the pipeline's model proxy (the first model of each chain,
+  the text model falling back to the vision one, which the proxy maps to the chain's working
   model; 300 s per call); the profile holds no key.
 - **Tools**: the pipeline server (its own process over HTTP, with the launcher's bearer
   token) and Playwright MCP through the pipeline's browser proxy, nothing else. Every
@@ -1170,7 +1173,7 @@ and exports them to the pipeline process only; each `up` also generates a random
 pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
 get. `AUTOPILOT_DATA` names the user data directory (default `user/` in this repository;
 `AUTOPILOT_RESUMES_DIR` is its older name). Settings such as `AUTOPILOT_DATA`,
-`MAILFLARE_MCP_URL` and the `AUTOPILOT_LISA_*` endpoint can also go in `autopilot.env` in
+`MAILFLARE_MCP_URL` and the `AUTOPILOT_MODEL_*` endpoint can also go in `autopilot.env` in
 the repository root (gitignored; [`examples/autopilot.env`](../examples/autopilot.env) shows
 the format), which the launcher reads for whatever the environment leaves unset, so an
 on-demand start by launchd gets them too.

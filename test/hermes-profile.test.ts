@@ -28,9 +28,9 @@ function launcherEnv(): Record<string, string> {
     PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp",
     AUTOPILOT_BROWSER_PROXY: "127.0.0.1:8932",
     AUTOPILOT_BROWSER_UPSTREAM: "http://127.0.0.1:8931",
-    AUTOPILOT_LISA_PROXY: "127.0.0.1:4100",
-    AUTOPILOT_LISA_MODELS: "lisa-pro,lisa-flash",
-    AUTOPILOT_LISA_VISION_MODELS: "lisa-vision",
+    AUTOPILOT_MODEL_PROXY: "127.0.0.1:4100",
+    AUTOPILOT_MODEL_MODELS: "lisa-pro,lisa-flash",
+    AUTOPILOT_MODEL_VISION_MODELS: "lisa-vision",
     AUTOPILOT_RUN_SKILLS: "/repo/runs/hermes-skills/run",
   };
 }
@@ -157,25 +157,25 @@ test("Hermes reaches Playwright MCP only through the pipeline server's redacting
   }
 });
 
-test("the model is LISA through the pipeline's LISA proxy: lisa-pro, falling back to lisa-vision, 300 s per call", () => {
-  assert.equal(job["model"]["provider"], "lisa");
+test("the model goes through the pipeline's model proxy: lisa-pro, falling back to lisa-vision, 300 s per call", () => {
+  assert.equal(job["model"]["provider"], "otium");
   assert.equal(job["model"]["default"], "lisa-pro");
-  const lisa = job["providers"]["lisa"];
+  const lisa = job["providers"]["otium"];
   assert.equal(lisa["base_url"], "http://127.0.0.1:4100/v1");
   assert.equal(lisa["request_timeout_seconds"], 300);
   assert.equal(lisa["key_env"], undefined);
-  assert.deepEqual(job["fallback_providers"], [{ provider: "lisa", model: "lisa-vision" }]);
-  const models = (job["providers"] as Record<string, { models?: unknown }>)["lisa"]?.models;
+  assert.deepEqual(job["fallback_providers"], [{ provider: "otium", model: "lisa-vision" }]);
+  const models = (job["providers"] as Record<string, { models?: unknown }>)["otium"]?.models;
   assert.deepEqual(models, { "lisa-pro": { supports_vision: true }, "lisa-vision": { supports_vision: true } }, "Hermes passes screenshots on as images");
   assert.deepEqual(job["tool_budget"], { mcp_result_size_chars: 100000 }, "a page is not moved into a file the agent cannot read");
-  assert.deepEqual(Object.keys(job["providers"]), ["lisa"]);
+  assert.deepEqual(Object.keys(job["providers"]), ["otium"]);
 
   // Pointed at LISA itself (which would need the key in Hermes), refused.
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
     const run = install(other, { ...env, AUTOPILOT_MODEL_URL: "https://chat-1.ki-awz.iisys.de/api/v1" });
     assert.notEqual(run.status, 0);
-    assert.match(run.output, /LISA proxy on the pipeline's host/);
+    assert.match(run.output, /model proxy on the pipeline's host/);
   } finally {
     rmSync(other, { recursive: true, force: true });
   }
@@ -256,6 +256,22 @@ test("the installer writes only its own profile, by name, and rewrites it the sa
   }
 });
 
+test("a profile needs a model: there is no built-in one, and the older AUTOPILOT_LISA_ names still work", () => {
+  const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
+  try {
+    const { AUTOPILOT_MODEL_MODELS: _a, AUTOPILOT_MODEL_VISION_MODELS: _b, ...bare } = launcherEnv();
+    const none = install(other, bare);
+    assert.notEqual(none.status, 0);
+    assert.match(none.output, /no model is set: AUTOPILOT_MODEL_MODELS/);
+    const old = install(other, { ...bare, AUTOPILOT_LISA_MODELS: "older-name" });
+    assert.equal(old.status, 0, old.output);
+    const config = parse(readFileSync(join(other, "profiles/otium/config.yaml"), "utf8")) as Config;
+    assert.equal(config["model"]["default"], "older-name");
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
 test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a stdio subprocess, its settings passed as references", () => {
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
@@ -264,6 +280,7 @@ test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a 
       PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp",
       AUTOPILOT_BROWSER_UPSTREAM: "http://127.0.0.1:8931",
       AUTOPILOT_LISA_KEY: "fake-secret-lisa",
+      AUTOPILOT_MODEL_MODELS: "lisa-pro",
       HTTPS_PROXY: "http://proxy.example:3128",
     };
     const run = install(other, local);
@@ -272,8 +289,8 @@ test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a 
     const pipeline = config["mcp_servers"]["pipeline"];
     assert.equal(pipeline["command"], "node");
     assert.deepEqual(pipeline["args"], ["/opt/autopilot/src/pipeline/main.ts"]);
-    assert.deepEqual(pipeline["env"], { AUTOPILOT_APP: "${AUTOPILOT_APP}", AUTOPILOT_BROWSER_UPSTREAM: "${AUTOPILOT_BROWSER_UPSTREAM}", AUTOPILOT_LISA_KEY: "${AUTOPILOT_LISA_KEY}", HTTPS_PROXY: "${HTTPS_PROXY}" });
-    assert.equal(config["providers"]["lisa"]["base_url"], "http://127.0.0.1:4100/v1");
+    assert.deepEqual(pipeline["env"], { AUTOPILOT_APP: "${AUTOPILOT_APP}", AUTOPILOT_BROWSER_UPSTREAM: "${AUTOPILOT_BROWSER_UPSTREAM}", AUTOPILOT_LISA_KEY: "${AUTOPILOT_LISA_KEY}", AUTOPILOT_MODEL_MODELS: "${AUTOPILOT_MODEL_MODELS}", HTTPS_PROXY: "${HTTPS_PROXY}" });
+    assert.equal(config["providers"]["otium"]["base_url"], "http://127.0.0.1:4100/v1");
     // The values live only in the profile's .env (0600), where Hermes resolves the references.
     for (const file of files(other).filter((f) => !f.endsWith("/.env"))) assert.ok(!readFileSync(file, "utf8").includes("fake-secret-lisa"));
     const dotenv = join(other, "profiles/otium/.env");

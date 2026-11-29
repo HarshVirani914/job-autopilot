@@ -7,6 +7,7 @@
 import type { RunStore } from "../pipeline/store.ts";
 import { scaledClock } from "./clock.ts";
 import { LISA_POLICY, LisaController } from "./controller.ts";
+import { modelEnv } from "../config/model-env.ts";
 import { chainsFromEnv, ModelChain } from "./models.ts";
 import { LisaProxy, probeLisa } from "./proxy.ts";
 
@@ -54,16 +55,17 @@ export function nextJobWait(store: RunStore, lisa: LisaController, agent: string
 
 /**
  * The controller and proxy the environment configures, or null without
- * AUTOPILOT_LISA_API (the server then works without them, as in most tests).
+ * AUTOPILOT_MODEL_API (or its older name AUTOPILOT_LISA_API; the server then works without them, as in most tests).
  */
 export async function lisaFromEnv(
   env: NodeJS.ProcessEnv,
   store: RunStore,
 ): Promise<Lisa | null> {
-  const api = env["AUTOPILOT_LISA_API"];
+  const api = modelEnv(env, "API");
   if (!api) return null;
   const clock = scaledClock(env["AUTOPILOT_LISA_TIME_SCALE"] ? Number(env["AUTOPILOT_LISA_TIME_SCALE"]) : 1);
   const chains = chainsFromEnv(env);
+  if (chains.models.length === 0) throw new Error("AUTOPILOT_MODEL_API is set but no model is named: set AUTOPILOT_MODEL_MODELS (run `otium init model`)");
   const upstream = {
     api: api.replace(/\/+$/, ""),
     key: env["AUTOPILOT_LISA_KEY"] || null,
@@ -76,13 +78,13 @@ export async function lisaFromEnv(
     models: () => ({ text: upstream.models.view(), vision: upstream.visionModels.view() }),
   });
   const proxy = new LisaProxy(controller, upstream, (usage) => store.usage.addUsage(usage));
-  const [host, port] = splitHostPort(env["AUTOPILOT_LISA_PROXY"] ?? "127.0.0.1:4100");
+  const [host, port] = splitHostPort(modelEnv(env, "PROXY") ?? "127.0.0.1:4100");
   await proxy.listen(port, host);
   return { controller, proxy };
 }
 
 function splitHostPort(value: string): [string, number] {
   const m = /^(.*):(\d+)$/.exec(value);
-  if (!m) throw new Error(`AUTOPILOT_LISA_PROXY is not host:port: ${value}`);
+  if (!m) throw new Error(`AUTOPILOT_MODEL_PROXY is not host:port: ${value}`);
   return [(m[1] as string).replace(/^\[(.*)\]$/, "$1"), Number(m[2])];
 }

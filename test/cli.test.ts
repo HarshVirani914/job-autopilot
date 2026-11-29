@@ -214,9 +214,9 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   assert.match(env, /^AUTOPILOT_IMAP_HOST=imap.gmail.com$/m);
   assert.match(env, /^AUTOPILOT_IMAP_USER=mira.b@gmail.com$/m);
   assert.doesNotMatch(env, /^AUTOPILOT_IMAP_PORT=/m);
-  assert.match(env, /^AUTOPILOT_LISA_API=https:\/\/llm.example.com\/v1$/m);
-  assert.match(env, /^AUTOPILOT_LISA_MODELS=big,small$/m);
-  assert.match(env, /^AUTOPILOT_LISA_VISION_MODELS=eyes$/m);
+  assert.match(env, /^AUTOPILOT_MODEL_API=https:\/\/llm.example.com\/v1$/m);
+  assert.match(env, /^AUTOPILOT_MODEL_MODELS=big,small$/m);
+  assert.match(env, /^AUTOPILOT_MODEL_VISION_MODELS=eyes$/m);
   assert.doesNotMatch(env, /app-password|model-key/, "no secret in autopilot.env");
 
   const profile = parse(readFileSync(join(data, "profile", "personal_profile.yml"), "utf8"));

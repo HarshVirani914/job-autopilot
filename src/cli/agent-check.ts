@@ -8,6 +8,7 @@
 
 import { join } from "node:path";
 
+import { modelEnv, modelNames } from "../config/model-env.ts";
 import { AGENT_INFO, isAgentKind, PIPELINE_SERVER, type AgentKind } from "../review/agents.ts";
 import { readVerified, verifiedFor } from "../acceptance/verified.ts";
 import type { Check } from "./checks.ts";
@@ -146,12 +147,12 @@ async function hermesSkill(ctx: Context, command: string): Promise<Line> {
   return /enabled/i.test(row) ? { label, status: "ok", detail: `${HERMES_SKILL} enabled` } : { label, status: "fail", detail: `${HERMES_SKILL} is installed but disabled`, fix: `hermes -p ${HERMES_PROFILE} skills config` };
 }
 
-/** The model name must be one the endpoint lists (Hermes on LISA); the other agents choose their own. */
+/** The model name must be one the endpoint lists (Hermes); the other agents choose their own. */
 async function modelKnown(ctx: Context, kind: AgentKind): Promise<Line> {
   const label = "Model";
   if (kind !== "hermes") return { label, status: "ok", detail: `${AGENT_INFO[kind].label} uses the model of your own account` };
-  const models = (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",").map((m) => m.trim()).filter(Boolean);
-  const api = ctx.env["AUTOPILOT_LISA_API"];
+  const models = modelNames(ctx.env, "MODELS");
+  const api = modelEnv(ctx.env, "API");
   if (models.length === 0 || !api) return { label, status: "warn", detail: "no model is set", fix: "otium init" };
   const key = (await ctx.system.keychain.get(SERVICES.lisa)) ?? (isLocalEndpoint(api) ? "local" : null);
   if (!key) return { label, status: "warn", detail: `${SERVICES.lisa} is not in the Keychain, so the model list cannot be read`, fix: "otium init" };
@@ -168,7 +169,7 @@ async function modelKnown(ctx: Context, kind: AgentKind): Promise<Line> {
 
 function verifiedNote(ctx: Context, kind: AgentKind): Line {
   const label = "Verified";
-  const model = kind === "hermes" ? (ctx.env["AUTOPILOT_LISA_MODELS"] ?? "").split(",")[0]?.trim() || null : (ctx.env["AUTOPILOT_AGENT_MODEL"] ?? null);
+  const model = kind === "hermes" ? modelNames(ctx.env, "MODELS")[0] ?? null : (ctx.env["AUTOPILOT_AGENT_MODEL"] ?? null);
   const entry = verifiedFor(readVerified(join(ctx.root, "verified.json")), kind, model);
   const what = `${AGENT_INFO[kind].label}${model ? ` with ${model}` : ""}`;
   return entry

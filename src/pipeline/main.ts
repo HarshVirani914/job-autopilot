@@ -42,13 +42,14 @@
 //   (default: $AUTOPILOT_DATA/pipeline.yml; the spec's values when the file does not exist).
 // AUTOPILOT_PACING_RANDOM fixes where each pacing gap falls between its bounds, a
 //   number from 0 (min_gap_seconds) to 1 (max_gap_seconds), for tests and replays.
-// AUTOPILOT_LISA_API sets LISA's OpenAI-compatible base URL (for example
-//   https://chat-1.ki-awz.iisys.de/api) and turns on the LISA controller and proxy;
-//   AUTOPILOT_LISA_KEY is the key the proxy adds to every call. AUTOPILOT_LISA_PROXY sets
+// AUTOPILOT_MODEL_API sets the OpenAI-compatible base URL of the model endpoint (for example
+//   https://openrouter.ai/api/v1; no default) and turns on the controller and proxy;
+//   AUTOPILOT_LISA_KEY is the key the proxy adds to every call. AUTOPILOT_MODEL_PROXY sets
 //   where the proxy listens, host:port (default 127.0.0.1:4100); the agent harness uses it
-//   as its model provider. AUTOPILOT_LISA_MODELS and AUTOPILOT_LISA_VISION_MODELS name the
-//   model chains, comma lists (default lisa-pro,lisa-flash and lisa-vision; without them
-//   AUTOPILOT_LISA_MODEL then lisa-flash, and AUTOPILOT_LISA_VISION_MODEL); see src/lisa/models.ts. AUTOPILOT_SUMMARY_DIR sets where every run
+//   as its model provider. AUTOPILOT_MODEL_MODELS and AUTOPILOT_MODEL_VISION_MODELS name the
+//   model chains, comma lists (no default; or the single AUTOPILOT_MODEL_MODEL and
+//   AUTOPILOT_MODEL_VISION_MODEL); see src/lisa/models.ts. Each setting also reads its older
+//   AUTOPILOT_LISA_ name. AUTOPILOT_SUMMARY_DIR sets where every run
 //   writes its summary when it finishes or stops, {run id}.md and .json (default: runs/summaries).
 //   AUTOPILOT_LISA_TIME_SCALE runs the controller's clock faster, for tests (default 1).
 // AUTOPILOT_VAULT sets the age-encrypted vault (default: runs/vault.age) and
