@@ -13,11 +13,12 @@
 // never its contents.
 
 import { randomInt } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 
 import { Decrypter, Encrypter, identityToRecipient } from "age-encryption";
 import { parse, stringify } from "yaml";
+
+import { writeFileAtomic } from "../files/atomic.ts";
 
 /** A request the account tools refuse; reported to the agent as a tool error. */
 export class AccountsError extends Error {}
@@ -237,11 +238,7 @@ export class Vault {
     encrypter.addRecipient(await identityToRecipient(this.#key()));
     const sorted = Object.fromEntries(Object.entries(contents.sites).sort(([a], [b]) => a.localeCompare(b)));
     const data = await encrypter.encrypt(stringify(contents.fixed ? { default: contents.fixed, sites: sorted } : { sites: sorted }));
-    mkdirSync(dirname(this.#path), { recursive: true });
-    // Write beside the vault and rename, so a crash never leaves half a file.
-    const tmp = `${this.#path}.tmp`;
-    writeFileSync(tmp, data, { mode: 0o600 });
-    renameSync(tmp, this.#path);
+    writeFileAtomic(this.#path, data, { mode: 0o600 });
   }
 
   #key(): string {

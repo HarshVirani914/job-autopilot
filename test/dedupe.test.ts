@@ -2,6 +2,9 @@
 // driven through the pipeline server's tools.
 
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
 
 import { DiscoveryKit, NOW, expectedId } from "./discovery-kit.ts";
@@ -37,11 +40,18 @@ describe("dedupe against the tracker", () => {
   });
 
   test("a tracker that cannot be read is reported as a tool error", async () => {
-    await kit.startServer({ AUTOPILOT_TRACKER: "/nonexistent/tracker.yml" });
-    await kit.startInDiscovery();
-    const res = await kit.h.call("run_discovery", { sources: [{ system: "greenhouse", board: "dupes" }] });
-    assert.equal(res.isError, true);
-    assert.match(res.text, /Cannot read the tracker \/nonexistent\/tracker\.yml/);
+    const data = mkdtempSync(join(tmpdir(), "autopilot-dedupe-data-"));
+    try {
+      mkdirSync(join(data, "applications"));
+      writeFileSync(join(data, "applications", "tracker.yml"), "- company: [unclosed\n");
+      await kit.startServer({ AUTOPILOT_DATA: data });
+      await kit.startInDiscovery();
+      const res = await kit.h.call("run_discovery", { sources: [{ system: "greenhouse", board: "dupes" }] });
+      assert.equal(res.isError, true);
+      assert.match(res.text, /Cannot read the tracker .*applications\/tracker\.yml/);
+    } finally {
+      rmSync(data, { recursive: true, force: true });
+    }
   });
 });
 

@@ -4,6 +4,7 @@
 // board with ?error=true).
 
 import type { Runbook } from "./runbook.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface OpenCheck {
   /** open: apply. closed: the posting is gone. unknown: the check could not tell (network error, bot wall, 5xx). */
@@ -46,6 +47,6 @@ export async function checkOpen(url: string, runbook: Runbook): Promise<OpenChec
     }
     return { status: "unknown", url: at, httpStatus: null, detail: `more than ${MAX_REDIRECTS} redirects` };
   } catch (error) {
-    return { status: "unknown", url: at, httpStatus: null, detail: error instanceof Error ? error.message : String(error) };
+    return { status: "unknown", url: at, httpStatus: null, detail: errorMessage(error) };
   }
 }

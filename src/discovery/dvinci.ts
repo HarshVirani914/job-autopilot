@@ -11,7 +11,8 @@
 // d.vinci does not know has no host, so its request fails without a response.
 
 import { accountBase, boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isPast, isRecord, isoDate, joined, preview, text } from "./text.ts";
+import { htmlToText, idOf, isPast, isoDate, joined, preview, text } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const DVINCI_API = "https://{board}.dvinci-hr.com";
 const SECTIONS = ["introduction", "tasks", "profile", "weOffer", "closingText"];

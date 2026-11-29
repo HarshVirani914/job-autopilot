@@ -1,10 +1,10 @@
 // The single job shape every discovery adapter normalises into
 // (docs/spec/otium-v1.md, "Discovery adapters").
 
-import { createHash } from "node:crypto";
 
 import type { Site } from "../pacing/config.ts";
 import type { Fetched, HostLimiter } from "./limiter.ts";
+import { sha256Hex } from "../util/hash.ts";
 
 export const SOURCES = [
   "greenhouse",
@@ -151,13 +151,10 @@ export function normalised(
 }
 
 export function stableId(source: PostingSource, sourceId: string): string {
-  return `job-${sha256(`${source}:${sourceId}`).slice(0, 20)}`;
+  return `job-${sha256Hex(`${source}:${sourceId}`).slice(0, 20)}`;
 }
 
 export function contentHash(p: Pick<NormalisedPosting, "company" | "title" | "location" | "description">): string {
-  return sha256([p.company, p.title, p.location, p.description].map((s) => s.trim()).join("\u0000"));
+  return sha256Hex([p.company, p.title, p.location, p.description].map((s) => s.trim()).join("\u0000"));
 }
 
-function sha256(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
-}

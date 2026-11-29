@@ -30,13 +30,14 @@
 // also writes {home}/profiles/{NAME}/.env (0600) with each referenced variable taken from
 // this environment. Values are never printed.
 
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { stringify } from "yaml";
 
+import { writeFileAtomic } from "../files/atomic.ts";
 import { chainsFromEnv } from "../lisa/models.ts";
 import { checkJobProfile, jobProfile, PROFILE_NAME, referencedVariables, type PipelineServer } from "./profile.ts";
 
@@ -110,11 +111,7 @@ function install(home: string, profile: string, env: NodeJS.ProcessEnv): string[
 }
 
 function writeAtomic(path: string, content: string, mode = 0o644): string {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, content, { mode });
-  chmodSync(tmp, mode);
-  renameSync(tmp, path);
+  writeFileAtomic(path, content, { mode });
   return path;
 }
 

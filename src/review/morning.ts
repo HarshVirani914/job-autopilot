@@ -2,8 +2,8 @@
 // queue. Provisional library items are approved (as they are or edited) or rejected
 // in-process through src/cv/provisional.ts. Queued jobs are approved (released on a later night's run, a LinkedIn-only
 // one included since #71) or skipped; a skip sets the tracker row to Skipped through
-// src/cv/tracker.ts, the one tracker write the review makes. Answers the user gives to flagged questions are saved into
-// answers.yml. Tracker history is read from the tracker file. The vault is
+// src/tracker/tracker.ts, the one tracker write the review makes. Answers the user gives to flagged questions are saved into
+// answers.yml. Tracker history is read from the tracker (otium.db). The vault is
 // not opened here: the review server never holds its key, and the UI shows how to open
 // it on the Mac (scripts/otium.sh vault).
 
@@ -15,14 +15,13 @@ import { parse, parseDocument, isMap, isSeq } from "yaml";
 
 import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
 import { promote, reject } from "../cv/provisional.ts";
-import { setStatus, TRACKER_STATUSES, type TrackerStatus } from "../gate/tracker.ts";
+import { setStatus, Tracker, TRACKER_STATUSES, type TrackerStatus } from "../tracker/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface MorningConfig {
   /** The user data directory: cv/provisional.mjs and library/provisional.yml; null turns provisional decisions off. */
   dataDir: string | null;
-  /** the user's tracker file (applications/tracker.yml), read only; null when not mounted. */
-  trackerPath: string | null;
   answersPath: string;
 }
 
@@ -169,7 +168,7 @@ export function decideQueued(store: RunStore, cfg: MorningConfig, jobId: string,
   // retried. A dry run never wrote a row, and a job without a draft has no folder.
   if (decision === "skipped" && !view.dryRun && view.folder) {
     if (!cfg.dataDir) throw new ReviewError(503, "The review server has no user data directory (AUTOPILOT_RESUMES), so the tracker cannot be set to Skipped.");
-    const failure = setStatus({ dataDir: cfg.dataDir }, view.folder, "Skipped");
+    const failure = setStatus(cfg.dataDir, view.folder, "Skipped");
     if (failure) throw new ReviewError(502, `The job was not skipped: the tracker could not be set to Skipped (${failure}).`);
   }
   try {
@@ -204,7 +203,7 @@ export function answersView(store: RunStore, cfg: MorningConfig): AnswersView {
   try {
     entries = loadAnswers(cfg.answersPath);
   } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+    error = errorMessage(e);
   }
   const pending = new Map<string, PendingQuestion>();
   for (const run of store.runs()) {
@@ -270,7 +269,7 @@ export function saveAnswer(cfg: MorningConfig, input: SaveAnswerInput): { id: st
     writeFileSync(join(check, "answers.yml"), text);
     loadAnswers(join(check, "answers.yml"));
   } catch (error) {
-    throw new ReviewError(409, `Not saved: ${error instanceof Error ? error.message : String(error)}`);
+    throw new ReviewError(409, `Not saved: ${errorMessage(error)}`);
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
@@ -316,17 +315,15 @@ export interface HistoryView {
 export function history(store: RunStore, cfg: MorningConfig): HistoryView {
   let tracker: Record<string, string>[] = [];
   let trackerError: string | null = null;
-  if (!cfg.trackerPath) {
-    trackerError = "The review server has no tracker file (AUTOPILOT_TRACKER).";
-  } else if (existsSync(cfg.trackerPath)) {
+  if (!cfg.dataDir) {
+    trackerError = "The review server has no user data directory (AUTOPILOT_DATA), so it cannot read the tracker.";
+  } else {
     try {
-      const rows = parse(readFileSync(cfg.trackerPath, "utf8")) as unknown;
-      const list = Array.isArray(rows) ? rows : [];
-      tracker = list
-        .filter((r): r is Record<string, unknown> => typeof r === "object" && r !== null)
-        .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)])));
+      tracker = Tracker.use(cfg.dataDir, (t) => t.list({ all: true })).map((e) =>
+        Object.fromEntries(Object.entries(e).map(([k, v]) => [k, String(v)])),
+      );
     } catch (error) {
-      trackerError = `Cannot read ${cfg.trackerPath}: ${error instanceof Error ? error.message : String(error)}`;
+      trackerError = errorMessage(error);
     }
   }
   return {
@@ -363,7 +360,7 @@ export function setTrackerStatus(store: RunStore, cfg: MorningConfig, body: Reco
   const row = before.tracker.find((r) => r["folder"] === folder);
   if (!row) throw new ReviewError(404, `The tracker has no row for ${folder}.`);
   if (row["status"] !== status) {
-    const failure = setStatus({ dataDir: cfg.dataDir }, folder, status as TrackerStatus);
+    const failure = setStatus(cfg.dataDir, folder, status as TrackerStatus);
     if (failure) throw new ReviewError(502, `The tracker could not be set to ${status}: ${failure}`);
   }
   return history(store, cfg);

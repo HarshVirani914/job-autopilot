@@ -10,10 +10,8 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
-import { parse } from "yaml";
-
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, PNG, refused, submitForm, type Handed } from "./applying-kit.ts";
+import { applyingRun, PNG, refused, submitForm, trackerRows, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 
 // The mock site's MockCo board: 1001 open, 1002 closed (redirect to ?error=true),
@@ -102,10 +100,6 @@ async function stateOf(jobId: string): Promise<{ state: string; reason: string |
   return { state: job.state, reason: job.reason };
 }
 
-function trackerRows(resumes: string): { company: string; status: string; channel: string; notes: string }[] {
-  const file = join(resumes, "applications", "tracker.yml");
-  return existsSync(file) ? ((parse(readFileSync(file, "utf8")) ?? []) as { company: string; status: string; channel: string; notes: string }[]) : [];
-}
 
 
 describe("next_application", () => {

@@ -4,7 +4,7 @@
 // search.yml and pipeline.yml. Mail and model settings are shown, never edited here: they
 // carry Keychain secrets, which `otium init mail` and `init model` handle.
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { parseDocument, type Document } from "yaml";
@@ -17,12 +17,14 @@ import { EnvFile } from "../cli/envfile.ts";
 import { mailProvider } from "../cli/context.ts";
 import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
 import { loadSearch } from "../discovery/search.ts";
+import { writeFileAtomic } from "../files/atomic.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Phase } from "../pipeline/states.ts";
 import { StateError, type Run, type RunStore, type RunUsage } from "../pipeline/store.ts";
 import { agentName, applyNowState, preparingRun, startHermes, type ApplyNowConfig } from "./apply-now.ts";
 import { AGENT_INFO, AGENT_KINDS, agentLabel, isAgentKind, type AgentKind } from "./agents.ts";
 import { ReviewError } from "./morning.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface ControlConfig {
   /** search.yml: titles and batch size. */
@@ -353,7 +355,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     search.titles = { en: titles?.en ?? [], de: titles?.de ?? [] };
     search.batchSize = loadSearch(cfg.searchPath).batchSize;
   } catch (error) {
-    search.error = message(error);
+    search.error = errorMessage(error);
   }
 
   const pipeline: SettingsView["pipeline"] = {
@@ -373,7 +375,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pipeline.maxRounds = p.maxRounds;
     address = p.accounts.address || null;
   } catch (error) {
-    pipeline.error = message(error);
+    pipeline.error = errorMessage(error);
   }
 
   return {
@@ -472,15 +474,15 @@ function readDoc(path: string): Document {
 
 /** Writes `doc` beside `path`, loads it with `check`, and only then puts it in place. */
 function replaceChecked(path: string, doc: Document, check: (path: string) => void): void {
-  const next = `${path}.next`;
-  writeFileSync(next, doc.toString({ lineWidth: 0 }));
-  try {
-    check(next);
-  } catch (error) {
-    writeFileSync(next, "");
-    throw new ReviewError(400, message(error).replaceAll(next, path));
-  }
-  renameSync(next, path);
+  writeFileAtomic(path, doc.toString({ lineWidth: 0 }), {
+    check: (temp) => {
+      try {
+        check(temp);
+      } catch (error) {
+        throw new ReviewError(400, errorMessage(error).replaceAll(temp, path));
+      }
+    },
+  });
 }
 
 function terms(value: unknown, name: string): string[] {
@@ -497,6 +499,3 @@ function defined(env: Record<string, string | undefined>): Record<string, string
   return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}

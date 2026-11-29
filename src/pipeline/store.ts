@@ -24,6 +24,7 @@ import {
   type BoardSystem,
   type RegistrySource,
 } from "../discovery/registry.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface Run {
   id: string;
@@ -2087,7 +2088,7 @@ export class RunStore {
       try {
         listener(run);
       } catch (error) {
-        process.stderr.write(`run end: ${error instanceof Error ? error.message : String(error)}\n`);
+        process.stderr.write(`run end: ${errorMessage(error)}\n`);
       }
     }
     return run;

@@ -20,6 +20,7 @@ import { join } from "node:path";
 
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { AGENT_INFO, agentLaunch, type AgentConnection, type AgentKind } from "./agents.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface ApplyNowConfig {
   /** The hermes command (a name on PATH, or a path). */
@@ -226,7 +227,7 @@ export function watchAutoApply(
       const started = applyNow(store, cfg, now, opts.idleMs ?? IDLE_MS);
       log(`auto apply: started Hermes (${started.action}, pid ${started.pid}) for ${fresh.length} handed-back job(s)`);
     } catch (error) {
-      log(`auto apply: ${error instanceof Error ? error.message : String(error)}`);
+      log(`auto apply: ${errorMessage(error)}`);
     }
   };
   const timer = setInterval(tick, ms);

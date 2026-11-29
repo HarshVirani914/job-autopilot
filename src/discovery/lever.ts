@@ -11,7 +11,8 @@
 // lists out, which is where requirements such as German usually sit.
 
 import { boardError, normalised, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isoDate, isRecord, preview, text, withWorkMode } from "./text.ts";
+import { htmlToText, idOf, isoDate, preview, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const LEVER_API = { us: "https://api.lever.co", eu: "https://api.eu.lever.co" };
 const BOARD_HOSTS: Record<string, "us" | "eu"> = { "jobs.lever.co": "us", "jobs.eu.lever.co": "eu" };
