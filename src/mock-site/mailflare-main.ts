@@ -1,9 +1,5 @@
-// Starts the fake Mailflare MCP server for the acceptance stack (issue #73), over the mock
-// site's mailbox read through its inspection API.
-//   MOCK_SITE_URL           the mock site's origin (default http://127.0.0.1:4319)
-//   MOCK_MAILFLARE_PORT     where it listens (default 4320), MOCK_MAILFLARE_HOST (127.0.0.1)
-//   MOCK_MAILFLARE_KEY      the bearer key it accepts (required: the pipeline's MAILFLARE_MCP_KEY)
-//   MOCK_MAILFLARE_MAILBOXES comma-separated addresses the key may read (required)
+// Starts the fake Mailflare MCP server for the acceptance stack, over the mock site's mailbox read
+// through its inspection API. Settings: see docs/reference.md.
 
 import { FakeMailflare, HttpMailbox } from "./mailflare.ts";
 

@@ -34,12 +34,12 @@ export interface Site {
    * cannot click. A form accepts a submit for a solved posting without the ticked box.
    */
   captchaSolved: Set<string>;
-  /** Job boards list their unlisted postings too (the acceptance run, issue #73). */
+  /** Job boards list their unlisted postings too (the acceptance run). */
   listUnlisted: boolean;
   /**
    * Job-board links to a company's ATS page lead to the mock site's own flow instead of
    * the real host (job-boards.greenhouse.io/mockco/... becomes /greenhouse/mockco/...), so
-   * a browser with internet access never leaves the mock site (the acceptance run, #73).
+   * a browser with internet access never leaves the mock site (the acceptance run).
    */
   localLinks: boolean;
   /**
@@ -184,7 +184,7 @@ export function fakeCaptcha(kind: string, token: string, solved = false): string
   // Once a person solved it (POST /__mock/captcha-solved) the widget shows as completed, as a
   // real one does: ticked and locked, so an agent reading the page sees the check is done.
   if (solved) {
-    // No check markers any more (the browser proxy blocks a page while one shows): a completed
+    // No check markers (the browser proxy blocks a page while one shows): a completed
     // check is a plain "verified" note, and the form is the agent's again.
     return `<div class="fake-captcha" data-solved="true" role="group" aria-label="Verification">
 <input id="verified" type="checkbox" checked disabled>

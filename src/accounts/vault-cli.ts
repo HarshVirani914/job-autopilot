@@ -11,9 +11,7 @@
 // The password comes on stdin (the wrapper reads it without echo), never in argv, and is
 // never printed. The vault is read on every tool call, so a running pipeline uses the new
 // password from its next fill_password; nothing needs a restart.
-//
-// AUTOPILOT_VAULT (default runs/vault.age), AUTOPILOT_VAULT_KEY (the age identity) and
-// AUTOPILOT_PIPELINE (default pipeline.yml) are read from the environment.
+// Settings: see docs/reference.md.
 
 import { dataPaths } from "../config/data-dir.ts";
 import { readFileSync } from "node:fs";

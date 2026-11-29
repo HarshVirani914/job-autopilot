@@ -1,9 +1,7 @@
-// The model chains (#83). Providers rename and retire models without notice, so the
-// proxy holds a list of model names for text calls (AUTOPILOT_MODEL_MODELS) and one for
-// image calls (AUTOPILOT_MODEL_VISION_MODELS). A call goes to the chain's working model;
-// when the endpoint answers that a model does not exist, the chain moves on to the next one and
-// keeps it for the rest of the run. The warm-up at each run start tries the chain from
-// the first model again.
+// The model chains: ordered model names for text calls and for image calls. Providers rename and
+// retire models without notice, so a call goes to the chain's working model; when the endpoint says a
+// model does not exist, the chain moves on and keeps the next one for the rest of the run. The warm-up
+// at each run start tries the chain from the first model again. Settings: see docs/reference.md.
 
 import { modelEnv } from "../config/model-env.ts";
 

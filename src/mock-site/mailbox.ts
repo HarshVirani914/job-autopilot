@@ -1,5 +1,5 @@
 // An in-memory test mailbox. The mock site delivers its verification and confirmation
-// mail here, and tests (or a fake Mailflare server, issue #23) deliver mail of their own
+// mail here, and tests (or a fake Mailflare server) deliver mail of their own
 // from other senders or at other times to check that lookups stay inside the expected
 // sender and window. It has no dependency on the rest of the mock site, so it can be
 // used on its own.

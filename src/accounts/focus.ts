@@ -1,4 +1,4 @@
-// Keeps the agent's Chrome from taking the Mac's focus (#106). Chrome comes to the front
+// Keeps the agent's Chrome from taking the Mac's focus. Chrome comes to the front
 // when Playwright launches it and when a tab is brought forward, which pulls the user out of
 // whatever they are doing. Around each agent browser call the browser proxy notes the app in
 // front (lsappinfo, no permission needed); when Chrome took the front during the call, the

@@ -1,10 +1,8 @@
-// ATS accounts and verification mail (issue #23; spec "Secrets and the vault",
-// "Accounts and email", "Mail"). The applying agent creates a candidate account on a
-// site (Workday, SuccessFactors and similar) with the dedicated Mailflare address, gets
-// the password typed for it by fill_password, and reads the verification link or code
-// through get_verification. The site is always the host of the page open in the
-// agent's browser, and it must belong to the job the agent holds: a page elsewhere can
-// never have a password typed into it or see another site's mail.
+// ATS accounts and verification mail for the applying agent: create a candidate account on a
+// site, have fill_password type its password, and read the verification link or code through
+// get_verification. The site is always the host of the page open in the agent's browser and
+// must belong to the job the agent holds, so a password is never typed into another page and
+// another site's mail is never seen.
 
 import { belongs, held, mustRunbook, type ApplyingDeps } from "../applying/apply.ts";
 import { fromSender, type Runbook } from "../applying/runbook.ts";
@@ -57,7 +55,7 @@ export interface Filled {
 }
 
 // One fill_password at a time: two agent sessions typing into one page at once mixed
-// their keys into one field (Siemens, 2026-11-23).
+// their keys into one field.
 let typing: Promise<unknown> = Promise.resolve();
 
 /**

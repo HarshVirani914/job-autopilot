@@ -1,5 +1,5 @@
 // The model controller: whether the model endpoint is up, how many agents may work at once, and the
-// retry and pause policy while it is down (spec "Models and resilience", issue #17).
+// retry and pause policy while it is down.
 //
 // It learns about the model endpoint from every model call the proxy forwards (proxy.ts) and from
 // its own requests: the warm-up at the start of each run and the checks while the model endpoint is
@@ -37,7 +37,7 @@ export type ModelPolicy = { readonly [K in keyof typeof MODEL_POLICY]: number };
 /**
  * What one request to the model endpoint came to. `down`: no answer (timeout, connection error) or a
  * gateway error (502, 503, 504); the model endpoint is treated as down. `busy`: 429 or another 5xx;
- * The model endpoint answered but is overloaded. `rejected`: another 4xx, an answer about the request.
+ * the model endpoint answered but is overloaded. `rejected`: another 4xx, an answer about the request.
  */
 export type Outcome =
   | { kind: "ok"; latencyMs: number }
@@ -67,7 +67,7 @@ export interface ModelSnapshot {
     lastError: string;
   } | null;
   calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
-  /** The model chains (#83): which model text and image calls go to now. */
+  /** The model chains: which model text and image calls go to now. */
   models: { text: ChainView; vision: ChainView } | null;
 }
 

@@ -25,11 +25,11 @@ export interface MockSiteOptions {
   host?: string;
   /** The clock for submissions and mail; tests fix it. */
   now?: () => Date;
-  /** Job boards list their unlisted postings too (the acceptance run, issue #73). */
+  /** Job boards list their unlisted postings too (the acceptance run). */
   listUnlisted?: boolean;
-  /** Job-board links to a mocked ATS lead to the mock site's own flow, not the real host (#73). */
+  /** Job-board links to a mocked ATS lead to the mock site's own flow, not the real host. */
   localLinks?: boolean;
-  /** List only these postings (`{flow}:{job}`); the acceptance run's scenario (#110). */
+  /** List only these postings (`{flow}:{job}`); the acceptance run's scenario. */
   only?: ReadonlySet<string>;
 }
 
