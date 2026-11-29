@@ -56,6 +56,7 @@ import { tickLoop } from "./loop.ts";
 import { chosenAgent } from "./control.ts";
 import { defaultSummaryDir, summariseRunEnds } from "./summary.ts";
 import { PlaywrightTabs } from "./tabs.ts";
+import { errorMessage } from "../util/error.ts";
 
 const env = process.env;
 const now = clockFromEnv(env);
@@ -115,7 +116,7 @@ if (env["AUTOPILOT_LOOP"] !== "0") {
     try {
       tickLoop({ store, apply: applyNowConfig, dir: applyNowConfig.servicesDir, pipelinePath: data.pipelinePath, now });
     } catch (error) {
-      process.stderr.write(`keep going: ${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(`keep going: ${errorMessage(error)}\n`);
     }
   };
   setInterval(look, Number(env["AUTOPILOT_LOOP_MS"] ?? 60_000)).unref();

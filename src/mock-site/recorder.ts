@@ -2,7 +2,8 @@
 // event log of the attempts that did not submit (hidden Submit, missing CAPTCHA,
 // invalid form, upload reset, step pages), so tests can check what an agent sent.
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { sha256Hex } from "../util/hash.ts";
 
 /** board: a job board's own application form (issue #68). linkedin: LinkedIn's Easy Apply (issue #71). */
 export type Flow = "greenhouse" | "workday" | "personio" | "board" | "linkedin";
@@ -88,7 +89,7 @@ export async function filesOf(form: FormData): Promise<UploadedFile[]> {
       filename: value.name,
       contentType: value.type || "application/octet-stream",
       size: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sha256: sha256Hex(bytes),
     });
   }
   return files;

@@ -17,6 +17,7 @@ import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
 import { promote, reject } from "../cv/provisional.ts";
 import { setStatus, Tracker, TRACKER_STATUSES, type TrackerStatus } from "../tracker/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface MorningConfig {
   /** The user data directory: cv/provisional.mjs and library/provisional.yml; null turns provisional decisions off. */
@@ -202,7 +203,7 @@ export function answersView(store: RunStore, cfg: MorningConfig): AnswersView {
   try {
     entries = loadAnswers(cfg.answersPath);
   } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+    error = errorMessage(e);
   }
   const pending = new Map<string, PendingQuestion>();
   for (const run of store.runs()) {
@@ -268,7 +269,7 @@ export function saveAnswer(cfg: MorningConfig, input: SaveAnswerInput): { id: st
     writeFileSync(join(check, "answers.yml"), text);
     loadAnswers(join(check, "answers.yml"));
   } catch (error) {
-    throw new ReviewError(409, `Not saved: ${error instanceof Error ? error.message : String(error)}`);
+    throw new ReviewError(409, `Not saved: ${errorMessage(error)}`);
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
@@ -322,7 +323,7 @@ export function history(store: RunStore, cfg: MorningConfig): HistoryView {
         Object.fromEntries(Object.entries(e).map(([k, v]) => [k, String(v)])),
       );
     } catch (error) {
-      trackerError = error instanceof Error ? error.message : String(error);
+      trackerError = errorMessage(error);
     }
   }
   return {

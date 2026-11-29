@@ -27,6 +27,7 @@ import { windowAt } from "../pacing/window.ts";
 import type { RunStore } from "../pipeline/store.ts";
 import { applyNowState, RESUME_MESSAGE, startHermes, type ApplyNowConfig } from "./apply-now.ts";
 import { ReviewError } from "./morning.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface LoopState {
   enabled: boolean;
@@ -177,7 +178,7 @@ export function tickLoop(deps: LoopDeps): LoopState {
     return save({ watching: true, nextAt: null, runsStarted: state.runsStarted + 1, note: `Run started (process ${pid}).` });
   } catch (error) {
     // Could not start (the agent is not set up, say): try again later rather than every minute.
-    return save({ nextAt: new Date(now.getTime() + 10 * 60_000).toISOString(), note: `Could not start a run: ${error instanceof Error ? error.message : String(error)}` });
+    return save({ nextAt: new Date(now.getTime() + 10 * 60_000).toISOString(), note: `Could not start a run: ${errorMessage(error)}` });
   }
 }
 

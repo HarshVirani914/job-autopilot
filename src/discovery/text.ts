@@ -65,10 +65,6 @@ export function preview(value: unknown): string {
   return JSON.stringify(value)?.slice(0, 80) ?? String(value);
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Appends "(Remote)" or "(Hybrid)" when the location does not say so, so the work-mode filter sees it. */
 export function withWorkMode(location: string, mode: "remote" | "hybrid" | null): string {
   if (mode === null || new RegExp(`\\b${mode}\\b`, "i").test(location)) return location;

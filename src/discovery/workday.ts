@@ -24,7 +24,8 @@
 
 import { fetchDetails, reusableDetail } from "./details.ts";
 import { boardError, normalised, stableId, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, isoDate, isRecord, preview, text, withWorkMode } from "./text.ts";
+import { htmlToText, isoDate, preview, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 const BOARD_URL = /^https:\/\/([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/?(?:[?#].*)?$/i;
 const PAGE = 20;

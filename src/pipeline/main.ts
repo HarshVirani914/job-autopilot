@@ -117,6 +117,7 @@ import { defaultTailoringConfig } from "../tailoring/tailor.ts";
 import { MIN_TOKEN_LENGTH, servePipelineHttp, type PipelineHttp } from "./http.ts";
 import { createPipelineServer, newProcessState } from "./server.ts";
 import { RunStore } from "./store.ts";
+import { errorMessage } from "../util/error.ts";
 
 const env = process.env;
 const now = clockFromEnv(env);
@@ -269,7 +270,7 @@ if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
     const tabs = new PlaywrightTabs(upstream);
     void closeIdleTabs(store, tabs)
       .then((n) => n > 0 && console.error(`run end: closed ${n} tab(s) no job needs`))
-      .catch((error: unknown) => console.error(`run end: tabs not closed: ${error instanceof Error ? error.message : String(error)}`))
+      .catch((error: unknown) => console.error(`run end: tabs not closed: ${errorMessage(error)}`))
       .finally(() => void tabs.close());
   });
 }

@@ -14,7 +14,8 @@
 
 import { fetchDetails, reusableDetail } from "./details.ts";
 import { boardError, normalised, stableId, type AdapterContext, type BoardResult, type NormalisedPosting } from "./posting.ts";
-import { htmlToText, idOf, isoDate, isRecord, preview, text, withWorkMode } from "./text.ts";
+import { htmlToText, idOf, isoDate, preview, text, withWorkMode } from "./text.ts";
+import { isRecord } from "../util/record.ts";
 
 export const SMARTRECRUITERS_API = "https://api.smartrecruiters.com";
 const PAGE = 100;

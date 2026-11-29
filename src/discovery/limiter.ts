@@ -1,3 +1,4 @@
+import { errorMessage } from "../util/error.ts";
 // The per-host limiter every discovery adapter fetches through (spec, "Rate limiting").
 //
 // Per host (host and port of the URL): at most `concurrency` requests at once, and
@@ -102,7 +103,7 @@ export class HostLimiter {
         res = await fetch(url, { ...init, signal: AbortSignal.timeout(this.limits.timeoutMs) });
         body = await res.text();
       } catch (error) {
-        return { ok: false, status: null, error: `request failed: ${error instanceof Error ? error.message : String(error)}` };
+        return { ok: false, status: null, error: `request failed: ${errorMessage(error)}` };
       } finally {
         this.#release(state);
       }

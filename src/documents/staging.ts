@@ -19,6 +19,7 @@ import { decryptPdf } from "./decrypt.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
 import { DocumentsError, loadDocuments, pick, type Language } from "./config.ts";
 import { letterText, type LetterText } from "./letter.ts";
+import { errorMessage } from "../util/error.ts";
 
 export interface StagingConfig {
   /** documents.yml: the upload rules. */
@@ -238,7 +239,7 @@ async function loadPdf(id: string, file: string, bytes: Buffer): Promise<PDFDocu
   try {
     pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   } catch (error) {
-    throw new DocumentsError(`Document ${id}: ${file} cannot be read as a PDF: ${error instanceof Error ? error.message : String(error)}`);
+    throw new DocumentsError(`Document ${id}: ${file} cannot be read as a PDF: ${errorMessage(error)}`);
   }
   if (!pdf.isEncrypted) return pdf;
   // pdf-lib reads compressed object streams while it parses, before they could be decrypted.
