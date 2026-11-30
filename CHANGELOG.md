@@ -6,6 +6,13 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-30
+
+### Fixed
+
+- **Every Hermes prompt failed with "HTTP 405: Method Not Allowed".** Hermes calls the model proxy at `/v1`, and the proxy added that to the endpoint's base URL, which already ends in `/v1` for most endpoints, so the call went to `.../v1/v1/chat/completions`. The proxy now drops the harness's own `/v1`.
+- **Chats saved before the rename to Otium could not be opened ("Could not check otium's Bot Chat registry (storage_unavailable)").** Hermes ties each chat to its profile's name, and `otium migrate` moved the profile but left the chats under `job-autopilot`. `otium migrate` now also renames them (after a backup of `state.db`), and refuses to while the Hermes gateway is running.
+
 ## [0.4.1] - 2026-11-30
 
 ### Added
