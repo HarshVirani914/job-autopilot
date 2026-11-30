@@ -96,6 +96,17 @@ runs="$root/runs"
 services="$runs/services"
 data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
 [ -d "$data" ] && data="$(cd "$data" && pwd -P)"
+# Settings Otium keeps itself (the dashboard and `otium settings` change them): those that are
+# environment variables, for any not set above. The first start imports autopilot.env and the YAML
+# files into them. Only AUTOPILOT_DATA and the other paths stay in autopilot.env: the store is found through them.
+if [ -d "$data" ] && command -v node >/dev/null 2>&1; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    key="${line%%=*}"
+    value="${line#*=}"
+    [[ "$line" == *=* && "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || continue
+    [ -z "${!key:-}" ] && export "$key=$value"
+  done < <(cd "$root" && AUTOPILOT_DATA="$data" node src/cli/main.ts settings env 2>/dev/null || true)
+fi
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
@@ -158,9 +169,6 @@ read_secrets() {
     fi
   done
   unset value
-  # Not a Keychain secret: a fresh random token for every `up`, so nothing real is reused.
-  # With the on-demand start the token is kept in a file (0600) instead: Hermes.app reads
-  # the profile when a chat opens, before the stack it starts is up.
   if [ -n "$prefix" ]; then
     # The acceptance stack listens on 127.0.0.1 only and holds no real data, so its
     # token is a constant. Hermes keeps one gateway daemon per home that outlives a run and
@@ -168,14 +176,12 @@ read_secrets() {
     # agent refused ("a valid token is required").
     AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN"
   else
-    # One token for the live stack, kept in a 0600 file across stops and starts: Hermes keeps one
-    # gateway daemon that outlives the stack and holds the token it first read, so a fresh token
-    # per start left every call refused ("a valid bearer token is required") until Hermes restarted.
-    AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file" 2>/dev/null || true)"
-    if [ "${#AUTOPILOT_PIPELINE_TOKEN}" -ne 64 ]; then
-      AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
-      mkdir -p "$services" && (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$token_file")
-    fi
+    # The live stack's one token is in the Keychain, made once and kept: Hermes keeps one gateway
+    # daemon that outlives the stack and holds the token it first read, so a fresh token per start
+    # left every call refused ("a valid bearer token is required") until Hermes restarted.
+    # `otium secrets ensure` makes it, or moves an older runs/services/pipeline.token in.
+    (cd "$root" && node src/cli/main.ts secrets ensure) >&2 || die "could not make the pipeline token in the Keychain"
+    AUTOPILOT_PIPELINE_TOKEN="$(security find-generic-password -a "$USER" -s otium.pipeline-token -w 2>/dev/null)" || AUTOPILOT_PIPELINE_TOKEN=""
   fi
   [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
   if [ "${#missing[@]}" -gt 0 ]; then
@@ -289,7 +295,6 @@ set_stack() {
 
 launch_agents="${AUTOPILOT_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
 launchctl_cmd="${AUTOPILOT_LAUNCHCTL:-launchctl}"
-token_file="$services/pipeline.token"
 # The acceptance stack's pipeline token: a constant, 64 characters (see read_secrets).
 ACCEPTANCE_TOKEN="acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac"
 # launchd job name and the port it holds.
@@ -343,10 +348,7 @@ cmd_on_demand() {
         if svc_pid "$name" >/dev/null; then die "the stack is running: otium stop first"; fi
       done
       mkdir -p "$services" "$launch_agents"
-      if [ ! -s "$token_file" ]; then
-        (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$token_file")
-      fi
-      chmod 600 "$token_file"
+      (cd "$root" && node src/cli/main.ts secrets ensure) >&2 || die "could not make the pipeline token in the Keychain"
       # The model proxy's job had an earlier name (lisa) before the rename.
       "$launchctl_cmd" bootout "gui/$(id -u)/dev.otium.lisa" >/dev/null 2>&1 || true
       rm -f "${launch_agents:?}/dev.otium.lisa.plist"
@@ -357,7 +359,7 @@ cmd_on_demand() {
         "$launchctl_cmd" bootstrap "gui/$(id -u)" "$launch_agents/$label.plist" || die "launchctl could not load $label"
       done
       set_stack
-      AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file")"
+      AUTOPILOT_PIPELINE_TOKEN="$(security find-generic-password -a "$USER" -s otium.pipeline-token -w 2>/dev/null)" || die "the pipeline token is not in the Keychain"
       install_profile
       unset AUTOPILOT_PIPELINE_TOKEN
       echo "On-demand start installed. Open a chat in Hermes.app (profile otium), or the"
@@ -375,7 +377,6 @@ cmd_on_demand() {
       done
       stop_stack
       let_sleep
-      rm -f "${token_file:?}"
       echo "On-demand start removed; start the stack with otium start again."
       ;;
     status)
@@ -423,6 +424,9 @@ export_paths() {
     AUTOPILOT_PROOF="$state/proof" \
     AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
     AUTOPILOT_NOVNC_URL=""
+  # The acceptance stack starts from fixtures, never from the user's autopilot.env.
+  [ -n "$prefix" ] && export AUTOPILOT_ENV_FILE="$state/autopilot.env"
+  return 0
 }
 
 # Arguments: the entry point (src/pipeline/main.ts, or the acceptance one), then NAME=value
@@ -477,12 +481,17 @@ start_review() {
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_VAULT_KEYCHAIN=1
     # Where an agent other than Hermes (Claude Code, Antigravity CLI, Codex) started from the
-    # dashboard reaches the stack. The token is not in the review UI's environment: it is in
-    # a 0600 file the review UI reads only when it starts such an agent; down deletes it.
-    (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$services/${prefix}agent.token")
+    # dashboard reaches the stack. The token is not in the review UI's environment: it reads it
+    # from the Keychain only when it starts such an agent. The acceptance stack's constant token,
+    # which protects nothing, is in a file of its own; down deletes it.
     export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
-      PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
-      AUTOPILOT_PIPELINE_TOKEN_FILE="$services/${prefix}agent.token"
+      PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp"
+    if [ -n "$prefix" ]; then
+      (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$services/${prefix}agent.token")
+      export AUTOPILOT_PIPELINE_TOKEN_FILE="$services/${prefix}agent.token"
+    else
+      export AUTOPILOT_PIPELINE_TOKEN_KEYCHAIN=1
+    fi
     if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
@@ -621,7 +630,7 @@ cmd_up() {
     die "the stack is already running (otium stop first)"
   fi
   read_secrets
-  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in $token_file: otium on-demand install again"
+  [ -n "$AUTOPILOT_PIPELINE_TOKEN" ] || die "no pipeline token in the Keychain (otium.pipeline-token): run otium start again"
 
   if [ "$fetch" = 1 ]; then refresh_collection; fi
 

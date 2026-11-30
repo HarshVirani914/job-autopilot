@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="A 30-second tour: a dry night from the terminal, the dashboard's night line, a CAPTCHA handed back to you, and what it will not do" width="760"><br>
-  <sub><a href="docs/media/demo.mp4">Watch the 30-second tour as a video</a></sub>
+  <img src="docs/images/demo.gif" alt="A 20-second tour of the dashboard: a run in progress, a job handed back to you, the pipeline table with its filter and a job opened, and the settings page" width="760"><br>
+  <sub><a href="docs/media/demo.mp4">Watch the tour as a video</a></sub>
 </p>
 
 <p align="center">
@@ -62,7 +62,7 @@ about you. Otium is built around that rule:
 | **Tailoring** | Builds a CV and a cover letter per job, with sentences taken only from your approved library or a proposal you approve later. A truth check fails any claim with no source. |
 | **Applying** | Fills application forms in a real Chrome, one job at a time, with a runbook per system (Greenhouse, Workday, Personio, Lever, Ashby, SmartRecruiters, SuccessFactors, LinkedIn Easy Apply, board forms and a generic one). Creates portal accounts and reads verification mail itself. |
 | **Needs you** | CAPTCHAs, logins, unknown questions and critical new text pause that job and appear in the dashboard, with a one-click hand-off into the browser tab. |
-| **Dashboard** | Tonight, Needs you, Pipeline, Library and answers, History and Settings at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
+| **Dashboard** | Run, Needs you, Pipeline, Library and answers, past runs and one Settings page for everything you can change (kept by Otium itself, checked before it is saved, with a diff, a reset to default and a history; keys and passwords only as stored or missing), at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
 | **Pacing** | Per-board caps over 24 hours, a run at any hour you choose, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
 | **Keep going** | Optionally loops live runs with random pauses while the computer stays on, until you stop it. |
 | **Accounts and mail** | Dedicated portal accounts with passwords in an encrypted vault; verification mails read over IMAP or Mailflare; employer replies move applications to Rejected or Interviewing. |
@@ -70,20 +70,20 @@ about you. Otium is built around that rule:
 
 ## Screenshots
 
-The dashboard after a night against the built-in mock site (fictional postings, no real data).
+The dashboard during a run against the built-in mock site (fictional postings, no real data).
 
 <p align="center">
-  <img src="docs/images/dashboard-tonight.png" alt="Tonight: the night's line from discovery to report, with each job as a station coloured by outcome" width="860">
+  <img src="docs/images/dashboard-tonight.png" alt="Run: the phases from warm up to report with the time each took, one bar of jobs by outcome, and a row per job" width="860">
 </p>
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/dashboard-needs-you.png" alt="Needs you: a job flagged for a CAPTCHA, with Resolve, Remove and Done"></td>
-    <td width="50%"><img src="docs/images/dashboard-pipeline.png" alt="Pipeline: every application by status in a board"></td>
+    <td width="50%"><img src="docs/images/dashboard-pipeline.png" alt="Pipeline: every application as a table, filtered by status from the bar above it"></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Needs you</b>: what the agent handed back, and why</sub></td>
-    <td align="center"><sub><b>Pipeline</b>: every application by status</sub></td>
+    <td align="center"><sub><b>Pipeline</b>: every application, filterable by status</sub></td>
   </tr>
 </table>
 
@@ -137,7 +137,7 @@ cd otium
 [`examples/user-data`](examples/user-data), helps an agent interview you to write your approved
 CV text, asks what you are looking for, sets up the mailbox, the model and the vault, and checks
 everything. Run it again at any time; each step shows what is set and offers to keep it.
-Secrets go to the macOS Keychain, never to a file.
+Secrets go to the macOS Keychain, never to a file. Every other setting is kept by Otium itself, in your data directory, and changed in the dashboard or with `otium settings`: nothing is edited in a YAML or env file.
 
 The last step of `init` puts the `otium` command on your PATH (until then, run it as `./otium` in the checkout; `otium doctor` warns when it is missing). Run `npm create otium` again later to reopen the setup in the same checkout.
 
@@ -151,6 +151,7 @@ otium open         # the dashboard: what needs you, drafts, results
 otium run live     # when the dry run looks right
 otium schedule 08:30 live weekdays   # start a run by itself at that time on those days
 otium quiet on     # silent mode: no notifications until `otium quiet off` (or set quiet hours)
+otium settings set pipeline.caps.linkedin.applications 3   # any setting; the dashboard's Settings page shows them all
 otium doctor       # check the setup, each problem with its fix
 ```
 
@@ -167,7 +168,7 @@ Bare `otium` shows a status line (`● running: pipeline, browser, review, herme
 otium update      # pull the newest Otium, reinstall packages and rebuild the dashboard if they changed
 ```
 
-`otium doctor` warns when your copy is behind, or when the packages or the dashboard build are older than the code. Running services keep the old code until `otium stop` and `otium start`. `update` needs a git clone on `main` with no edits to tracked files; your data, `autopilot.env` and `runs/` are never touched.
+`otium doctor` warns when your copy is behind, or when the packages or the dashboard build are older than the code. Running services keep the old code until `otium stop` and `otium start`. `update` needs a git clone on `main` with no edits to tracked files; your data, your settings, `autopilot.env` and `runs/` are never touched.
 
 ## Use your own agent
 
@@ -289,7 +290,7 @@ Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
 - The Bundesagentur client (`src/discovery/bundesagentur.ts`) is written new from the
   OpenAPI description in [bundesAPI/jobsuche-api](https://github.com/bundesAPI/jobsuche-api)
   (no licence stated; its description was read, no code was copied).
-- The Germany location signals in `search.yml` (`locations.inside`) come from
+- The Germany location signals in `search.yml` (`locations.inside`, imported into the settings) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.
 - The place list and country codes in `data/geonames/` are built by

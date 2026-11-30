@@ -1,6 +1,6 @@
 ---
 name: Otium
-description: A night's run drawn as a line on a midnight-blue rail map.
+description: A night's run drawn as a line on a midnight rail map.
 colors:
   midnight-ground: "oklch(0.17 0.035 268)"
   sidebar-ground: "oklch(0.155 0.033 268)"
@@ -124,7 +124,7 @@ components:
 
 **Creative North Star: "The Night Line"**
 
-A night is a line on a midnight-blue rail map. The run is one scarlet line through five stations (Discover, Select, Tailor, Apply, Report); each job branches off it at 45 degrees and ends at a terminus whose ink is its outcome. Everything else on the dashboard is quiet so that line can be read at a glance: graphite frames on a midnight ground, hairline borders, porcelain text, and colour only where it means a state.
+A night is a line on a midnight rail map. The run is one scarlet line through five stations (Discover, Select, Tailor, Apply, Report); each job branches off it at 45 degrees and ends at a terminus whose ink is its outcome. Everything else on the dashboard is quiet so that line can be read at a glance: graphite frames on a midnight ground, hairline borders, porcelain text, and colour only where it means a state.
 
 The system is shadcn (base-nova style on Base UI) with every colour, the radius and the fonts held as CSS variables in `web/src/index.css`. Re-theming is done the shadcn way, by changing variable values (a preset, tweakcn, or by hand), never by hard-coding colours in components. The app is dark only: `:root` and `.dark` carry the same values.
 
@@ -135,14 +135,14 @@ Density is that of an operating tool: 14px body, compact 32px controls, figures 
 - A Frame (titled graphite panel) always holds a Well (inset, darker surface).
 - Geist for words, Geist Mono for every figure, time and duration.
 - Flat surfaces separated by white hairlines, not shadows.
-- Motion only on the line map and page changes, and none under reduced motion.
+- Motion only on page changes, and none under reduced motion.
 
 ## Colors
 
 A cold blue-black ladder of surfaces, one warm scarlet for the run, and four state inks.
 
 ### Primary
-- **Run Scarlet** (`--line`): tonight's run on the line map, the current station, the brand ring in the nav, the History night lines, the input caret, and `--sidebar-primary`. It is never a state and never a button fill.
+- **Run Scarlet** (`--line`): tonight's run: the current phase in the stepper, the brand ring in the nav, the History night lines, the input caret, and `--sidebar-primary`. It is never a state and never a button fill.
 
 ### Secondary (state inks)
 - **Submitted Green** (`--success`): submitted jobs, their termini and counts.
@@ -189,7 +189,7 @@ A cold blue-black ladder of surfaces, one warm scarlet for the run, and four sta
 
 ## Layout
 
-A left nav rail (240px, sticky, `--sidebar`) and a main column padded 32px (16px on phones). Below 768px the rail becomes one horizontally scrolling row of tabs above the page. Page sections stack with a 20px gap; Tonight puts a full-width line-map Frame first and three Frames in a row under it from 1024px, stacked below that. The line map itself shows from 768px; on phones the same content is a station list with durations and a row of outcome marks. The Pipeline board is a horizontal scroll of 224px columns, each a Frame.
+A left nav rail (240px, sticky, `--sidebar`) and a main column padded 32px (16px on phones). Below 768px the rail becomes one horizontally scrolling row of tabs above the page. Page sections stack with a 20px gap. Run is one panel (phase stepper, the jobs-by-outcome bar, the job rows) over the next run and Keep going. Pipeline is a status bar, status chips and a table. Settings is a section list on the left and rows of label and control on the right.
 
 ## Elevation & Depth
 
@@ -200,7 +200,7 @@ Flat. Depth is tonal nesting: midnight ground, then the lighter graphite Frame, 
 
 ## Shapes
 
-One radius variable (`--radius`, 12px) drives the scale: Frames and Cards at xl, Wells, buttons and inputs at lg, small hover targets at md, badges as pills. The line map draws in round caps and round joins: stations are rings, filled termini are dots, open termini are rings filled with the well, and a failed job ends at a buffer stop (a ring above a bar).
+One radius variable (`--radius`, 8px) drives the scale: Frames and Cards at xl, Wells, buttons and inputs at lg, small hover targets at md, badges as pills. The line map draws in round caps and round joins: stations are rings, filled termini are dots, open termini are rings filled with the well, and a failed job ends at a buffer stop (a ring above a bar).
 
 ## Components
 

@@ -6,6 +6,31 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+### Changed
+
+- **Settings are kept by Otium itself, not in files.** Every setting (what to look for, the job boards, scoring, caps and pacing, notifications, the agent, the model, the mailbox) lives in a settings store in the `otium.db` of your data directory, and is changed in the dashboard or with `otium settings list|get|set|reset|history`. A value is checked by the same rules the pipeline uses before it is saved, a refused change saves nothing, the page shows what would change (old to new) before you save, a setting can be reset to its default, and Settings, Changes lists every change with who made it. The pipeline server, discovery, the review UI and the launcher read the store only.
+- **First start: your files are imported once.** `search.yml`, `pipeline.yml`, `companies.yml` and `autopilot.env` are imported into the store the first time any part of Otium opens it, and left as they are; after that they are not read for settings. A value you set before the files were first seen is kept. `otium settings import [file ...]` reads one in again, and `otium settings export [folder]` writes the four files back out (no secret in them) for sharing or backup. `autopilot.env` keeps `AUTOPILOT_DATA` and the other folders, since the store is found through them. How to move over is in [Moving to the settings store](docs/migrating-settings.md); the reason is in [ADR 0002](docs/adr/0002-settings-in-the-user-database.md).
+- **The pipeline token is in the Keychain.** It is made once as `otium.pipeline-token` (a `runs/services/pipeline.token` from 0.6.1 is moved in, with the same token, so the Hermes gateway needs no restart, and the file is removed) and the launcher exports it as before. The review UI reads it from the Keychain when it starts an agent, so `runs/services/agent.token` is gone for the live stack. The own-agent page says where to read the token.
+- **A bad value in a file no longer reaches a run.** A value that the pipeline would refuse (scoring weights that do not add up to 1, a maximum pause below the minimum, an unknown time zone) cannot be saved, so a tool no longer fails mid-run on a bad `search.yml` or `pipeline.yml`; a file value refused at the import is reported and the rest imported. Clearing every job-board search now means no board is read, instead of being refused.
+- **The page is called Run, not Tonight.** A run can start at any hour, so the dashboard says run (Run, Runs, Past runs, Start a dry run) instead of night and tonight. `#tonight` still opens it.
+- **One Settings page.** Everything a user may change is in one place with a list of sections on the left (What to look for, Job boards, A night, Notifications, Agent, Model, Mailbox, Portal accounts) instead of seven pages in the sidebar. It now also covers what only the files could change before: the places a job may be in and the regions a remote job may be open to, how old a posting may be, the highest German level, the job boards the browser reads with their searches, place and age, every board's caps for job pages, search pages and applications, jobs a night, search rounds, reading time, following board jobs to the employer, choosing early, the pause between actions and the time zone. A number is checked as you type, and a change the pipeline would refuse is refused whole, as before. The old addresses (`#model`, `#limits`, and the others) lead to their section.
+- **Pipeline is a table.** Every application is a row with its status, fit and date; the bar on top splits them by status and filters them, a column header sorts, and the status of a row changes from the row. The board of draggable cards is gone, and with it the drag-and-drop libraries.
+- **Tonight shows the night's data, not a drawing.** The phases are a stepper with the time each took, the jobs are split by outcome in one bar and listed as rows; the line map is gone.
+- **A flatter look.** Neutral graphite surfaces instead of blue ones, ruled regions instead of cards inside cards, a smaller corner radius. Scarlet stays for the run only.
+
+### Security
+
+- **The dashboard cannot change what runs or where secrets go.** The generic settings routes refuse `agent.command` (it names the program an agent starts), `model.api`, `mail.imap_*` and `mail.mailflare_url` (a new server would receive the stored secret). Change the agent with `otium settings set agent.command` in a terminal; the Model and Mailbox pages forget the stored secret when the server changes, and `otium settings set` and `reset` do the same. The model endpoint must be an `http(s)` address and the Mailflare address `https`. Still open: no CSRF check on `POST /api/*` and no allowlist of agent programs.
+
+### Added
+
+- **Settings page over every setting.** Sections for What to look for, Job boards (with the company boards), Scoring (weights, choosing early, jobs a run, request limits: new), A run, Notifications, Agent, Model, Mailbox, Portal accounts, Keys and passwords and Changes. Settings that are read only when the services start say "needs a restart".
+- **Keys and passwords.** A write-only view of the Keychain: the model key, the mailbox password, the Mailflare key, the vault key and the pipeline token, each shown only as stored or missing. Store, forget and, for the pipeline token, rotate (it says the Hermes gateway must restart once) from the dashboard or `otium secrets status|set|delete|rotate`. The vault key cannot be replaced or deleted from there; `vault.age` stays a file.
+- **Agents can read the settings.** `get_settings` returns the settings with their defaults and whether you set them. There is no tool that changes one: an agent may not raise its own caps, change its pacing or model, or touch a secret, and its description says so.
+- The settings the dashboard reads and saves now include `locations`, `freshness_days`, `german.max_level`, `early_select_score`, `route_board_jobs`, `discovery_budget_minutes` and `job_boards` of `search.yml`, and each board's search-page cap in `pipeline.yml`.
+
 ## [0.6.1] - 2026-11-30
 
 ### Fixed

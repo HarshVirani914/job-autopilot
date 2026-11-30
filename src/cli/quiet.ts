@@ -1,7 +1,8 @@
-// `otium quiet`: silent mode from the terminal (and the menu bar item): on, off, hours, status. It edits
-// the notifications of pipeline.yml, which every running service reads on each notice, so no restart.
+// `otium quiet`: silent mode from the terminal (and the menu bar item): on, off, hours, status. It changes
+// the notification settings, which every running service reads on each notice, so no restart.
 
 import { loadPipelineConfig, formatMinutes } from "../pacing/config.ts";
+import type { Settings } from "../settings/store.ts";
 import { changeNotifications, silenceReason } from "../review/quiet.ts";
 import { errorMessage } from "../util/error.ts";
 
@@ -12,15 +13,15 @@ const USAGE = `otium quiet [on|off|status]
   hours off            no daily quiet hours
   status               whether you would hear a notice now\n`;
 
-/** Runs `otium quiet` on the pipeline.yml at `pipelinePath`; returns the exit code. */
-export function runQuiet(args: string[], pipelinePath: string, now: Date, out: (line: string) => void, err: (line: string) => void): number {
+/** Runs `otium quiet` on the notification settings; returns the exit code. */
+export function runQuiet(args: string[], settings: Settings, now: Date, out: (line: string) => void, err: (line: string) => void): number {
   const [action = "status", from, to] = args;
   try {
     if (action === "on" || action === "off") {
-      changeNotifications(pipelinePath, { silent: action === "on" });
+      changeNotifications(settings, { silent: action === "on" }, "cli");
     } else if (action === "hours") {
-      if (from === "off") changeNotifications(pipelinePath, { quietHours: false });
-      else if (from && to) changeNotifications(pipelinePath, { quietHours: { enabled: true, start: from, end: to } });
+      if (from === "off") changeNotifications(settings, { quietHours: false }, "cli");
+      else if (from && to) changeNotifications(settings, { quietHours: { enabled: true, start: from, end: to } }, "cli");
       else {
         err(USAGE);
         return 2;
@@ -29,7 +30,7 @@ export function runQuiet(args: string[], pipelinePath: string, now: Date, out: (
       err(USAGE);
       return 2;
     }
-    const config = loadPipelineConfig(pipelinePath);
+    const config = loadPipelineConfig(settings);
     const { silent, quietHours } = config.notifications;
     const reason = silenceReason(config, now);
     out(reason ?? "Notifications are on.");

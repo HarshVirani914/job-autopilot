@@ -1,4 +1,4 @@
-// The first-run checklist on Tonight: what is still missing before a night can do its job,
+// The first-run checklist on Run: what is still missing before a run can do its job,
 // each with the page or command that fixes it. It disappears once everything is in place.
 
 import { CheckCircle2Icon, CircleDashedIcon } from "lucide-react"
@@ -15,10 +15,10 @@ export function SetupChecklist({ boards }: { boards: TonightView["boards"] }) {
   if (!s) return null
   const loggedOut = boards.filter((b) => b.status !== "logged-in" || b.stale)
   const steps: Step[] = [
-    { key: "model", done: Boolean(s.model.api) && s.model.models.length > 0, title: "A model for the agent to use", fix: { text: "Set the endpoint, key and models", href: "#model" } },
-    { key: "mail", done: s.mail.provider !== "none", title: "A mailbox for confirmations and replies", fix: { text: "Connect a mailbox", href: "#mailbox" } },
-    { key: "agent", done: s.agent.choices.some((c) => c.kind === s.agent.kind && c.installed), title: `The agent that runs a night (${s.agent.label})`, fix: { text: "Pick an installed agent", href: "#agent" } },
-    { key: "search", done: s.search.titles.en.length + s.search.titles.de.length > 0, title: "Job titles to search for", fix: { text: "Add the titles you want", href: "#search" } },
+    { key: "model", done: Boolean(s.model.api) && s.model.models.length > 0, title: "A model for the agent to use", fix: { text: "Set the endpoint, key and models", href: "#settings/model" } },
+    { key: "mail", done: s.mail.provider !== "none", title: "A mailbox for confirmations and replies", fix: { text: "Connect a mailbox", href: "#settings/mailbox" } },
+    { key: "agent", done: s.agent.choices.some((c) => c.kind === s.agent.kind && c.installed), title: `The agent that does the work (${s.agent.label})`, fix: { text: "Pick an installed agent", href: "#settings/agent" } },
+    { key: "search", done: s.search.titles.en.length + s.search.titles.de.length > 0, title: "Job titles to search for", fix: { text: "Add the titles you want", href: "#settings/search" } },
     { key: "boards", done: boards.length > 0 && loggedOut.length === 0, title: "Signed in to the job boards", fix: { text: loggedOut.length ? `Sign in to ${loggedOut.map((b) => b.site).join(", ")}` : "Sign in once", command: "otium login" } },
   ]
   const left = steps.filter((x) => !x.done)

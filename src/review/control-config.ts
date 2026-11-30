@@ -1,17 +1,13 @@
 // What the dashboard's run control and settings views share: the paths they read, and which agent is chosen.
 
-import { EnvFile } from "../cli/envfile.ts";
+import type { Settings } from "../settings/store.ts";
 import type { System } from "../cli/system.ts";
 import { AGENT_INFO, isAgentKind, type AgentKind } from "./agents.ts";
 
 export interface ControlConfig {
-  /** search.yml: titles and batch size. */
-  searchPath: string;
-  /** pipeline.yml: time zone, caps, pacing, rounds. */
-  pipelinePath: string;
-  /** autopilot.env, read for the mail and model settings (the environment wins). */
-  envFile: string;
-  /** The environment the settings fall back to after autopilot.env. */
+  /** Every setting the dashboard shows and saves. */
+  settings: Settings;
+  /** The process environment, for what is not a setting (the board sessions file, the pipeline's address). */
   env: Record<string, string | undefined>;
   /** Where the schedule's launchd job lives (~/Library/LaunchAgents). */
   launchAgents: string;
@@ -29,19 +25,23 @@ export interface ChosenAgent {
   label: string;
 }
 
-/** AUTOPILOT_AGENT and AUTOPILOT_AGENT_COMMAND: the environment wins over autopilot.env; Hermes unless set. */
-export function chosenAgent(envFile: string, env: Record<string, string | undefined>): { kind: AgentKind; command: string; model: string; effort: string } {
-  const file = new EnvFile(envFile).values();
-  const pick = (key: string): string => env[key] || file[key] || "";
-  const kind = pick("AUTOPILOT_AGENT") || "hermes";
-  return { kind: isAgentKind(kind) ? kind : "hermes", command: pick("AUTOPILOT_AGENT_COMMAND"), model: pick("AUTOPILOT_AGENT_MODEL"), effort: pick("AUTOPILOT_AGENT_EFFORT") };
+/** The agent settings: what was saved, else the environment variable of that name, else Hermes with the agent's own model. */
+export function chosenAgent(settings: Settings, env: Record<string, string | undefined>): { kind: AgentKind; command: string; model: string; effort: string } {
+  const pick = (key: string, name: string): string => (settings.isSet(key) ? String(settings.get(key)) : env[name] || String(settings.get(key)));
+  const kind = pick("agent.kind", "AUTOPILOT_AGENT");
+  return { kind: isAgentKind(kind) ? kind : "hermes", command: pick("agent.command", "AUTOPILOT_AGENT_COMMAND"), model: pick("agent.model", "AUTOPILOT_AGENT_MODEL"), effort: pick("agent.effort", "AUTOPILOT_AGENT_EFFORT") };
 }
 
 export function chosen(cfg: ControlConfig): ChosenAgent {
-  const kind = chosenAgent(cfg.envFile, cfg.env).kind;
+  const kind = chosenAgent(cfg.settings, cfg.env).kind;
   return { kind, label: AGENT_INFO[kind].label };
 }
 
 export function defined(env: Record<string, string | undefined>): Record<string, string> {
   return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
+}
+
+/** The environment the services would run with: the process environment, under every setting that was saved. */
+export function settingsEnv(cfg: ControlConfig): Record<string, string> {
+  return { ...defined(cfg.env), ...cfg.settings.env() };
 }

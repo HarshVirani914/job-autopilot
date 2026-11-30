@@ -12,10 +12,11 @@ import { join } from "node:path";
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { RunStore } from "../pipeline/store.ts";
 import { dataPaths } from "../config/data-dir.ts";
+import { fillEnv, openSettings } from "../settings/open.ts";
 import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
-import { keychainVaultKey } from "./vault-view.ts";
+import { keychainSecret, keychainVaultKey } from "./vault-view.ts";
 import { IDLE_MS, watchAutoApply, type ApplyNowConfig } from "./apply-now.ts";
 import { tickLoop } from "./loop.ts";
 import { chosenAgent } from "./control-config.ts";
@@ -28,6 +29,8 @@ const now = clockFromEnv(env);
 const store = new RunStore(env["AUTOPILOT_STATE_DB"] ?? "runs/state.db", now);
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now);
 const data = dataPaths(env);
+const settings = openSettings(env);
+fillEnv(settings, env);
 const dataDir = data.dataDir;
 const upstream = env["AUTOPILOT_BROWSER_UPSTREAM"];
 const tabs = upstream ? new PlaywrightTabs(upstream) : null;
@@ -38,12 +41,13 @@ const host = (m[1] as string).replace(/^\[(.*)\]$/, "$1");
 
 if (tabs) watchContinue(store, tabs, Number(env["AUTOPILOT_BANNER_POLL_MS"] ?? 2000));
 
-const envFilePath = env["AUTOPILOT_ENV_FILE"] ?? new URL("../../autopilot.env", import.meta.url).pathname;
-// The pipeline's token, for an agent other than Hermes: read from the launcher's 0600 file when such
-// an agent starts, or given directly (tests). Deleted from the environment so children never inherit it.
+// The pipeline's token, for an agent other than Hermes: read from the Keychain when such an agent
+// starts (the acceptance stack's constant one from a file), or given directly (tests). Deleted from
+// the environment so children never inherit it.
 const directToken = env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
 delete env["AUTOPILOT_PIPELINE_TOKEN"];
 const pipelineToken = (): string => {
+  if (env["AUTOPILOT_PIPELINE_TOKEN_KEYCHAIN"] === "1") return keychainSecret("otium.pipeline-token") ?? "";
   const file = env["AUTOPILOT_PIPELINE_TOKEN_FILE"];
   if (!file) return directToken;
   try {
@@ -60,8 +64,8 @@ const applyNowConfig: ApplyNowConfig = {
   cwd: process.cwd(),
   // A run started from the dashboard reads the newest collected set first (not on the acceptance stack).
   ...(env["AUTOPILOT_REFRESH_COLLECTION"] === "1" ? { refreshWith: env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/otium.sh", import.meta.url).pathname } : {}),
-  // Read at each start: Settings writes AUTOPILOT_AGENT into autopilot.env.
-  agent: () => chosenAgent(envFilePath, env),
+  // Read at each start: Settings saves the agent in the settings store.
+  agent: () => chosenAgent(settings, env),
   connection: () => {
     const pipelineUrl = env["AUTOPILOT_PIPELINE_MCP_URL"];
     const browserUrl = env["PLAYWRIGHT_MCP_URL"];
@@ -78,7 +82,7 @@ if (env["AUTOPILOT_AUTO_APPLY"] === "1") {
 if (env["AUTOPILOT_LOOP"] !== "0") {
   const look = (): void => {
     try {
-      tickLoop({ store, apply: applyNowConfig, dir: applyNowConfig.servicesDir, pipelinePath: data.pipelinePath, now });
+      tickLoop({ store, apply: applyNowConfig, dir: applyNowConfig.servicesDir, now });
     } catch (error) {
       process.stderr.write(`keep going: ${errorMessage(error)}\n`);
     }
@@ -100,9 +104,7 @@ const server = createReviewServer({
     answersPath: data.answersPath,
   },
   control: {
-    searchPath: env["AUTOPILOT_SEARCH"] ?? "search.yml",
-    pipelinePath: data.pipelinePath,
-    envFile: envFilePath,
+    settings,
     env,
     launchAgents: env["AUTOPILOT_LAUNCH_AGENTS"] ?? join(homedir(), "Library", "LaunchAgents"),
     launcher: (args) => launch(env["AUTOPILOT_LAUNCHER"] ?? new URL("../../scripts/otium.sh", import.meta.url).pathname, args),

@@ -60,7 +60,7 @@ export function buildClaudePlugin(out: string, o: PackageOptions): { marketplace
       name: PLUGIN_NAME,
       version: o.version,
       description: "Runs Otium's overnight job-application pipeline through its MCP tools.",
-      userConfig: { pipeline_token: { description: "The pipeline's bearer token (runs/services/pipeline.token)", sensitive: true } },
+      userConfig: { pipeline_token: { description: "The pipeline's bearer token (Keychain item otium.pipeline-token)", sensitive: true } },
     }),
   );
   writeFileSync(

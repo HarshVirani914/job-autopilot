@@ -21,19 +21,24 @@ const SECRETS: Record<string, string> = {
   "otium.vault": "AUTOPILOT_VAULT_KEY",
 };
 const fakeSecret = (service: string): string => `s3cret-${service.replace(/\W/g, "-")}-value`;
+/** What the stand-in Keychain holds as the pipeline token: 64 hex characters, as `otium secrets ensure` makes it. */
+const KEYCHAIN_TOKEN = "7a".repeat(32);
 
 const STUBS: Record<string, string> = {
   // Prints a fake value for `-s <service> -w`, or fails for services in KEYCHAIN_MISSING.
   security: `#!/bin/bash
 svc=""; while [ $# -gt 0 ]; do [ "$1" = -s ] && svc="$2"; shift; done
 for m in $KEYCHAIN_MISSING; do [ "$m" = "$svc" ] && exit 44; done
+[ "$svc" = otium.pipeline-token ] && { echo ${"7a".repeat(32)}; exit 0; }
 printf 's3cret-%s-value\\n' "$(printf '%s' "$svc" | sed 's/[^A-Za-z0-9_]/-/g')"
 `,
-  // The version check, the collect CLI (run for real: the test repository has a stand-in),
+  // The version check, the collect CLI and the settings read (run for real: the test repository has a stand-in or none),
   // and every other script: one JSON line, then a server stays up, a one-shot command exits.
   node: `#!/bin/bash
 [ "$1" = -p ] && { echo 26; exit 0; }
-case "$1" in */collect/main.ts|src/collect/main.ts) exec "$REAL_NODE" "$@" ;; esac
+# The secrets ensure command makes the pipeline token in the Keychain; the stand-in Keychain already has one.
+[ "$1" = src/cli/main.ts ] && [ "$2" = secrets ] && exit 0
+case "$1" in */collect/main.ts|src/collect/main.ts|src/cli/main.ts) exec "$REAL_NODE" "$@" ;; esac
 "$REAL_NODE" -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), cwd:process.cwd(), env:Object.fromEntries(Object.entries(e).filter(([k])=>/^(AUTOPILOT_|MAILFLARE_|MOCK_|PLAYWRIGHT_)/.test(k)))}))' -- "$@" >> "$NODE_LOG"
 case "$1" in
   */pipeline/main.ts|*/acceptance/pipeline.ts|*/review/main.ts|*/cli.js|*/mock-site/main.ts|*/mailflare-main.ts) exec sleep 30 ;;
@@ -172,9 +177,9 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(pipeline.env["AUTOPILOT_VAULT"], join(s.repo, "runs/vault.age"));
 
-    // One pipeline token for the live stack, kept in a 0600 file: to the pipeline and the Hermes profile only.
+    // One pipeline token for the live stack, kept in the Keychain: to the pipeline and the Hermes profile only.
     const token = pipeline.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
-    assert.match(token, /^[0-9a-f]{64}$/);
+    assert.equal(token, KEYCHAIN_TOKEN);
     const profile = started(run.node, "src/hermes/main.ts");
     assert.deepEqual(profile.argv.slice(1), ["install", "--home", join(s.tmp, ".hermes"), "--profile", "otium"]);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
@@ -220,7 +225,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     const next = started(again.node, "src/pipeline/main.ts").env["AUTOPILOT_PIPELINE_TOKEN"];
     assert.match(next ?? "", /^[0-9a-f]{64}$/);
     assert.equal(next, token);
-    assert.equal(statSync(join(s.repo, "runs/services/pipeline.token")).mode & 0o077, 0, "the token file is private");
+    assert.ok(!existsSync(join(s.repo, "runs/services/pipeline.token")), "no copy of the token is left in a file");
 
     // The pipeline keeps the Mac awake for as long as a run runs, at any hour; up itself holds nothing.
     assert.equal(started(run.node, "src/pipeline/main.ts").env["AUTOPILOT_KEEP_AWAKE"], "1");
@@ -685,17 +690,15 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
       assert.match(plist, /<key>AbandonProcessGroup<\/key><true\/>/, "the stack outlives the relay");
     }
     assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootstrap")).length, 4);
-    const tokenFile = join(s.repo, "runs/services/pipeline.token");
-    const token = readFileSync(tokenFile, "utf8");
-    assert.match(token, /^[0-9a-f]{64}$/);
-    assert.equal(statSync(tokenFile).mode & 0o077, 0, "the token file is the owner's only");
+    const token = KEYCHAIN_TOKEN;
+    assert.ok(!existsSync(join(s.repo, "runs/services/pipeline.token")), "the token is in the Keychain, not a file");
     const profile = started(install.node, "src/hermes/main.ts");
     assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], token);
     assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/mcp", "Hermes uses the launchd ports");
     assert.equal(profile.env["AUTOPILOT_MODEL_PROXY"], "127.0.0.1:4100");
     assert.ok(!install.output.includes(token), "the token is not printed");
 
-    // The relay's start: the services listen behind launchd, with the kept token, and the profile is left alone.
+    // The relay's start: the services listen behind launchd, with the Keychain token, and the profile is left alone.
     const up = launch(s, ["up", "--on-demand"], env);
     assert.equal(up.status, 0, up.output);
     const pipeline = started(up.node, "src/pipeline/main.ts");
@@ -722,7 +725,6 @@ test("on-demand install puts launchd on the usual ports with one kept token; up 
     const removed = launch(s, ["on-demand", "uninstall"], env);
     assert.equal(removed.status, 0, removed.output);
     for (const name of Object.keys(jobs)) assert.ok(!existsSync(join(agents, `dev.otium.${name}.plist`)), name);
-    assert.ok(!existsSync(tokenFile));
     assert.ok(!existsSync(join(s.repo, "runs/services/pipeline.pid")), "the stack is stopped");
     assert.equal(readFileSync(launchctlLog, "utf8").split("\n").filter((l) => l.startsWith("bootout")).length, 10, "four jobs and the earlier lisa job, at install and at uninstall");
     const plain = launch(s, ["up", "--on-demand"], env);

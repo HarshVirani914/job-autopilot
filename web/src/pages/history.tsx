@@ -1,5 +1,5 @@
-// History: every night as one thin line, its phases at their true length, with what it sent,
-// what it handed back and what it cost; under it the selected night's full summary, the
+// History: every run as one thin line, its phases at their true length, with what it sent,
+// what it handed back and what it cost; under it the selected run's full summary, the
 // documents it wrote, and the employer replies read since.
 
 import { useState } from "react"
@@ -14,7 +14,7 @@ import { usePoll } from "@/lib/use-poll"
 import { cn } from "@/lib/utils"
 
 const PAGES: Record<string, { title: string; about: string }> = {
-  nights: { title: "Nights", about: "One row per night: what it sent, what it handed back to you and how long it took. Pick a night to read its report." },
+  nights: { title: "Runs", about: "One row per run: what it sent, what it handed back to you and how long it took. Pick a run to read its report." },
   documents: { title: "Documents", about: "The CV and cover letter written for each job, as they were sent." },
   replies: { title: "Employer replies", about: "Mail from employers the agent read after you applied: rejections, invitations and questions." },
 }
@@ -41,17 +41,17 @@ export function HistoryNightsPage({ tab }: { tab?: string }) {
 function Nights({ picked, onPick }: { picked: string | undefined; onPick: (id: string) => void }) {
   const runs = usePoll(control.runs, 30000)
   const [more, setMore] = useState(false)
-  if (!runs.data) return runs.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the nights", text: runs.error }} /> : <Skeleton className="h-48" />
+  if (!runs.data) return runs.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the runs", text: runs.error }} /> : <Skeleton className="h-48" />
   const list = runs.data.runs
-  if (list.length === 0) return <p className="text-sm text-muted-foreground">No night has run yet. Each one gets a row here.</p>
+  if (list.length === 0) return <p className="text-sm text-muted-foreground">No run yet. Each one gets a row here.</p>
   const shown = more ? list : list.slice(0, 10)
   const selected = picked ?? list[0]?.id
   const open = list.find((r) => r.id === selected)
   return (
     <>
-      <Frame title="All nights" aside={<span className="font-mono text-xs">{list.length}</span>}>
+      <Frame title="All runs" aside={<span className="font-mono text-xs">{list.length}</span>}>
         <Well className="flex flex-col p-2">
-          <ol className="flex flex-col" aria-label="Pick a night to read its report below">
+          <ol className="flex flex-col" aria-label="Pick a run to read its report below">
             {shown.map((r) => (
               <NightRow key={r.id} run={r} selected={r.id === selected} onPick={() => onPick(r.id)} />
             ))}
@@ -63,12 +63,12 @@ function Nights({ picked, onPick }: { picked: string | undefined; onPick: (id: s
           ) : null}
         </Well>
       </Frame>
-      {open ? <h2 className="-mb-2 text-lg font-semibold">Report for night {open.number}, {clock(open.startedAt)}</h2> : null}
+      {open ? <h2 className="-mb-2 text-lg font-semibold">Report for run {open.number}, {clock(open.startedAt)}</h2> : null}
     </>
   )
 }
 
-/** One night as one plain row: when it ran, its result in words, how long it took. */
+/** One run as one plain row: when it ran, its result in words, how long it took. */
 function NightRow({ run, selected, onPick }: { run: RunLine; selected: boolean; onPick: () => void }) {
   const c = (s: string) => run.counts[s] ?? 0
   const kind = `${run.dryRun ? "Dry" : "Live"}${run.applyOnly ? ", apply only" : ""}${run.status !== "finished" ? `, ${run.status}` : ""}`
@@ -84,7 +84,7 @@ function NightRow({ run, selected, onPick }: { run: RunLine; selected: boolean; 
         )}
       >
         <span className="min-w-0 text-sm">
-          <span className="font-medium">Night {run.number}</span>
+          <span className="font-medium">Run {run.number}</span>
           <span className="ml-2 text-muted-foreground">{clock(run.startedAt)} · {kind}</span>
         </span>
         <span className="order-3 col-span-2 flex flex-wrap gap-x-4 text-sm md:order-none md:col-span-1">

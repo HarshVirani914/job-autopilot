@@ -1,71 +1,73 @@
-// Pipeline: every application in the tracker on a board by status. Drag a card to another
-// column to change its status (written to the tracker, as the CLI would); open a card for the
-// job: its posting, the CV and letter sent, and its dates.
+// Pipeline: every application in the tracker as one dense table. The bar on top splits the jobs
+// by status and doubles as the filter; sort by a column header; change a status from its row
+// (written to the tracker, as the CLI would); open a row for the job's facts and the documents sent.
 
 import { useEffect, useMemo, useState } from "react"
-import { ExternalLinkIcon, FileTextIcon, GripVerticalIcon, SearchIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, ExternalLinkIcon, FileTextIcon, SearchIcon } from "lucide-react"
 
 import { documentUrl, morning, type DocumentItem, type HistoryView } from "@/api"
-import { Frame, NoticeAlert, Well, errorText, type Notice } from "@/components/frame"
-import { Kanban, KanbanBoard, KanbanColumn, KanbanColumnContent, KanbanItem, KanbanItemHandle, KanbanOverlay } from "@/components/reui/kanban"
+import { NoticeAlert, Well, errorText, type Notice } from "@/components/frame"
+import { DistributionBar } from "@/components/ui/distribution-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
-import { Label } from "@/components/ui/label"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 import { usePoll } from "@/lib/use-poll"
 
 type Row = Record<string, string>
 
-/** The board's columns: the tracker statuses in the order a job moves through them. */
-const COLUMNS: { status: string; label: string; also?: string[]; ink: string; closed?: boolean }[] = [
+/** The tracker statuses in the order a job moves through them; `also` statuses read as their group. */
+const STAGES: { status: string; label: string; also?: string[]; ink: string }[] = [
   { status: "Drafting", label: "Drafting", also: ["Evaluated"], ink: "var(--muted-foreground)" },
-  { status: "Queued", label: "Queued for you", ink: "var(--muted-foreground)" },
+  { status: "Queued", label: "Held for you", ink: "var(--chart-5)" },
   { status: "NeedsYou", label: "Needs you", ink: "var(--warning)" },
   { status: "Submitted", label: "Submitted", also: ["Applied"], ink: "var(--success)" },
   { status: "Interviewing", label: "Interviewing", ink: "var(--info)" },
-  { status: "Offer", label: "Offer", ink: "var(--info)" },
-  { status: "Rejected", label: "Rejected", ink: "var(--destructive)", closed: true },
-  { status: "Withdrawn", label: "Withdrawn", also: ["Skipped"], ink: "var(--muted-foreground)", closed: true },
+  { status: "Offer", label: "Offer", ink: "color-mix(in oklch, var(--info) 55%, white)" },
+  { status: "Rejected", label: "Rejected", ink: "var(--destructive)" },
+  { status: "Withdrawn", label: "Withdrawn", also: ["Skipped"], ink: "var(--border)" },
 ]
 
-const columnOf = (status: string) => COLUMNS.find((c) => c.status === status || c.also?.includes(status))?.status ?? "Drafting"
+const stageOf = (status: string) => STAGES.find((c) => c.status === status || c.also?.includes(status)) ?? STAGES[0]!
 const keyOf = (r: Row) => r["folder"] || `${r["company"]}|${r["role"]}`
+
+type SortKey = "company" | "status" | "changed"
 
 export function PipelinePage() {
   const history = usePoll<HistoryView>(morning.history, 15000)
   const [query, setQuery] = useState("")
-  const [showClosed, setShowClosed] = useState(false)
+  const [stage, setStage] = useState<string | null>(null)
+  const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: "changed", down: true })
   const [open, setOpen] = useState<Row | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
-  const [board, setBoard] = useState<Record<string, Row[]>>({})
 
-  const columns = COLUMNS.filter((c) => showClosed || !c.closed)
-  const grouped = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const out: Record<string, Row[]> = Object.fromEntries(COLUMNS.map((c) => [c.status, []]))
-    for (const r of [...(history.data?.tracker ?? [])].reverse()) {
-      if (r["archived"] === "true") continue
-      if (q && !`${r["company"] ?? ""} ${r["role"] ?? ""}`.toLowerCase().includes(q)) continue
-      out[columnOf(r["status"] ?? "")]?.push(r)
-    }
+  const rows = useMemo(() => (history.data?.tracker ?? []).filter((r) => r["archived"] !== "true"), [history.data])
+  const counts = useMemo(() => {
+    const out: Record<string, number> = Object.fromEntries(STAGES.map((c) => [c.status, 0]))
+    for (const r of rows) out[stageOf(r["status"] ?? "").status]! += 1
     return out
-  }, [history.data, query])
-  useEffect(() => setBoard(grouped), [grouped])
+  }, [rows])
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const order = (r: Row) => STAGES.indexOf(stageOf(r["status"] ?? ""))
+    const value = (r: Row) => (sort.key === "company" ? (r["company"] ?? "").toLowerCase() : sort.key === "status" ? order(r) : (r["date_status_changed"] || r["date_added"] || ""))
+    return rows
+      .filter((r) => (stage === null || stageOf(r["status"] ?? "").status === stage) && (!q || `${r["company"] ?? ""} ${r["role"] ?? ""}`.toLowerCase().includes(q)))
+      .sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * (sort.down ? -1 : 1))
+  }, [rows, query, stage, sort])
 
   const canMove = (history.data?.statuses.length ?? 0) > 0
-  const commit = async (value: Record<string, Row[]>, from: string, to: string, index: number) => {
-    if (from === to) return
-    const row = value[to]?.[index]
-    if (!row?.["folder"]) return
+  const move = async (row: Row, to: string) => {
+    if (!row["folder"] || to === row["status"]) return
     try {
       await morning.setTrackerStatus(row["folder"], to)
-      setNotice({ tone: "info", title: "Status changed", text: `${row["company"] ?? row["folder"]}: ${row["status"]} → ${to}` })
+      setNotice({ tone: "info", title: "Status changed", text: `${row["company"] ?? row["folder"]}: ${row["status"]} to ${to}` })
     } catch (e) {
-      setBoard(grouped)
       setNotice({ tone: "error", title: "The status did not change", text: errorText(e) })
     } finally {
       await history.refresh()
@@ -75,97 +77,125 @@ export function PipelinePage() {
   if (!history.data) {
     return history.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the tracker", text: history.error }} /> : <Skeleton className="h-96 w-full" />
   }
-  const total = history.data.tracker.length
+  const sortBy = (key: SortKey) => setSort((s) => ({ key, down: s.key === key ? !s.down : key === "changed" }))
+  const head = (key: SortKey, label: string, className?: string) => (
+    <TableHead className={className} aria-sort={sort.key === key ? (sort.down ? "descending" : "ascending") : "none"}>
+      <button type="button" onClick={() => sortBy(key)} className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        {label}
+        {sort.key === key ? sort.down ? <ArrowDownIcon className="size-3.5" /> : <ArrowUpIcon className="size-3.5" /> : null}
+      </button>
+    </TableHead>
+  )
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">Pipeline</h1>
-          <p className="max-w-prose text-sm text-muted-foreground">Every application in your tracker, by status. Drag a card to change its status; open it for the documents that were sent.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="w-64 pl-8" placeholder="Company or role" aria-label="Filter by company or role" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <div className="flex items-center gap-2">
-            <Switch id="closed" checked={showClosed} onCheckedChange={setShowClosed} />
-            <Label htmlFor="closed">Rejected and withdrawn</Label>
-          </div>
-        </div>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold">Pipeline</h1>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          <span className="font-mono">{rows.length}</span> applications in your tracker. Pick a status to filter; open a row for the documents that were sent.
+        </p>
       </header>
       <NoticeAlert notice={notice} />
       {history.data.trackerError ? <NoticeAlert notice={{ tone: "error", title: "The tracker could not be read", text: history.data.trackerError }} /> : null}
-      {!canMove && total > 0 ? <p className="text-sm text-muted-foreground">Status changes are off: this server has no user data folder to write the tracker in.</p> : null}
+      {!canMove && rows.length > 0 ? <p className="text-sm text-muted-foreground">Status changes are off: this server has no user data folder to write the tracker in.</p> : null}
 
-      {total === 0 ? (
+      {rows.length === 0 ? (
         <Empty className="flex-none border">
           <EmptyHeader>
             <EmptyTitle>No applications yet</EmptyTitle>
-            <EmptyDescription>Each job a night tailors gets a row in your tracker, and a card here that moves as it goes from drafting to submitted to an interview.</EmptyDescription>
+            <EmptyDescription>Each job a run tailors gets a row in your tracker, and a row here that moves as it goes from drafting to submitted to an interview.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <Kanban
-          value={board}
-          onValueChange={setBoard}
-          getItemValue={keyOf}
-          onValueCommit={(value, meta) => {
-            if (meta.kind === "item") void commit(value, meta.activeContainer, meta.overContainer, meta.overIndex)
-          }}
-        >
-          <KanbanBoard className="flex gap-3 overflow-x-auto pb-3">
-            {columns.map((c) => (
-              <KanbanColumn key={c.status} value={c.status} disabled className="w-56 shrink-0">
-                <Frame
-                  title={
-                    <span className="flex items-center gap-2">
-                      <span aria-hidden className="size-2.5 rounded-full" style={{ background: c.ink }} />
-                      {c.label}
-                    </span>
-                  }
-                  aside={<span className="font-mono text-xs">{board[c.status]?.length ?? 0}</span>}
-                  className="h-full"
-                >
-                  <KanbanColumnContent value={c.status} className="min-h-24 rounded-lg border bg-well p-1.5">
-                    {(board[c.status] ?? []).map((r) => (
-                      <KanbanItem key={keyOf(r)} value={keyOf(r)} disabled={!canMove || !r["folder"]}>
-                        <JobCard row={r} draggable={canMove && Boolean(r["folder"])} onOpen={() => setOpen(r)} />
-                      </KanbanItem>
-                    ))}
-                  </KanbanColumnContent>
-                </Frame>
-              </KanbanColumn>
+        <>
+          <DistributionBar showLegend={false} segments={STAGES.map((c) => ({ name: c.label, value: counts[c.status] ?? 0, color: c.ink }))} />
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-2" role="group" aria-label="Filter by status">
+            <FilterChip active={stage === null} onClick={() => setStage(null)} label="All" count={rows.length} />
+            {STAGES.filter((c) => (counts[c.status] ?? 0) > 0).map((c) => (
+              <FilterChip key={c.status} active={stage === c.status} onClick={() => setStage(stage === c.status ? null : c.status)} label={c.label} count={counts[c.status] ?? 0} ink={c.ink} />
             ))}
-          </KanbanBoard>
-          <KanbanOverlay>
-            {({ value }) => {
-              const row = Object.values(board).flat().find((r) => keyOf(r) === value)
-              return row ? <JobCard row={row} draggable onOpen={() => {}} /> : null
-            }}
-          </KanbanOverlay>
-        </Kanban>
+            <div className="relative ml-auto">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="w-64 pl-8" placeholder="Company or role" aria-label="Filter by company or role" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+          </div>
+          <div className="overflow-x-auto rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {head("company", "Company", "pl-4")}
+                  <TableHead>Role</TableHead>
+                  {head("status", "Status")}
+                  <TableHead>Fit</TableHead>
+                  {head("changed", "Changed", "pr-4 text-right")}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((r) => (
+                  <TableRow key={keyOf(r)} className="cursor-pointer" onClick={() => setOpen(r)}>
+                    <TableCell className="pl-4 font-medium">
+                      <button type="button" className="text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setOpen(r)}>
+                        {r["company"] || "Unknown company"}
+                      </button>
+                    </TableCell>
+                    <TableCell className="max-w-72 truncate text-muted-foreground">{r["role"]}</TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <StatusCell row={r} statuses={history.data!.statuses} canMove={canMove && Boolean(r["folder"])} onMove={(to) => void move(r, to)} />
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{r["verdict"]}</TableCell>
+                    <TableCell className="pr-4 text-right font-mono text-xs text-muted-foreground">{r["date_status_changed"] || r["date_added"]}</TableCell>
+                  </TableRow>
+                ))}
+                {shown.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                      No application matches.
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
       <JobSheet row={open} onClose={() => setOpen(null)} />
     </div>
   )
 }
 
-function JobCard({ row, draggable, onOpen }: { row: Row; draggable: boolean; onOpen: () => void }) {
+function FilterChip({ active, onClick, label, count, ink }: { active: boolean; onClick: () => void; label: string; count: number; ink?: string }) {
   return (
-    <div className="group flex items-start gap-1 rounded-md border bg-card p-2.5 shadow-xs transition-colors hover:border-foreground/20">
-      {draggable ? (
-        <KanbanItemHandle className="-ml-1 cursor-grab rounded p-0.5 text-muted-foreground opacity-60 group-hover:opacity-100" aria-label={`Move ${row["company"] ?? "job"}`}>
-          <GripVerticalIcon className="size-4" />
-        </KanbanItemHandle>
-      ) : null}
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 flex-col gap-1 text-left">
-        <span className="truncate text-sm font-medium">{row["company"] || "Unknown company"}</span>
-        <span className="line-clamp-2 text-xs text-muted-foreground">{row["role"]}</span>
-        <span className="font-mono text-xs text-muted-foreground">{row["date_status_changed"] || row["date_added"]}</span>
-      </button>
-    </div>
+    <Button type="button" size="sm" variant={active ? "secondary" : "ghost"} aria-pressed={active} onClick={onClick} className={cn(!active && "text-muted-foreground")}>
+      {ink ? <span aria-hidden className="size-2 rounded-full" style={{ background: ink }} /> : null}
+      {label}
+      <span className="font-mono text-xs text-muted-foreground">{count}</span>
+    </Button>
+  )
+}
+
+/** A row's status: its ink and name, and where the tracker can be written, a menu of the statuses to change it. */
+function StatusCell({ row, statuses, canMove, onMove }: { row: Row; statuses: string[]; canMove: boolean; onMove: (to: string) => void }) {
+  const status = row["status"] ?? ""
+  const label = (
+    <span className="inline-flex items-center gap-2">
+      <span aria-hidden className="size-2 rounded-full" style={{ background: stageOf(status).ink }} />
+      {status === "NeedsYou" ? "Needs you" : status}
+    </span>
+  )
+  if (!canMove) return label
+  return (
+    <Select value={status} onValueChange={(v) => v && onMove(v)}>
+      <SelectTrigger size="sm" aria-label={`Status of ${row["company"] ?? "job"}`} className="h-7 w-40 border-transparent bg-transparent px-1.5 hover:bg-accent">
+        <SelectValue>{label}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {statuses.map((x) => (
+          <SelectItem key={x} value={x}>
+            {x === "NeedsYou" ? "Needs you" : x}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -256,7 +286,7 @@ function JobSheet({ row, onClose }: { row: Row | null; onClose: () => void }) {
                     ))}
                   </ul>
                 ) : null}
-                {docs === null ? <p className="text-sm text-muted-foreground">No PDFs from the recent nights for this job; they are in its folder in your data directory.</p> : null}
+                {docs === null ? <p className="text-sm text-muted-foreground">No PDFs from the recent runs for this job; they are in its folder in your data directory.</p> : null}
               </section>
             </div>
           </>

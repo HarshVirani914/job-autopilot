@@ -17,6 +17,8 @@ import { EnvFile } from "../src/cli/envfile.ts";
 import { runInit } from "../src/cli/init.ts";
 import type { Prompter } from "../src/cli/prompter.ts";
 import type { System } from "../src/cli/system.ts";
+import { loadSearch } from "../src/discovery/search.ts";
+import { Settings } from "../src/settings/store.ts";
 import { Tracker } from "../src/tracker/tracker.ts";
 
 const REPO = join(import.meta.dirname, "..");
@@ -211,15 +213,19 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   const data = join(home, "jobs-data");
   const env = readFileSync(join(root, "autopilot.env"), "utf8");
   assert.match(env, /^AUTOPILOT_DATA=~\/jobs-data$/m);
-  assert.match(env, /^AUTOPILOT_SEARCH=~\/jobs-data\/search.yml$/m);
-  assert.match(env, /^AUTOPILOT_MAIL=imap$/m);
-  assert.match(env, /^AUTOPILOT_IMAP_HOST=imap.gmail.com$/m);
-  assert.match(env, /^AUTOPILOT_IMAP_USER=mira.b@gmail.com$/m);
-  assert.doesNotMatch(env, /^AUTOPILOT_IMAP_PORT=/m);
-  assert.match(env, /^AUTOPILOT_MODEL_API=https:\/\/llm.example.com\/v1$/m);
-  assert.match(env, /^AUTOPILOT_MODEL_MODELS=big,small$/m);
-  assert.match(env, /^AUTOPILOT_MODEL_VISION_MODELS=eyes$/m);
+  // Only the folder the settings are found through stays in autopilot.env; the rest is in the settings.
+  assert.doesNotMatch(env, /AUTOPILOT_(SEARCH|MAIL|IMAP|MODEL)/);
   assert.doesNotMatch(env, /app-password|model-key/, "no secret in autopilot.env");
+  const settings = Settings.open(data);
+  assert.deepEqual(settings.env(), {
+    AUTOPILOT_MAIL: "imap",
+    AUTOPILOT_IMAP_HOST: "imap.gmail.com",
+    AUTOPILOT_IMAP_USER: "mira.b@gmail.com",
+    AUTOPILOT_MODEL_API: "https://llm.example.com/v1",
+    AUTOPILOT_MODEL_MODELS: "big,small",
+    AUTOPILOT_MODEL_VISION_MODELS: "eyes",
+  });
+  assert.ok(!JSON.stringify(settings.list().map((x) => x.value)).match(/app-password|model-key/), "no secret in the settings");
 
   const profile = parse(readFileSync(join(data, "profile", "personal_profile.yml"), "utf8"));
   assert.equal(profile.personal.full_name, "Mira Beispiel");
@@ -232,13 +238,12 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
   assert.equal(profile.logistics.current_location, "Berlin");
   assert.match(readFileSync(join(data, "profile", "personal_profile.yml"), "utf8"), /^# The user's profile/m, "comments are kept");
 
-  assert.equal(parse(readFileSync(join(data, "pipeline.yml"), "utf8")).accounts.address, "mira.b+jobs@gmail.com");
+  assert.equal(settings.get("pipeline.accounts.address"), "mira.b+jobs@gmail.com");
   assert.ok(!existsSync(join(data, "applications", "ExampleCorp_WerkstudentAI")), "the example application is not copied");
   assert.ok(!existsSync(join(data, "applications", "tracker.yml")), "the example tracker.yml is not copied");
   assert.deepEqual(Tracker.use(data, (t) => t.list({ all: true })), [], "the tracker starts empty");
-  const search = parse(readFileSync(join(data, "search.yml"), "utf8"));
-  assert.deepEqual(search.titles, { en: ["Data Engineer", "Backend"], de: ["Dateningenieur"] });
-  assert.ok(search.rate_limit, "the rest of search.yml is kept");
+  assert.deepEqual([settings.get("search.titles.en"), settings.get("search.titles.de")], [["Data Engineer", "Backend"], ["Dateningenieur"]]);
+  assert.equal(loadSearch(settings).parallelBoards, 4, "the rest of the search settings is kept");
 
   assert.equal(mac.keychain.get("otium.imap"), "app-password");
   assert.equal(mac.keychain.get("otium.model"), "model-key");
@@ -287,7 +292,8 @@ test("outside Germany: no working-student or German questions, local currency an
   assert.deepEqual(profile.application_details.address, { street: "", postal_code: "", city: "Pune", country: "India" }, "nothing of the example person is left");
   assert.equal(profile.application_details.nationality, "");
   assert.deepEqual(profile.application_details.salary_expectation, { werkstudent: "", internship: "", full_time: "" });
-  assert.deepEqual(parse(readFileSync(join(ctx.paths.dataDir, "search.yml"), "utf8")).titles, { en: ["Backend Engineer"], de: [] });
+  const settings = Settings.open(ctx.paths.dataDir);
+  assert.deepEqual([settings.get("search.titles.en"), settings.get("search.titles.de")], [["Backend Engineer"], []]);
 });
 
 test("a second run keeps every answer when the user keeps them", async () => {
@@ -350,7 +356,7 @@ test("no mailbox: the account address is cleared and doctor warns that no portal
   await runInit(loadContext(root, mac.system, {}), scripted([[/Where should your profile/, "new"], [/Folder for your data/, "~/d"]]).prompter, {}, "data");
   await runInit(loadContext(root, mac.system, {}), scripted([[/Which mailbox/, "none"], [/Without a mailbox/, true]]).prompter, {}, "mail");
   const ctx = loadContext(root, mac.system, {});
-  assert.equal(parse(readFileSync(ctx.paths.pipelinePath, "utf8")).accounts.address, "");
+  assert.equal(Settings.open(ctx.paths.dataDir).get("pipeline.accounts.address"), "");
   assert.equal(ctx.env["AUTOPILOT_MAIL"], "none");
   const checks = await runChecks(ctx, { online: false });
   assert.deepEqual(checks.find((c) => c.section === "Mailbox")?.status, "warn");
@@ -400,6 +406,7 @@ test("doctor lists each job board with what the login preflight last found", asy
   const { root, home } = scratchRepo();
   const mac = fakeMac(home);
   writeFileSync(join(root, "search.yml"), "job_boards:\n  sites: [linkedin, xing, stepstone]\n  keywords: [KI]\n");
+  mkdirSync(join(root, "user"), { recursive: true });
   mkdirSync(join(root, "runs"), { recursive: true });
   const now = Date.now();
   const at = (hours: number) => new Date(now - hours * 3_600_000).toISOString();

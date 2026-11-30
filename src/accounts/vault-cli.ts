@@ -13,11 +13,11 @@
 // password from its next fill_password; nothing needs a restart.
 // Settings: see docs/reference.md.
 
-import { dataPaths } from "../config/data-dir.ts";
 import { readFileSync } from "node:fs";
 import { argv, env, exit, stderr, stdout } from "node:process";
 
 import { loadPipelineConfig } from "../pacing/config.ts";
+import { openSettings } from "../settings/open.ts";
 import { AccountsError, Vault } from "./vault.ts";
 
 function fail(message: string): never {
@@ -35,7 +35,7 @@ function emailArg(args: string[]): string {
     if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) fail("--email needs an email address.");
     return email;
   }
-  return loadPipelineConfig(dataPaths(env).pipelinePath).accounts.address;
+  return loadPipelineConfig(openSettings(env)).accounts.address;
 }
 
 function passwordIn(): string {

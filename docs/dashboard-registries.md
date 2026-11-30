@@ -22,7 +22,7 @@ tokens instead of mixing several registries' looks.
 | --- | --- | --- |
 | Tonight (start, watch, stop a run) | live run steps, agent state, a running clock | `@creance/run-timeline`, `@creance/agent-run-layout`, `@creance/status-badge`, `@creance/steps`, `@creance/tool-call-header` |
 | Needs you | one decision per job, the agent handing back | `@creance/agent-handoff-banner`, `@creance/approval-prompt`, `@ikada/inline-confirm`, `@ikada/banner` |
-| Pipeline board | jobs by state | `@kibo-ui/kanban`; or a table: `@dentil/data-table` with `@dentil/data-table-filter` (Linear-style filters, URL state) |
+| Pipeline | jobs by state | a dense table (the shadcn table) with status chips as the filter, after `@dentil/data-table-filter`; the status bar is `@dashboardcn/distribution-bar` |
 | Job detail | facts, history, CV and letter side by side | `@dentil/description-list`, `@dentil/object-timeline`, `@dentil/sheets`, `@ikada/page-header`, `@ikada/copy-id` |
 | History and numbers | nights over time, funnel from found to submitted | `@dashboardcn/kpi-card`, `@dashboardcn/funnel-chart`, `@dashboardcn/activity-heatmap`, `@dashboardcn/bar-list`, `@creance/sparkline` |
 | Everywhere | jump anywhere, empty states, shortcuts | `@ikada/command-palette` or `@creance/command-menu`, `@ikada/empty-state`, `@creance/keyboard-hint`, `@ikada/kbd` |
@@ -38,6 +38,12 @@ Registries, in order of fit:
 - `@dashboardcn`: KPI cards, funnels, heatmaps, ranked lists for the history page.
 - `@keyline-ui`: dense, work-heavy interfaces on Base UI (app shell, toolbars,
   inspectors); a strong visual identity, so better as reference than as source.
-- `@kibo-ui`: the kanban board.
+- `@kibo-ui`: the kanban board (tried first, then dropped: a card per job hid how many jobs were in each state).
 - Also checked: `@data-table-filters` (openstatus), `@niko-table`, `@ilinxa`
   (detail panel, filter panel), `@minidev`, `@dashboardblocks`, `@evilcharts`, `@bklit`.
+
+## Used so far
+
+- `@dashboardcn/distribution-bar`: one stacked bar of jobs by status (Pipeline) and by outcome (Tonight). Takes any CSS colour, so the state inks stay the dashboard's own.
+- `@reui/stepper`: the night's phases on Tonight (read only; the triggers are not used).
+- Looked at and not taken: `@creance/table` (its own CSS token system, which would run beside the shadcn variables), `@dentil/data-table` (TanStack and server-driven paging, more than a tracker of a few hundred rows needs), `@dashboardcn/funnel-chart` (a funnel is the wrong shape: a job leaves at any state, not only the next).

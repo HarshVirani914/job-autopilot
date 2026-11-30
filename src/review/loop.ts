@@ -60,7 +60,6 @@ export interface LoopDeps {
   apply: ApplyNowConfig | null;
   /** Where loop.json lives. */
   dir: string;
-  pipelinePath: string;
   now: () => Date;
   /** [0, 1): the pause's random part; Math.random unless a test fixes it. */
   random?: () => number;

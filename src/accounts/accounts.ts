@@ -77,7 +77,7 @@ async function typePassword(store: RunStore, deps: AccountsDeps, agent: string, 
     throw new AccountsError("The focused element is not a password field; click into the password field first.");
   }
   const { address } = deps.config().accounts;
-  if (!address) throw new AccountsError("No account address is set (accounts.address in pipeline.yml of the user data directory); flag the job with kind login.");
+  if (!address) throw new AccountsError("No account address is set (accounts.address in the pipeline settings, set in the dashboard); flag the job with kind login.");
   const { entry, created } = newPassword ? await deps.vault.newPassword(site, address) : await deps.vault.ensure(site, address);
   const password = await deps.vault.password(site);
   if (page.length) {
@@ -150,7 +150,7 @@ export async function accountOutcome(store: RunStore, deps: AccountsDeps, agent:
 export async function useReserveAddress(store: RunStore, deps: AccountsDeps, agent: string, jobId: string): Promise<Account> {
   const { site } = await siteOfPage(store, deps, agent, jobId);
   const { reserve } = deps.config().accounts;
-  if (!reserve) throw new AccountsError("No reserve address is set (pipeline.yml accounts.reserve); flag the job with kind login.");
+  if (!reserve) throw new AccountsError("No reserve address is set (accounts.reserve in the pipeline settings, set in the dashboard); flag the job with kind login.");
   const current = await deps.vault.entry(site);
   if (current?.email.toLowerCase() === reserve.toLowerCase()) {
     throw new AccountsError(`${site} already uses the reserve address ${reserve}; flag the job with kind login.`);

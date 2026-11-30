@@ -19,7 +19,7 @@ const PAGES: Record<string, { title: string; about: string; Body: () => React.JS
   },
   answers: {
     title: "Answers",
-    about: "Questions the application forms asked that your answers do not cover. Answer once and every later night uses it.",
+    about: "Questions the application forms asked that your answers do not cover. Answer once and every later run uses it.",
     Body: AnswersPage,
   },
 }

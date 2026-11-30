@@ -40,7 +40,6 @@ function rig(o: {
   const root = mkdtempSync(join(tmpdir(), "agent-check-"));
   dirs.push(root);
   mkdirSync(join(root, "runs/services"), { recursive: true });
-  if (o.token !== null) writeFileSync(join(root, "runs/services/pipeline.token"), `${o.token ?? "t".repeat(64)}\n`);
   if (o.verified !== undefined) writeFileSync(join(root, "verified.json"), JSON.stringify(o.verified));
   const state: Rig = { commands: [], requests: [], root };
   const lists = o.lists ?? { "hermes -p otium mcp list": { stdout: HERMES_LIST }, "hermes -p otium skills list": { stdout: HERMES_SKILLS } };
@@ -48,7 +47,6 @@ function rig(o: {
     which: (c) => ((o.missing ?? []).includes(c) ? null : `/usr/local/bin/${c}`),
     run: async (c, args) => {
       const line = [c, ...args].join(" ");
-      if (c === "cat") return { code: 0, stdout: `${o.token ?? "t".repeat(64)}\n`, stderr: "" };
       state.commands.push(line);
       // The stub agent: it answers a listing and fails the test on anything else, a prompt above all.
       const allowed = args.includes("list") && (args.includes("mcp") || args.includes("skills"));
@@ -57,8 +55,8 @@ function rig(o: {
       return found ? { code: found.code ?? 0, stdout: found.stdout, stderr: "" } : { code: 0, stdout: "", stderr: "" };
     },
     interactive: async () => 0,
-    exists: (p) => p.startsWith(root) && (p.endsWith("pipeline.token") ? o.token !== null : false),
-    keychain: { has: async () => true, get: async () => "model-key", set: async () => {}, remove: async () => {} },
+    exists: () => false,
+    keychain: { has: async () => true, get: async (service) => (service === "otium.pipeline-token" ? (o.token === null ? null : (o.token ?? "t".repeat(64))) : "model-key"), set: async () => {}, remove: async () => {} },
     fetch: (async (url: string | URL, init?: RequestInit) => {
       const u = String(url);
       state.requests.push(`${init?.method ?? "GET"} ${u}`);
