@@ -6,6 +6,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
 ### Changed
 
 - **Settings are kept by Otium itself, not in files.** Every setting (what to look for, the job boards, scoring, caps and pacing, notifications, the agent, the model, the mailbox) lives in a settings store in the `otium.db` of your data directory, and is changed in the dashboard or with `otium settings list|get|set|reset|history`. A value is checked by the same rules the pipeline uses before it is saved, a refused change saves nothing, the page shows what would change (old to new) before you save, a setting can be reset to its default, and Settings, Changes lists every change with who made it. The pipeline server, discovery, the review UI and the launcher read the store only.
@@ -17,6 +19,10 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 - **Pipeline is a table.** Every application is a row with its status, fit and date; the bar on top splits them by status and filters them, a column header sorts, and the status of a row changes from the row. The board of draggable cards is gone, and with it the drag-and-drop libraries.
 - **Tonight shows the night's data, not a drawing.** The phases are a stepper with the time each took, the jobs are split by outcome in one bar and listed as rows; the line map is gone.
 - **A flatter look.** Neutral graphite surfaces instead of blue ones, ruled regions instead of cards inside cards, a smaller corner radius. Scarlet stays for the run only.
+
+### Security
+
+- **The dashboard cannot change what runs or where secrets go.** The generic settings routes refuse `agent.command` (it names the program an agent starts), `model.api`, `mail.imap_*` and `mail.mailflare_url` (a new server would receive the stored secret). Change the agent with `otium settings set agent.command` in a terminal; the Model and Mailbox pages forget the stored secret when the server changes, and `otium settings set` and `reset` do the same. The model endpoint must be an `http(s)` address and the Mailflare address `https`. Still open: no CSRF check on `POST /api/*` and no allowlist of agent programs.
 
 ### Added
 
