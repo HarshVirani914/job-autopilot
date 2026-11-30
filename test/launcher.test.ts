@@ -3,7 +3,7 @@
 // records each process the launcher starts (its arguments and its AUTOPILOT_*, MAILFLARE_*,
 // MOCK_* and PLAYWRIGHT_* environment) and then stays up like a server, so the tests check
 // which process gets which Keychain secret, that no secret is printed or put on a command
-// line, and that the Mac is kept awake until the end of the run window.
+// line, and that the Mac is kept awake while a run runs.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -221,10 +221,9 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.match(next ?? "", /^[0-9a-f]{64}$/);
     assert.notEqual(next, token);
 
-    // Past that hour the pipeline keeps the Mac awake for as long as the run runs.
+    // The pipeline keeps the Mac awake for as long as a run runs, at any hour; up itself holds nothing.
     assert.equal(started(run.node, "src/pipeline/main.ts").env["AUTOPILOT_KEEP_AWAKE"], "1");
-    // 21:30 to 07:00 is 9.5 hours.
-    assert.equal(run.caffeinate, "-i -m -s -t 34200");
+    assert.equal(run.caffeinate, "");
     assert.ok(existsSync(join(s.data, "documents")), "an empty documents/ folder is created in the user data directory");
   } finally {
     cleanup(s);
@@ -261,8 +260,9 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
   const env = { AUTOPILOT_LAUNCH_AGENTS: agents, AUTOPILOT_CLOCK: "22:30:00" };
   const plistPath = join(agents, "dev.otium.nightly.plist");
   try {
-    assert.match(launch(s, ["schedule", "status"], env).output, /No daily run/);
+    assert.match(launch(s, ["schedule", "status"], env).output, /No scheduled run/);
     assert.equal(launch(s, ["schedule", "25:00", "live"], env).status, 1);
+    assert.equal(launch(s, ["schedule", "22:30", "live", "someday"], env).status, 1);
     assert.equal(launch(s, ["schedule", "22:30", "tonight"], env).status, 1);
     assert.ok(!existsSync(plistPath), "nothing installed on a refused time or mode");
 
@@ -273,6 +273,19 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
     assert.ok(plist.includes(`<string>${join(s.repo, "scripts/otium.sh")}</string><string>nightly</string><string>dry</string>`));
     assert.match(launch(s, ["schedule", "status"], env).output, /A dry run every day at 07:05\./);
     assert.match(readFileSync(launchctlLog, "utf8"), /^bootstrap gui\/\d+ .*dev\.otium\.nightly\.plist$/m);
+
+    // Named days: one calendar entry per weekday (launchd: 1 is Monday), read back in the same words.
+    const days = launch(s, ["schedule", "15:20", "live", "mon,wed,fri"], env);
+    assert.equal(days.status, 0, days.output);
+    const weekly = readFileSync(plistPath, "utf8");
+    assert.deepEqual([...weekly.matchAll(/<key>Weekday<\/key><integer>(\d)<\/integer><key>Hour<\/key><integer>15<\/integer><key>Minute<\/key><integer>20<\/integer>/g)].map((m) => m[1]), ["1", "3", "5"]);
+    assert.match(launch(s, ["schedule", "status"], env).output, /A live run on mon, wed, fri at 15:20\./);
+    assert.equal(launch(s, ["schedule", "weekends", "live"], env).status, 1, "days come after the mode");
+    const weekdays = launch(s, ["schedule", "09:00", "dry", "weekdays"], env);
+    assert.equal(weekdays.status, 0, weekdays.output);
+    assert.equal([...readFileSync(plistPath, "utf8").matchAll(/<key>Weekday<\/key>/g)].length, 5);
+    launch(s, ["schedule", "07:05", "dry"], env);
+    assert.ok(!readFileSync(plistPath, "utf8").includes("Weekday"), "every day is one calendar entry without a weekday");
 
     // The schedule's job: the stack is down, so nightly starts it, then the run.
     fakeCollection(s);

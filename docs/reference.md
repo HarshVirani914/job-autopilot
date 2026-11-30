@@ -34,7 +34,7 @@ again at any time: each step shows what is set and offers to keep it, and
 | `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](setup/mail.md)); signs in to check it |
 | `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
 | `passwords` | Makes the vault key and stores your portal password in the vault |
-| `nights` | Sends a test notification (so macOS asks to allow them) and offers a daily run at a time you choose |
+| `nights` | Sends a test notification (so macOS asks to allow them) and offers a run by itself at a time and on the days you choose |
 | `finish` | Offers `npm link` (so `otium` works anywhere) and the automatic start, then checks everything |
 
 Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
@@ -98,7 +98,7 @@ through its tools:
 | `report_site_warning` | Stop a job board for the rest of the night after a warning, checkpoint, verification prompt or login wall |
 | `get_board_searches` | The job boards to read tonight, the search pages to open on each, and each board's budget and stop |
 | `record_board_postings` | In `discovery`: store the postings read on one job board as jobs, with where each is applied to (company page, the board, or by hand) |
-| `get_site_limits` | The run window and each job board's counts, caps, stop and next allowed time |
+| `get_site_limits` | Each job board's counts over the last 24 hours, caps, stop and next allowed time |
 | `get_run_timings` | Wall-clock times per stage of the latest run: phases, discovery reads, first and last job per state, time to a full batch of drafts |
 | `wait` | Wait up to 300 seconds without touching anything, for an agent told to ask again later |
 | `get_model_status` | The model controller: up or down, proxy URL, parallelism limit, median latency, warm-up and outage |
@@ -551,15 +551,34 @@ back and waits for the next live run, or for **Apply now**. **Stop** (or `script
 which runs `src/review/stop.ts`) stops the run: every run tool and
 every agent browser call is refused until `resume_run`.
 
-When a job needs the user while the run window is not open (The user is likely awake), the
-pipeline server posts a message with the reason, where the browser is and the review link.
-It also announces jobs the gate queued for approval and the end of every run, with its
-counts, outside the run window. Where the message goes, first match wins:
+When a job needs the user, the pipeline server posts a message with the reason, where the
+browser is and the review link. It also announces jobs the gate queued for approval and the
+end of every run, with its counts. Silent mode (below) holds all of these back. Where the message goes, first match wins:
 `AUTOPILOT_CHAT_COMMAND`, a shell command that gets the message on its stdin;
 `AUTOPILOT_CHAT_TARGET`, a `hermes send` target; `AUTOPILOT_NOTIFY=mac`, a macOS
 notification through `terminal-notifier` (arguments only, never a shell string; osascript
 when it is missing), which the launcher sets; else the server's log. Clicking a
 notification opens the review UI on that job (`#job=<id>`).
+
+**Silent mode** is for running Otium while the user sleeps or is out. While it is on, none of the
+messages above is sent, whatever the channel: they are written to `quiet-held.jsonl` next to the
+state database (`AUTOPILOT_QUIET_HELD`), and when silence ends the pipeline server tells them in one
+message (at most ten listed) within a minute (`AUTOPILOT_QUIET_FLUSH_MS`, default 30000). Runs, the
+review UI's queue and the browser tab's banner are unchanged, so nothing is lost: silence hides
+only the ping. Two settings in `pipeline.yml`, read on every notice (no restart):
+
+```yaml
+notifications:
+  silent: false        # true: silent until set back
+  quiet_hours:         # silent every day between these times, in `timezone`; may pass midnight
+    enabled: false
+    start: "23:00"
+    end: "08:00"
+```
+
+Set them in Settings, Notifications, with `otium quiet on|off`, `otium quiet hours 23:00 08:00` and
+`otium quiet hours off`, or from the menu bar item (Go silent). An unreadable `pipeline.yml` never
+silences a notice.
 
 **Apply now** (#102), at the top of the review UI, applies the jobs the user approved or
 handed back without waiting for the night: with no run open it starts Hermes detached
@@ -582,8 +601,7 @@ started over and over. A dry run's job is never carried into a live run, except 
 hands back after that dry run is over: handing it back is their go to apply to it for real,
 so it goes out with the next live run (or Apply now) like a live run's. A tab showing a
 handed-back job no agent has finished yet stays open when a run ends, so the next run
-carries on in it. An apply-only
-run works at any hour, outside the run window too. `GET /api/status` gives the live status the UI shows: the run, its
+carries on in it. `GET /api/status` gives the live status the UI shows: the run, its
 counts, each job being applied to with its last page and step, and the Apply now state.
 
 The review UI is a small JSON API (`src/review/server.ts`) and a React app built with
@@ -598,7 +616,7 @@ The review UI's other views are the morning review (issue #25):
 
 - **Run summary.** Every run writes `AUTOPILOT_SUMMARY_DIR/{run id}.md` and `.json`
   (default `runs/summaries`) whenever it ends: finished, or stopped by `stop_run`, the
-  Stop button, `autopilot stop` or the run window. It lists the submitted
+  Stop button or `autopilot stop`. It lists the submitted
   jobs with their proof, the queued jobs and flagged jobs with the reasons, errors, form
   values that differ from their source, and the minutes and the model tokens used (the model
   proxy counts the `usage` each answer reports). `get_run_summary` gives the agent the
@@ -767,9 +785,8 @@ address, times, the application and the tracker result only.
 
 `get_replies` lists what was read, newest first, with `interviewInvites` (never to be
 missed) and `needsReview`; it is the view the review UI shows. Both tools work at any
-hour and without an open run: replies arrive days after a night, and reading the mailbox
-touches neither a job board nor the browser, so they are in the daytime tool list of the
-run window gate.
+hour and without an open run: replies arrive days after a run, and reading the mailbox
+touches neither a job board nor the browser.
 
 ### Retention
 
@@ -797,30 +814,23 @@ right away, so nothing depends on an agent calling the tool.
 Age is the file's modification time (a posting's last sighting, a job's last state
 change) against the server clock. Deletion is confined to the proof, staging, agent log
 and `applications` folders: every path is resolved first and refused outside its
-folder, and a link is removed itself, never followed. `run_retention` is in the
-daytime tool list of the run window gate: it touches no job board and no browser, and
-The user may call it in the morning.
+folder, and a link is removed itself, never followed. `run_retention` touches no job board and no browser, and
+the user may call it at any time.
 
-### Run window, daily caps and pacing
+### Caps and pacing
 
 These live in `pipeline.yml` (`AUTOPILOT_PIPELINE`, default
 `pipeline.yml`, read on every call); a missing file or key takes the spec's value.
 
-**Run window.** Off by default (`run_window.enabled: false` in `pipeline.yml`), so a run can start at any hour, also when the user is away; the daily caps below still count per night. Set `enabled: true` to restrict tools to 22:00 to 07:00 in `Europe/Berlin`; then, outside it, every
-tool is refused except `get_status`, `stop_run`, `get_draft`, the registry tools,
-`get_site_limits`, `report_site_warning`, `get_model_status`, the read-only answer tools
-(`lookup_answer`, `get_personal_field`, `get_form_values`), `get_application`, `stage_documents` (to
-re-stage a job the user fixes in the day), `run_retention` (file housekeeping), and `classify_replies` and `get_replies` (replies
-arrive days later and are read in the morning); a tool added later is inside the window
-unless it is added to `OUTSIDE_WINDOW_TOOLS` in `src/pacing/tools.ts`. The first
-refused call after the window closes stops the running run with the reason, keeping
-its phase and jobs, so its unfinished jobs carry over: `resume_run` the next night
-continues it. `run_window.enabled: false` lets tools work at any hour (acceptance runs,
-tests).
+**A run starts at any hour.** Nothing in the pipeline depends on the time of day: no tool is refused
+for the hour, and a run is never stopped by the clock. The boards' caps below protect them
+instead, over any 24 hours. A `run_window` key left in an older `pipeline.yml` is ignored. To start
+runs by themselves at a time and on the days you choose, use the schedule (Tonight, or `otium schedule HH:MM dry|live [daily|weekdays|weekends|mon,wed,fri]`): a launchd job starts the stack when it is down and then the run, so it needs only the Mac awake; a run missed while it slept starts when it wakes.
 
-**Daily caps.** Job-board work in the logged-in browser goes through `use_site`, called
+**Caps over 24 hours.** Job-board work in the logged-in browser goes through `use_site`, called
 before each job-page view (`view`) or application (`apply`) on a board. It counts the
-action against the board's cap for the night, and is refused once the cap is reached:
+action against the board's cap over the last 24 hours, and is refused once the cap is reached
+(the answer says when it has room again):
 
 | Site | Job-page views | Search-page views | Applications |
 | --- | --- | --- | --- |
@@ -839,9 +849,10 @@ page of that kind. The browser proxy takes it when the agent opens a board page 
 the pacing hold whatever the agent forgets. A page reached by a click inside a page is not
 counted. `AUTOPILOT_BOARD_PERMITS=off` turns the rule off (the tests do).
 
-A night is named by the date its window opens, so 01:30 on the 17th counts for the night
-of the 16th; counts are kept in the state database and hold across restarts and server
-processes.
+Each action counts for 24 hours from the moment it is counted, so a run that starts at 15:00 and
+one at 23:00 share the same budget, and a run across midnight never gets a second one. Counts
+are kept in the state database and hold across restarts and server processes. `get_site_limits`
+gives each budget's `freeAt`: when a used-up cap has room again.
 
 **Pacing.** Each counted action draws a random gap between `pacing.min_gap_seconds` (20)
 and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
@@ -849,9 +860,8 @@ and `pacing.max_gap_seconds` (60) and stores the board's next allowed time;
 1) fixes where the gap falls, for tests.
 
 **Site stops.** `report_site_warning` (a warning, checkpoint, verification prompt or
-login wall, kind `login`) stops that board for the rest of the night; the first report
-of the night is kept. `get_site_limits` shows the window (open now, when it opens or
-closes, the night) and each board's counts, stop and next allowed time.
+login wall, kind `login`) stops that board for 24 hours; the first report is kept while the
+stop holds. `get_site_limits` shows each board's counts, stop and next allowed time.
 
 ### Job-board discovery
 
@@ -859,7 +869,7 @@ LinkedIn, XING, StepStone and Indeed are read by the browser agent in the logged
 Chrome, never by `run_discovery` or the scheduled collection. `job_boards` in
 [`search.yml`](../search.yml) names the boards and the searches; `get_board_searches` turns
 them into each board's search pages (`AUTOPILOT_{SITE}_BOARDS` replaces a board's origin,
-for the mock site) with the board's budget for the night. The agent reads each board in
+for the mock site) with the board's budget for the last 24 hours. The agent reads each board in
 one tab of its own, calls `use_site` before every page it opens there (search and job
 pages: on LinkedIn they count against its 40 views), and hands the job pages to
 `record_board_postings`. Those postings go through the same merge, tracker check, hard
@@ -1034,7 +1044,7 @@ its model provider, so every model call passes the controller, whatever the harn
   Hermes profile retries a model call that finds the model endpoint down with growing waits
   (`agent.auto_recovery_cycles` 200: 15 s, 30 s, then 60 s apart, or the proxy's
   `Retry-After` up to 120 s), so an agent keeps waiting instead of ending its turn. Only
-  the run window (off unless `run_window.enabled`) or the user ends the night.
+  the user ends the run.
 - Parallelism starts at 8 for each run. A 429 or other 5xx halves it (once per 30 s
   burst), and so does a median latency over 30 s across the last calls (at least 5);
   each 5 healthy calls add one back, up to 8. `next_job` gives a new job only while
@@ -1150,7 +1160,7 @@ Everything runs as plain processes on the Mac, started by the launcher, all on
 127.0.0.1 only; there is no Docker:
 
 ```bash
-scripts/otium.sh up        # collected set, start the processes, keep the Mac awake until 07:00 and until the run completes
+scripts/otium.sh up        # collected set, start the processes, keep the Mac awake while a run runs
 scripts/otium.sh run live  # start tonight's run through Hermes (or `run dry`)
 scripts/otium.sh status    # which processes run
 scripts/otium.sh stop      # stop the run now (as the review UI's Stop button)
@@ -1177,8 +1187,7 @@ the repository root (gitignored; [`examples/autopilot.env`](../examples/autopilo
 the format), which the launcher reads for whatever the environment leaves unset, so an
 on-demand start by launchd gets them too.
 
-The Mac is kept awake until 07:00 (`up --until`) and, whatever the hour, for as long as a
-run runs: the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
+The Mac is kept awake, at any hour, for as long as a run runs (`up --until HH:MM` holds it longer): the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
 from the run's start or resume until it finishes or is stopped, or the stack goes down.
 A run that hangs while running keeps the Mac awake until it is stopped. This works on
 power only, and does not stop the sleep that closing the lid causes.

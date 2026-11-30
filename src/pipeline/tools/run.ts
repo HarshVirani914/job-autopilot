@@ -8,7 +8,7 @@ import { GERMAN_LEVELS } from "../../discovery/search.ts";
 import { unfinishedApplying } from "../../applying/apply.ts";
 import { routesPending } from "../../applying/route.ts";
 import { runRetention } from "../../retention/retention.ts";
-import { loadPipelineConfig } from "../../pacing/config.ts";
+import { loadPipelineConfig, PipelineConfigError } from "../../pacing/config.ts";
 import { buildSummary, renderSummary } from "../../review/summary.ts";
 import { stopSignedOutBoards } from "../../boards/preflight.ts";
 import { JOB_STATES, PHASES, type JobState } from "../states.ts";
@@ -73,24 +73,31 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     {
       title: "Start run",
       description:
-        "Start a new overnight run in phase warm-up, and send the model endpoint its warm-up request (see get_model_status). With dry_run true the run does everything except the final Submit click. With apply_only true (The user asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs the user approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
+        "Start a new run in phase warm-up, at any hour, and send the model endpoint its warm-up request (see get_model_status). With dry_run true the run does everything except the final Submit click. With apply_only true (The user asked to apply now) the run is live and starts in phase applying: no discovery, selection, tailoring or gate, and no further rounds; next_application hands out only the jobs the user approved or handed back since their run, and once job is null with no wait, complete_phase applying and report. apply_only cannot be a dry run. Fails while another run is running or stopped; resume that one instead.",
       inputSchema: { dry_run: z.boolean().default(false), apply_only: z.boolean().default(false) },
       outputSchema: runOutput,
     },
     ({ dry_run, apply_only }) =>
       guarded(() => {
+        // An invalid pipeline.yml is found now, not by the first board page the run opens.
+        try {
+          loadPipelineConfig(pacing.configPath);
+        } catch (error) {
+          if (error instanceof PipelineConfigError) throw new StateError(error.message);
+          throw error;
+        }
         const run = store.lifecycle.startRun(dry_run, apply_only);
-        // Overnight housekeeping; a failed sweep must never keep a run from starting.
+        // Housekeeping; a failed sweep must never keep a run from starting.
         try {
           runRetention(store, retention, discovery.now());
         } catch (error) {
           console.error(`retention cleanup failed: ${error instanceof Error ? error.name : typeof error}`);
         }
-        // The login preflight's result: a board signed out when last checked stays closed tonight.
+        // The login preflight's result: a board signed out when last checked stays closed for 24 hours.
         if (pacing.boardSessions !== undefined) {
           try {
             const stopped = stopSignedOutBoards({ sessionsPath: pacing.boardSessions, limits: pacing.limits, config: loadPipelineConfig(pacing.configPath), now: discovery.now() });
-            if (stopped.length > 0) console.error(`login preflight: stopped for the night: ${stopped.join(", ")}`);
+            if (stopped.length > 0) console.error(`login preflight: stopped for 24 hours: ${stopped.join(", ")}`);
           } catch (error) {
             console.error(`login preflight failed: ${error instanceof Error ? error.name : typeof error}`);
           }
@@ -135,7 +142,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     {
       title: "Resume run",
       description:
-        "Continue the open run from its saved phase, after a stop or a restart (for example the next start after the run window or the user stopped it), and send the model endpoint a warm-up request. Resuming a running run changes nothing.",
+        "Continue the open run from its saved phase, after a stop or a restart (for example after the user stopped it), and send the model endpoint a warm-up request. Resuming a running run changes nothing.",
       outputSchema: runOutput,
     },
     () =>

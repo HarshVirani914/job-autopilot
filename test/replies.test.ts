@@ -70,7 +70,7 @@ interface Run {
 async function submittedJob(t: TestContext, env: Record<string, string> = {}): Promise<Run> {
   const root = tempDir(t, "autopilot-replies-");
   const pipeline = join(root, "pipeline.yml");
-  writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${ADDRESS}\n`);
+  writeFileSync(pipeline, `accounts:\n  address: ${ADDRESS}\n`);
   const { browser, resumes } = await applyingRun(t, kit, {
     env: {
       AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
@@ -126,7 +126,7 @@ describe("record_submission by confirmation mail", () => {
   test("a portal that lands on its candidate profile after Submit is proven submitted by the employer's confirmation mail", async (t) => {
     const root = tempDir(t, "autopilot-confirm-");
     const pipeline = join(root, "pipeline.yml");
-    writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${ADDRESS}\n`);
+    writeFileSync(pipeline, `accounts:\n  address: ${ADDRESS}\n`);
     const { browser, resumes } = await applyingRun(t, kit, {
       env: {
         AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
@@ -180,7 +180,7 @@ describe("classify_replies confirms what went out without proof", () => {
   test("a job flagged after its Submit click is recorded submitted when its confirmation mail arrives", async (t) => {
     const root = tempDir(t, "autopilot-unproven-");
     const pipeline = join(root, "pipeline.yml");
-    writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${ADDRESS}\n`);
+    writeFileSync(pipeline, `accounts:\n  address: ${ADDRESS}\n`);
     const { browser, resumes } = await applyingRun(t, kit, {
       env: {
         AUTOPILOT_GREENHOUSE_BOARDS: `${site.url}/greenhouse`,
@@ -395,14 +395,11 @@ describe("classify_replies", () => {
     assert.match(res.text, /No mailbox is configured: set the IMAP or Mailflare settings/);
   });
 
-  test("it works outside the run window, where the run's own tools are refused", async (t) => {
+  test("it works with no run open, at any hour", async (t) => {
     const root = tempDir(t, "autopilot-replies-window-");
     const pipeline = join(root, "pipeline.yml");
-    writeFileSync(pipeline, `run_window:\n  enabled: true\naccounts:\n  address: ${ADDRESS}\n`);
+    writeFileSync(pipeline, `accounts:\n  address: ${ADDRESS}\n`);
     await kit.startServer({ AUTOPILOT_PIPELINE: pipeline, MAILFLARE_MCP_URL: mailflare.url, MAILFLARE_MCP_KEY: mailflare.key });
-    const closed = await kit.h.call("start_run", {});
-    assert.equal(closed.isError, true);
-    assert.match(closed.text, /Outside the run window/);
     assert.deepEqual(await kit.ok("classify_replies"), { opened: 0, replies: [], retried: [], unreadable: [], confirmed: [] });
     assert.deepEqual(await kit.ok("get_replies"), { replies: [], interviewInvites: [], needsReview: [] });
   });

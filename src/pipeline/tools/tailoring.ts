@@ -120,7 +120,7 @@ const draftShape = z.object({
 
 /** Registers the tools that hand out a job to draft, record its draft and gate it. */
 export function registerTailoringTools(server: McpServer, deps: ToolDeps): void {
-  const { store, discovery, tailoring, pacing, modelProxy, chat } = deps;
+  const { store, discovery, tailoring, modelProxy, chat } = deps;
   const agent = z.string().min(1).describe("The calling agent's own name; a job is worked on only by the agent it was handed to.");
   const jobId = z.string().min(1);
   const today = (): string => discovery.now().toISOString().slice(0, 10);
@@ -347,7 +347,7 @@ export function registerTailoringTools(server: McpServer, deps: ToolDeps): void 
           const queued = jobs
             .filter((o) => o.state === "queued")
             .map((o) => ({ jobId: o.id, company: byId.get(o.id)?.company ?? null, title: byId.get(o.id)?.title ?? null, reason: o.reasons.join("; ") }));
-          announceQueued(chat.notifier, chat.links, pacing.configPath, discovery.now, queued);
+          announceQueued(chat.notifier, chat.links, queued);
         }
         return result({ jobs });
       }),

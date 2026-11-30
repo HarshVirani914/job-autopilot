@@ -83,7 +83,7 @@ interface Run {
 async function workdayJob(t: TestContext, accounts: { address: string; reserve?: string | null } = { address: ADDRESS, reserve: RESERVE }): Promise<Run> {
   const root = tempDir(t, "autopilot-accounts-");
   const pipeline = join(root, "pipeline.yml");
-  writeFileSync(pipeline, `run_window:\n  enabled: false\naccounts:\n  address: ${accounts.address}\n  reserve: ${accounts.reserve ?? "null"}\n`);
+  writeFileSync(pipeline, `accounts:\n  address: ${accounts.address}\n  reserve: ${accounts.reserve ?? "null"}\n`);
   const port = await freePort();
   const vault = join(root, "vault", "vault.age");
   const { resumes } = await applyingRun(t, kit, {

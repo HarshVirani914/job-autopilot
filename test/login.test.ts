@@ -168,7 +168,7 @@ describe("what the stored result does to a night", () => {
     assert.deepEqual(by("linkedin")?.searches, [], "a stopped board has no searches");
     const refused = await kit.h.call("use_site", { site: "linkedin", action: "view" });
     assert.equal(refused.isError, true);
-    assert.match(refused.text, /linkedin is stopped for the night/);
+    assert.match(refused.text, /linkedin is stopped for 24 hours/);
   });
 
   test("a result older than two days, or none, stops nothing", async () => {

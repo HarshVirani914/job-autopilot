@@ -2,7 +2,7 @@
 // proof, queued for the user with the reasons, flagged, errors, and the tokens and time it
 // used. Written as {run id}.md (to read, or to ask the agent about) and {run id}.json (for
 // the review UI) at the end of every run: when it finishes and whenever it stops, by
-// stop_run, the review UI, `autopilot stop` or the run window.
+// stop_run, the review UI, or `autopilot stop`.
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

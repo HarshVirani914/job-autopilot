@@ -89,7 +89,7 @@ describe("the mock site's discovery APIs", () => {
 });
 
 describe("acceptance configs", () => {
-  test("derived from the fixed inputs, never the user's: mock boards only, every mock title passes, no run window", () => {
+  test("derived from the fixed inputs, never the user's: mock boards only, every mock title passes", () => {
     const fixedSearch = join(ROOT, "src/acceptance/fixtures/search.yml");
     const paths = writeAcceptanceConfigs(join(scratch, "config"), { search: fixedSearch, pipeline: join(ROOT, "examples/user-data/pipeline.yml") });
     const search = loadSearch(paths.search);
@@ -106,7 +106,6 @@ describe("acceptance configs", () => {
     assert.equal(search.earlySelectScore, loadSearch(fixedSearch).earlySelectScore, "early_select_score keeps the fixed input's value");
 
     const pipeline = loadPipelineConfig(paths.pipeline);
-    assert.equal(pipeline.runWindow.enabled, false);
     assert.equal(pipeline.accounts.address, ACCEPTANCE_MAILBOX);
     assert.equal(pipeline.caps.linkedin.apply, ACCEPTANCE_LINKEDIN_CAP, "the scenario's Easy Apply cap");
     assert.equal(pipeline.caps.xing.apply, 5, "the other caps stay as the example has them");

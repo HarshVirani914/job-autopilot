@@ -7,7 +7,7 @@
 // URL; Resolve takes the live tab over with the your-turn banner, or has the agent refill
 // it first; while the user holds a tab no agent browser call reaches the browser and no job
 // is handed out; Done hands the job back to applying from the user's page; Stop and
-// `autopilot stop` halt the run; a block outside the run window posts a chat message
+// `autopilot stop` halt the run; a block posts a chat message
 // with the noVNC link; actions from another site are refused. the banner's Continue
 // button and the note reach the agent as handoff.note; Apply now refuses while a run runs,
 // a tab is held or Hermes works, and starts Hermes once; the Mac notifier gets argv only.
@@ -75,10 +75,8 @@ interface Night {
 /**
  * A Greenhouse run in phase applying with one job handed to agent "browser", opened in a
  * new tab as the agent does, and the review UI running on the same state database.
- * `window` is the run window: off (the harness default, so every hour is outside it) or
- * open at the test clock (21:00 in Berlin).
  */
-async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Record<string, string>; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
+async function night(t: TestContext, opts: { env?: Record<string, string>; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
   const root = tempDir(t, "autopilot-review-");
   const chat = join(root, "chat.txt");
   const port = await freePort();
@@ -94,11 +92,6 @@ async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Reco
     AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
   };
   Object.assign(env, opts.env ?? {});
-  if (opts.window === "open") {
-    const pipeline = join(root, "pipeline.yml");
-    writeFileSync(pipeline, `timezone: Europe/Berlin\nrun_window:\n  enabled: true\n  start: "20:00"\n  end: "23:00"\n`);
-    env["AUTOPILOT_PIPELINE"] = pipeline;
-  }
   const { proof, resumes } = await applyingRun(t, kit, { env, discover: () => kit.discover("mockco"), jobs: 4 });
   const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
   assert.ok(handed.job);
@@ -495,8 +488,8 @@ describe("Resolve and Done", () => {
   });
 });
 
-describe("chat message for a block outside the run window", () => {
-  test("a flag outside the run window posts a message with the noVNC link", async (t) => {
+describe("chat message for a block", () => {
+  test("a flag posts a message with the noVNC link", async (t) => {
     const n = await night(t);
     await flag(n, n.job.applyUrl);
     const text = await chatLines(n.chat, /noVNC/);
@@ -517,12 +510,48 @@ describe("chat message for a block outside the run window", () => {
     assert.match(text, /needs you\./);
     assert.ok(text.includes(`Browser (noVNC): ${NOVNC}`));
   });
+});
 
-  test("a flag inside the open run window waits for the morning review", async (t) => {
-    const n = await night(t, { window: "open" });
+describe("silent mode", () => {
+  /** A pipeline.yml in the run's folder; the pipeline reads it on every notice. */
+  function config(t: TestContext, notifications: string): { path: string; set: (text: string) => void } {
+    const path = join(tempDir(t, "autopilot-quiet-"), "pipeline.yml");
+    writeFileSync(path, notifications);
+    return { path, set: (text) => writeFileSync(path, text) };
+  }
+
+  test("while silent a flagged job posts nothing, and one message tells what was held once silence ends", async (t) => {
+    const pipeline = config(t, "notifications:\n  silent: true\n");
+    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path, AUTOPILOT_QUIET_FLUSH_MS: "100" } });
+    await flag(n, n.job.applyUrl);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await chatLines(n.chat), "", "silent: nothing was posted");
+    // The job still waits in the queue: silence hides the notice, not the work.
+    assert.equal((await n.review.json<QueueView>("/api/queue")).items.length, 1);
+
+    pipeline.set("notifications:\n  silent: false\n");
+    const text = await chatLines(n.chat, /while you were silent/);
+    assert.match(text, /One notice came while you were silent:/);
+    assert.match(text, /captcha: hCaptcha on the form/);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal((await chatLines(n.chat)).match(/while you were silent/g)?.length, 1, "told once");
+  });
+
+  test("quiet hours silence the notice without touching the switch", async (t) => {
+    // 00:00 to 23:59 covers the test's clock, whatever it is; the switch itself stays off.
+    const pipeline = config(t, 'notifications:\n  quiet_hours:\n    enabled: true\n    start: "00:00"\n    end: "23:59"\n');
+    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path } });
     await flag(n, n.job.applyUrl);
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(await chatLines(n.chat), "");
+  });
+
+  test("an unreadable pipeline.yml never hides a notice", async (t) => {
+    const pipeline = config(t, "notifications:\n  silent: true\n");
+    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path } });
+    pipeline.set("notifications: [");
+    await flag(n, n.job.applyUrl);
+    assert.match(await chatLines(n.chat, /needs you\./), /needs you\./);
   });
 });
 

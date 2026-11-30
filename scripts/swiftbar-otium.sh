@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Menu bar item for SwiftBar (https://swiftbar.app): a dot that shows whether the Otium
-# services run, with Open dashboard, Stop the run and Stop everything in its menu.
+# services run, with Open dashboard, Go silent, Stop the run and Stop everything in its menu.
 # `otium menubar install` copies this file into SwiftBar's plugin folder with the two
 # placeholders below filled in; the 10s in the file name is how often SwiftBar refreshes it.
 # It reads the pid files in runs/services and asks the dashboard for the run, nothing else.
@@ -71,12 +71,24 @@ fi
 
 title="● Otium"
 if curl -s -m 1 http://127.0.0.1:6090/api/status 2>/dev/null | grep -q '"run":{[^}]*"status":"running"'; then
-  title="● Otium: night running"
+  title="● Otium: run going"
+fi
+# Silent mode (pipeline.yml, notifications): the switch the Settings page and `otium quiet` also set.
+silent=""
+if curl -s -m 1 http://127.0.0.1:6090/api/settings 2>/dev/null | grep -q '"silent":true'; then
+  silent=1
+  title="$title, silent"
 fi
 echo "$title | color=#ff4d1f"
 echo "---"
 echo "Running:$running"
 echo "Open the dashboard | href=http://127.0.0.1:6090/"
+echo "---"
+if [ -n "$silent" ]; then
+  echo "Notify me again | $(act Turning_silence_off quiet off)"
+else
+  echo "Go silent (no notifications) | $(act Turning_silence_on quiet on)"
+fi
 echo "---"
 echo "Stop the run | $(act "Stopping_the_run" run stop)"
 echo "Stop everything | $(act Stopping stop)"

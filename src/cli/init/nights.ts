@@ -1,13 +1,21 @@
-// Init step "nights": test notification and the nightly schedule. Does not start any
+// Init step "nights": test notification and the schedule. Does not start any
 // service; the launcher owns that.
 
-import { readSchedule } from "../../review/schedule.ts";
+import { DAYS, readSchedule, type Day } from "../../review/schedule.ts";
 import { join } from "node:path";
 import { type Wizard, install } from "./shared.ts";
 
 const DASHBOARD = "http://127.0.0.1:6090/";
 
-/** Offers a test notification and the nightly run schedule. */
+/** The days of a schedule in words: every day, weekdays, weekends or the days. */
+function daysWords(days: readonly Day[]): string {
+  if (days.length === DAYS.length) return "every day";
+  if (days.length === 5 && !days.includes("sat") && !days.includes("sun")) return "on weekdays";
+  if (days.length === 2 && days.includes("sat") && days.includes("sun")) return "on weekends";
+  return `on ${days.join(", ")}`;
+}
+
+/** Offers a test notification and the scheduled run. */
 export async function stepNights(w: Wizard): Promise<void> {
   const { ctx, p } = w;
   p.section("Notifications");
@@ -33,16 +41,16 @@ export async function stepNights(w: Wizard): Promise<void> {
     p.log("warn", "terminal-notifier is not installed: notifications still appear, but a click does not open the job. Install it with `brew install terminal-notifier`.");
   }
 
-  p.section("Nightly runs");
+  p.section("Scheduled runs");
   const agents = join(ctx.system.home, "Library", "LaunchAgents");
   const current = readSchedule(agents);
   if (current) {
     const keep = await p.select({
-      message: `A ${current.mode} run starts every day at ${current.time}.`,
+      message: `A ${current.mode} run starts ${daysWords(current.days)} at ${current.time}.`,
       options: [
         { value: "keep", label: "Keep it" },
         { value: "change", label: "Change the time or mode" },
-        { value: "off", label: "Turn it off", hint: "you start each night yourself" },
+        { value: "off", label: "Turn it off", hint: "you start each run yourself" },
       ],
     });
     if (keep === "keep") return;
@@ -52,9 +60,9 @@ export async function stepNights(w: Wizard): Promise<void> {
     }
   } else {
     const want = await p.select({
-      message: "Start a night by itself every day?",
+      message: "Start a run by itself at a time you choose?",
       options: [
-        { value: "no", label: "No, I start each night myself", hint: "otium run, or Start on the dashboard" },
+        { value: "no", label: "No, I start each run myself", hint: "otium run, or Start on the dashboard" },
         { value: "yes", label: "Yes, at a time I choose" },
       ],
     });
@@ -65,6 +73,15 @@ export async function stepNights(w: Wizard): Promise<void> {
     initial: current?.time ?? "22:30",
     validate: (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v.trim()) ? undefined : "Use HH:MM, for example 22:30."),
   });
+  const days = await p.select<"daily" | "weekdays" | "weekends">({
+    message: "On which days?",
+    options: [
+      { value: "daily", label: "Every day" },
+      { value: "weekdays", label: "Weekdays" },
+      { value: "weekends", label: "Weekends" },
+    ],
+    initial: "daily",
+  });
   const mode = await p.select<"dry" | "live">({
     message: "Which kind of run?",
     options: [
@@ -73,6 +90,6 @@ export async function stepNights(w: Wizard): Promise<void> {
     ],
     initial: current?.mode ?? "dry",
   });
-  await install(w, "bash", ["scripts/otium.sh", "schedule", time.trim(), mode]);
-  p.log("info", "Your Mac must be awake then (plugged in, with sleep off at night); a run missed while it slept starts when it wakes.");
+  await install(w, "bash", ["scripts/otium.sh", "schedule", time.trim(), mode, ...(days === "daily" ? [] : [days])]);
+  p.log("info", "Your Mac must be awake then (plugged in, with sleep off); a run missed while it slept starts when it wakes. Change the days any time on the dashboard (Tonight).");
 }

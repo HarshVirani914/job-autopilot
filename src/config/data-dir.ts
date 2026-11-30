@@ -19,7 +19,7 @@ export type DataPaths = {
   documentsConfigPath: string;
   /** documents/: the curated copies of certificates and transcripts to upload. */
   documentsDir: string;
-  /** pipeline.yml: run window, per-site caps, pacing and the account address. */
+  /** pipeline.yml: time zone, per-site caps, pacing and the account address. */
   pipelinePath: string;
 };
 

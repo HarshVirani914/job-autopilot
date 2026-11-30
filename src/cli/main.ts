@@ -19,6 +19,7 @@ import { runInit, stepId, STEPS } from "./init.ts";
 import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
 import { runMenubar } from "./menubar.ts";
+import { runQuiet } from "./quiet.ts";
 import { splash } from "./splash.ts";
 import { stackState } from "./stack.ts";
 import { runUpdate } from "./update.ts";
@@ -43,8 +44,10 @@ Every day
   start [--no-fetch]   start the services (pipeline, browser, dashboard)
   run dry|live         start tonight's run (dry stops before every Submit)
   run stop             stop the running run now
-  schedule HH:MM dry|live | off
-                       start a night by itself every day (launchd)
+  schedule HH:MM dry|live [daily|weekdays|mon,wed,fri] | off
+                       start a run by itself at that time, every day or on the days you name (launchd)
+  quiet on|off|hours HH:MM HH:MM
+                       silent mode: no notification while it is on, or between the hours you set
   status               which services run
   menubar install|uninstall|status
                        a menu bar dot (SwiftBar) that shows whether the services run
@@ -185,6 +188,8 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(`${formatChecks(checks, Boolean(process.stdout.isTTY))}\n`);
       return checks.some((c) => c.status === "fail") ? 1 : 0;
     }
+    case "quiet":
+      return runQuiet(rest, ctx().paths.pipelinePath, new Date(), (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
     case "menubar":
       return runMenubar(ctx(), rest[0], (line) => process.stdout.write(`${line}\n`));
     case "update":

@@ -25,6 +25,8 @@ import { focusKeeperFromEnv } from "../accounts/focus.ts";
 import { browserGuard } from "../review/handoff.ts";
 import { watchAwake } from "./awake.ts";
 import { announceRunEnd, defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
+import { QuietNotifier } from "../review/quiet.ts";
+import { dirname, join } from "node:path";
 import { defaultLogsDir } from "../retention/retention.ts";
 import { defaultSummaryDir, summariseRunEnds } from "../review/summary.ts";
 import { defaultTailoringConfig } from "../tailoring/tailor.ts";
@@ -115,8 +117,15 @@ if (browser) {
   await browser.listen(port, host);
 }
 // Where the user is told about jobs that need them, queued jobs and run ends.
+// Silent mode (pipeline.yml, notifications) holds back every notice; what it held is told once when it ends.
+const quietNotifier = new QuietNotifier(notifierFromEnv(env), {
+  configPath: pipelineConfig,
+  heldPath: env["AUTOPILOT_QUIET_HELD"] ?? join(dirname(statePath), "quiet-held.jsonl"),
+  now,
+});
+setInterval(() => quietNotifier.flush(), Number(env["AUTOPILOT_QUIET_FLUSH_MS"] ?? 30_000)).unref();
 const chat = {
-  notifier: notifierFromEnv(env),
+  notifier: quietNotifier,
   links: {
     novnc: env["AUTOPILOT_NOVNC_URL"] ?? defaultChatLinks.novnc,
     review: env["AUTOPILOT_REVIEW_URL"] ?? defaultChatLinks.review,
@@ -168,7 +177,7 @@ const makeServer =() => createPipelineServer(store, {
 store.lifecycle.onRunEnd((run) => {
   const jobs = store.jobs.inRun(run.id);
   const count = (state: string): number => jobs.filter((j) => j.state === state).length;
-  announceRunEnd(chat.notifier, chat.links, pipelineConfig, now, {
+  announceRunEnd(chat.notifier, chat.links, {
     dryRun: run.dryRun,
     applyOnly: run.applyOnly,
     status: run.status === "finished" ? "finished" : "stopped",

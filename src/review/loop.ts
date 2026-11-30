@@ -6,14 +6,12 @@
 // - a pause between runs, random between the user's minimum and maximum, doubled after each
 //   run that applied to nothing (up to 3 times, at most 6 hours), so a loop with nothing new
 //   to do slows down instead of reading the same boards again and again;
-// - the run window: with it on (22:00 to 07:00 by default) the loop waits for it to open, so
-//   a daytime loop needs the window turned off in Settings;
-// - everything inside a run stays as it is: the boards' caps per night, the random gaps
+// - everything inside a run stays as it is: the boards' caps over 24 hours, the random gaps
 //   between actions on a site, the site stops, and applications that rotate across portals
 //   (RunStore.claimApplication).
 //
-// The caps count per night (the window's opening date), so a loop that reaches them has the
-// boards that are used up waiting for the next night while the others go on.
+// The caps count the last 24 hours, so a loop that reaches them has the boards that are used up
+// wait until their oldest actions age out while the others go on.
 //
 // Stopping the run from the dashboard (or `autopilot stop`) turns the loop off. State is in
 // {servicesDir}/loop.json, so a restart of the review UI keeps it.
@@ -22,10 +20,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeJsonAtomic } from "../files/atomic.ts";
-import { loadPipelineConfig } from "../pacing/config.ts";
-import { windowAt } from "../pacing/window.ts";
 import type { RunStore } from "../pipeline/store.ts";
-import { applyNowState, RESUME_MESSAGE, startHermes, type ApplyNowConfig } from "./apply-now.ts";
+import { applyNowState, startHermes, type ApplyNowConfig } from "./apply-now.ts";
 import { ReviewError } from "./morning.ts";
 import { errorMessage } from "../util/error.ts";
 
@@ -112,14 +108,10 @@ export function setLoop(dir: string, body: Record<string, unknown>, now: Date): 
   return writeLoop(dir, state);
 }
 
-/** The only stop the loop resumes by itself: the run window closing on the run (pacing/tools.ts). */
-const WINDOW_STOP = /^run window closed/;
-
-/** Why the loop must not go on after this run, or null: a stop by the user, or by anything but the window. */
+/** Why the loop must not go on after this run, or null when the run was not stopped. */
 function haltedFor(run: { status: string; stopReason: string | null } | undefined): string | null {
   if (run?.status !== "stopped") return null;
   const reason = run.stopReason ?? "";
-  if (WINDOW_STOP.test(reason)) return null;
   if (reason.startsWith("stopped by the user")) return "You stopped the run, so the loop stopped.";
   return `The run was stopped (${reason || "no reason given"}), so the loop stopped: look at it, then turn Keep going on again.`;
 }
@@ -157,24 +149,9 @@ export function tickLoop(deps: LoopDeps): LoopState {
   if (state.nextAt === null) return save({ nextAt: now.toISOString() });
   if (now.getTime() < Date.parse(state.nextAt)) return state;
 
-  // Time to start. The run window, when it is on, decides when the boards may be worked.
-  try {
-    const window = windowAt(loadPipelineConfig(deps.pipelinePath), now);
-    if (window.enabled && !window.open && window.opensAt) {
-      return save({ nextAt: window.opensAt, note: "Waiting for the run window to open. Turn the window off in Settings to run in the day." });
-    }
-  } catch {
-    // An unreadable pipeline.yml stops the run itself with its own message.
-  }
   if (!deps.apply && !deps.start) return save({ note: "Starting a run is not set up on this server." });
   try {
-    // A run the window closed on (stopped, its jobs carried over) is resumed; otherwise a fresh live run.
-    const how = run?.status === "stopped" ? "resume" : "fresh";
-    const pid = deps.start
-      ? deps.start(how)
-      : how === "resume"
-        ? startHermes(deps.apply as ApplyNowConfig, RESUME_MESSAGE)
-        : startHermes(deps.apply as ApplyNowConfig, "Start a live run now.", { refresh: true });
+    const pid = deps.start ? deps.start("fresh") : startHermes(deps.apply as ApplyNowConfig, "Start a live run now.", { refresh: true });
     return save({ watching: true, nextAt: null, runsStarted: state.runsStarted + 1, note: `Run started (process ${pid}).` });
   } catch (error) {
     // Could not start (the agent is not set up, say): try again later rather than every minute.

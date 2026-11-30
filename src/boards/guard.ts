@@ -106,7 +106,7 @@ const ACTING_SCRIPT = /\.click\s*\(|\.submit\s*\(|requestSubmit|dispatchEvent|\.
 export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
   const stopped = (site: Site): string | null => {
     const view = opts.limits.view(loadPipelineConfig(opts.configPath), site);
-    return view.stopped ? `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail}); leave it until the next night.` : null;
+    return view.stopped ? `${site} is stopped for 24 hours after a ${view.stopped.kind} (${view.stopped.detail}); leave it until the stop ends.` : null;
   };
 
   return (tool, args, page) => {

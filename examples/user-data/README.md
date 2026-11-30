@@ -21,7 +21,7 @@ cp -R examples/user-data user
 | `otium.db` | Every application and its status (the tracker), created on first use. An `applications/tracker.yml` from an older version is imported once and renamed `tracker.yml.imported` |
 | `answers.yml` | Your approved answers to screening questions |
 | `documents.yml`, `documents/` | Which documents go with each application, and the curated PDFs themselves |
-| `pipeline.yml` | Run window, per-site caps, pacing and the account address for company portals |
+| `pipeline.yml` | Time zone, per-site caps, pacing and the account address for company portals |
 
 Facts about you come only from these files: the truth check rejects CV and letter text
 they do not back, and form answers name the entry they came from.

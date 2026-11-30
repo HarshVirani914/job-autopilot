@@ -237,8 +237,8 @@ function mustGeneric(ctx: Ctx): Runbook {
 function loginWall(ctx: Ctx): LandingResult {
   let detail = `the apply button led to a login page (${ctx.url}); logging in is never automated, apply by hand`;
   if (ctx.site !== null && ctx.deps.sites) {
-    const stop = ctx.deps.sites.limits.report(loadPipelineConfig(ctx.deps.sites.configPath), ctx.site, "login", `login wall when applying: ${ctx.url}`);
-    detail += `; ${ctx.site} is stopped for the night of ${stop.site.night}`;
+    ctx.deps.sites.limits.report(loadPipelineConfig(ctx.deps.sites.configPath), ctx.site, "login", `login wall when applying: ${ctx.url}`);
+    detail += `; ${ctx.site} is stopped for 24 hours`;
   }
   return flag(ctx, "login-wall", "login", detail);
 }
@@ -282,7 +282,7 @@ function skip(ctx: Ctx, runbook: Runbook, detail: string): LandingResult {
 /**
  * The board's own application form: applied to with the generic board-form runbook,
  * under the board's cap. While the board is stopped or its cap is used up, the job goes
- * back to released and waits for the next night (next_application lists it as deferred).
+ * back to released and waits for a later run (next_application lists it as deferred).
  */
 function boardForm(ctx: Ctx, site: Site): LandingResult {
   return onBoard(ctx, site, BOARD_FORM, "board-form", ctx.url, `${site}'s own form`);
@@ -311,7 +311,7 @@ function easyApply(ctx: Ctx, postingUrl: string): LandingResult {
  * An application on a job board itself (its own form, or LinkedIn's Easy Apply): the job
  * switches to `system`'s runbook at `applyUrl`, counted against the board's nightly cap at
  * ready_to_submit. While the board is stopped or at its cap the job goes back to released
- * and waits for the next night (next_application lists it as deferred).
+ * and waits for a later run (next_application lists it as deferred).
  */
 function onBoard(ctx: Ctx, site: Site, system: string, kind: LandingKind, applyUrl: string, what: string): LandingResult {
   const { store, deps, app, url } = ctx;
@@ -320,13 +320,13 @@ function onBoard(ctx: Ctx, site: Site, system: string, kind: LandingKind, applyU
   let heldBack: string | null = deps.sites ? null : `the board caps are not configured, so nothing is applied to on ${site}`;
   if (deps.sites) {
     const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
-    if (view.stopped) heldBack = `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind}`;
+    if (view.stopped) heldBack = `${site} is stopped for 24 hours after a ${view.stopped.kind}`;
     else if (view.applications.remaining !== null && view.applications.remaining <= 0) {
-      heldBack = `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}`;
+      heldBack = `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} in the last 24 hours`;
     }
   }
   if (heldBack !== null) {
-    const detail = `the apply button led to ${what} (${url}), but ${heldBack}; the job waits, released, for the next night`;
+    const detail = `the apply button led to ${what} (${url}), but ${heldBack}; the job waits, released, for a later run`;
     store.transaction(() => {
       held(store, ctx.agent, app.jobId);
       classified(ctx, kind, detail);
@@ -347,8 +347,8 @@ function onBoard(ctx: Ctx, site: Site, system: string, kind: LandingKind, applyU
 function siteWarning(ctx: Ctx, site: Site): LandingResult {
   let detail = `${site} showed an unusual-activity notice or a security check at ${ctx.url}; never solved by the autopilot`;
   if (ctx.deps.sites) {
-    const stop = ctx.deps.sites.limits.report(loadPipelineConfig(ctx.deps.sites.configPath), site, "warning", `unusual activity when applying: ${ctx.url}`);
-    detail += `; ${site} is stopped for the night of ${stop.site.night}`;
+    ctx.deps.sites.limits.report(loadPipelineConfig(ctx.deps.sites.configPath), site, "warning", `unusual activity when applying: ${ctx.url}`);
+    detail += `; ${site} is stopped for 24 hours`;
   }
   return flag(ctx, "site-warning", "captcha", detail);
 }

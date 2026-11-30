@@ -63,7 +63,7 @@ about you. Otium is built around that rule:
 | **Applying** | Fills application forms in a real Chrome, one job at a time, with a runbook per system (Greenhouse, Workday, Personio, Lever, Ashby, SmartRecruiters, SuccessFactors, LinkedIn Easy Apply, board forms and a generic one). Creates portal accounts and reads verification mail itself. |
 | **Needs you** | CAPTCHAs, logins, unknown questions and critical new text pause that job and appear in the dashboard, with a one-click hand-off into the browser tab. |
 | **Dashboard** | Tonight, Needs you, Pipeline, Library and answers, History and Settings at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
-| **Pacing** | A run window, per-board daily caps, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
+| **Pacing** | Per-board caps over 24 hours, a run at any hour you choose, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
 | **Keep going** | Optionally loops live runs with random pauses while the computer stays on, until you stop it. |
 | **Accounts and mail** | Dedicated portal accounts with passwords in an encrypted vault; verification mails read over IMAP or Mailflare; employer replies move applications to Rejected or Interviewing. |
 | **Acceptance run** | A whole night, and the user's morning, against a built-in mock application site, with a pass or fail per criterion. It is how an agent and model get *verified*. |
@@ -146,9 +146,11 @@ Then:
 ```bash
 otium login        # sign in to the job boards once, in the agent's Chrome
 otium start        # start the services
-otium run dry      # a whole night that stops before every Submit
+otium run dry      # a whole run, at any hour, that stops before every Submit
 otium open         # the dashboard: what needs you, drafts, results
 otium run live     # when the dry run looks right
+otium schedule 08:30 live weekdays   # start a run by itself at that time on those days
+otium quiet on     # silent mode: no notifications until `otium quiet off` (or set quiet hours)
 otium doctor       # check the setup, each problem with its fix
 ```
 
@@ -157,7 +159,7 @@ hand is in [docs/setup/prerequisites.md](docs/setup/prerequisites.md).
 
 ### Is it running?
 
-Bare `otium` shows a status line (`● running: pipeline, browser, review, hermes` or `○ stopped`), and `otium status` lists each service. `otium stop` stops everything and keeps your state; `otium run stop` stops only tonight's run. For a dot in the macOS menu bar, install [SwiftBar](https://swiftbar.app) (`brew install --cask swiftbar`), open it once to choose a plugin folder, then run `otium menubar install`. The dot is grey when stopped and orange when running, and its menu opens the dashboard or stops the run or everything.
+Bare `otium` shows a status line (`● running: pipeline, browser, review, hermes` or `○ stopped`), and `otium status` lists each service. `otium stop` stops everything and keeps your state; `otium run stop` stops only the running run. For a dot in the macOS menu bar, install [SwiftBar](https://swiftbar.app) (`brew install --cask swiftbar`), open it once to choose a plugin folder, then run `otium menubar install`. The dot is grey when stopped and orange when running, and its menu opens the dashboard, switches silent mode on or off, or stops the run or everything.
 
 ### Updating
 
@@ -193,7 +195,7 @@ Running a local model: [docs/setup/local-models.md](docs/setup/local-models.md).
 - The agent runs **contained**: no terminal, file, code or web tool, a browser only through a
   redacting proxy that uploads only staged files, read-only skills, and none of your secrets.
 - Services listen on `127.0.0.1` only and refuse any request from a web page.
-- You decide the volume: one batch per night, per-board daily caps, a run window, random gaps.
+- You decide the volume: one batch per run, per-board caps over 24 hours, random gaps.
 
 Read [SECURITY.md](SECURITY.md) for the trust model and how to report a vulnerability. Applying
 automatically can breach a job board's terms of service; you are responsible for how you use it.

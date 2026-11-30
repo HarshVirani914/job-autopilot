@@ -1,7 +1,5 @@
 # The pipeline config every test server gets unless it sets AUTOPILOT_PIPELINE: the
-# spec's caps and pacing, with the run window off so tests work at any hour.
-run_window:
-  enabled: false
+# spec's caps and pacing.
 # The account address for company portals (no default since the standalone change).
 accounts:
   address: jobs@autopilot.test

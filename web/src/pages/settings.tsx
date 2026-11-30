@@ -17,8 +17,8 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { Spinner } from "@/components/ui/spinner"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "cn"
@@ -33,7 +33,8 @@ const PAGES: Record<string, { title: string; about: string }> = {
   mailbox: { title: "Mailbox", about: "Where verification mails are read, and the addresses the agent signs up to portals with." },
   agent: { title: "Agent", about: "Which agent runs a night when you press Start, and how to connect an agent's own app." },
   search: { title: "Search", about: "What jobs to look for. Saved to search.yml with its comments kept, and used from the next night." },
-  limits: { title: "Nights and limits", about: "When a night may run, how fast it works and how many applications each job board gets. Saved to pipeline.yml and used from the next night." },
+  limits: { title: "Limits", about: "How fast it works and how many applications each job board gets in 24 hours. Saved to pipeline.yml and used from the next run." },
+  notifications: { title: "Notifications", about: "Silent mode: for when you run Otium while you sleep or are out. Nothing pings you, and what happened is told once when it ends." },
   vault: { title: "Portal accounts", about: "The logins the agent made or was given for job portals. The passwords stay encrypted on this Mac." },
 }
 
@@ -48,6 +49,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
       {kind === "agent" ? <AgentPage /> : null}
       {kind === "search" ? <SearchForm /> : null}
       {kind === "limits" ? <LimitsForm /> : null}
+      {kind === "notifications" ? <NotificationsForm /> : null}
       {kind === "vault" ? <div className="max-w-4xl"><VaultPage /></div> : null}
     </div>
   )
@@ -57,11 +59,11 @@ function useSettingsSave() {
   const settings = usePoll(control.settings, 0)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
-  const save = async (change: SettingsChange) => {
+  const save = async (change: SettingsChange, text = "The next run uses these settings.") => {
     setSaving(true)
     try {
       await control.saveSettings(change)
-      setNotice({ tone: "info", title: "Saved", text: "The next night uses these settings." })
+      setNotice({ tone: "info", title: "Saved", text })
       await settings.refresh()
     } catch (e) {
       setNotice({ tone: "error", title: "Nothing was saved", text: errorText(e) })
@@ -168,7 +170,6 @@ function LimitsForm() {
         e.preventDefault()
         void save({
           pipeline: {
-            runWindow: { enabled: d.windowOn, start: d.windowStart, end: d.windowEnd },
             pacing: { minGapSeconds: Number(d.minGap), maxGapSeconds: Number(d.maxGap) },
             caps: Object.fromEntries(Object.entries(d.caps).map(([site, v]) => [site, { applications: v === "" ? null : Number(v) }])),
             maxRounds: Number(d.maxRounds),
@@ -178,29 +179,13 @@ function LimitsForm() {
       }}
     >
       <NoticeAlert notice={notice} />
-      <Frame title="When a night may run" aside={<code title={s.pipeline.path} className="truncate font-mono text-xs">{fileName(s.pipeline.path)}</code>}>
+      <Frame title="Time zone" aside={<code title={s.pipeline.path} className="truncate font-mono text-xs">{fileName(s.pipeline.path)}</code>}>
         <Well>
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <Switch id="window" checked={d.windowOn} onCheckedChange={(v) => set({ windowOn: v })} />
-              <FieldLabel htmlFor="window">Work only between set hours</FieldLabel>
-            </Field>
-            <div className="flex flex-wrap gap-4">
-              <Field className="w-32" data-disabled={!d.windowOn || undefined}>
-                <FieldLabel htmlFor="w-start">From</FieldLabel>
-                <Input id="w-start" type="time" disabled={!d.windowOn} value={d.windowStart} onChange={(e) => set({ windowStart: e.target.value })} />
-              </Field>
-              <Field className="w-32" data-disabled={!d.windowOn || undefined}>
-                <FieldLabel htmlFor="w-end">Until</FieldLabel>
-                <Input id="w-end" type="time" disabled={!d.windowOn} value={d.windowEnd} onChange={(e) => set({ windowEnd: e.target.value })} />
-              </Field>
-              <Field className="w-56">
-                <FieldLabel htmlFor="tz">Time zone</FieldLabel>
-                <Input id="tz" placeholder="Europe/Berlin" value={d.timezone} onChange={(e) => set({ timezone: e.target.value })} />
-              </Field>
-            </div>
-            <FieldDescription>Outside these hours, in this time zone, a running night stops and its unfinished jobs carry over to the next one.</FieldDescription>
-          </FieldGroup>
+          <Field className="w-56">
+            <FieldLabel htmlFor="tz">Time zone</FieldLabel>
+            <Input id="tz" placeholder="Europe/Berlin" value={d.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+            <FieldDescription>Clock times in these settings, such as a daily start or quiet hours, are read in this time zone. A run can start at any hour.</FieldDescription>
+          </Field>
         </Well>
       </Frame>
       <Frame title="How fast it works">
@@ -224,7 +209,7 @@ function LimitsForm() {
           </FieldGroup>
         </Well>
       </Frame>
-      <Frame title="Applications per job board, per night">
+      <Frame title="Applications per job board, per 24 hours">
         <Well>
           <FieldGroup>
             <div className="flex flex-wrap gap-4">
@@ -240,6 +225,75 @@ function LimitsForm() {
         </Well>
       </Frame>
       <SaveBar saving={saving} onUndo={() => setD(toDraft(s))} />
+    </form>
+  )
+}
+
+function NotificationsForm() {
+  const { settings, saving, notice, save } = useSettingsSave()
+  const s = settings.data
+  const [silent, setSilent] = useState(false)
+  const [hoursOn, setHoursOn] = useState(false)
+  const [start, setStart] = useState("23:00")
+  const [end, setEnd] = useState("08:00")
+  const load = (v: SettingsView) => {
+    setSilent(v.pipeline.notifications.silent)
+    setHoursOn(v.pipeline.notifications.quietHours.enabled)
+    setStart(v.pipeline.notifications.quietHours.start)
+    setEnd(v.pipeline.notifications.quietHours.end)
+  }
+  useEffect(() => {
+    if (s) load(s)
+  }, [s])
+  if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-64" />
+  if (s.pipeline.error) return <NoticeAlert notice={{ tone: "error", title: "pipeline.yml cannot be read", text: s.pipeline.error }} />
+  return (
+    <form
+      className="flex max-w-3xl flex-col gap-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save({ pipeline: { notifications: { silent, quietHours: { enabled: hoursOn, start, end } } } }, "Saved. It takes effect at once; no restart.")
+      }}
+    >
+      <NoticeAlert notice={notice} />
+      {s.pipeline.notifications.silentNow ? (
+        <NoticeAlert notice={{ tone: "info", title: "Silent right now", text: "Nothing notifies you at the moment. Jobs that need you wait in Needs you." }} />
+      ) : null}
+      <Frame title="Silent mode" aside={<code title={s.pipeline.path} className="truncate font-mono text-xs">{fileName(s.pipeline.path)}</code>}>
+        <Well>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <Switch id="silent" checked={silent} onCheckedChange={setSilent} />
+              <FieldLabel htmlFor="silent">Stay silent until I turn it off</FieldLabel>
+            </Field>
+            <FieldDescription>
+              No macOS notification and no chat message: not for a job that needs you, not for jobs waiting for your approval, not when a run ends. Runs go on, and the Needs you page and the browser banner show everything. When silence ends you get one message that lists what you missed. In a terminal: otium quiet on or otium quiet off.
+            </FieldDescription>
+          </FieldGroup>
+        </Well>
+      </Frame>
+      <Frame title="Quiet hours">
+        <Well>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <Switch id="hours" checked={hoursOn} onCheckedChange={setHoursOn} />
+              <FieldLabel htmlFor="hours">Be silent every day between set hours</FieldLabel>
+            </Field>
+            <div className="flex flex-wrap gap-4">
+              <Field className="w-32" data-disabled={!hoursOn || undefined}>
+                <FieldLabel htmlFor="q-start">From</FieldLabel>
+                <Input id="q-start" type="time" disabled={!hoursOn} value={start} onChange={(e) => setStart(e.target.value)} />
+              </Field>
+              <Field className="w-32" data-disabled={!hoursOn || undefined}>
+                <FieldLabel htmlFor="q-end">Until</FieldLabel>
+                <Input id="q-end" type="time" disabled={!hoursOn} value={end} onChange={(e) => setEnd(e.target.value)} />
+              </Field>
+            </div>
+            <FieldDescription>For example 23:00 to 08:00 while you sleep. The hours may pass midnight and are read in your time zone ({s.pipeline.timezone}), set under Limits.</FieldDescription>
+          </FieldGroup>
+        </Well>
+      </Frame>
+      <SaveBar saving={saving} onUndo={() => load(s)} />
     </form>
   )
 }
@@ -365,9 +419,6 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
 
 interface Draft {
   timezone: string
-  windowOn: boolean
-  windowStart: string
-  windowEnd: string
   minGap: string
   maxGap: string
   maxRounds: string
@@ -377,9 +428,6 @@ interface Draft {
 function toDraft(s: SettingsView): Draft {
   return {
     timezone: s.pipeline.timezone,
-    windowOn: s.pipeline.runWindow.enabled,
-    windowStart: s.pipeline.runWindow.start,
-    windowEnd: s.pipeline.runWindow.end,
     minGap: String(s.pipeline.pacing.minGapSeconds),
     maxGap: String(s.pipeline.pacing.maxGapSeconds),
     maxRounds: String(s.pipeline.maxRounds),

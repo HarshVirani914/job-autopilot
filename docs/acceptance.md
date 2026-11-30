@@ -70,7 +70,6 @@ Logs are in `runs/services/acceptance-*.log`.
 | Mail | Mailflare, `jobs@example.com` | the fake Mailflare (`127.0.0.1:4320`) over the mock site's mailbox, `autopilot@mailflare.mock`, a fixed key that is not a secret |
 | User data | the user's data directory | a fresh copy of `examples/user-data` in `runs/acceptance/data/` |
 | Writes (tailoring, tracker, review UI) | `applications/`, `library/provisional.yml`, answers.yml | that copy |
-| Run window | 22:00 to 07:00 | off |
 
 The pipeline starts through [`src/acceptance/pipeline.ts`](../src/acceptance/pipeline.ts),
 which derives its configs from fixed inputs ([`src/acceptance/config.ts`](../src/acceptance/config.ts)):
@@ -84,7 +83,7 @@ a frozen copy of the repository's search.yml (`src/acceptance/fixtures/search.ym
   Personio 3001 and Workday 2001 and 2002 are never cut by rank; `early_select_score` is
   the fixture's), a ten-year freshness window (the board postings carry fixed
   dates), and one search per job board (the mock boards list everything).
-- `pipeline.yml`: the run window off, the example's caps except LinkedIn Easy Apply (2, the
+- `pipeline.yml`: the example's caps except LinkedIn Easy Apply (2, the
   scenario's cap), pacing of 5 to 15 seconds, and the ATS account address on the fake Mailflare's mailbox.
 - `companies.yml`: empty.
 

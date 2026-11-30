@@ -78,7 +78,7 @@ src/tailoring/   fit, selection, CV and letter commands, provisional items
 src/gate/        the overnight gate
 src/applying/    next_application, runbooks, landing, proof, handoff
 src/pipeline/    the MCP server, the run state machine and the SQLite store
-src/pacing/      run window, caps, pacing, site stops
+src/pacing/      caps over 24 hours, pacing, site stops
 src/accounts/    portal accounts, vault, verification mail, the browser proxy
 src/review/      the dashboard's server: Tonight, Needs you, morning review, settings, keep going
 src/agents/      detecting and installing Otium into the user's agents

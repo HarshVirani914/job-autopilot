@@ -372,10 +372,10 @@ describe("discovery time budget", () => {
 });
 
 describe("discovery rounds", () => {
-  /** A pipeline config with the run window off and this max_rounds. */
+  /** A pipeline config with this max_rounds. */
   function pipelineWith(t: TestContext, maxRounds: number): string {
     const path = join(tempDir(t, "autopilot-pipeline-"), "pipeline.yml");
-    writeFileSync(path, stringify({ run_window: { enabled: false }, max_rounds: maxRounds }));
+    writeFileSync(path, stringify({ max_rounds: maxRounds }));
     return path;
   }
 

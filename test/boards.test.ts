@@ -50,8 +50,8 @@ type BoardSite = "linkedin" | "xing" | "stepstone" | "indeed";
 interface SiteSearches {
   site: BoardSite;
   searches: { keywords: string; location: string; url: string }[];
-  views: { used: number; cap: number | null; remaining: number | null };
-  applications: { used: number; cap: number | null; remaining: number | null };
+  views: { used: number; cap: number | null; remaining: number | null; freeAt: string | null };
+  applications: { used: number; cap: number | null; remaining: number | null; freeAt: string | null };
   stopped: { kind: string; detail: string } | null;
   lastAt: string | null;
 }
@@ -71,7 +71,7 @@ interface Recorded {
 function boardEnv(t: TestContext, pipeline = "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"): Record<string, string> {
   const dir = tempDir(t, "autopilot-boards-");
   const path = join(dir, "pipeline.yml");
-  writeFileSync(path, `run_window:\n  enabled: false\n${pipeline}`);
+  writeFileSync(path, `${pipeline}`);
   return {
     AUTOPILOT_PIPELINE: path,
     AUTOPILOT_LINKEDIN_BOARDS: `${site.url}/boards/linkedin`,
@@ -158,8 +158,8 @@ describe("job-board discovery", () => {
     assert.deepEqual([...s.keys()], ["linkedin", "xing", "stepstone", "indeed"]);
     const linkedin = s.get("linkedin");
     assert.ok(linkedin);
-    assert.deepEqual(linkedin.views, { used: 0, cap: 40, remaining: 40 });
-    assert.deepEqual(linkedin.applications, { used: 0, cap: 5, remaining: 5 }, "5 Easy Apply applications a night (#71)");
+    assert.deepEqual(linkedin.views, { used: 0, cap: 40, remaining: 40, freeAt: null });
+    assert.deepEqual(linkedin.applications, { used: 0, cap: 5, remaining: 5, freeAt: null }, "5 Easy Apply applications in 24 hours");
     assert.equal(linkedin.searches[0]?.url, `${site.url}/boards/linkedin/jobs/search/?keywords=Werkstudent+Machine+Learning&location=Deutschland&f_TPR=r604800`);
     assert.equal(s.get("xing")?.applications.cap, 5);
     assert.equal(s.get("stepstone")?.applications.cap, 10);
@@ -184,7 +184,7 @@ describe("job-board discovery", () => {
     await kit.ok("use_site", { site: "stepstone", action: "view" });
     await kit.ok("report_site_warning", { site: "linkedin", kind: "login", detail: "authwall" });
     s = await searches();
-    assert.deepEqual([...s.keys()], ["indeed", "xing", "stepstone", "linkedin"], "a board stopped for the night goes last");
+    assert.deepEqual([...s.keys()], ["indeed", "xing", "stepstone", "linkedin"], "a board stopped for 24 hours goes last");
   });
 
   test("postings read on the boards become jobs: company pages resolve, LinkedIn-only ones apply on LinkedIn, and warnings stop a board", async (t) => {
@@ -221,11 +221,11 @@ describe("job-board discovery", () => {
     assert.equal(job4001.state, "discovered");
     assert.ok(job4001.score !== null && job4001.score > 0, "the board posting was scored");
 
-    // StepStone shows a security checkpoint on its first page: reported, the board is stopped for the night.
+    // StepStone shows a security checkpoint on its first page: reported, the board is stopped for 24 hours.
     const stepstone = await readBoard("stepstone");
     assert.equal(stepstone.stoppedBy, "checkpoint");
     await kit.ok("report_site_warning", { site: "stepstone", kind: "checkpoint", detail: "Sicherheitsüberprüfung on the search page" });
-    refused(await kit.h.call("use_site", { site: "stepstone", action: "view" }), /stepstone is stopped for the night/);
+    refused(await kit.h.call("use_site", { site: "stepstone", action: "view" }), /stepstone is stopped for 24 hours/);
     // Indeed shows a login wall: reported as login, never typed into.
     const indeed = await readBoard("indeed");
     assert.equal(indeed.stoppedBy, "sign-in");
@@ -268,7 +268,7 @@ describe("job-board discovery", () => {
     await kit.startServer(boardEnv(t, "caps:\n  linkedin:\n    views: 1\npacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"));
     await kit.startInDiscovery();
     await kit.ok("use_site", { site: "linkedin", action: "view" });
-    refused(await kit.h.call("use_site", { site: "linkedin", action: "view" }), /Daily cap reached for linkedin: 1 of 1 job-page views/);
+    refused(await kit.h.call("use_site", { site: "linkedin", action: "view" }), /Cap reached for linkedin: 1 of 1 job-page views/);
     await kit.ok("use_site", { site: "xing", action: "view" });
     await kit.ok("use_site", { site: "xing", action: "view" });
     await kit.afterEach();
@@ -400,7 +400,7 @@ describe("applying to job-board postings", () => {
     const cleared = await kit.ok("ready_to_submit", { agent: "browser", job_id: first.job.id });
     assert.equal(cleared["submit"], true);
     const limits = (await kit.ok("get_site_limits"))["sites"] as SiteSearches[];
-    assert.deepEqual(limits.find((s) => s.site === "xing")?.applications, { used: 1, cap: 1, remaining: 0 });
+    assert.deepEqual(limits.find((s) => s.site === "xing")?.applications, { used: 1, cap: 1, remaining: 0, freeAt: "2026-11-16T20:00:00.000Z" });
     await kit.ok("flag_job", { agent: "browser", job_id: first.job.id, kind: "error", detail: "test: not submitted" });
 
     // The second posting is not held back before it is followed (its button might lead to an
@@ -608,7 +608,7 @@ describe("browser proxy job-board rules", () => {
     await kit.ok("report_site_warning", { site: "xing", kind: "login", detail: "Login wall" });
     const res = await browser("browser_navigate", { url: "https://www.xing.com/jobs/search?keywords=KI" });
     assert.equal(res.isError, true);
-    assert.match(res.text, /xing is stopped for the night of 2026-11-15 after a login/);
+    assert.match(res.text, /xing is stopped for 24 hours after a login/);
     assert.equal(fake.url, "https://login.xing.com/");
     // Other boards and company pages are untouched.
     assert.equal((await browser("browser_navigate", { url: "https://www.stepstone.de/jobs/ki" })).isError, false);

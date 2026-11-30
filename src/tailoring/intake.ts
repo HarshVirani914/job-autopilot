@@ -23,7 +23,7 @@ export interface Intake {
   contact: Contact | null;
 }
 
-/** The run window opens at 22:00 and closes at 07:00 in Germany. */
+/** A run started after midnight but before 07:00 in Germany still belongs to the evening before, the day it was begun by the user's own clock. */
 const NIGHT_ENDS_AT_HOUR = 7;
 const ZONE = "Europe/Berlin";
 

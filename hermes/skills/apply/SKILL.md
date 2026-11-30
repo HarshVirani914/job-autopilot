@@ -19,7 +19,7 @@ rules in the selection config. The pipeline's commands do everything determinist
 The order, the tool names and what to do when a command fails are in the otium-run
 skill, section "Tailoring one job". Nobody is asked anything while you tailor: the intake
 answers (CV language, cover letter, send date, start date, contact) are set by the pipeline
-or read from the posting, and the user reviews in the morning what could not be sent overnight.
+or read from the posting, and the user reviews in the review UI what could not be sent.
 
 ## The fit verdict
 
@@ -30,7 +30,7 @@ missing / needs judgement) and a proposed verdict. In `record_fit`:
    cited story card field as the evidence (have or partially), or mark it missing.
 2. Give the verdict, **apply**, **fix-first** or **skip**, with a one-line reason. For
    fix-first say exactly what to fix (for example "build a small Make scenario"): the job is
-   then held for the user's decision in the morning review.
+   then held for the user's decision in the review UI.
 
 ## Cover letter content
 

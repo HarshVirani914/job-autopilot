@@ -62,9 +62,9 @@ same agent resumes it in a short apply-only run.
 
 ## Limits on volume
 
-A run window (22:00 to 07:00 by default), daily caps per board, a random gap between actions on a
+Caps per board over any 24 hours (a run may start at any hour), a random gap between actions on a
 board, board stops after a warning or login wall, and rotation across boards. They are configured in
-`pipeline.yml`; see [pacing in the reference](reference.md#run-window-daily-caps-and-pacing).
+`pipeline.yml`; see [pacing in the reference](reference.md#caps-and-pacing).
 
 ## Verification
 

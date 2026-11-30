@@ -242,20 +242,16 @@ describe("run_retention", () => {
     assert.notEqual(titles.get(run.jobId), null, "a selected job keeps its posting");
   });
 
-  test("works outside the run window, where other tools are refused", async (t) => {
+  test("works with no run open, at any hour", async (t) => {
     const logs = join(tempDir(t, "autopilot-logs-"), "logs");
     mkdirSync(logs);
     const old = join(logs, "agent.log");
     writeFileSync(old, "log");
-    // Monday noon UTC is outside the default 22:00 to 07:00 window in Germany.
     const noon = "2026-11-16T12:00:00.000Z";
     utimesSync(old, new Date("2026-10-01T00:00:00.000Z"), new Date("2026-10-01T00:00:00.000Z"));
     const h = new PipelineHarness({ AUTOPILOT_NOW: noon, AUTOPILOT_PIPELINE: join(logs, "none.yml"), AUTOPILOT_LOGS: logs });
     t.after(() => h.dispose());
     await h.start();
-    const started = await h.call("start_run");
-    assert.equal(started.isError, true);
-    assert.match(started.text, /Outside the run window/);
     const res = await h.call("run_retention");
     assert.equal(res.isError, false, res.text);
     assert.deepEqual((res.data["deleted"] as Deleted[]).map((d) => d.path), [old]);

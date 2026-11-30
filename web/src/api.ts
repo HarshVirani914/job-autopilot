@@ -223,9 +223,14 @@ export const api = {
 
 export type RunMode = "dry" | "live"
 
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+
 export interface Schedule {
   time: string
   mode: RunMode
+  /** The weekdays a run starts on; all seven for every day. */
+  days: Weekday[]
 }
 
 export interface Stage {
@@ -287,11 +292,11 @@ export interface SettingsView {
   search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null }
   pipeline: {
     path: string
-    runWindow: { enabled: boolean; start: string; end: string }
     pacing: { minGapSeconds: number; maxGapSeconds: number }
     caps: Record<string, { views: number | null; applications: number | null }>
     maxRounds: number
     timezone: string
+    notifications: { silent: boolean; quietHours: { enabled: boolean; start: string; end: string }; silentNow: boolean }
     error: string | null
   }
   mail: { provider: string; address: string | null; reserve: string | null; imapHost: string | null; imapUser: string | null; imapPort: number; mailflareUrl: string | null }
@@ -319,11 +324,11 @@ export type SettingsChange = {
   agentEffort?: string
   search?: { titles?: { en?: string[]; de?: string[] }; exclusions?: string[]; batchSize?: number }
   pipeline?: {
-    runWindow?: { enabled?: boolean; start?: string; end?: string }
     pacing?: { minGapSeconds?: number; maxGapSeconds?: number }
     caps?: Record<string, { views?: number | null; applications?: number | null }>
     maxRounds?: number
     timezone?: string
+    notifications?: { silent?: boolean; quietHours?: { enabled?: boolean; start?: string; end?: string } }
   }
 }
 

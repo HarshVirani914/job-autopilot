@@ -2,22 +2,11 @@
 # read on every call.
 # These are the spec's values; a key left out takes the same value.
 
-# The time zone the run window and the nights are reckoned in.
+# The time zone clock times in the settings (a daily start, quiet hours) are read in. A run itself
+# can start at any hour; nothing stops one by the clock.
 timezone: Europe/Berlin
 
-# When enabled, run tools only between start and end. Outside it every tool but
-# get_status, stop_run, get_draft, the registry tools, get_site_limits and
-# report_site_warning is refused, and the running run is stopped so its unfinished jobs
-# carry over to the next night (resume_run). Off here: you start a run when you
-# choose, also away from home and before the evening. The caps below still apply, per
-# night (the night is still named by the date a window starting at `start` opens, so a
-# run at 15:00 and one at 23:00 the same day share one night's caps).
-run_window:
-  enabled: false
-  start: "22:00"
-  end: "07:00"
-
-# Per-site caps for one night (the night is named by the date its window opens). views are
+# Per-site caps over the last 24 hours, whenever a run starts. views are
 # job pages, searches are search results pages, applications are applications.
 # null means no cap. Applications count on the board itself only: LinkedIn's Easy Apply
 # (used only when a posting has no company page) and the boards' own forms, counted at

@@ -124,7 +124,7 @@ The launcher sets `AUTOPILOT_PIPELINE_MCP_URL`, `PLAYWRIGHT_MCP_URL` and
 
 ## Needs-you chat message (#24)
 
-When a job needs the user while the run window is not open, the pipeline server posts a
+When a job needs the user, the pipeline server posts a
 message with the reason, where the browser is and the review link (`src/review/notify.ts`).
 Hermes 0.23.1 has one supported way for another process to post a message:
 `hermes send --to <platform[:chat]>` (`hermes_cli`, `tools/send_message_tool.py`), which

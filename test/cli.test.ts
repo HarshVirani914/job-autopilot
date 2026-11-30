@@ -192,8 +192,9 @@ const FIRST_RUN: Answer[] = [
   [/Set the portal password now/, true],
   // Notifications and nightly runs
   [/Send a test notification/, true],
-  [/Start a night by itself every day/, "yes"],
+  [/Start a run by itself/, "yes"],
   [/Start time/, "22:30"],
+  [/On which days/, "daily"],
   [/Which kind of run/, "dry"],
   // Finish
   [/Add the otium command to your PATH/, false],
