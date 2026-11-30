@@ -56,7 +56,7 @@ same agent resumes it in a short apply-only run.
 | Your facts, stories, approved text, answers, tracker | The **user data directory** (`AUTOPILOT_DATA`, default `user/`), never in the repository |
 | Run state, summaries, proof, logs, staged uploads, the vault | `runs/` (git-ignored) |
 | Secrets (model key, mailbox password, vault key) | The macOS Keychain |
-| Settings | `autopilot.env` (git-ignored) and `pipeline.yml` and `search.yml` in your data directory |
+| Settings | Otium's settings store, `otium.db` in your data directory ([ADR 0002](adr/0002-settings-in-the-user-database.md)); `autopilot.env` (git-ignored) only for `AUTOPILOT_DATA` and the other folders |
 | Runbooks | [`runbooks/`](../runbooks): one YAML per application system |
 | Agent skills | [`hermes/skills/`](../hermes/skills): the run and apply skills every agent reads |
 

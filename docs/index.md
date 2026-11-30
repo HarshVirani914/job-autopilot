@@ -29,6 +29,7 @@ Everything else is here, grouped by what you are trying to do.
 | [Verified agents and models](verified.md) | You want to know what has passed the full run |
 | [Context budget](context-budget.md) | You tune how much an agent reads |
 | [Product spec](spec/otium-v1.md) | You want the original problem, user stories and decisions |
+| [Moving to the settings store](migrating-settings.md) | You used `search.yml`, `pipeline.yml` or `autopilot.env` before 0.7.0 |
 | [Decision records](adr) | You want to know why a structural choice was made |
 | [Domain vocabulary](../CONTEXT.md) | You want the exact meaning of run, job, posting, story card, library and the rest |
 

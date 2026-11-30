@@ -19,7 +19,7 @@ the menu bar item (the dashboard cannot stop the services it is served by).
 | Past runs | **Runs** | One row per night: what it sent, what it handed back, how long it took. Pick a night to read its report. |
 | Past runs | **Documents**, **Employer replies** | The CV and letter written for each job (read only), and mail from employers. |
 | Your facts | **Answers**, **New library text** | Answers to screening questions the agent could not fill, and proposed library sentences waiting for your approval. |
-| Settings | **Settings** | One page with a section list: **What to look for** (titles, leave-outs, places, remote regions, freshness, German level), **Job boards** (which boards the browser reads, their searches, place and age, and each board's caps), **A night** (jobs a night, search rounds, reading time, following board jobs, choosing early, pacing, time zone), **Notifications** (silent mode, quiet hours), **Agent**, **Model**, **Mailbox** and **Portal accounts**. |
+| Settings | **Settings** | One page with a section list: **What to look for** (titles, leave-outs, places, remote regions, freshness, German level), **Job boards** (which boards the browser reads, their searches, place and age, and each board's caps), **Scoring** (weights, choosing early, jobs a run, how fast the boards are read), **A run** (search rounds, time zone, caps and pacing), **Notifications** (silent mode, quiet hours), **Agent**, **Model**, **Mailbox**, **Portal accounts**, **Keys and passwords** (stored or missing, never shown) and **Changes** (the history). |
 
 Each section saves to the file that holds its values and is checked the way the pipeline reads it, so a change it would refuse is refused whole and the file stays as it was. A value with a line break is refused, and a stored secret (the model key, the mailbox password) is tied to its server and never shown again. The earlier addresses (`#model`, `#limits`, `#vault` and so on) still open their section.
 
@@ -28,6 +28,12 @@ Model and mailbox changes are read when the services start, so after saving the 
 ## Settings
 
 ![Settings: job boards and their caps](images/dashboard-model.png)
+
+Every setting is kept by Otium, not in a file. Each section lists its settings with what they do; edit one and
+the server checks it as you type (the same checks the pipeline makes) and shows what would change, old value to
+new, before you save. A refused change saves nothing. A setting that has been changed has a link that resets it
+to its default, and a setting the services read only at start says "needs a restart". Settings, Changes lists every
+change with who made it. The same settings are in the terminal as `otium settings` ([reference](reference.md#settings)).
 
 ## Needs you
 

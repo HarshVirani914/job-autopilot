@@ -31,7 +31,7 @@ as it does for any work.
      because OpenCode versions lay that file out differently.
    - Any other agent: connect the pipeline (`http://127.0.0.1:8930/mcp`, header
      `Authorization: Bearer <token>`) and the browser proxy (`http://127.0.0.1:8932/mcp`)
-     with its own MCP settings. The token is in `runs/services/pipeline.token` with the
+     with its own MCP settings. The token is in your Keychain (`security find-generic-password -a "$USER" -s otium.pipeline-token -w`) with the
      on-demand start installed.
 2. `otium start` starts the services (or install the on-demand start once).
 

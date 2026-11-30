@@ -198,5 +198,5 @@ inside a chat; launchd holds the ports instead (the reference, On-demand start),
 waits while the stack starts, well inside Hermes's 60-second connect timeout. Checked on
 the Mac (2026-11-21): with no process running, one `hermes -p otium chat -Q -q`
 message started the stack and got its `get_status` answer in 21 seconds. The profile's
-token is the kept one in `runs/services/pipeline.token`, and an on-demand start leaves
+token is the kept one in the Keychain (`otium.pipeline-token`), and an on-demand start leaves
 the profile alone.

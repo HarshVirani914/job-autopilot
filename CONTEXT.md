@@ -20,6 +20,18 @@ The user's facts: identity, contact, logistics (where and when they can work) an
 application details (address, salutation, salary) for forms.
 _Avoid_: personal data, settings
 
+**Settings**:
+Everything the user may change about how Otium works (titles, places, caps, pacing, notifications,
+the model, the mailbox, the agent), kept in Otium's own settings store in the user data directory
+and changed in the dashboard or with `otium settings`. A value is checked before it is saved. Never
+a secret, and read-only for agents.
+_Avoid_: config, configuration, config file
+
+**Secret**:
+A key or password in the macOS Keychain (the model key, the mailbox password, the vault key, the
+pipeline token). Written, never read back, by the dashboard and the CLI: shown only as stored or missing.
+_Avoid_: credential, token (for the pipeline token alone)
+
 **Story card**:
 A structured record of one project, job or course of study, the source every claim
 about it must trace back to.

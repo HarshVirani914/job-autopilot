@@ -26,7 +26,7 @@ providers. The agent never learns which one you use.
 
 1. Pick the account address. A plus address works with Gmail, Outlook, Fastmail and
    iCloud: mail to `you+jobs@gmail.com` arrives in the `you@gmail.com` inbox, and portals
-   see an address of their own. Set it in the user data directory's `pipeline.yml`:
+   see an address of their own. Set it in the dashboard (Settings, Mailbox, or `otium settings set pipeline.accounts.address you+jobs@gmail.com`):
 
    ```yaml
    accounts:
@@ -48,7 +48,7 @@ providers. The agent never learns which one you use.
    bash scripts/keychain-setup.sh imap
    ```
 
-4. Add the server to `autopilot.env`:
+4. Add the server in the dashboard (Settings, Mailbox) or with `otium settings set mail.mailflare_url https://…/mcp`:
 
    ```
    AUTOPILOT_IMAP_HOST=imap.gmail.com
@@ -75,7 +75,7 @@ The pipeline reads the inbox and, when the server marks them, the junk and trash
 ## Mailflare
 
 The setup is in [prerequisites.md](prerequisites.md), steps 2 and 3. Set
-`MAILFLARE_MCP_URL` in `autopilot.env` and store the key with
+`mail.mailflare_url` (`MAILFLARE_MCP_URL`) in the settings and store the key with
 `bash scripts/keychain-setup.sh mailflare`.
 
 ## None
@@ -87,5 +87,5 @@ submission without a confirmation page stays in Needs you until you check it.
 
 ## When both are set
 
-`AUTOPILOT_MAIL` (`imap`, `mailflare` or `none`) in `autopilot.env` decides. Without it,
+`mail.provider` (`AUTOPILOT_MAIL`: `imap`, `mailflare` or `none`) in the settings decides. Without it,
 IMAP wins over Mailflare.
