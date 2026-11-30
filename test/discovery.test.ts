@@ -195,6 +195,62 @@ describe("selection", () => {
     });
   });
 
+  test("a job found on a job board is selected before better-scoring jobs from company boards", async () => {
+    await startServer();
+    await startInDiscovery();
+    await discover("acme");
+    await ok("record_board_postings", {
+      site: "xing",
+      postings: [
+        {
+          id: "x1",
+          url: "https://www.xing.com/jobs/berlin-software-engineer-x1",
+          title: "Software Engineer (m/w/d)",
+          company: "Board Co GmbH",
+          location: "Berlin, Germany",
+          description: "Requirements: Kotlin, Scala, Rust, Golang, C++, C#.",
+          posted_at: "2026-10-17T08:00:00Z",
+          company_apply_url: null,
+        },
+      ],
+    });
+    await ok("complete_phase", { phase: "discovery" });
+    const scores = new Map([...(await jobs()).values()].map((j) => [j.id, j.score]));
+    const onBoard = [...(await jobs()).values()].find((j) => j.sources.some((s) => s.board === "xing"));
+    assert.ok(onBoard);
+    const best = Math.max(...[...scores].filter(([id]) => id !== onBoard.id).map(([, v]) => v ?? 0));
+    assert.ok((scores.get(onBoard.id) ?? 1) < best, "a company-board job scores higher");
+    const sel = await ok("select_jobs", { limit: 1 });
+    assert.deepEqual(sel["selected"], [onBoard.id]);
+  });
+
+  test("an agent can drop a selected job only with a reason, for a few jobs, and not once it is drafting", async () => {
+    await discoveredAcme();
+    await ok("select_jobs", { limit: 3 });
+    const [a, b] = [expectedId("7001001"), expectedId("7001002")];
+    const refused = async (args: Record<string, unknown>, pattern: RegExp): Promise<void> => {
+      const res = await kit.h.call("drop_job", args);
+      assert.equal(res.isError, true);
+      assert.match(res.text, pattern);
+    };
+    await refused({ job_id: a, kind: "posting-closed", detail: "closed" }, /at least 30 characters/);
+    await refused({ job_id: a, kind: "already-applied", detail: "The user applied to this job by hand last week." }, /needs evidence/);
+    await refused({ job_id: a, kind: "duplicate", detail: "The same role is listed twice on this board." }, /needs kept_job_id/);
+    await refused({ job_id: expectedId("nope"), kind: "posting-closed", detail: "The posting page now says it is closed." }, /not part of run/);
+    assert.equal((await kit.job("7001001")).state, "selected", "refused calls change nothing");
+
+    const dropped = await ok("drop_job", { job_id: a, kind: "already-applied", detail: "The user applied to this job by hand last week.", evidence: "the user said so in chat" });
+    assert.deepEqual([dropped["state"], dropped["dropped"], dropped["tracker"]], ["skipped", 1, null]);
+    const job = await kit.job("7001001");
+    assert.deepEqual(job.state, "skipped");
+    assert.match(job.reason ?? "", /^dropped by agent \(already-applied\): .*evidence: the user said so in chat/);
+
+    await ok("drop_job", { job_id: b, kind: "posting-closed", detail: "The posting page now says the position is filled." });
+    const filtered = [...(await jobs()).values()].find((j) => j.state === "filtered");
+    assert.ok(filtered);
+    await refused({ job_id: filtered.id, kind: "posting-closed", detail: "The posting page now says the position is filled." }, /only a discovered or selected job/);
+  });
+
   test("selects up to 15 by default, and a repeated call changes nothing", async () => {
     await discoveredAcme();
     const sel = await ok("select_jobs");

@@ -42,7 +42,7 @@ function readingStop(store: RunStore): string | null {
   return `Discovery is complete (the run is in phase ${run.phase}): stop reading the job boards and go on with applying.`;
 }
 
-const budgetShape = z.object({ used: z.number().int(), cap: z.number().int().nullable(), remaining: z.number().int().nullable() });
+const budgetShape = z.object({ used: z.number().int(), cap: z.number().int().nullable(), remaining: z.number().int().nullable(), freeAt: z.string().nullable() });
 
 const searchesOutput = {
   stop: z.string().nullable(),

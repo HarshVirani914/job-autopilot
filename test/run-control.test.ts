@@ -55,6 +55,7 @@ describe("run control tools", () => {
       "classify_landing",
       "classify_replies",
       "complete_phase",
+      "drop_job",
       "fill_password",
       "finish_draft",
       "flag_job",
