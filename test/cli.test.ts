@@ -225,7 +225,7 @@ test("a first run sets up everything: data folder, profile, search, mailbox, mod
     AUTOPILOT_MODEL_MODELS: "big,small",
     AUTOPILOT_MODEL_VISION_MODELS: "eyes",
   });
-  assert.ok(!JSON.stringify(settings.list()).match(/app-password|model-key/), "no secret in the settings");
+  assert.ok(!JSON.stringify(settings.list().map((x) => x.value)).match(/app-password|model-key/), "no secret in the settings");
 
   const profile = parse(readFileSync(join(data, "profile", "personal_profile.yml"), "utf8"));
   assert.equal(profile.personal.full_name, "Mira Beispiel");

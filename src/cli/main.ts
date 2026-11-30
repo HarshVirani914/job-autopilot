@@ -21,6 +21,7 @@ import { macSystem } from "./system.ts";
 import { runMenubar } from "./menubar.ts";
 import { runQuiet } from "./quiet.ts";
 import { runSecrets } from "./secrets.ts";
+import { Secrets } from "../secrets/secrets.ts";
 import { runSettings } from "./settings.ts";
 import { openSettings } from "../settings/open.ts";
 import { splash } from "./splash.ts";
@@ -208,7 +209,11 @@ async function main(argv: string[]): Promise<number> {
     case "settings": {
       const settings = openSettings(ctx().env, ROOT);
       try {
-        return runSettings(rest, ctx(), settings, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
+        const forgotten: string[] = [];
+        const code = runSettings(rest, ctx(), settings, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line), (ids) => forgotten.push(...ids));
+        const secrets = new Secrets(ctx().system);
+        for (const id of forgotten) await secrets.delete(id);
+        return code;
       } finally {
         settings.close();
       }

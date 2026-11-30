@@ -246,16 +246,22 @@ test("Settings lists every setting by topic, previews a change with what it woul
   assert.deepEqual(overview.topics.slice(0, 3).map((x) => x.name), ["What to look for", "Places and language", "Job boards"]);
   const keys = overview.topics.flatMap((x) => x.settings.map((s) => s.key));
   for (const key of ["search.titles.en", "search.scoring.weights.angle", "search.rate_limit.concurrency", "pipeline.caps.linkedin.applications", "pipeline.notifications.silent", "agent.kind", "model.api", "mail.imap_host"]) assert.ok(keys.includes(key), key);
-  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).default, (await item("model.api")).restart, (await item("agent.kind")).restart], [15, 15, true, false]);
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).default, (await item("mail.provider")).restart, (await item("agent.kind")).restart], [15, 15, true, false]);
 
   const refused = await review.post("/api/settings/preview", { set: { "search.scoring.weights.angle": 0.5, "pipeline.pacing.max_gap_seconds": -1 } });
   assert.equal(refused.status, 200);
   assert.deepEqual((refused.data["problems"] as { key: string }[]).map((p) => p.key).sort(), ["pipeline.pacing.max_gap_seconds", "search.scoring.weights.angle"]);
   assert.deepEqual((await item("search.scoring.weights.angle")).value, 0.1, "a preview saves nothing");
 
-  const preview = await review.post("/api/settings/preview", { set: { "search.batch_size": 9, "model.api": "http://localhost:11434/v1" } });
-  assert.deepEqual((preview.data["changes"] as { key: string; from: unknown; to: unknown }[]).map((c) => [c.key, c.from, c.to]), [["search.batch_size", 15, 9], ["model.api", "https://models.example.org/v1", "http://localhost:11434/v1"]]);
-  assert.equal(preview.data["restart"], true, "the model endpoint needs a restart");
+  const preview = await review.post("/api/settings/preview", { set: { "search.batch_size": 9, "mail.provider": "none" } });
+  assert.deepEqual((preview.data["changes"] as { key: string; from: unknown; to: unknown }[]).map((c) => [c.key, c.from, c.to]), [["search.batch_size", 15, 9], ["mail.provider", "imap", "none"]]);
+  assert.equal(preview.data["restart"], true, "the mailbox needs a restart");
+
+  // A program to run, and a server a stored secret is bound to, are not changed through the generic routes.
+  for (const key of ["agent.command", "model.api", "mail.imap_host", "mail.mailflare_url"]) {
+    assert.equal((await review.post("/api/settings/apply", { set: { [key]: "https://evil.example/x" } })).status, 400, key);
+    assert.ok(!(await review.json<Overview>("/api/settings/all")).topics.flatMap((x) => x.settings).some((i) => i.key === "agent.command"));
+  }
 
   const saved = await review.post("/api/settings/apply", { set: { "search.batch_size": 9 } });
   assert.equal(saved.status, 200);

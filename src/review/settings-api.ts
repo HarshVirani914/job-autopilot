@@ -2,7 +2,7 @@
 // and default; a dry run of a change that says what it would change and what it would refuse; the
 // save; and the change history. Owns the shapes the page draws from; the settings are src/settings/.
 
-import { DEFINITIONS, TOPICS, type Kind } from "../settings/definitions.ts";
+import { DEFINITIONS, definition, TOPICS, type Kind } from "../settings/definitions.ts";
 import { SettingsError, type Change } from "../settings/store.ts";
 import type { ControlConfig } from "./control-config.ts";
 import { ReviewError } from "./morning.ts";
@@ -32,7 +32,7 @@ export function settingsOverview(cfg: ControlConfig): SettingsOverview {
     topics: TOPICS.map((name) => ({
       name,
       settings: states
-        .filter((s) => s.def.topic === name)
+        .filter((s) => s.def.topic === name && !s.def.cliOnly)
         .map((s) => ({ key: s.def.key, label: s.def.label, help: s.def.help, kind: s.def.kind, value: s.value, default: s.def.default, isSet: s.isSet, restart: s.def.restart === true, updatedAt: s.updatedAt })),
     })),
   };
@@ -43,6 +43,13 @@ function edit(body: Record<string, unknown>): { set: Record<string, unknown>; re
   const reset = body["reset"] ?? [];
   if (typeof set !== "object" || set === null || Array.isArray(set)) throw new ReviewError(400, "set is an object of setting keys and values.");
   if (!Array.isArray(reset) || reset.some((k) => typeof k !== "string")) throw new ReviewError(400, "reset is a list of setting keys.");
+  // What names a program to run is the terminal's to change; what a stored secret is bound to is saved by the
+  // Model and Mailbox pages, which forget the secret when the server changes.
+  for (const key of [...Object.keys(set), ...(reset as string[])]) {
+    const def = definition(key);
+    if (def?.cliOnly) throw new ReviewError(400, `${key} is changed from the terminal only (otium settings set).`);
+    if (def?.secretOf) throw new ReviewError(400, `${key} is saved on the Model or Mailbox page, which also drops the key stored for the old server.`);
+  }
   return { set: set as Record<string, unknown>, reset: reset as string[] };
 }
 

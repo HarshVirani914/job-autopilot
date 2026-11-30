@@ -25,7 +25,7 @@ const USAGE = `otium settings list [topic] | get KEY | set KEY VALUE... | reset 
 `;
 
 /** Runs `otium settings ...`; returns the exit code. */
-export function runSettings(args: string[], ctx: Context, settings: Settings, out: (line: string) => void, err: (line: string) => void): number {
+export function runSettings(args: string[], ctx: Context, settings: Settings, out: (line: string) => void, err: (line: string) => void, forget: (secrets: string[]) => void = () => {}): number {
   const [action, ...rest] = args;
   try {
     switch (action) {
@@ -52,12 +52,12 @@ export function runSettings(args: string[], ctx: Context, settings: Settings, ou
       case "set": {
         const def = mustFind(rest[0]);
         if (rest.length < 2) throw new Error(`${def.key} needs a value.`);
-        report(settings.set(def.key, parseValue(def, rest.slice(1)), "cli"), out);
+        report(settings.set(def.key, parseValue(def, rest.slice(1)), "cli"), out, forget);
         return 0;
       }
       case "reset": {
         const def = mustFind(rest[0]);
-        report(settings.reset(def.key, "cli"), out);
+        report(settings.reset(def.key, "cli"), out, forget);
         return 0;
       }
       case "history": {
@@ -107,10 +107,16 @@ function shown(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function report(changes: Change[], out: (line: string) => void): void {
+function report(changes: Change[], out: (line: string) => void, forget: (secrets: string[]) => void): void {
   if (changes.length === 0) out("Nothing changed.");
   for (const c of changes) {
     out(`${c.key}: ${shown(c.from)} -> ${shown(c.to)}`);
+    const bound = definition(c.key)?.secretOf;
+    // A key or password saved for the old server must never be sent to the new one.
+    if (bound) {
+      forget([bound]);
+      out(`The ${bound.replace("-", " ")} stored for the old one is forgotten: store the new one with otium secrets set ${bound}.`);
+    }
     if (c.restart) out("This takes effect when the services restart: otium stop, then otium start.");
   }
 }

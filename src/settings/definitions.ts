@@ -58,6 +58,10 @@ export interface SettingDef {
   restart?: boolean;
   /** A null value means the key is left out of the document (the loader's own absence), not "no cap". */
   absentWhenNull?: boolean;
+  /** Only the terminal changes it: the dashboard's generic routes refuse it (it names a program to run). */
+  cliOnly?: boolean;
+  /** The Keychain secret bound to this value: a new value means the secret was saved for another server and is forgotten. */
+  secretOf?: "model-key" | "imap-password" | "mailflare-key";
   /** A problem with the value, given what is set around it; null when fine. Runs after the kind's own check. */
   check?: (value: unknown, get: (key: string) => unknown) => string | null;
 }
@@ -175,17 +179,17 @@ export const DEFINITIONS: readonly SettingDef[] = [
     restart: false,
     check: (value, get) => (isModelAgent(get("agent.kind")) ? modelProblem(get("agent.kind") as ModelAgent, "", String(value)) : value === "" ? null : `${String(get("agent.kind"))} takes its effort from its own settings.`),
   }),
-  env("agent.command", "AUTOPILOT_AGENT_COMMAND", { type: "text" }, "Agent", "Agent command", "The command the agent starts with, when not on the usual path.", "", { restart: false }),
+  env("agent.command", "AUTOPILOT_AGENT_COMMAND", { type: "text" }, "Agent", "Agent command", "The command the agent starts with, when not on the usual path.", "", { restart: false, cliOnly: true }),
 
-  env("model.api", "AUTOPILOT_MODEL_API", { type: "text", placeholder: "https://openrouter.ai/api/v1" }, "Model", "Endpoint", "An OpenAI-compatible endpoint. The key is in the Keychain.", ""),
+  env("model.api", "AUTOPILOT_MODEL_API", { type: "text", placeholder: "https://openrouter.ai/api/v1" }, "Model", "Endpoint", "An OpenAI-compatible endpoint. The key is in the Keychain.", "", { secretOf: "model-key", check: (v) => httpUrl(v, false) }),
   env("model.models", "AUTOPILOT_MODEL_MODELS", { type: "terms" }, "Model", "Models", "Tried in this order.", []),
   env("model.vision_models", "AUTOPILOT_MODEL_VISION_MODELS", { type: "terms" }, "Model", "Vision models", "Models that read screenshots, tried in this order.", []),
 
   env("mail.provider", "AUTOPILOT_MAIL", { type: "choice", options: ["", "imap", "mailflare", "none"] }, "Mailbox", "Mailbox", "Empty chooses IMAP when its host is set, else Mailflare.", ""),
-  env("mail.imap_host", "AUTOPILOT_IMAP_HOST", { type: "text" }, "Mailbox", "IMAP host", "The password is in the Keychain.", ""),
-  env("mail.imap_user", "AUTOPILOT_IMAP_USER", { type: "text" }, "Mailbox", "IMAP user", "", ""),
-  env("mail.imap_port", "AUTOPILOT_IMAP_PORT", { type: "int", min: 1, max: 65535 }, "Mailbox", "IMAP port", "", 993),
-  env("mail.mailflare_url", "MAILFLARE_MCP_URL", { type: "text" }, "Mailbox", "Mailflare address", "The key is in the Keychain.", ""),
+  env("mail.imap_host", "AUTOPILOT_IMAP_HOST", { type: "text" }, "Mailbox", "IMAP host", "The password is in the Keychain.", "", { secretOf: "imap-password" }),
+  env("mail.imap_user", "AUTOPILOT_IMAP_USER", { type: "text" }, "Mailbox", "IMAP user", "", "", { secretOf: "imap-password" }),
+  env("mail.imap_port", "AUTOPILOT_IMAP_PORT", { type: "int", min: 1, max: 65535 }, "Mailbox", "IMAP port", "", 993, { secretOf: "imap-password" }),
+  env("mail.mailflare_url", "MAILFLARE_MCP_URL", { type: "text" }, "Mailbox", "Mailflare address", "The key is in the Keychain.", "", { secretOf: "mailflare-key", check: (v) => httpUrl(v, true) }),
 ];
 
 const BY_KEY = new Map(DEFINITIONS.map((d) => [d.key, d]));
@@ -193,6 +197,17 @@ const BY_KEY = new Map(DEFINITIONS.map((d) => [d.key, d]));
 /** The definition of `key`, or undefined for a key that is no setting. */
 export function definition(key: string): SettingDef | undefined {
   return BY_KEY.get(key);
+}
+
+/** An empty value, or an http(s) address (https only when `https`). */
+function httpUrl(value: unknown, https: boolean): string | null {
+  if (value === "") return null;
+  try {
+    const u = new URL(String(value));
+    return (https ? u.protocol === "https:" : u.protocol === "http:" || u.protocol === "https:") ? null : `is a ${https ? "https://" : "http:// or https://"} address.`;
+  } catch {
+    return "is not a valid address.";
+  }
 }
 
 function isModelAgent(kind: unknown): boolean {
