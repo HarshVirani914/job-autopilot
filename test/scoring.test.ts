@@ -129,7 +129,7 @@ describe("search.yml filters", () => {
   });
 
   test("weights that do not add up to 1 are refused when saved, and by the loader of a YAML file", (t) => {
-    assert.throws(() => Settings.memory().set("search.scoring.weights.angle", 0.2, "test"), /scoring\.weights: must sum to 1/);
+    assert.throws(() => Settings.memory().set("search.scoring.weights.angle", 0.2, "test"), /search\.scoring\.weights\.angle: must sum to 1/);
     assert.throws(() => loadSearch(searchWith(t, (yml) => yml.replace("angle: 0.1 }", "angle: 0.2 }"))), /search config .* is invalid: scoring\.weights: must sum to 1/);
   });
 

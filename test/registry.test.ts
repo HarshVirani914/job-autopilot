@@ -245,7 +245,7 @@ describe("companies the user adds by hand", () => {
 
   test("an entry that names no board is refused when it is saved, naming the entry", () => {
     const settings = Settings.memory();
-    assert.throws(() => settings.set("companies.companies", [{ system: "personio", board: "https://acme.jobs.personio.de" }], "test"), /companies\.0\.board: "https:\/\/acme\.jobs\.personio\.de" is no personio board/);
+    assert.throws(() => settings.set("companies.companies", [{ system: "personio", board: "https://acme.jobs.personio.de" }], "test"), /companies\.companies: 0\.board: "https:\/\/acme\.jobs\.personio\.de" is no personio board/);
     assert.deepEqual(settings.get("companies.companies"), []);
   });
 

@@ -324,7 +324,9 @@ function documentProblems(before: Map<string, unknown>, after: Map<string, unkno
         const path = def.path.join(".");
         return def.document === name && (path.startsWith(at[1] as string) || (at[1] as string).startsWith(path));
       }) : undefined;
-      problems.push(key && at ? { key, message: `${at[2]}.`.replace(/\.\.$/, ".") } : { key: "", message: `${issue}.`.replace(/\.\.$/, ".") });
+      // Under the setting's own path the issue says where in it (an entry's number, say); keep that.
+      const sub = key && at ? (at[1] as string).slice(mustDefine(key).path.join(".").length).replace(/^\./, "") : "";
+      problems.push(key && at ? { key, message: `${sub ? `${sub}: ` : ""}${at[2]}.`.replace(/\.\.$/, ".") } : { key: "", message: `${issue}.`.replace(/\.\.$/, ".") });
     }
   }
   return problems;

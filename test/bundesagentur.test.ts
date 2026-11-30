@@ -168,7 +168,7 @@ describe("Bundesagentur searches in search.yml", () => {
 
   test("a search keyword with @ is refused when it is saved", () => {
     const settings = Settings.memory();
-    assert.throws(() => settings.set("search.bundesagentur.keywords", ["KI @ Hof"], "test"), /bundesagentur\.keywords\.0: must not contain @ or \+/);
+    assert.throws(() => settings.set("search.bundesagentur.keywords", ["KI @ Hof"], "test"), /search\.bundesagentur\.keywords: 0: must not contain @ or \+/);
     assert.deepEqual(settings.get("search.bundesagentur.keywords"), []);
   });
 

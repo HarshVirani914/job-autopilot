@@ -274,7 +274,7 @@ describe("vault and ATS accounts", () => {
       const r = spawnSync(process.execPath, [VAULT_CLI, ...args], {
         input: `${password}\n`,
         encoding: "utf8",
-        env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_VAULT: run.vault, AUTOPILOT_VAULT_KEY: key, AUTOPILOT_PIPELINE: join(run.root, "pipeline.yml") },
+        env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_VAULT: run.vault, AUTOPILOT_VAULT_KEY: key, AUTOPILOT_PIPELINE: join(run.root, "pipeline.yml"), AUTOPILOT_DATA: join(run.root, "data") },
       });
       assert.equal(r.status, 0, r.stderr);
       assert.ok(!r.stdout.includes(password) && !r.stderr.includes(password), "the CLI never prints the password");
@@ -423,7 +423,7 @@ describe("vault and ATS accounts", () => {
     const r = spawnSync(process.execPath, [VAULT_CLI, "set", new URL(site.url).host], {
       input: "Hand-Made-2026#\n",
       encoding: "utf8",
-      env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_VAULT: run.vault, AUTOPILOT_VAULT_KEY: key, AUTOPILOT_PIPELINE: join(run.root, "pipeline.yml") },
+      env: { PATH: process.env["PATH"] ?? "", AUTOPILOT_VAULT: run.vault, AUTOPILOT_VAULT_KEY: key, AUTOPILOT_PIPELINE: join(run.root, "pipeline.yml"), AUTOPILOT_DATA: join(run.root, "data") },
     });
     assert.equal(r.status, 0, r.stderr);
     await browser("browser_navigate", { url: `${site.url}${WORKDAY}/login` });
