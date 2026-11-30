@@ -2,6 +2,7 @@
 // what the tracker already has, and filter and score the rest as jobs of the open run.
 // Selection (the top N by score) is in selection.ts, registry upkeep in registry-ops.ts.
 
+import { earlierAttempt, earlierAttemptReason } from "./history.ts";
 import { dataPaths } from "../config/data-dir.ts";
 import { boardKeyOf, type CollectedBoard, type CollectedSet } from "../collect/set.ts";
 import type { JobState } from "../pipeline/states.ts";
@@ -381,6 +382,12 @@ function evaluate(store: RunStore, jobId: string, ctx: Context, report: BoardRep
   const tracked = ctx.tracked(posting);
   if (tracked) {
     store.jobs.moveJob(jobId, "skipped", `tracker: already applied as "${tracked.role}" at ${tracked.company} (${tracked.status || "no status"})`);
+    report.tracked++;
+    return;
+  }
+  const earlier = earlierAttempt(store, store.lookup.open().id, posting, ctx.search.titleSimilarity);
+  if (earlier) {
+    store.jobs.moveJob(jobId, "skipped", earlierAttemptReason(earlier));
     report.tracked++;
     return;
   }
