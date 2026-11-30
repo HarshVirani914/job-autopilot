@@ -220,10 +220,7 @@ async function controlRoute(opts: ReviewOptions, method: string, path: string, b
   if (method === "POST" && path === "/api/settings") return saveSettings(cfg, body);
   if (method === "GET" && path === "/api/settings/secrets") return secretsView(cfg);
   if (method === "POST" && path === "/api/settings/model") return saveModel(cfg, body).then(() => settingsView(cfg));
-  if (method === "POST" && path === "/api/settings/mail") {
-    saveMail(cfg, body);
-    return settingsView(cfg);
-  }
+  if (method === "POST" && path === "/api/settings/mail") return saveMail(cfg, body).then(() => settingsView(cfg));
   if (method === "POST" && path === "/api/model/list") return listEndpointModels(cfg, body);
   if (method === "POST" && path === "/api/model/test") return testModel(cfg, body);
   if (method === "POST" && path === "/api/mail/test") return testMail(cfg);

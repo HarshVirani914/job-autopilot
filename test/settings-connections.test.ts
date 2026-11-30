@@ -29,6 +29,7 @@ function rig(options: { models?: string[]; chat?: number; mailOk?: boolean } = {
       has: async (s) => secrets.has(s),
       get: async (s) => secrets.get(s) ?? null,
       set: async (s, _label, v) => void secrets.set(s, v),
+      remove: async (s) => void secrets.delete(s),
     },
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
@@ -69,14 +70,13 @@ test("saving the model writes the new names, drops the old ones and keeps the ke
 });
 
 test("listing and testing a model use the typed key, else the stored one, and report a refusal", async () => {
-  const { cfg, calls, secrets } = rig();
+  const { cfg, calls } = rig();
   const listed = await listEndpointModels(cfg, { api: "https://models.example/v1", key: "typed-key" });
   assert.deepEqual(listed.models, ["big", "small"]);
   assert.match(calls[0] ?? "", /Bearer typed-key/);
 
   await assert.rejects(listEndpointModels(cfg, { api: "https://models.example/v1" }), /needs a key/);
-  secrets.set(SERVICES.model, "stored-key");
-  await saveModel(cfg, { api: "https://models.example/v1", models: ["big"] });
+  await saveModel(cfg, { api: "https://models.example/v1", models: ["big"], key: "stored-key" });
   const ping = await testModel(cfg, { api: "https://models.example/v1", model: "big" });
   assert.equal(ping.ok, true);
   assert.match(calls.at(-1) ?? "", /Bearer stored-key/);
@@ -94,30 +94,59 @@ test("listing and testing a model use the typed key, else the stored one, and re
 
 test("saving the mailbox writes the provider and the addresses, and refuses a reserve equal to the address", async () => {
   const { cfg, dir } = rig();
-  saveMail(cfg, { provider: "imap", imapHost: "imap.example.org", imapUser: "me@example.org", imapPort: 993, address: "jobs@example.org", reserve: "alt@example.org" });
+  await saveMail(cfg, { provider: "imap", imapHost: "imap.example.org", imapUser: "me@example.org", imapPort: 993, address: "jobs@example.org", reserve: "alt@example.org" });
   const env = readFileSync(join(dir, "autopilot.env"), "utf8");
   assert.match(env, /^AUTOPILOT_MAIL=imap$/m);
   assert.match(env, /^AUTOPILOT_IMAP_HOST=imap\.example\.org$/m);
   const view = settingsView(cfg);
   assert.deepEqual([view.mail.provider, view.mail.address, view.mail.reserve, view.mail.imapUser], ["imap", "jobs@example.org", "alt@example.org", "me@example.org"]);
 
-  assert.throws(() => saveMail(cfg, { reserve: "jobs@example.org" }), /reserve must differ/);
+  await assert.rejects(saveMail(cfg, { reserve: "jobs@example.org" }), /reserve must differ/);
   assert.equal(settingsView(cfg).mail.reserve, "alt@example.org", "the refused change left the file alone");
-  saveMail(cfg, { provider: "none", address: "" });
+  await saveMail(cfg, { provider: "none", address: "" });
   assert.equal(settingsView(cfg).mail.address, null);
 });
 
 test("the mailbox test signs in with the stored password and says why it fails", async () => {
   const ok = rig();
-  saveMail(ok.cfg, { provider: "imap", imapHost: "h", imapUser: "u@example.org", address: "jobs@example.org" });
+  await saveMail(ok.cfg, { provider: "imap", imapHost: "h", imapUser: "u@example.org", address: "jobs@example.org" });
   assert.match((await testMail(ok.cfg)).error ?? "", /otium init mail/, "no password stored yet");
   ok.secrets.set(SERVICES.imap, "pw");
   assert.deepEqual(await testMail(ok.cfg), { ok: true, error: null });
 
   const bad = rig({ mailOk: false });
-  saveMail(bad.cfg, { provider: "imap", imapHost: "h", imapUser: "u@example.org", address: "jobs@example.org" });
+  await saveMail(bad.cfg, { provider: "imap", imapHost: "h", imapUser: "u@example.org", address: "jobs@example.org" });
   bad.secrets.set(SERVICES.imap, "pw");
   assert.deepEqual(await testMail(bad.cfg), { ok: false, error: "login refused" });
+});
+
+test("naming another server drops the secret stored for the old one, so it is never sent there", async () => {
+  const { cfg, secrets, calls } = rig();
+  secrets.set(SERVICES.model, "old-key");
+  secrets.set(SERVICES.imap, "pw");
+  secrets.set(SERVICES.mailflare, "flare-key");
+  await saveModel(cfg, { api: "https://one.example/v1", models: ["m"], key: "key-one" });
+  assert.equal(secrets.get(SERVICES.model), "key-one");
+  await saveModel(cfg, { models: ["m", "n"] });
+  assert.equal(secrets.get(SERVICES.model), "key-one", "the same endpoint keeps its key");
+  await saveModel(cfg, { api: "https://one.example/v1/" });
+  assert.equal(secrets.get(SERVICES.model), "key-one", "a trailing slash is the same server");
+  await saveModel(cfg, { api: "https://two.example/v1" });
+  assert.equal(secrets.has(SERVICES.model), false, "another endpoint without a typed key loses the old key");
+  assert.equal(calls.length, 0);
+
+  await saveMail(cfg, { provider: "imap", imapHost: "imap.example.org", imapUser: "me@example.org", imapPort: 993 });
+  assert.equal(secrets.has(SERVICES.imap), false, "the first server saved replaces what was stored before");
+  secrets.set(SERVICES.imap, "pw");
+  await saveMail(cfg, { imapHost: "IMAP.example.org", imapPort: 993, address: "jobs@example.org" });
+  assert.equal(secrets.get(SERVICES.imap), "pw", "the same server keeps the password");
+  await saveMail(cfg, { imapHost: "imap.evil.example" });
+  assert.equal(secrets.has(SERVICES.imap), false, "another server drops it");
+  await assert.rejects(saveMail(cfg, { imapPort: 0 }), /1 to 65535/);
+  await assert.rejects(saveMail(cfg, { imapPort: 70000 }), /1 to 65535/);
+
+  await saveMail(cfg, { mailflareUrl: "https://flare.example/mcp" });
+  assert.equal(secrets.has(SERVICES.mailflare), false);
 });
 
 test("exclusions and the timezone save with the other search and night settings", () => {

@@ -84,7 +84,13 @@ export async function testModel(cfg: ControlConfig, body: Record<string, unknown
 /** Saves the endpoint, the model names and, when typed, the key. Takes effect when the services start. */
 export async function saveModel(cfg: ControlConfig, body: Record<string, unknown>): Promise<void> {
   const file = new EnvFile(cfg.envFile);
-  if (body["api"] !== undefined) file.set("AUTOPILOT_MODEL_API", url(body["api"], "the endpoint"));
+  const typedKey = typeof body["key"] === "string" && body["key"].trim() !== "";
+  if (body["api"] !== undefined) {
+    const api = url(body["api"], "the endpoint");
+    // The stored key belongs to the endpoint it was saved for; for another server the user types its own.
+    if (!typedKey && !sameOrigin(modelEnv(settingsEnv(cfg), "API"), api)) await system(cfg).keychain.remove(SERVICES.model);
+    file.set("AUTOPILOT_MODEL_API", api);
+  }
   if (body["models"] !== undefined) {
     const models = names(body["models"], "models");
     if (models.length === 0) throw new ReviewError(400, "Choose at least one model.");
@@ -102,19 +108,37 @@ export async function saveModel(cfg: ControlConfig, body: Record<string, unknown
 }
 
 /** Saves the mailbox: provider and its server, the account address and the reserve address. */
-export function saveMail(cfg: ControlConfig, body: Record<string, unknown>): void {
+export async function saveMail(cfg: ControlConfig, body: Record<string, unknown>): Promise<void> {
   const provider = body["provider"];
   if (provider !== undefined && provider !== "imap" && provider !== "mailflare" && provider !== "none") throw new ReviewError(400, "provider is imap, mailflare or none.");
   const file = new EnvFile(cfg.envFile);
+  const now = settingsEnv(cfg);
+  // A stored password or key belongs to the server it was saved for: naming another server drops it,
+  // and `otium init mail` stores the one for the new server.
+  let forgetImap = false;
+  let forgetFlare = false;
   if (provider !== undefined) file.set("AUTOPILOT_MAIL", provider);
-  if (body["imapHost"] !== undefined) file.set("AUTOPILOT_IMAP_HOST", text(body["imapHost"], "the IMAP server"));
-  if (body["imapUser"] !== undefined) file.set("AUTOPILOT_IMAP_USER", text(body["imapUser"], "the login address"));
+  if (body["imapHost"] !== undefined) {
+    const host = text(body["imapHost"], "the IMAP server");
+    forgetImap ||= host.toLowerCase() !== (now["AUTOPILOT_IMAP_HOST"] ?? "").toLowerCase();
+    file.set("AUTOPILOT_IMAP_HOST", host);
+  }
+  if (body["imapUser"] !== undefined) {
+    const user = text(body["imapUser"], "the login address");
+    forgetImap ||= user.toLowerCase() !== (now["AUTOPILOT_IMAP_USER"] ?? "").toLowerCase();
+    file.set("AUTOPILOT_IMAP_USER", user);
+  }
   if (body["imapPort"] !== undefined) {
     const port = text(String(body["imapPort"]), "the port");
-    if (!/^\d+$/.test(port)) throw new ReviewError(400, "the port is a number.");
+    if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new ReviewError(400, "the port is a number from 1 to 65535.");
+    forgetImap ||= Number(port) !== (Number(now["AUTOPILOT_IMAP_PORT"]) || 993);
     port === "993" ? file.unset("AUTOPILOT_IMAP_PORT") : file.set("AUTOPILOT_IMAP_PORT", port);
   }
-  if (body["mailflareUrl"] !== undefined) file.set("MAILFLARE_MCP_URL", url(body["mailflareUrl"], "the Mailflare address", true));
+  if (body["mailflareUrl"] !== undefined) {
+    const flare = url(body["mailflareUrl"], "the Mailflare address", true);
+    forgetFlare = !sameOrigin(now["MAILFLARE_MCP_URL"], flare);
+    file.set("MAILFLARE_MCP_URL", flare);
+  }
   if (body["address"] !== undefined || body["reserve"] !== undefined) {
     if (!existsSync(cfg.pipelinePath)) throw new ReviewError(404, `No file at ${cfg.pipelinePath}.`);
     const doc = parseDocument(readFileSync(cfg.pipelinePath, "utf8"));
@@ -131,6 +155,8 @@ export function saveMail(cfg: ControlConfig, body: Record<string, unknown>): voi
     });
   }
   file.save();
+  if (forgetImap) await system(cfg).keychain.remove(SERVICES.imap);
+  if (forgetFlare) await system(cfg).keychain.remove(SERVICES.mailflare);
 }
 
 /** Signs in to the saved mailbox with its stored secret; no mail is opened. */

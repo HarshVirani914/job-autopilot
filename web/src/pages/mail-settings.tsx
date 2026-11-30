@@ -53,6 +53,7 @@ function MailForm({ s, secrets, refresh }: { s: SettingsView; secrets: { imapPas
   }
   const save = () =>
     run("save", async () => {
+      const moved = stored && provider === m.provider && (provider === "imap" ? host.toLowerCase() !== (m.imapHost ?? "").toLowerCase() || user.toLowerCase() !== (m.imapUser ?? "").toLowerCase() || (Number(port) || 993) !== m.imapPort : flare !== (m.mailflareUrl ?? ""))
       await control.saveMail({
         provider,
         address: provider === "none" ? "" : address,
@@ -61,7 +62,11 @@ function MailForm({ s, secrets, refresh }: { s: SettingsView; secrets: { imapPas
         ...(provider === "mailflare" ? { mailflareUrl: flare } : {}),
       })
       setSaved(true)
-      setResult({ tone: "info", title: "Saved", text: "The mailbox settings are written." })
+      setResult({
+        tone: "info",
+        title: "Saved",
+        text: moved ? "The stored password belonged to the old server and was removed, so it is never sent to the new one. Run otium init mail to store it again." : "The mailbox settings are written.",
+      })
       await refresh()
     })
   const test = () =>

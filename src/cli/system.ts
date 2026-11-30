@@ -31,6 +31,8 @@ export interface System {
     /** The stored value, for the checks that sign in with it; never print it. */
     get(service: string): Promise<string | null>;
     set(service: string, label: string, value: string): Promise<void>;
+    /** Forgets a stored secret (and its older name); does nothing when none is stored. */
+    remove(service: string): Promise<void>;
   };
   fetch: typeof fetch;
   /** The mailbox the settings name (with its secret), for the sign-in check. */
@@ -103,6 +105,11 @@ export function macSystem(): System {
           encoding: "utf8",
         });
         if (r.status !== 0 || !(await this.has(service))) throw new Error(`could not store ${service} in the Keychain`);
+      },
+      async remove(service) {
+        for (const s of [service, LEGACY_SERVICES[service]]) {
+          if (s !== undefined) await run("security", ["delete-generic-password", "-a", user, "-s", s]);
+        }
       },
     },
     fetch: globalThis.fetch,

@@ -114,6 +114,7 @@ function fakeMac(home: string, o: FakeOptions = {}) {
       has: async (s) => keychain.has(s),
       get: async (s) => keychain.get(s) ?? null,
       set: async (s, _l, v) => void keychain.set(s, v),
+      remove: async (s) => void keychain.delete(s),
     },
     fetch: (async (url: string | URL, init?: RequestInit) => {
       const u = String(url);

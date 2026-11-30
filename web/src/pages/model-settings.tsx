@@ -16,6 +16,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { usePoll } from "@/lib/use-poll"
 
+function sameServer(a: string | null, b: string): boolean {
+  try {
+    return a !== null && new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
+}
+
 export function ModelPage() {
   const settings = usePoll(control.settings, 0)
   const secrets = usePoll(control.secrets, 0)
@@ -71,10 +79,15 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
 
   const save = () =>
     run("save", async () => {
+      const moved = !key && keyStored && !sameServer(s.model.api, api)
       await control.saveModel({ api, models: [main, ...fallbacks.filter((m) => m !== main)], visionModels: vision ? [vision] : [], ...(key ? { key } : {}) })
       setKey("")
       setSaved(true)
-      setResult({ tone: "info", title: "Saved", text: "The model settings are written to autopilot.env." })
+      setResult({
+        tone: "info",
+        title: "Saved",
+        text: moved ? "The key stored for the old endpoint was removed, so it is never sent to this one. Paste the key for this endpoint and save again." : "The model settings are written to autopilot.env.",
+      })
       await refresh()
     })
 
