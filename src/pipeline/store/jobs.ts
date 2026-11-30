@@ -30,6 +30,26 @@ export class JobStore {
     return this.mustGetJob(run.id, jobId);
   }
 
+  /**
+   * What earlier real runs did with postings: jobs they submitted, handed to the user
+   * (needs-you) or released to the user, and jobs whose Submit was clicked in any run.
+   * Postings of other runs are matched by company and title, since one role gets a new
+   * job id when a board names the company differently.
+   */
+  earlierAttempts(exceptRunId: string): { runId: string; state: string; company: string; title: string }[] {
+    return this.core.db
+      .prepare(
+        `SELECT j.run_id AS runId, j.state AS state, p.company AS company, p.title AS title
+           FROM jobs j
+           JOIN postings p ON p.id = j.job_id
+           JOIN runs r ON r.id = j.run_id
+          WHERE j.run_id != ?
+            AND ((r.dry_run = 0 AND j.state IN ('submitted', 'needs-you', 'released'))
+                 OR EXISTS (SELECT 1 FROM applications a WHERE a.run_id = j.run_id AND a.job_id = j.job_id AND a.submit_clicked_at IS NOT NULL))`,
+      )
+      .all(exceptRunId) as { runId: string; state: string; company: string; title: string }[];
+  }
+
   /** The state of a job of the open run, or undefined when the run does not have it. */
   jobState(jobId: string): JobState | undefined {
     const run = this.lookup.open();

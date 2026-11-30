@@ -1,5 +1,6 @@
 // Selection: keep the top N discovered jobs of the run by score.
 
+import { earlierAttempt, earlierAttemptReason } from "./history.ts";
 import { SITES } from "../pacing/config.ts";
 import { type Job, type RunStore } from "../pipeline/store.ts";
 
@@ -45,7 +46,15 @@ export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Jo
   return store.transaction(() => {
     const jobs = store.jobs.inRun(run.id);
     const already = store.jobs.selectedCount();
-    const discovered = jobs.filter((j) => j.state === "discovered");
+    // A role an earlier run submitted or handed to the user is not tailored again, whichever way it was found.
+    const discovered = jobs.filter((j) => {
+      if (j.state !== "discovered") return false;
+      const posting = store.postings.posting(j.id);
+      const earlier = posting && earlierAttempt(store, run.id, posting);
+      if (!earlier) return true;
+      store.jobs.moveJob(j.id, "skipped", earlierAttemptReason(earlier));
+      return false;
+    });
     const pending = needsRoute ? discovered.filter((j) => store.applications.route(j.id)?.status === "pending") : [];
     const ranked = rankBoardsFirst(store, discovered.filter((j) => !pending.includes(j) && store.applications.route(j.id) === undefined));
     let room = Math.max(0, limit - already - pending.length);

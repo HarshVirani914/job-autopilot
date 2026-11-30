@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test } from "node:test";
@@ -58,6 +59,42 @@ describe("dedupe against the tracker", () => {
     } finally {
       rmSync(data, { recursive: true, force: true });
     }
+  });
+});
+
+describe("dedupe against earlier runs", () => {
+  test("a role an earlier live run submitted is skipped under another job id, and a failed one is tried again", async () => {
+    await kit.startServer();
+    await kit.startInDiscovery();
+    await kit.discover("dupes");
+    await kit.finishRun();
+    const kept = await kit.job("9302");
+    const failed = await kit.job("9306");
+    // No tool ends a job in submitted without a whole applying run, and a board that names the company
+    // differently gives the role another job id: write what the earlier run left, in the finished run.
+    const db = new DatabaseSync(kit.h.dbPath);
+    try {
+      db.prepare("UPDATE runs SET dry_run = 0").run();
+      const run = (db.prepare("SELECT id FROM runs").get() as { id: string }).id;
+      const earlier = (id: string, company: string, title: string, state: string): void => {
+        db.prepare(
+          "INSERT INTO postings (id, source, source_id, company, title, location, description, apply_url, content_hash, first_seen, last_seen) VALUES (?, 'greenhouse', ?, ?, ?, 'Berlin', 'x', ?, ?, ?, ?)",
+        ).run(id, id, company, title, `https://example.test/${id}`, id, NOW, NOW);
+        db.prepare("INSERT INTO jobs (run_id, job_id, state, updated_at) VALUES (?, ?, ?, ?)").run(run, id, state, NOW);
+      };
+      earlier("job-earlier-submitted", `${kept.company} Services`, kept.title ?? "", "submitted");
+      earlier("job-earlier-failed", `${failed.company} Services`, failed.title ?? "", "failed");
+    } finally {
+      db.close();
+    }
+
+    await kit.restartAt(NEXT_DAY);
+    await kit.startInDiscovery();
+    await kit.discover("dupes");
+    const again = await kit.job("9302");
+    assert.equal(again.state, "skipped");
+    assert.match(again.reason ?? "", /^earlier run: this role was already submitted in run-/);
+    assert.equal((await kit.job("9306")).state, "discovered");
   });
 });
 

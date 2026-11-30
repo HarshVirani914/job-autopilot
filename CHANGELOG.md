@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+### Fixed
+
+- **A role an earlier run already took on is not tailored again.** Discovery and selection checked only the tracker, so a role an earlier live run had submitted, handed to you (needs-you) or clicked Submit on came back under a new job id whenever a board named the company differently ("CHECK24 Services Personal GmbH" for "CHECK24 Vergleichsportal Mietwagen GmbH") and was tailored and applied to again. Both now also look at the runs' own history, by company and role, and skip it with the reason `earlier run: this role was already submitted in run-...`. A failed attempt is still tried again.
+
 ## [0.7.0] - 2026-11-30
 
 ### Changed
