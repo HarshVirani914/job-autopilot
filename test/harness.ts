@@ -59,6 +59,8 @@ export class PipelineHarness {
       AUTOPILOT_COLLECTED: join(this.dir, "collected.json.gz"),
       // The settings are kept in the data directory, so each server gets one of its own.
       AUTOPILOT_DATA: join(this.dir, "data"),
+      // The first start imports autopilot.env from the checkout; a test must not import this Mac's own.
+      AUTOPILOT_ENV_FILE: join(this.dir, "autopilot.env"),
       AUTOPILOT_PIPELINE: PIPELINE_DEFAULT,
       // next_job and next_application answer an empty queue at once; the long-poll test sets its own.
       AUTOPILOT_LONG_POLL_SECONDS: "0",
