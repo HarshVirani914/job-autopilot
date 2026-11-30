@@ -6,6 +6,20 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- **Silent mode.** For running Otium while you sleep or are out: no macOS notification or chat message while it is on, for a job that needs you, jobs waiting for approval or a run ending. Runs, the Needs you page and the browser banner go on as always. When silence ends you get one message listing what you missed. Switch it in Settings, Notifications (also quiet hours every day, for example 23:00 to 08:00), with `otium quiet on|off|hours HH:MM HH:MM`, or from the menu bar item.
+- **Schedule runs on chosen days.** A run can start by itself at a time you pick, every day, on weekdays, weekends or the days you tick (Tonight, `otium schedule 08:30 live mon,wed,fri`, or the setup). The services start by themselves when they are down.
+
+### Changed
+
+- **A run can start at any hour.** The 22:00 to 07:00 run window is gone: nothing is refused for the time of day and no run is stopped by the clock. The otium-run skill still told the agent that tools were refused outside the window, so Hermes answered that a run had to wait until the evening; the skill, the runbook and the docs now say a run starts whenever you ask. A `run_window` key left in `pipeline.yml` is ignored.
+- **The job boards' caps count the last 24 hours**, not a calendar night, so a run that starts at any hour, or two runs a few hours apart, never take more from a board than one day's caps. A board stopped after a warning stays stopped for 24 hours. `get_site_limits` says when a used-up cap has room again (`freeAt`).
+- `otium start` no longer keeps the Mac awake until 07:00; it stays awake for as long as a run runs, at any hour (`start --until HH:MM` holds it longer).
+- The settings page "Nights and limits" is now "Limits" (time zone, pacing, caps).
+
 ## [0.4.2] - 2026-11-30
 
 ### Fixed

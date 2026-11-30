@@ -34,7 +34,7 @@ again at any time: each step shows what is set and offers to keep it, and
 | `mail` | The mailbox for portal accounts: Gmail, iCloud, Fastmail, Outlook, GMX or any IMAP server with a plus address, Mailflare, or none ([`docs/setup/mail.md`](setup/mail.md)); signs in to check it |
 | `model` | The OpenAI-compatible model endpoint: lists its models to pick from and calls one to check it |
 | `passwords` | Makes the vault key and stores your portal password in the vault |
-| `nights` | Sends a test notification (so macOS asks to allow them) and offers a daily run at a time you choose |
+| `nights` | Sends a test notification (so macOS asks to allow them) and offers a run by itself at a time and on the days you choose |
 | `finish` | Offers `npm link` (so `otium` works anywhere) and the automatic start, then checks everything |
 
 Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
@@ -560,6 +560,26 @@ notification through `terminal-notifier` (arguments only, never a shell string; 
 when it is missing), which the launcher sets; else the server's log. Clicking a
 notification opens the review UI on that job (`#job=<id>`).
 
+**Silent mode** is for running Otium while the user sleeps or is out. While it is on, none of the
+messages above is sent, whatever the channel: they are written to `quiet-held.jsonl` next to the
+state database (`AUTOPILOT_QUIET_HELD`), and when silence ends the pipeline server tells them in one
+message (at most ten listed) within a minute (`AUTOPILOT_QUIET_FLUSH_MS`, default 30000). Runs, the
+review UI's queue and the browser tab's banner are unchanged, so nothing is lost: silence hides
+only the ping. Two settings in `pipeline.yml`, read on every notice (no restart):
+
+```yaml
+notifications:
+  silent: false        # true: silent until set back
+  quiet_hours:         # silent every day between these times, in `timezone`; may pass midnight
+    enabled: false
+    start: "23:00"
+    end: "08:00"
+```
+
+Set them in Settings, Notifications, with `otium quiet on|off`, `otium quiet hours 23:00 08:00` and
+`otium quiet hours off`, or from the menu bar item (Go silent). An unreadable `pipeline.yml` never
+silences a notice.
+
 **Apply now** (#102), at the top of the review UI, applies the jobs the user approved or
 handed back without waiting for the night: with no run open it starts Hermes detached
 (`hermes -p otium chat -Q -s otium-run`, pid and log in
@@ -805,7 +825,7 @@ These live in `pipeline.yml` (`AUTOPILOT_PIPELINE`, default
 **A run starts at any hour.** Nothing in the pipeline depends on the time of day: no tool is refused
 for the hour, and a run is never stopped by the clock. The boards' caps below protect them
 instead, over any 24 hours. A `run_window` key left in an older `pipeline.yml` is ignored. To start
-runs by themselves at times you choose, use the schedule (Tonight, or `otium schedule`).
+runs by themselves at a time and on the days you choose, use the schedule (Tonight, or `otium schedule HH:MM dry|live [daily|weekdays|weekends|mon,wed,fri]`): a launchd job starts the stack when it is down and then the run, so it needs only the Mac awake; a run missed while it slept starts when it wakes.
 
 **Caps over 24 hours.** Job-board work in the logged-in browser goes through `use_site`, called
 before each job-page view (`view`) or application (`apply`) on a board. It counts the

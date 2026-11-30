@@ -146,9 +146,11 @@ Then:
 ```bash
 otium login        # sign in to the job boards once, in the agent's Chrome
 otium start        # start the services
-otium run dry      # a whole night that stops before every Submit
+otium run dry      # a whole run, at any hour, that stops before every Submit
 otium open         # the dashboard: what needs you, drafts, results
 otium run live     # when the dry run looks right
+otium schedule 08:30 live weekdays   # start a run by itself at that time on those days
+otium quiet on     # silent mode: no notifications until `otium quiet off` (or set quiet hours)
 otium doctor       # check the setup, each problem with its fix
 ```
 
@@ -157,7 +159,7 @@ hand is in [docs/setup/prerequisites.md](docs/setup/prerequisites.md).
 
 ### Is it running?
 
-Bare `otium` shows a status line (`● running: pipeline, browser, review, hermes` or `○ stopped`), and `otium status` lists each service. `otium stop` stops everything and keeps your state; `otium run stop` stops only tonight's run. For a dot in the macOS menu bar, install [SwiftBar](https://swiftbar.app) (`brew install --cask swiftbar`), open it once to choose a plugin folder, then run `otium menubar install`. The dot is grey when stopped and orange when running, and its menu opens the dashboard or stops the run or everything.
+Bare `otium` shows a status line (`● running: pipeline, browser, review, hermes` or `○ stopped`), and `otium status` lists each service. `otium stop` stops everything and keeps your state; `otium run stop` stops only the running run. For a dot in the macOS menu bar, install [SwiftBar](https://swiftbar.app) (`brew install --cask swiftbar`), open it once to choose a plugin folder, then run `otium menubar install`. The dot is grey when stopped and orange when running, and its menu opens the dashboard, switches silent mode on or off, or stops the run or everything.
 
 ### Updating
 
