@@ -100,7 +100,7 @@ const schema = z.object({
   pacing: z
     .object({ min_gap_seconds: z.number().min(0).optional(), max_gap_seconds: z.number().min(0).optional() })
     .optional(),
-  accounts: z.object({ address: z.email().optional(), reserve: z.email().nullable().optional() }).optional(),
+  accounts: z.object({ address: z.union([z.literal(""), z.email()]).optional(), reserve: z.email().nullable().optional() }).optional(),
   max_rounds: z.number().int().min(1).optional(),
 });
 

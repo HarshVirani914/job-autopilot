@@ -15,10 +15,10 @@ export function SetupChecklist({ boards }: { boards: TonightView["boards"] }) {
   if (!s) return null
   const loggedOut = boards.filter((b) => b.status !== "logged-in" || b.stale)
   const steps: Step[] = [
-    { key: "model", done: Boolean(s.model.api) && s.model.models.length > 0, title: "A model for the agent to use", fix: { text: "Set the endpoint and key", command: "otium init model" } },
-    { key: "mail", done: s.mail.provider !== "none", title: "A mailbox for confirmations and replies", fix: { text: "Connect a mailbox", command: "otium init mail" } },
-    { key: "agent", done: s.agent.choices.some((c) => c.kind === s.agent.kind && c.installed), title: `The agent that runs a night (${s.agent.label})`, fix: { text: "Pick an installed agent", href: "#connections" } },
-    { key: "search", done: s.search.titles.en.length + s.search.titles.de.length > 0, title: "Job titles to search for", fix: { text: "Add the titles you want", href: "#settings" } },
+    { key: "model", done: Boolean(s.model.api) && s.model.models.length > 0, title: "A model for the agent to use", fix: { text: "Set the endpoint, key and models", href: "#model" } },
+    { key: "mail", done: s.mail.provider !== "none", title: "A mailbox for confirmations and replies", fix: { text: "Connect a mailbox", href: "#mailbox" } },
+    { key: "agent", done: s.agent.choices.some((c) => c.kind === s.agent.kind && c.installed), title: `The agent that runs a night (${s.agent.label})`, fix: { text: "Pick an installed agent", href: "#agent" } },
+    { key: "search", done: s.search.titles.en.length + s.search.titles.de.length > 0, title: "Job titles to search for", fix: { text: "Add the titles you want", href: "#search" } },
     { key: "boards", done: boards.length > 0 && loggedOut.length === 0, title: "Signed in to the job boards", fix: { text: loggedOut.length ? `Sign in to ${loggedOut.map((b) => b.site).join(", ")}` : "Sign in once", command: "otium login" } },
   ]
   const left = steps.filter((x) => !x.done)

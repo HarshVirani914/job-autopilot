@@ -6,6 +6,16 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- **Model and mailbox settings in the dashboard.** Settings now has a page for each topic: Model, Mailbox, Agent, Search, Nights and limits, Portal accounts. On Model you set the endpoint, the main, fallback and screenshot models and the API key (kept in the Keychain, never shown again), load the endpoint's own model list, and test a model with a real call. On Mailbox you choose IMAP, Mailflare or none, set the account and reserve addresses, and test the sign-in. Search gets chips for titles and a list of words to leave out; Nights and limits gets the time zone. Saving a model or mailbox says the services must restart to use it.
+
+### Fixed
+
+- **`otium init mail` with no mailbox made `pipeline.yml` invalid.** It wrote an empty account address, which the config check rejected; an empty address now means no portal accounts, as documented.
+
 ## [0.3.1] - 2026-11-29
 
 ### Changed
@@ -102,7 +112,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 - A completed fake CAPTCHA no longer blocks the browser proxy, so an agent can submit once you solved the check.
 - Acceptance: the checker reads every run, the dashboard criterion compares the latest run, a deferred job needs no hand-back.
 
-[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/HarshVirani914/otium/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/HarshVirani914/otium/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/HarshVirani914/otium/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/HarshVirani914/otium/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HarshVirani914/otium/compare/v0.1.0...v0.2.0

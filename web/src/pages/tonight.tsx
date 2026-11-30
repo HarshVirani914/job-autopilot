@@ -96,7 +96,7 @@ export function TonightPage() {
           {t.canStart.ok ? (
             <p className="text-xs text-muted-foreground">
               Starts in {t.agent.label}.{" "}
-              <a href="#connections" className="underline hover:text-foreground">
+              <a href="#agent" className="underline hover:text-foreground">
                 Change the agent
               </a>
             </p>

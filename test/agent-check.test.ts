@@ -58,7 +58,7 @@ function rig(o: {
     },
     interactive: async () => 0,
     exists: (p) => p.startsWith(root) && (p.endsWith("pipeline.token") ? o.token !== null : false),
-    keychain: { has: async () => true, get: async () => "model-key", set: async () => {} },
+    keychain: { has: async () => true, get: async () => "model-key", set: async () => {}, remove: async () => {} },
     fetch: (async (url: string | URL, init?: RequestInit) => {
       const u = String(url);
       state.requests.push(`${init?.method ?? "GET"} ${u}`);

@@ -284,16 +284,17 @@ export interface TonightView {
 }
 
 export interface SettingsView {
-  search: { path: string; titles: { en: string[]; de: string[] }; batchSize: number | null; error: string | null }
+  search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null }
   pipeline: {
     path: string
     runWindow: { enabled: boolean; start: string; end: string }
     pacing: { minGapSeconds: number; maxGapSeconds: number }
     caps: Record<string, { views: number | null; applications: number | null }>
     maxRounds: number
+    timezone: string
     error: string | null
   }
-  mail: { provider: string; address: string | null }
+  mail: { provider: string; address: string | null; reserve: string | null; imapHost: string | null; imapUser: string | null; imapPort: number; mailflareUrl: string | null }
   model: { api: string | null; models: string[]; visionModels: string[] }
   agent: {
     kind: AgentKind
@@ -316,13 +317,32 @@ export type SettingsChange = {
   /** The model and effort for Claude Code or Codex; an empty string keeps the agent's own default. */
   agentModel?: string
   agentEffort?: string
-  search?: { titles?: { en?: string[]; de?: string[] }; batchSize?: number }
+  search?: { titles?: { en?: string[]; de?: string[] }; exclusions?: string[]; batchSize?: number }
   pipeline?: {
     runWindow?: { enabled?: boolean; start?: string; end?: string }
     pacing?: { minGapSeconds?: number; maxGapSeconds?: number }
     caps?: Record<string, { views?: number | null; applications?: number | null }>
     maxRounds?: number
+    timezone?: string
   }
+}
+
+export interface ModelChange {
+  api?: string
+  models?: string[]
+  visionModels?: string[]
+  /** Written to the Keychain, never read back. */
+  key?: string
+}
+
+export interface MailChange {
+  provider?: "imap" | "mailflare" | "none"
+  imapHost?: string
+  imapUser?: string
+  imapPort?: number
+  mailflareUrl?: string
+  address?: string
+  reserve?: string
 }
 
 /** Keep going: run after run with pauses until stopped (src/review/loop.ts). */
@@ -346,4 +366,10 @@ export const control = {
   settings: () => call<SettingsView>("/api/settings"),
   modelContext: () => call<{ warning: string | null }>("/api/settings/context"),
   saveSettings: (change: SettingsChange) => post<SettingsView>("/api/settings", change),
+  secrets: () => call<{ modelKey: boolean; imapPassword: boolean; mailflareKey: boolean }>("/api/settings/secrets"),
+  saveModel: (change: ModelChange) => post<SettingsView>("/api/settings/model", change),
+  saveMail: (change: MailChange) => post<SettingsView>("/api/settings/mail", change),
+  listModels: (api: string, key?: string) => post<{ ok: boolean; models: string[]; error: string | null }>("/api/model/list", { api, ...(key ? { key } : {}) }),
+  testModel: (api: string, model: string, key?: string) => post<{ ok: boolean; ms: number | null; error: string | null; warning: string | null }>("/api/model/test", { api, model, ...(key ? { key } : {}) }),
+  testMail: () => post<{ ok: boolean; error: string | null }>("/api/mail/test"),
 }
