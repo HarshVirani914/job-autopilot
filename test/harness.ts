@@ -159,6 +159,12 @@ export class PipelineHarness {
     return tools.map((t) => t.name).sort();
   }
 
+  /** Each tool's description, as the agent reads it. */
+  async toolDescriptions(): Promise<Record<string, string>> {
+    const { tools } = await this.#mustClient().listTools();
+    return Object.fromEntries(tools.map((t) => [t.name, t.description ?? ""]));
+  }
+
   /** Each tool with the names of its arguments. */
   async listToolSchemas(): Promise<{ name: string; args: string[] }[]> {
     const { tools } = await this.#mustClient().listTools();

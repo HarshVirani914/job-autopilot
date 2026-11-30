@@ -341,7 +341,7 @@ export function startRound(store: RunStore, deps: { discovery: DiscoveryConfig; 
   const { round } = store.jobs.round(run.id);
   const stop = (detail: string): RoundStart => ({ started: false, round, maxRounds: config.maxRounds, detail });
   if (run.applyOnly) return stop("This is an apply-only run: it applies the jobs the user approved or handed back, and has no discovery rounds.");
-  if (round >= config.maxRounds) return stop(`Round ${round} was the last one (max_rounds ${config.maxRounds} in pipeline.yml).`);
+  if (round >= config.maxRounds) return stop(`Round ${round} was the last one (max_rounds ${config.maxRounds} in the pipeline settings).`);
   if (store.jobs.selectedCount() === 0) return stop(`Round ${round} selected no new job, so another round would find nothing new.`);
   const sites = loadBoards(deps.discovery.searchPath).sites;
   const spent = sites.filter((site) => {
@@ -377,7 +377,7 @@ export function registerFlowTools(
     {
       title: "Start another discovery round",
       description:
-        "In phase applying, once no job of the round is left selected, drafting, drafted, released or applying: start the next discovery round of the same run. The run goes back to phase discovery with a fresh batch of batch_size; start_discovery then reads every source again, the ones left unread first. Jobs the run already has (selected, drafted, applied to, queued, flagged, failed or skipped in an earlier round) are never selected again; only new postings are. started false says why the night has no more rounds: max_rounds (pipeline.yml, default 4) reached, the last round selected nothing new, or every job board is stopped or out of applications; then complete_phase applying and report.",
+        "In phase applying, once no job of the round is left selected, drafting, drafted, released or applying: start the next discovery round of the same run. The run goes back to phase discovery with a fresh batch of batch_size; start_discovery then reads every source again, the ones left unread first. Jobs the run already has (selected, drafted, applied to, queued, flagged, failed or skipped in an earlier round) are never selected again; only new postings are. started false says why the night has no more rounds: max_rounds (the pipeline settings, default 4) reached, the last round selected nothing new, or every job board is stopped or out of applications; then complete_phase applying and report.",
       outputSchema: { started: z.boolean(), round: z.number().int(), maxRounds: z.number().int(), detail: z.string() },
     },
     () => guarded(() => result({ ...startRound(store, deps) })),
@@ -388,7 +388,7 @@ export function registerFlowTools(
     {
       title: "Start discovery in the background",
       description:
-        "In phase discovery: start reading, in the background of this server, the sources a default run_discovery reads (search.yml's sources, the registry's manual and discovered boards, the Bundesagentur searches; sources carried over from a run that ran out of time come first) that the run has not read yet, and return at once. Each board is stored, filtered and scored as soon as its read finishes, and with early_select_score in search.yml a job scoring at least that is selected at once (never more than batch_size), so next_job can hand it out while discovery goes on. Requests go through the same per-host limiter as run_discovery. The read stops after discovery_budget_minutes (search.yml, default 75); the sources left unread carry over to the next run. Calling it while the read runs, or after it finished, returns its progress (as get_discovery does) and starts nothing; after a stop, a failure or a restart it goes on with the sources not read yet. complete_phase discovery is refused while the read runs; stop_run halts it.",
+        "In phase discovery: start reading, in the background of this server, the sources a default run_discovery reads (the search settings' sources, the registry's manual and discovered boards, the Bundesagentur searches; sources carried over from a run that ran out of time come first) that the run has not read yet, and return at once. Each board is stored, filtered and scored as soon as its read finishes, and with early_select_score in the search settings a job scoring at least that is selected at once (never more than batch_size), so next_job can hand it out while discovery goes on. Requests go through the same per-host limiter as run_discovery. The read stops after discovery_budget_minutes (the search settings, default 75); the sources left unread carry over to the next run. Calling it while the read runs, or after it finished, returns its progress (as get_discovery does) and starts nothing; after a stop, a failure or a restart it goes on with the sources not read yet. complete_phase discovery is refused while the read runs; stop_run halts it.",
       outputSchema: discoveryShape,
     },
     () => guarded(() => result({ ...deps.background.start(store, deps.discovery, deps.limiters) })),

@@ -94,6 +94,14 @@ test("the first start imports the files once and leaves them alone; the store is
     writeFileSync(files.search, "batch_size: 30\n");
     assert.equal(firstStart(settings, files), null, "a second start imports nothing");
     assert.equal(loadSearch(settings).batchSize, 5);
+
+    // A value set before the files were first seen is the user's: the import only fills in defaults.
+    writeFileSync(files.search, search);
+    const earlier = Settings.memory();
+    earlier.set("search.batch_size", 3, "cli");
+    firstStart(earlier, files);
+    assert.equal(loadSearch(earlier).batchSize, 3);
+    assert.deepEqual(loadSearch(earlier).titles, ["Python", "RAG"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

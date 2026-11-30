@@ -56,7 +56,7 @@ export interface ApplyingDeps {
   answers: AnswersConfig;
   now: () => Date;
   /**
-   * The job boards' nightly caps and stops (pipeline.yml), for applications on XING,
+   * The job boards' nightly caps and stops (the pipeline settings), for applications on XING,
    * StepStone and Indeed, and the boards' configured origins. Without it no board job is
    * handed out.
    */

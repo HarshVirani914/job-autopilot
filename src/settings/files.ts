@@ -61,10 +61,11 @@ function valueAt(doc: unknown, path: string[]): unknown {
 }
 
 /**
- * Imports the settings the given files hold, as `by`. Values that are refused are reported and the
- * rest still imported. Throws when a YAML file cannot be read or parsed.
+ * Imports the settings the given files hold, as `by`; a setting already set is replaced only when
+ * `overwrite`. Values that are refused are reported and the rest still imported. Throws when a YAML
+ * file cannot be read or parsed.
  */
-export function importFiles(settings: Settings, files: ImportFiles, by: string): ImportReport {
+export function importFiles(settings: Settings, files: ImportFiles, by: string, overwrite = true): ImportReport {
   const report: ImportReport = { imported: [], refused: [], ignored: [], files: [] };
   const candidates: Record<string, unknown> = {};
   for (const name of ["search", "pipeline", "companies"] as const satisfies readonly DocumentName[]) {
@@ -101,6 +102,7 @@ export function importFiles(settings: Settings, files: ImportFiles, by: string):
     }
     for (const key of Object.keys(values)) if (!known.has(key)) report.ignored.push(`autopilot.env: ${key}`);
   }
+  if (!overwrite) for (const key of Object.keys(candidates)) if (settings.isSet(key)) delete candidates[key];
   try {
     settings.apply({ set: candidates }, by);
     report.imported = Object.keys(candidates);
@@ -128,7 +130,8 @@ export function firstStart(settings: Settings, files: ImportFiles): ImportReport
     if (path !== undefined && existsSync(path) && settings.meta(`imported:${name}`) === null) fresh[name] = path;
   }
   if (Object.keys(fresh).length === 0) return null;
-  const report = importFiles(settings, fresh, "import");
+  // Whatever was set before the files were first seen stays: the files only fill in what is still the default.
+  const report = importFiles(settings, fresh, "import", false);
   for (const name of Object.keys(fresh)) settings.setMeta(`imported:${name}`, new Date().toISOString());
   return report;
 }

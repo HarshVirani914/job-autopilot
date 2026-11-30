@@ -20,7 +20,7 @@ import { PacingError, type SiteLimits } from "./limits.ts";
 import type { ConfigSource } from "../settings/source.ts";
 
 export interface PacingOptions {
-  /** pipeline.yml; read on every call, the defaults when it does not exist. */
+  /** The pipeline settings, or a pipeline.yml; read on every call. */
   configPath: ConfigSource;
   limits: SiteLimits;
   now: () => Date;
@@ -49,7 +49,7 @@ export function registerSiteTools(server: McpServer, store: RunStore, opts: Paci
     {
       title: "Use a job board",
       description:
-        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action search for a search results page, action view for a job page; the browser proxy refuses to open a board page without the matching permit this gives, one page per call) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap over the last 24 hours (pipeline.yml; by default LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for 24 hours after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the last 24 hours and nextAt, the earliest time for its next action.",
+        "Call before every page you open on LinkedIn, XING, StepStone or Indeed in the logged-in browser (action search for a search results page, action view for a job page; the browser proxy refuses to open a board page without the matching permit this gives, one page per call) and before an application there (action apply; ready_to_submit counts an application next_application handed out on a board itself, so do not call it for those); do the action only when this succeeds. It counts the action against the site's cap over the last 24 hours (the pipeline settings; by default LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 applications each) and is refused once the cap is reached, while the site is stopped for 24 hours after a warning, or before the site's next allowed time (wait and call again): each counted action draws a random gap between pacing.min_gap_seconds and max_gap_seconds (default 20 to 60) before the next one. Needs a running run. Returns the site's budget for the last 24 hours and nextAt, the earliest time for its next action.",
       inputSchema: { site: z.enum(SITES), action: z.enum(SITE_ACTIONS) },
       outputSchema: { site: siteShape },
     },

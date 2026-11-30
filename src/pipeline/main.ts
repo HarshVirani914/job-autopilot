@@ -174,7 +174,7 @@ const makeServer =() => createPipelineServer(store, {
   browser,
   mail: mail.source,
   mailFrom: mailSenders(env),
-}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, chat, processState);
+}, env["AUTOPILOT_LOGS"] ?? defaultLogsDir, chat, processState, settings);
 
 // The end of every run is announced once, from this process.
 store.lifecycle.onRunEnd((run) => {

@@ -79,7 +79,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     },
     ({ dry_run, apply_only }) =>
       guarded(() => {
-        // An invalid pipeline.yml is found now, not by the first board page the run opens.
+        // An invalid pipeline setting is found now, not by the first board page the run opens.
         try {
           loadPipelineConfig(pacing.configPath);
         } catch (error) {
