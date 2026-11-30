@@ -21,18 +21,25 @@ const settingsEnv = (cfg: ControlConfig): Record<string, string> => ({ ...new En
 
 function text(value: unknown, name: string): string {
   if (typeof value !== "string") throw new ReviewError(400, `${name} is text.`);
+  // A line break would start another line in autopilot.env.
+  if (/[\x00-\x1f\x7f]/.test(value.trim())) throw new ReviewError(400, `${name} cannot contain line breaks or control characters.`);
   return value.trim();
 }
 
 function url(value: unknown, name: string, https = false): string {
   const v = text(value, name).replace(/\/+$/, "");
-  if (!(https ? /^https:\/\//.test(v) : /^https?:\/\//.test(v))) throw new ReviewError(400, `${name} is a ${https ? "https://" : "http:// or https://"} address.`);
+  if (!(https ? /^https:\/\//.test(v) : /^https?:\/\//.test(v)) || /\s/.test(v)) throw new ReviewError(400, `${name} is a ${https ? "https://" : "http:// or https://"} address.`);
+  try {
+    new URL(v);
+  } catch {
+    throw new ReviewError(400, `${name} is not a valid address.`);
+  }
   return v;
 }
 
 function names(value: unknown, name: string): string[] {
   if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new ReviewError(400, `${name} is a list of model names.`);
-  return [...new Set((value as string[]).map((v) => v.trim()).filter(Boolean))];
+  return [...new Set((value as string[]).map((v) => text(v, name)).filter(Boolean))];
 }
 
 /** Which secrets are stored, never their values. */
@@ -83,7 +90,7 @@ export async function testModel(cfg: ControlConfig, body: Record<string, unknown
 
 /** Saves the endpoint, the model names and, when typed, the key. Takes effect when the services start. */
 export async function saveModel(cfg: ControlConfig, body: Record<string, unknown>): Promise<void> {
-  const file = new EnvFile(cfg.envFile);
+  const file = new EnvFile(cfg.envFile, cfg.env);
   const typedKey = typeof body["key"] === "string" && body["key"].trim() !== "";
   if (body["api"] !== undefined) {
     const api = url(body["api"], "the endpoint");
@@ -111,7 +118,7 @@ export async function saveModel(cfg: ControlConfig, body: Record<string, unknown
 export async function saveMail(cfg: ControlConfig, body: Record<string, unknown>): Promise<void> {
   const provider = body["provider"];
   if (provider !== undefined && provider !== "imap" && provider !== "mailflare" && provider !== "none") throw new ReviewError(400, "provider is imap, mailflare or none.");
-  const file = new EnvFile(cfg.envFile);
+  const file = new EnvFile(cfg.envFile, cfg.env);
   const now = settingsEnv(cfg);
   // A stored password or key belongs to the server it was saved for: naming another server drops it,
   // and `otium init mail` stores the one for the new server.

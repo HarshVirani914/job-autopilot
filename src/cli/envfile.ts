@@ -13,9 +13,17 @@ const HEADER = `# Settings for scripts/otium.sh, written by \`otium init\` (exam
 export class EnvFile {
   readonly path: string;
   #lines: string[];
+  #mirror: Record<string, string | undefined> | undefined;
+  #changes = new Map<string, string | null>();
 
-  constructor(path: string) {
+  /**
+   * `mirror` is the running process's environment: the services read this file into their
+   * environment when they start, and the environment wins over the file, so a saved value would
+   * stay hidden behind the old one. Saving updates the mirror too.
+   */
+  constructor(path: string, mirror?: Record<string, string | undefined>) {
     this.path = path;
+    this.#mirror = mirror;
     this.#lines = existsSync(path) ? readFileSync(path, "utf8").replace(/\n$/, "").split("\n") : HEADER.replace(/\n$/, "").split("\n");
   }
 
@@ -35,6 +43,7 @@ export class EnvFile {
 
   set(key: string, value: string): void {
     if (/[\n\r]/.test(value)) throw new Error(`${key}: a value cannot span lines`);
+    this.#changes.set(key, value);
     const line = `${key}=${value}`;
     const at = this.#lines.findIndex((l) => l.startsWith(`${key}=`));
     if (at >= 0) {
@@ -48,11 +57,14 @@ export class EnvFile {
 
   /** Comments the key out, so the file still shows it. */
   unset(key: string): void {
+    this.#changes.set(key, null);
     this.#lines = this.#lines.map((l) => (l.startsWith(`${key}=`) ? `# ${l}` : l));
   }
 
   save(): void {
     writeFileSync(this.path, `${this.#lines.join("\n")}\n`);
+    if (this.#mirror) for (const [key, value] of this.#changes) value === null ? delete this.#mirror[key] : (this.#mirror[key] = value);
+    this.#changes.clear();
   }
 }
 

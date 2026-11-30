@@ -1,15 +1,18 @@
 // Settings: one screen per topic. Model and mailbox have their own files; this one holds the
 // search, the limits and the agent. Secrets are written to the Keychain and never shown again.
 
-import { useEffect, useState, type ReactNode } from "react"
-import { SaveIcon } from "lucide-react"
+import { useEffect, useState, type ComponentType, type SVGProps } from "react"
+import { FeatherIcon, SaveIcon } from "lucide-react"
 
 import { control, type AgentKind, type SettingsChange, type SettingsView } from "@/api"
+import { AntigravityMark, ClaudeCodeMark, CodexMark } from "@/components/agent-icons"
 import { Frame, NoticeAlert, PageHeader, Well, errorText, type Notice } from "@/components/frame"
 import { MailPage } from "@/pages/mail-settings"
+import { OwnAgent } from "@/pages/own-agent"
 import { ModelPage } from "@/pages/model-settings"
 import { TagInput } from "@/components/tag-input"
 import { VaultPage } from "@/morning/vault"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -18,7 +21,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "cn"
 import { usePoll } from "@/lib/use-poll"
+
+const AGENT_MARKS: Record<AgentKind, ComponentType<SVGProps<SVGSVGElement>>> = { hermes: FeatherIcon, claude: ClaudeCodeMark, antigravity: AntigravityMark, codex: CodexMark }
 
 const SITE_LABELS: Record<string, string> = { linkedin: "LinkedIn", xing: "XING", stepstone: "StepStone", indeed: "Indeed" }
 
@@ -284,27 +290,47 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
     }
   }
   const current = agent.choices.find((c) => c.kind === agent.kind)
-  const token = agent.tokenFile ? `$(cat '${agent.tokenFile}')` : "<the pipeline token>"
-  const pipe = agent.pipelineUrl ?? "http://127.0.0.1:8930/mcp"
-  const browser = agent.browserUrl ?? "http://127.0.0.1:8932/mcp"
   return (
     <Frame title="Agent" className="md:col-span-2">
       <Well className="flex flex-col gap-4 text-sm">
         <NoticeAlert notice={notice} />
         <FieldGroup className="gap-3">
           <Field>
-            <FieldLabel>Starts from the dashboard run in</FieldLabel>
-            <ToggleGroup value={[agent.kind]} onValueChange={(v: string[]) => v[0] && void pick(v[0] as AgentKind)} variant="outline" aria-label="Agent" disabled={saving} className="flex-wrap">
-              {agent.choices.map((c) => (
-                <ToggleGroupItem key={c.kind} value={c.kind} disabled={!c.installed && c.kind !== agent.kind}>
-                  {c.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <FieldDescription>
-              {current?.note} {agent.choices.some((c) => !c.installed) ? `Not on this Mac: ${agent.choices.filter((c) => !c.installed).map((c) => c.label).join(", ")}.` : ""}
-              {agent.kind !== "hermes" && !agent.connected ? " The stack has not given this page the pipeline's address yet: restart it with otium start." : ""}
-            </FieldDescription>
+            <FieldLabel id="agent-label">Which agent runs the night</FieldLabel>
+            <FieldDescription>Start, Resume and Apply on this dashboard run in the one you pick. It takes effect at the next start, no restart needed.</FieldDescription>
+            <div role="radiogroup" aria-labelledby="agent-label" className="grid gap-2 sm:grid-cols-2">
+              {agent.choices.map((c) => {
+                const on = c.kind === agent.kind
+                const missing = !c.installed && !on
+                return (
+                  <button
+                    key={c.kind}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={saving || missing}
+                    onClick={() => void pick(c.kind)}
+                    className={cn(
+                      "flex cursor-pointer flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
+                      on ? "border-primary bg-primary/5" : "hover:bg-muted",
+                    )}
+                  >
+                    <span className="flex w-full items-center gap-2 font-medium">
+                      {(() => {
+                        const Mark = AGENT_MARKS[c.kind]
+                        return <Mark className="size-5 shrink-0" />
+                      })()}
+                      {c.label}
+                      {on ? <Badge className="ml-auto">In use</Badge> : missing ? <Badge variant="outline" className="ml-auto">Not on this Mac</Badge> : null}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{c.note}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {agent.kind !== "hermes" && !agent.connected ? (
+              <FieldDescription>The stack has not given this page the pipeline's address yet: restart it with otium start.</FieldDescription>
+            ) : null}
           </Field>
           {agent.options ? (
             <>
@@ -331,38 +357,9 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
           ) : null}
         </FieldGroup>
         <Separator />
-        <div className="flex flex-col gap-2">
-          <h3 className="font-medium">Or run a night from an agent's own app</h3>
-          <p className="text-muted-foreground">
-            Connect two MCP servers to the agent (Claude Code, Claude Desktop, Antigravity CLI, Codex, Cursor or any other), then ask it to start tonight's dry run. It reads how from the pipeline itself, and the night shows here like any other, with the agent's name on it.
-          </p>
-          <Row label="Pipeline">
-            <code className="font-mono text-xs">{pipe}</code>, header <code className="font-mono text-xs">Authorization: Bearer</code> and the token
-          </Row>
-          <Row label="Browser">
-            <code className="font-mono text-xs">{browser}</code>
-          </Row>
-          <p className="text-muted-foreground">For Claude Code, in a terminal:</p>
-          <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">
-            {`claude mcp add --transport http otium ${pipe} --header "Authorization: Bearer ${token}"\nclaude mcp add --transport http browser ${browser}`}
-          </pre>
-          <p className="text-muted-foreground">
-            {agent.tokenFile
-              ? "The token in that file lasts while the on-demand stack is installed."
-              : "This stack makes a new token every time it starts, so an app connected by hand loses access at the next start. Install the on-demand stack (otium on-demand install) for a token that lasts."}
-          </p>
-        </div>
+        <OwnAgent agent={agent} />
       </Well>
     </Frame>
-  )
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="break-words">{children}</span>
-    </div>
   )
 }
 

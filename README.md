@@ -243,7 +243,9 @@ Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
   [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) (MIT License),
   [class-variance-authority](https://github.com/joe-bell/cva) (Apache License 2.0),
   [cn](https://www.npmjs.com/package/cn) (MIT License),
-  [Lucide](https://github.com/lucide-icons/lucide) icons (ISC License), the
+  [Lucide](https://github.com/lucide-icons/lucide) icons (ISC License), the agent logos
+  from [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT License; the
+  marks belong to their owners and only name the agent), the
   [Geist](https://github.com/vercel/geist-font) font through Fontsource (SIL Open Font
   License 1.1), and built with [Vite](https://github.com/vitejs/vite) and
   `@vitejs/plugin-react` (MIT License) and TypeScript (Apache License 2.0). All are

@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { macSystem, SERVICES, type System } from "../src/cli/system.ts";
 import { listEndpointModels, saveMail, saveModel, secretsView, testMail, testModel } from "../src/review/connections.ts";
-import type { ControlConfig } from "../src/review/control-config.ts";
+import { chosenAgent, type ControlConfig } from "../src/review/control-config.ts";
 import { saveSettings, settingsView } from "../src/review/settings.ts";
 
 const REPO = join(import.meta.dirname, "..");
@@ -147,6 +147,31 @@ test("naming another server drops the secret stored for the old one, so it is ne
 
   await saveMail(cfg, { mailflareUrl: "https://flare.example/mcp" });
   assert.equal(secrets.has(SERVICES.mailflare), false);
+});
+
+test("a value with a line break or a space in an address is refused before anything is written or forgotten", async () => {
+  const { cfg, secrets, dir } = rig();
+  secrets.set(SERVICES.model, "k");
+  secrets.set(SERVICES.imap, "pw");
+  const before = readFileSync(join(dir, "autopilot.env"), "utf8");
+  await assert.rejects(saveModel(cfg, { api: "https://one.example/v1\nAUTOPILOT_AGENT=evil" }), /http|line break|control/);
+  await assert.rejects(saveModel(cfg, { api: "https://one.example/ v1" }), /http/);
+  await assert.rejects(saveModel(cfg, { models: ["a\nB=c"] }), /line break/);
+  await assert.rejects(saveMail(cfg, { imapHost: "imap.example.org\nAUTOPILOT_MAIL=none" }), /line break/);
+  assert.equal(readFileSync(join(dir, "autopilot.env"), "utf8"), before, "the file is untouched");
+  assert.equal(secrets.get(SERVICES.model), "k");
+  assert.equal(secrets.get(SERVICES.imap), "pw");
+});
+
+test("a saved agent and model replace the value the service started with", async () => {
+  // The launcher puts autopilot.env into the service's environment, and the environment wins.
+  const { cfg } = rig();
+  cfg.env = { AUTOPILOT_AGENT: "hermes", AUTOPILOT_MODEL_API: "https://old.example/v1" };
+  saveSettings(cfg, { agent: "claude" });
+  assert.equal(settingsView(cfg).agent.kind, "claude");
+  assert.equal(chosenAgent(cfg.envFile, cfg.env).kind, "claude", "the next start uses it");
+  await saveModel(cfg, { api: "https://new.example/v1" });
+  assert.equal(settingsView(cfg).model.api, "https://new.example/v1");
 });
 
 test("exclusions and the timezone save with the other search and night settings", () => {
