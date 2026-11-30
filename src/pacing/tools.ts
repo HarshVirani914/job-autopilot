@@ -17,10 +17,11 @@ import {
   type PipelineConfig,
 } from "./config.ts";
 import { PacingError, type SiteLimits } from "./limits.ts";
+import type { ConfigSource } from "../settings/source.ts";
 
 export interface PacingOptions {
   /** pipeline.yml; read on every call, the defaults when it does not exist. */
-  configPath: string;
+  configPath: ConfigSource;
   limits: SiteLimits;
   now: () => Date;
   /** runs/board-sessions.json: the login preflight's result; start_run stops the boards it says are signed out. */

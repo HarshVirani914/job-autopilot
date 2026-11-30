@@ -17,6 +17,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import type { Source } from "./posting.ts";
+import { readDocument, type ConfigSource } from "../settings/source.ts";
 import { errorMessage } from "../util/error.ts";
 
 export const REGISTRY_SOURCES = ["work-in-germany", "ats-scrapers", "manual", "discovered"] as const;
@@ -303,27 +304,32 @@ const manualSchema = z.object({
 });
 
 /**
- * Reads companies.yml, the companies the user adds by hand. A missing file is an empty
- * list; an entry naming no board its adapter can read stops the tool with an error.
+ * Reads the companies the user adds by hand: the company settings, or a companies.yml at a path (a
+ * missing file is an empty list). An entry naming no board its adapter can read stops the tool with an error.
  */
-export function loadManual(path: string): SeedList {
-  const list: SeedList = { source: "manual", entries: [], rejected: [] };
-  if (!existsSync(path)) return list;
-  let doc: unknown;
+export function loadManual(source: ConfigSource): SeedList {
+  if (typeof source === "string" && !existsSync(source)) return { source: "manual", entries: [], rejected: [] };
+  let read: { doc: unknown; where: string };
   try {
-    doc = parse(readFileSync(path, "utf8")) ?? {};
+    read = readDocument(source, "companies", "company list");
   } catch (error) {
-    throw new RegistryError(`Cannot read the company list ${path}: ${errorMessage(error)}`);
+    throw new RegistryError(`Cannot read the company list ${String(source)}: ${errorMessage(error)}`);
   }
-  const parsed = manualSchema.safeParse(doc);
+  return parseManual(read.doc, read.where);
+}
+
+/** Validates a company list document as loadManual does; throws RegistryError naming `where`. */
+export function parseManual(doc: unknown, where: string): SeedList {
+  const list: SeedList = { source: "manual", entries: [], rejected: [] };
+  const parsed = manualSchema.safeParse(doc ?? {});
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
-    throw new RegistryError(`The company list ${path} is invalid: ${issues}`);
+    throw new RegistryError(`The ${where} is invalid: ${issues}`);
   }
   for (const [i, entry] of (parsed.data.companies ?? []).entries()) {
     const board = canonicalBoard(entry.system, entry.board);
     if (board === null) {
-      throw new RegistryError(`The company list ${path} is invalid: companies.${i}.board: "${entry.board}" is no ${entry.system} board`);
+      throw new RegistryError(`The ${where} is invalid: companies.${i}.board: "${entry.board}" is no ${entry.system} board`);
     }
     list.entries.push({ system: entry.system, board, company: entry.company ?? null });
   }

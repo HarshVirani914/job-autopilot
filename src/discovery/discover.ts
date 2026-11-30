@@ -18,18 +18,19 @@ import { loadSearch, type SearchConfig } from "./search.ts";
 import { Tracker, type TrackerEntry } from "../tracker/tracker.ts";
 import { adapterContext, fetchInParallel, withCompany } from "./board-read.ts";
 import { noteInRegistry } from "./registry-ops.ts";
+import type { ConfigSource } from "../settings/source.ts";
 
 export interface DiscoveryConfig {
   /** the user's profile (profile/personal_profile.yml in the user data directory), read for its logistics and skills. */
   profilePath: string;
   /** search.yml: titles, locations, sources, weights and batch size. */
-  searchPath: string;
+  searchPath: ConfigSource;
   /** the user data directory, whose tracker (otium.db) is read to skip applications the user already has. */
   dataDir: string;
   /** The vendored registry seed lists (registry/seeds). */
   seedsDir: string;
   /** companies.yml: the companies the user adds to the registry by hand. */
-  companiesPath: string;
+  companiesPath: ConfigSource;
   /** The collected set the scheduled collection made, downloaded before the run. */
   collectedPath: string;
   /** API base URLs per source. */

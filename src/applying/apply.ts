@@ -20,6 +20,7 @@ import { held, markNeedsYou, type FlagInput, type SubmissionInput, type Submissi
 import { type OpenCheck } from "./open-check.ts";
 import { agentSignsIn } from "./portal.ts";
 import { ApplyingError, loadRunbook, type Runbook } from "./runbook.ts";
+import type { ConfigSource } from "../settings/source.ts";
 
 /** Where the runbooks and proofs live, and the per-system origin overrides. */
 export interface ApplyingConfig {
@@ -59,7 +60,7 @@ export interface ApplyingDeps {
    * StepStone and Indeed, and the boards' configured origins. Without it no board job is
    * handed out.
    */
-  sites?: { limits: SiteLimits; configPath: string; origins: SiteOrigins };
+  sites?: { limits: SiteLimits; configPath: ConfigSource; origins: SiteOrigins };
   /**
    * Releases the queued jobs the user approved in an earlier morning review into the running
     * run, before a job is handed out; returns their ids.
