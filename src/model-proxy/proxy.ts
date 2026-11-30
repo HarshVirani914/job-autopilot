@@ -131,7 +131,9 @@ export class ModelProxy {
     const arrived = c.clock.now();
     const deadline = arrived + c.policy.holdMs;
     const body = await readBody(req);
-    const path = req.url ?? "/";
+    // The harness is pointed at `<proxy>/v1`, but the endpoint's base URL already says where its
+    // chat/completions lives (it may itself end in /v1), so the harness's own /v1 is not forwarded.
+    const path = (req.url ?? "/").replace(/^\/v1(?=[/?]|$)/, "");
     const method = req.method ?? "GET";
     const headers = upstreamHeaders(this.#upstream, pick(req, ["content-type", "accept"]));
 

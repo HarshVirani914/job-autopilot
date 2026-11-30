@@ -1029,11 +1029,42 @@ cmd_acceptance_down() {
   echo "Acceptance processes stopped; the real ones are untouched."
 }
 
+# Hermes keys every chat to its profile's name, so after the profile moves, a chat saved under
+# the old name is refused on restore ("route mismatch", shown to the user as storage_unavailable).
+# This renames the profile in the chat rows (not in message text) of the moved profile's state.db,
+# after a backup. It never runs while that profile's gateway is up: Hermes would write over it.
+migrate_hermes_chats() {
+  local profile="$hermes_home/profiles/otium" db pid backup n
+  db="$profile/state.db"
+  [ -f "$db" ] || return 0
+  command -v sqlite3 >/dev/null 2>&1 || return 0
+  n="$(sqlite3 "$db" "select count(*) from sessions where session_key like 'agent:job-autopilot:%'" 2>/dev/null || echo 0)"
+  [ "$n" -gt 0 ] || return 0
+  pid="$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$profile/gateway.lock" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    echo "Hermes: $n chats still carry the old profile name; stop the Hermes gateway (pid $pid), then run migrate again." >&2
+    return 1
+  fi
+  backup="$db.before-rename-$(date +%Y%m%d-%H%M%S)"
+  sqlite3 "$db" ".backup '$backup'" || return 1
+  sqlite3 "$db" <<'SQL' || { echo "Hermes: rename failed, state.db is unchanged (backup: $backup)" >&2; return 1; }
+begin;
+update sessions set session_key = replace(session_key, 'job-autopilot', 'otium'),
+  origin_json = replace(origin_json, 'job-autopilot', 'otium'),
+  profile_name = replace(profile_name, 'job-autopilot', 'otium');
+update gateway_routing set session_key = replace(session_key, 'job-autopilot', 'otium'),
+  entry_json = replace(entry_json, 'job-autopilot', 'otium');
+update state_meta set value = replace(value, 'job-autopilot', 'otium') where key like 'gateway.local_policy.v1:%';
+commit;
+SQL
+  echo "Hermes: $n chats renamed to the otium profile (backup: $backup)"; moved=1
+}
+
 # Moves what the project's earlier name (job-autopilot) left on this Mac to the Otium names:
 # Keychain secrets are copied (the old ones stay until you delete them), the launchd jobs and
-# the Hermes profile are moved. Safe to run again; it does nothing on a fresh install.
+# the Hermes profile and its chats are moved. Safe to run again; it does nothing on a fresh install.
 cmd_migrate() {
-  local old new service secret moved=0
+  local old new service secret moved=0 status=0
   for service in model mailflare imap vault; do
     old="job-autopilot.$service"; new="otium.$service"
     [ "$service" = model ] && old="job-autopilot.lisa"
@@ -1061,11 +1092,13 @@ cmd_migrate() {
   if [ -d "$hermes_home/profiles/job-autopilot" ] && [ ! -e "$hermes_home/profiles/otium" ]; then
     mv "$hermes_home/profiles/job-autopilot" "$hermes_home/profiles/otium"; echo "Hermes: profile moved to profiles/otium"; moved=1
   fi
+  migrate_hermes_chats || status=1
   if [ "$moved" = 1 ]; then
     echo "Done. Run 'otium start' (and the on-demand install or schedule again, if you used them) to start under the new names."
   else
     echo "Nothing to migrate."
   fi
+  return "$status"
 }
 
 case "${1:-}" in

@@ -193,6 +193,18 @@ describe("Model controller", () => {
     assert.equal(view.calls.ok, 1);
   });
 
+  test("a call to the proxy's /v1 address, where the harness is pointed, reaches the endpoint at its own base URL", async () => {
+    const proxy = await startWithModel();
+    const res = await fetch(`${proxy}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "main-model", messages: [{ role: "user", content: "Hello" }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(fake.requests.at(-1)?.path, "/api/chat/completions");
+    assert.equal((await fetch(`${proxy}/v1/models`)).status, 200);
+  });
+
   test("the proxy refuses a call from a web page, so no site open on the Mac can spend the model endpoint with the key", async () => {
     const proxy = await startWithModel();
     const before = fake.requests.length;
