@@ -6,6 +6,16 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
+### Added
+
+- **The menu bar shows when it is working.** Clicking Start, Stop the run or Stop everything turns the item into "Starting...", "Stopping the run..." or "Stopping..." and greys out the menu until the command ends, so there is no doubt it took the click or chance of a second one.
+
+### Fixed
+
+- **A model endpoint, model name or mail server with a line break in it gets a clear error.** The dashboard refused it before, but only after dropping the stored key or password and with a server error. It now checks every value first, so nothing is written or forgotten, and an endpoint address with a space or that is not a valid URL is refused too.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

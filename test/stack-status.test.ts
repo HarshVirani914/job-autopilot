@@ -62,7 +62,7 @@ test("the menu bar plugin shows a grey dot when stopped and an orange one with t
   assert.ok(statSync(a.file).mode & 0o100, "the plugin is executable");
   const off = execFileSync("bash", [a.file], { encoding: "utf8", env: { ...process.env, AUTOPILOT_SERVICES_DIR: stopped.services } });
   assert.match(off, /^○ Otium/);
-  assert.match(off, /param3=start terminal=false/);
+  assert.match(off, /param3=__do param4=Starting param5=start terminal=false/);
   assert.match(off, /param1=PATH=\S+ param2=/, "the action's PATH holds no space");
 
   const up = scratch({ pipeline: process.pid, review: process.pid });
@@ -70,9 +70,30 @@ test("the menu bar plugin shows a grey dot when stopped and an orange one with t
   const on = execFileSync("bash", [b.file], { encoding: "utf8", env: { ...process.env, AUTOPILOT_SERVICES_DIR: up.services } });
   assert.match(on, /^● Otium/);
   assert.match(on, /Running: pipeline review/);
-  assert.match(on, /param3=run param4=stop/);
-  assert.match(on, /param3=stop terminal=false/);
+  assert.match(on, /param4=Stopping_the_run param5=run param6=stop/);
+  assert.match(on, /param4=Stopping param5=stop terminal=false/);
   assert.ok(readFileSync(b.file, "utf8").includes(`ROOT="${up.root}"`), "the checkout path is filled in");
+});
+
+test("while an action works the menu bar shows it and disables its items, then recovers", async () => {
+  const { root, services } = scratch({ pipeline: process.pid });
+  const { file } = await install(root);
+  const env = { ...process.env, AUTOPILOT_SERVICES_DIR: services };
+  const marker = join(services, "menubar-busy");
+  writeFileSync(marker, `Starting ${Math.floor(Date.now() / 1000)}\n`);
+  const busy = execFileSync("bash", [file], { encoding: "utf8", env });
+  assert.match(busy, /^◐ Otium: Starting/);
+  assert.match(busy, /Stop everything \| disabled=true/);
+  assert.doesNotMatch(busy, /param3=/, "nothing can be clicked meanwhile");
+
+  writeFileSync(marker, "Starting 1\n");
+  assert.match(execFileSync("bash", [file], { encoding: "utf8", env }), /^● Otium/, "an old marker is ignored");
+
+  // The action itself: runs the otium command and clears its marker.
+  writeFileSync(join(root, "otium"), `#!/bin/sh\necho "$@" > "${join(root, "ran")}"\n`, { mode: 0o755 });
+  execFileSync("bash", [file, "__do", "Starting", "start"], { env });
+  assert.equal(readFileSync(join(root, "ran"), "utf8").trim(), "start");
+  assert.equal(existsSync(marker), false);
 });
 
 test("menubar says how to get SwiftBar, and uninstall removes the plugin", async () => {

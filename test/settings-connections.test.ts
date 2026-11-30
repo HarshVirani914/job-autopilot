@@ -149,6 +149,20 @@ test("naming another server drops the secret stored for the old one, so it is ne
   assert.equal(secrets.has(SERVICES.mailflare), false);
 });
 
+test("a value with a line break or a space in an address is refused before anything is written or forgotten", async () => {
+  const { cfg, secrets, dir } = rig();
+  secrets.set(SERVICES.model, "k");
+  secrets.set(SERVICES.imap, "pw");
+  const before = readFileSync(join(dir, "autopilot.env"), "utf8");
+  await assert.rejects(saveModel(cfg, { api: "https://one.example/v1\nAUTOPILOT_AGENT=evil" }), /http|line break|control/);
+  await assert.rejects(saveModel(cfg, { api: "https://one.example/ v1" }), /http/);
+  await assert.rejects(saveModel(cfg, { models: ["a\nB=c"] }), /line break/);
+  await assert.rejects(saveMail(cfg, { imapHost: "imap.example.org\nAUTOPILOT_MAIL=none" }), /line break/);
+  assert.equal(readFileSync(join(dir, "autopilot.env"), "utf8"), before, "the file is untouched");
+  assert.equal(secrets.get(SERVICES.model), "k");
+  assert.equal(secrets.get(SERVICES.imap), "pw");
+});
+
 test("exclusions and the timezone save with the other search and night settings", () => {
   const { cfg } = rig();
   saveSettings(cfg, { search: { exclusions: ["Senior", " Java ", "Senior"] }, pipeline: { timezone: "Europe/London" } });

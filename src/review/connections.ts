@@ -21,18 +21,25 @@ const settingsEnv = (cfg: ControlConfig): Record<string, string> => ({ ...new En
 
 function text(value: unknown, name: string): string {
   if (typeof value !== "string") throw new ReviewError(400, `${name} is text.`);
+  // A line break would start another line in autopilot.env.
+  if (/[\x00-\x1f\x7f]/.test(value.trim())) throw new ReviewError(400, `${name} cannot contain line breaks or control characters.`);
   return value.trim();
 }
 
 function url(value: unknown, name: string, https = false): string {
   const v = text(value, name).replace(/\/+$/, "");
-  if (!(https ? /^https:\/\//.test(v) : /^https?:\/\//.test(v))) throw new ReviewError(400, `${name} is a ${https ? "https://" : "http:// or https://"} address.`);
+  if (!(https ? /^https:\/\//.test(v) : /^https?:\/\//.test(v)) || /\s/.test(v)) throw new ReviewError(400, `${name} is a ${https ? "https://" : "http:// or https://"} address.`);
+  try {
+    new URL(v);
+  } catch {
+    throw new ReviewError(400, `${name} is not a valid address.`);
+  }
   return v;
 }
 
 function names(value: unknown, name: string): string[] {
   if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new ReviewError(400, `${name} is a list of model names.`);
-  return [...new Set((value as string[]).map((v) => v.trim()).filter(Boolean))];
+  return [...new Set((value as string[]).map((v) => text(v, name)).filter(Boolean))];
 }
 
 /** Which secrets are stored, never their values. */
