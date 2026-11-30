@@ -172,7 +172,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(pipeline.env["AUTOPILOT_STATE_DB"], join(s.repo, "runs/state.db"));
     assert.equal(pipeline.env["AUTOPILOT_VAULT"], join(s.repo, "runs/vault.age"));
 
-    // A fresh pipeline token for each `up`: to the pipeline and the Hermes profile only.
+    // One pipeline token for the live stack, kept in a 0600 file: to the pipeline and the Hermes profile only.
     const token = pipeline.env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
     assert.match(token, /^[0-9a-f]{64}$/);
     const profile = started(run.node, "src/hermes/main.ts");
@@ -208,7 +208,7 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
       for (const call of run.node) assert.ok(!call.argv.join(" ").includes(secret), `a secret on ${script(call)}'s command line`);
     }
 
-    // A second `up` refuses while the processes run; after `down` it starts with a new token.
+    // A second `up` refuses while the processes run; after `down` it starts with the same token, so a Hermes gateway that outlives the stack is not refused.
     const twice = launch(s, ["up", "--no-fetch"]);
     assert.equal(twice.status, 1);
     assert.match(twice.output, /already running.*otium stop first/);
@@ -219,7 +219,8 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.equal(again.status, 0, again.output);
     const next = started(again.node, "src/pipeline/main.ts").env["AUTOPILOT_PIPELINE_TOKEN"];
     assert.match(next ?? "", /^[0-9a-f]{64}$/);
-    assert.notEqual(next, token);
+    assert.equal(next, token);
+    assert.equal(statSync(join(s.repo, "runs/services/pipeline.token")).mode & 0o077, 0, "the token file is private");
 
     // The pipeline keeps the Mac awake for as long as a run runs, at any hour; up itself holds nothing.
     assert.equal(started(run.node, "src/pipeline/main.ts").env["AUTOPILOT_KEEP_AWAKE"], "1");
