@@ -195,7 +195,7 @@ export class Settings implements SettingsReader {
       const message = def.check?.(after.get(key), (k) => after.get(k)) ?? null;
       if (message) problems.push({ key, message });
     }
-    if (problems.length === 0) problems.push(...documentProblems(before, after, touched));
+    problems.push(...documentProblems(before, after, touched));
     if (problems.length > 0) throw new SettingsError(problems);
     const changes: Change[] = [];
     for (const key of touched) {
@@ -315,7 +315,17 @@ function documentProblems(before: Map<string, unknown>, after: Map<string, unkno
   const problems: { key: string; message: string }[] = [];
   for (const name of names) {
     const was = new Set(issues(name, buildDocument(name, before)));
-    for (const issue of issues(name, buildDocument(name, after))) if (!was.has(issue)) problems.push({ key: "", message: `${issue}.`.replace(/\.\.$/, ".") });
+    for (const issue of issues(name, buildDocument(name, after))) {
+      if (was.has(issue)) continue;
+      // An issue names a place in the document (scoring.weights: ...): it belongs to the changed setting there, when there is one.
+      const at = /^([\w.]+): (.*)$/s.exec(issue);
+      const key = at ? [...touched].find((k) => {
+        const def = mustDefine(k);
+        const path = def.path.join(".");
+        return def.document === name && (path.startsWith(at[1] as string) || (at[1] as string).startsWith(path));
+      }) : undefined;
+      problems.push(key && at ? { key, message: `${at[2]}.`.replace(/\.\.$/, ".") } : { key: "", message: `${issue}.`.replace(/\.\.$/, ".") });
+    }
   }
   return problems;
 }

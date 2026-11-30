@@ -386,7 +386,63 @@ export interface LoopView {
   emptyRuns: number
 }
 
+/** How a setting is entered and what it accepts (src/settings/definitions.ts). */
+export type SettingKind =
+  | { type: "terms" }
+  | { type: "int"; min?: number; max?: number; nullable?: boolean }
+  | { type: "number"; min?: number; max?: number; nullable?: boolean }
+  | { type: "bool" }
+  | { type: "text"; placeholder?: string }
+  | { type: "email"; nullable?: boolean }
+  | { type: "choice"; options: string[] }
+  | { type: "clock" }
+  | { type: "json" }
+
+export interface SettingItem {
+  key: string
+  label: string
+  help: string
+  kind: SettingKind
+  value: unknown
+  default: unknown
+  isSet: boolean
+  restart: boolean
+  updatedAt: string | null
+}
+
+export interface SettingChange {
+  key: string
+  label: string
+  from: unknown
+  to: unknown
+  restart: boolean
+}
+
+export interface SettingProblem {
+  key: string
+  message: string
+}
+
+export interface SettingsEdit {
+  set: Record<string, unknown>
+  reset: string[]
+}
+
+export interface SettingHistoryEntry {
+  id: number
+  key: string
+  label: string
+  from: unknown
+  to: unknown
+  at: string
+  by: string
+}
+
 export const control = {
+  settingsAll: () => call<{ topics: { name: string; settings: SettingItem[] }[] }>("/api/settings/all"),
+  previewSettings: (edit: SettingsEdit) => post<{ changes: SettingChange[]; problems: SettingProblem[]; restart: boolean }>("/api/settings/preview", edit),
+  applySettings: (edit: SettingsEdit) => post<{ changes: SettingChange[]; restart: boolean }>("/api/settings/apply", edit),
+  settingsHistory: () => call<{ entries: SettingHistoryEntry[] }>("/api/settings/history"),
   loop: () => call<LoopView>("/api/loop"),
   setLoop: (change: { enabled?: boolean; pauseMinMinutes?: number; pauseMaxMinutes?: number }) => post<LoopView>("/api/loop", change),
   tonight: () => call<TonightView>("/api/tonight"),

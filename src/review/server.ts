@@ -28,6 +28,7 @@ import type { ControlConfig } from "./control-config.ts";
 import { readSchedule, setSchedule } from "./schedule.ts";
 import { listEndpointModels, saveMail, saveModel, secretsView, testMail, testModel } from "./connections.ts";
 import { modelContext, saveSettings, settingsView } from "./settings.ts";
+import { applySettings, previewSettings, settingsHistory, settingsOverview } from "./settings-api.ts";
 import { runsView, startRun, tonightView } from "./tonight.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -181,7 +182,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
       const started = applyNow(opts.store, opts.applyNow ?? null, clock, opts.idleMs);
       return send(res, 200, { ...started, status: liveStatus(opts.store, opts.applyNow ?? null, clock, opts.idleMs) });
     }
-    const control = await controlRoute(opts, method, path, body);
+    const control = await controlRoute(opts, method, path, url, body);
     if (control !== undefined) return send(res, 200, control);
     const morning = await morningRoute(opts, method, path, url, body);
     if (morning !== undefined) return send(res, 200, morning);
@@ -193,8 +194,8 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
 }
 
 /** The dashboard's control routes: Tonight, History, run start, schedule and settings. */
-async function controlRoute(opts: ReviewOptions, method: string, path: string, body: Record<string, unknown>): Promise<unknown> {
-  if (!/^\/api\/(tonight|runs|run\/start|schedule|settings|settings\/context|settings\/secrets|settings\/model|settings\/mail|model\/list|model\/test|mail\/test|loop)$/.test(path)) return undefined;
+async function controlRoute(opts: ReviewOptions, method: string, path: string, url: URL, body: Record<string, unknown>): Promise<unknown> {
+  if (!/^\/api\/(tonight|runs|run\/start|schedule|settings|settings\/context|settings\/secrets|settings\/all|settings\/preview|settings\/apply|settings\/history|settings\/model|settings\/mail|model\/list|model\/test|mail\/test|loop)$/.test(path)) return undefined;
   const now = (opts.now ?? (() => new Date()))();
   if (method === "GET" && path === "/api/runs") return runsView(opts.store, now);
   if (method === "POST" && path === "/api/run/start") return startRun(opts.store, opts.applyNow ?? null, body["mode"], now);
@@ -219,6 +220,10 @@ async function controlRoute(opts: ReviewOptions, method: string, path: string, b
   if (method === "GET" && path === "/api/settings/context") return modelContext(cfg);
   if (method === "POST" && path === "/api/settings") return saveSettings(cfg, body);
   if (method === "GET" && path === "/api/settings/secrets") return secretsView(cfg);
+  if (method === "GET" && path === "/api/settings/all") return settingsOverview(cfg);
+  if (method === "POST" && path === "/api/settings/preview") return previewSettings(cfg, body);
+  if (method === "POST" && path === "/api/settings/apply") return applySettings(cfg, body);
+  if (method === "GET" && path === "/api/settings/history") return settingsHistory(cfg, url.searchParams.get("key"));
   if (method === "POST" && path === "/api/settings/model") return saveModel(cfg, body).then(() => settingsView(cfg));
   if (method === "POST" && path === "/api/settings/mail") return saveMail(cfg, body).then(() => settingsView(cfg));
   if (method === "POST" && path === "/api/model/list") return listEndpointModels(cfg, body);

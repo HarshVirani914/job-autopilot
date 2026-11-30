@@ -234,3 +234,37 @@ test("Settings reads and saves every search and pipeline value a user may change
   ]) assert.equal((await review.post("/api/settings", bad)).status, 400, JSON.stringify(bad));
   assert.deepEqual(await review.json<Full>("/api/settings"), kept, "a refused change saves nothing");
 });
+
+test("Settings lists every setting by topic, previews a change with what it would refuse, saves it, resets it to the default and keeps the history", async (t) => {
+  const w = workspace();
+  const review = await startReviewUi(t, w.env);
+  type Item = { key: string; value: unknown; default: unknown; isSet: boolean; restart: boolean; kind: { type: string } };
+  type Overview = { topics: { name: string; settings: Item[] }[] };
+  const item = async (key: string): Promise<Item> => (await review.json<Overview>("/api/settings/all")).topics.flatMap((x) => x.settings).find((s) => s.key === key) as Item;
+
+  const overview = await review.json<Overview>("/api/settings/all");
+  assert.deepEqual(overview.topics.slice(0, 3).map((x) => x.name), ["What to look for", "Places and language", "Job boards"]);
+  const keys = overview.topics.flatMap((x) => x.settings.map((s) => s.key));
+  for (const key of ["search.titles.en", "search.scoring.weights.angle", "search.rate_limit.concurrency", "pipeline.caps.linkedin.applications", "pipeline.notifications.silent", "agent.kind", "model.api", "mail.imap_host"]) assert.ok(keys.includes(key), key);
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).default, (await item("model.api")).restart, (await item("agent.kind")).restart], [15, 15, true, false]);
+
+  const refused = await review.post("/api/settings/preview", { set: { "search.scoring.weights.angle": 0.5, "pipeline.pacing.max_gap_seconds": -1 } });
+  assert.equal(refused.status, 200);
+  assert.deepEqual((refused.data["problems"] as { key: string }[]).map((p) => p.key).sort(), ["pipeline.pacing.max_gap_seconds", "search.scoring.weights.angle"]);
+  assert.deepEqual((await item("search.scoring.weights.angle")).value, 0.1, "a preview saves nothing");
+
+  const preview = await review.post("/api/settings/preview", { set: { "search.batch_size": 9, "model.api": "http://localhost:11434/v1" } });
+  assert.deepEqual((preview.data["changes"] as { key: string; from: unknown; to: unknown }[]).map((c) => [c.key, c.from, c.to]), [["search.batch_size", 15, 9], ["model.api", "https://models.example.org/v1", "http://localhost:11434/v1"]]);
+  assert.equal(preview.data["restart"], true, "the model endpoint needs a restart");
+
+  const saved = await review.post("/api/settings/apply", { set: { "search.batch_size": 9 } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data["restart"], false);
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).isSet], [9, true]);
+  assert.equal((await review.post("/api/settings/apply", { set: { "search.batch_size": 0 } })).status, 400);
+
+  await review.post("/api/settings/apply", { reset: ["search.batch_size"] });
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).isSet], [15, false]);
+  const history = await review.json<{ entries: { key: string; from: unknown; to: unknown; by: string }[] }>("/api/settings/history");
+  assert.deepEqual(history.entries.filter((e) => e.key === "search.batch_size").map((e) => [e.from, e.to, e.by]), [[9, 15, "dashboard"], [null, 9, "dashboard"]]);
+});

@@ -231,7 +231,7 @@ describe("pacing", () => {
 
   test("a max gap below the min gap is refused when it is saved", () => {
     const settings = Settings.memory();
-    assert.throws(() => settings.set("pipeline.pacing.min_gap_seconds", 90, "test"), /pacing: max_gap_seconds \(60\) is less than min_gap_seconds \(90\)/);
+    assert.throws(() => settings.set("pipeline.pacing.min_gap_seconds", 90, "test"), /max_gap_seconds \(60\) is less than min_gap_seconds \(90\)/);
   });
 });
 
