@@ -163,6 +163,12 @@ export class PipelineHarness {
     return tools.map((t) => ({ name: t.name, args: Object.keys(t.inputSchema.properties ?? {}) }));
   }
 
+  /** A tool's declared output schema, as a harness validating results against it (Hermes does) sees it. */
+  async outputSchema(name: string): Promise<Record<string, any> | undefined> {
+    const { tools } = await this.#mustClient().listTools();
+    return tools.find((t) => t.name === name)?.outputSchema;
+  }
+
   async call(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
     const raw = (await this.#mustClient().callTool({ name, arguments: args })) as CallToolResult;
     const first = raw.content[0];

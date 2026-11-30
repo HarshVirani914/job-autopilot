@@ -148,4 +148,16 @@ describe("LinkedIn's search pages have a budget of their own", () => {
     assert.deepEqual([linkedin?.views.cap, linkedin?.searchViews.cap], [40, 16]);
     assert.equal(sites.find((s) => s.site === "xing")?.searchViews.cap, null);
   });
+
+  test("every field get_board_searches returns is in its output schema, so a validating client accepts it", async (t) => {
+    await agent(t, NO_PACING);
+    const result = await kit.ok("get_board_searches");
+    const schema = (await kit.h.outputSchema("get_board_searches")) as { properties: { sites: { items: { properties: Record<string, { properties?: object }> } } } };
+    const site = schema.properties.sites.items.properties;
+    const first = (result["sites"] as Record<string, Record<string, unknown>>[])[0] as Record<string, Record<string, unknown>>;
+    assert.deepEqual(Object.keys(first).sort(), Object.keys(site).sort());
+    for (const budget of ["views", "searchViews", "applications"]) {
+      assert.deepEqual(Object.keys(first[budget] as object).sort(), Object.keys(site[budget]?.properties ?? {}).sort(), budget);
+    }
+  });
 });

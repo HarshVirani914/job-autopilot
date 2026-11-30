@@ -142,6 +142,14 @@ With the job `next_job` gave you (its posting text, folder and intake answers):
 Applying runs in `browser-1`'s loop (section 3); only one job is ever applied to at a
 time. In a run resumed in phase applying, delegate `browser-1` with its loop only.
 
+### Dropping a job
+
+`drop_job` removes a discovered or selected job that must not be applied to: kind
+`already-applied` (with `evidence`: where the application is on record), `posting-closed`,
+`no-way-to-apply`, or `duplicate` (with `kept_job_id`). Say in `detail` what you saw and
+where. A poor fit is never a reason, and a job in work is flagged, not dropped. After 8
+drops in a run, leave the rest and tell the user.
+
 ### Job boards
 
 `get_board_searches`, then read the boards' search pages as it describes (`use_site`

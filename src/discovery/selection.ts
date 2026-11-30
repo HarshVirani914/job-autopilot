@@ -1,5 +1,6 @@
 // Selection: keep the top N discovered jobs of the run by score.
 
+import { SITES } from "../pacing/config.ts";
 import { type Job, type RunStore } from "../pipeline/store.ts";
 
 export interface SelectionReport {
@@ -18,8 +19,18 @@ export function rankJobs<J extends { score: number | null; postedAt: string | nu
 }
 
 /**
- * Keeps the top `limit` discovered jobs of the run and skips the rest. Jobs rank by
- * score, then newest posted date, then id. Jobs already selected (early, during
+ * Jobs found on LinkedIn, XING, StepStone or Indeed rank before every other source's, then
+ * by rankJobs. The user applies mainly through those boards; company boards and Bundesagentur
+ * only fill the slots they leave.
+ */
+function rankBoardsFirst(store: RunStore, jobs: Job[]): Job[] {
+  const onBoard = (j: Job): boolean => (SITES as readonly string[]).includes(store.postings.posting(j.id)?.source ?? "");
+  return [...rankJobs(jobs.filter(onBoard)), ...rankJobs(jobs.filter((j) => !onBoard(j)))];
+}
+
+/**
+ * Keeps the top `limit` discovered jobs of the run and skips the rest. Jobs found on
+ * the four job boards rank first, then by score, then newest posted date, then id. Jobs already selected (early, during
  * discovery, or by an earlier call), wherever they are now, count toward the limit, so a
  * repeated call changes nothing and the run never selects more than the limit.
  *
@@ -36,7 +47,7 @@ export function selectJobs(store: RunStore, limit: number, needsRoute?: (job: Jo
     const already = store.jobs.selectedCount();
     const discovered = jobs.filter((j) => j.state === "discovered");
     const pending = needsRoute ? discovered.filter((j) => store.applications.route(j.id)?.status === "pending") : [];
-    const ranked = rankJobs(discovered.filter((j) => !pending.includes(j) && store.applications.route(j.id) === undefined));
+    const ranked = rankBoardsFirst(store, discovered.filter((j) => !pending.includes(j) && store.applications.route(j.id) === undefined));
     let room = Math.max(0, limit - already - pending.length);
     const report: SelectionReport = { limit, selected: [], skipped: [], routing: pending.map((j) => j.id) };
     const spares: Job[] = [];

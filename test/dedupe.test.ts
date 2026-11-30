@@ -21,7 +21,7 @@ describe("dedupe against the tracker", () => {
     await kit.startServer();
     await kit.startInDiscovery();
     const [dupes] = await kit.discover("dupes");
-    assert.equal(dupes?.tracked, 2);
+    assert.equal(dupes?.tracked, 3);
 
     // Tracker: "Werkstudent:in Machine Learning (m/w/d)" at "Applied Corp GmbH".
     const same = await kit.job("9301");
@@ -29,6 +29,12 @@ describe("dedupe against the tracker", () => {
       [same.state, same.reason],
       ["skipped", 'tracker: already applied as "Werkstudent:in Machine Learning (m/w/d)" at Applied Corp GmbH (Applied)'],
     );
+    // The same role under another name for the company (tracker: "HUK-COBURG Versicherungsgruppe"),
+    // while a different company that only shares the first word (HUK Verlag) is kept.
+    const renamed = await kit.job("9305");
+    assert.equal(renamed.state, "skipped");
+    assert.match(renamed.reason ?? "", /^tracker: already applied as .* at HUK-COBURG Versicherungsgruppe/);
+    assert.equal((await kit.job("9306")).state, "discovered");
     const otherTeam = await kit.job("9302");
     assert.deepEqual([otherTeam.state, otherTeam.reason], ["discovered", null]);
     // The tracker row's source URL is this posting's apply URL.
@@ -74,7 +80,7 @@ describe("cross-source duplicates", () => {
         ["mirror", "9401", "https://job-boards.greenhouse.io/mirror/jobs/9401"],
       ],
     );
-    assert.equal(all.size, 5);
+    assert.equal(all.size, 7);
   });
 
   test("the merged job keeps its id in the next run, whichever board is read first", async () => {

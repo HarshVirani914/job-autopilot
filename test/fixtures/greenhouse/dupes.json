@@ -47,9 +47,33 @@
       "company_name": "Mirror GmbH",
       "first_published": "2026-11-14T08:00:00+01:00",
       "content": "&lt;p&gt;Python and LangChain.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/dupes/jobs/9305",
+      "location": {
+        "name": "Coburg, Germany"
+      },
+      "id": 9305,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Python & KI (LLMs / Machine Learning) (w/m/d)",
+      "company_name": "HUK-COBURG VVaG",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python.&lt;/p&gt;"
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/dupes/jobs/9306",
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "id": 9306,
+      "updated_at": "2026-11-14T08:00:00+01:00",
+      "title": "Werkstudent Python & KI (LLMs / Machine Learning) (w/m/d)",
+      "company_name": "HUK Verlag",
+      "first_published": "2026-11-14T08:00:00+01:00",
+      "content": "&lt;p&gt;Python.&lt;/p&gt;"
     }
   ],
   "meta": {
-    "total": 4
+    "total": 6
   }
 }

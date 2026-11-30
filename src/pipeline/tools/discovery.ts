@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { loadCollection } from "../../collect/set.ts";
 import { configuredBatchSize, routesBoardJobs, configuredSources, runDiscovery } from "../../discovery/discover.ts";
+import { DROP_KINDS, dropJob, MAX_DROPS_PER_RUN } from "../../discovery/drop.ts";
 import { selectJobs } from "../../discovery/selection.ts";
 import { BOARD_SYSTEMS } from "../../discovery/registry.ts";
 import { SOURCES } from "../../discovery/posting.ts";
@@ -107,5 +108,29 @@ export function registerDiscoveryTools(server: McpServer, deps: ToolDeps): void 
       outputSchema: selectionOutput,
     },
     ({ limit }) => guarded(() => result({ ...selectJobs(store, limit ?? configuredBatchSize(discovery), routesBoardJobs(discovery) ? routeNeeded(applyingDeps) : undefined) })),
+  );
+
+  server.registerTool(
+    "drop_job",
+    {
+      title: "Drop a job from the run",
+      description: `Remove a discovered or selected job from the run when it must not be applied to, with a reason that is kept on the job: kind already-applied (give evidence: where the application is on record; the tracker gets an Applied row so no later run picks it up), posting-closed, no-way-to-apply, or duplicate (give kept_job_id, the job that stays). detail must say what you saw and where, in at least 30 characters. Refused for any other state (flag a job in work with flag_job) and after ${MAX_DROPS_PER_RUN} drops in one run: then leave the rest and tell the user. A job being a poor fit is not a reason: scoring and selection decide that.`,
+      inputSchema: {
+        job_id: z.string().min(1),
+        kind: z.enum(DROP_KINDS),
+        detail: z.string().min(1),
+        evidence: z.string().min(1).optional(),
+        kept_job_id: z.string().min(1).optional(),
+      },
+      outputSchema: {
+        jobId: z.string(),
+        state: z.literal("skipped"),
+        reason: z.string(),
+        dropped: z.number().int(),
+        tracker: z.string().nullable(),
+      },
+    },
+    ({ job_id, kind, detail, evidence, kept_job_id }) =>
+      guarded(() => result({ ...dropJob(store, discovery.dataDir, { jobId: job_id, kind, detail, evidence, keptJobId: kept_job_id }) })),
   );
 }

@@ -6,6 +6,21 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- **Agents can drop a job from a run.** `drop_job` removes a discovered or selected job that must not be applied to, and keeps the reason on the job. The reason is checked: one of `already-applied` (with evidence of where the application is on record), `posting-closed`, `no-way-to-apply` or `duplicate` (with the job that stays), and a sentence of at least 30 characters saying what was seen and where. A poor fit is never a reason, a job that is already drafting or further along is refused (flag it instead), and an agent may drop at most 8 jobs in a run. An already-applied drop also writes an Applied row to the tracker, so no later run picks the job up. Before this, an agent that found a selected job already applied had no way to take it out of the run.
+
+### Changed
+
+- **The four job boards come first.** Selection now ranks jobs found on LinkedIn, XING, StepStone and Indeed before jobs from company boards and Bundesagentur, which only fill the slots the boards leave. Within each group the order is as before: score, then newest posting.
+
+### Fixed
+
+- **The agent could not read the job boards.** `get_board_searches` returned a `freeAt` field that its own output schema did not list, so every client that checks results against the schema (Hermes does) refused the answer. The agent then skipped LinkedIn, XING, StepStone and Indeed, and the run drew its jobs from company boards and Bundesagentur alone. The schema now lists `freeAt`, and a test checks every field the tool returns against it.
+- **A job you had already applied to was tailored again.** The tracker matched a posting to an application only when the company name was the same after removing legal forms, so "HUK-COBURG VVaG" did not match "HUK-COBURG Versicherungsgruppe" and "Swiss Life Holding" did not match "Swiss Life Deutschland". Two names now match when one starts like the other or they share their first two words; the role must still match, and companies that only share a first word ("Deutsche Bank", "Deutsche Telekom") stay apart.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
