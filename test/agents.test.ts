@@ -125,7 +125,7 @@ test("Settings picks the agent; Start runs Claude Code headless with only the pi
   assert.equal(bad.status, 400);
   const saved = await review.post("/api/settings", { agent: "claude" });
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
-  assert.match(readFileSync(w.envFile, "utf8"), /^AUTOPILOT_AGENT=claude$/m);
+  assert.equal((await review.json<{ agent: { kind: string } }>("/api/settings")).agent.kind, "claude", "the choice is kept in the settings");
   const tonight = await review.json<{ agent: { kind: string; label: string } }>("/api/tonight");
   assert.deepEqual(tonight.agent, { kind: "claude", label: "Claude Code" });
 
@@ -194,7 +194,7 @@ test("model and effort: Settings saves them for Claude Code and Codex only, refu
   assert.equal((await review.post("/api/settings", { agentEffort: "ludicrous" })).status, 400);
   assert.equal((await review.post("/api/settings", { agentModel: "opus; rm -rf" })).status, 400);
   assert.equal((await review.post("/api/settings", { agentModel: "sonnet", agentEffort: "high" })).status, 200);
-  assert.match(readFileSync(w.envFile, "utf8"), /^AUTOPILOT_AGENT_MODEL=sonnet$/m);
+  assert.equal((await review.json<{ agent: { model: string } }>("/api/settings")).agent.model, "sonnet");
   assert.equal((await review.post("/api/run/start", { mode: "dry" })).status, 200);
   const args = argsOf(await recorded(w.record));
   assert.equal(args[args.indexOf("--model") + 1], "sonnet");

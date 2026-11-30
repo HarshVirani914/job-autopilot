@@ -17,6 +17,8 @@ import { defaultLogsDir, finishApplication, type RetentionConfig } from "../rete
 import { registerRetentionTools } from "../retention/tools.ts";
 import { AccountsError, Vault } from "../accounts/vault.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
+import { registerSettingsTools } from "../settings/tools.ts";
+import type { Settings } from "../settings/store.ts";
 import { SiteLimits } from "../pacing/limits.ts";
 import { registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
 import { chatNeedsYou, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
@@ -67,6 +69,8 @@ export function createPipelineServer(
   // The process's own state: the per-host limiters and the background discovery read. Over
   // HTTP main.ts passes one set to the server of every MCP session.
   processState: ProcessState = newProcessState(),
+  // The settings, offered to the agent read-only (get_settings).
+  settings: Settings | null = null,
 ): McpServer {
   const server = new McpServer({ name: "otium-pipeline", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
   // Outermost: every call, refused ones too, notes which agent harness is at work (any MCP client).
@@ -160,6 +164,7 @@ export function createPipelineServer(
   registerBoardTools(server, store, { discovery, pacing, origins: applying.origins });
   registerFlowTools(server, store, { discovery, limiters, background, pacing });
   registerModelTools(server, deps);
+  registerSettingsTools(server, settings);
 
   return server;
 }

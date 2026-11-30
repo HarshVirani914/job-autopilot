@@ -64,11 +64,7 @@ export function OwnAgent({ agent }: { agent: SettingsView["agent"] }) {
                 <span className="font-medium">Cursor, Claude Desktop and any other MCP app</span>
                 <span className="text-xs text-muted-foreground">
                   Add two servers in the app's own MCP settings: the pipeline <Code>{pipe}</Code> with the header <Code>Authorization: Bearer &lt;token&gt;</Code>, and the browser <Code>{browser}</Code>.{" "}
-                  {agent.tokenFile ? (
-                    <>The token is in <Code>{agent.tokenFile}</Code> and stays the same while the on-demand stack is installed.</>
-                  ) : (
-                    <>This stack makes a new token at every start, so run <Code>otium on-demand install</Code> to keep one token you can paste once.</>
-                  )}
+                  The token is in your Keychain as <Code>{agent.tokenKeychain}</Code> and stays the same across restarts; read it once with <Code>security find-generic-password -a "$USER" -s {agent.tokenKeychain} -w</Code>.
                 </span>
               </div>
             </li>

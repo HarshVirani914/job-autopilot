@@ -2,10 +2,10 @@
 // the pacing. A missing file or key takes the default value; an invalid file stops the tool with an
 // error naming the problem. A run_window key from an older file is ignored.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 
-import { parse } from "yaml";
 import { z } from "zod";
+import { readDocument, type ConfigSource } from "../settings/source.ts";
 import { errorMessage } from "../util/error.ts";
 
 /** The job boards the logged-in browser works on, each under its own caps for any 24 hours. */
@@ -108,21 +108,24 @@ const schema = z.object({
   max_rounds: z.number().int().min(1).optional(),
 });
 
-/** Reads the config at `path`; a file that does not exist gives the defaults. */
-export function loadPipelineConfig(path: string): PipelineConfig {
-  if (!existsSync(path)) return DEFAULT_PIPELINE_CONFIG;
-  let doc: unknown;
+/** Reads the pipeline settings, or the pipeline.yml at a path (a file that does not exist gives the defaults). */
+export function loadPipelineConfig(source: ConfigSource): PipelineConfig {
+  if (typeof source === "string" && !existsSync(source)) return DEFAULT_PIPELINE_CONFIG;
+  let read: { doc: unknown; where: string };
   try {
-    doc = parse(readFileSync(path, "utf8")) ?? {};
+    read = readDocument(source, "pipeline", "pipeline config");
   } catch (error) {
-    throw new PipelineConfigError(
-      `Cannot read the pipeline config ${path}: ${errorMessage(error)}`,
-    );
+    throw new PipelineConfigError(`Cannot read the pipeline config ${String(source)}: ${errorMessage(error)}`);
   }
-  const parsed = schema.safeParse(doc);
+  return parsePipeline(read.doc, read.where);
+}
+
+/** Validates a pipeline document as loadPipelineConfig does; throws PipelineConfigError naming `where` and every problem. */
+export function parsePipeline(doc: unknown, where: string): PipelineConfig {
+  const parsed = schema.safeParse(doc ?? {});
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
-    throw new PipelineConfigError(`The pipeline config ${path} is invalid: ${issues}`);
+    throw new PipelineConfigError(`The ${where} is invalid: ${issues}`);
   }
   const raw = parsed.data;
   const d = DEFAULT_PIPELINE_CONFIG;
@@ -133,7 +136,7 @@ export function loadPipelineConfig(path: string): PipelineConfig {
     end: quiet?.end === undefined ? d.notifications.quietHours.end : minutes(quiet.end),
   };
   if (quietHours.start === quietHours.end) {
-    throw new PipelineConfigError(`The pipeline config ${path} is invalid: notifications.quiet_hours: start and end must differ`);
+    throw new PipelineConfigError(`The ${where} is invalid: notifications.quiet_hours: start and end must differ`);
   }
   const caps = Object.fromEntries(
     SITES.map((site) => {
@@ -152,7 +155,7 @@ export function loadPipelineConfig(path: string): PipelineConfig {
   const maxGapSeconds = raw.pacing?.max_gap_seconds ?? d.maxGapSeconds;
   if (maxGapSeconds < minGapSeconds) {
     throw new PipelineConfigError(
-      `The pipeline config ${path} is invalid: pacing: max_gap_seconds (${maxGapSeconds}) is less than min_gap_seconds (${minGapSeconds})`,
+      `The ${where} is invalid: pacing: max_gap_seconds (${maxGapSeconds}) is less than min_gap_seconds (${minGapSeconds})`,
     );
   }
   const accounts = {
@@ -160,7 +163,7 @@ export function loadPipelineConfig(path: string): PipelineConfig {
     reserve: raw.accounts?.reserve === undefined ? d.accounts.reserve : raw.accounts.reserve,
   };
   if (accounts.reserve !== null && accounts.reserve.toLowerCase() === accounts.address.toLowerCase()) {
-    throw new PipelineConfigError(`The pipeline config ${path} is invalid: accounts: reserve must differ from address`);
+    throw new PipelineConfigError(`The ${where} is invalid: accounts: reserve must differ from address`);
   }
   return {
     timezone: raw.timezone ?? d.timezone,

@@ -2,7 +2,7 @@
 // (src/review/loop.ts) is driven with a fixed clock, a store and a stub that "starts" the agent.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,12 +17,10 @@ function finishRun(store: RunStore): void {
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "autopilot-loop-"));
-  const pipelinePath = join(dir, "pipeline.yml");
-  writeFileSync(pipelinePath, "");
   const store = new RunStore(join(dir, "state.db"));
   let clock = new Date("2026-11-28T10:00:00.000Z");
   let started = 0;
-  const tick = (random = 0) => tickLoop({ store, apply: null, dir, pipelinePath, now: () => clock, random: () => random, start: () => ++started });
+  const tick = (random = 0) => tickLoop({ store, apply: null, dir, now: () => clock, random: () => random, start: () => ++started });
   return { dir, store, tick, advance: (minutes: number) => void (clock = new Date(clock.getTime() + minutes * 60_000)), started: () => started };
 }
 

@@ -70,5 +70,5 @@ The **Stop the run** button in the dashboard, `otium run stop`, or `otium stop` 
 
 ## How do I add a company or a job board?
 
-Add a source to `search.yml` or `companies.yml` for a system it already reads (see the
+Add a source in Settings, Job boards (company boards) for a system it already reads (see the
 [reference](reference.md#discovery)). A new system needs an adapter: see [CONTRIBUTING.md](../CONTRIBUTING.md).

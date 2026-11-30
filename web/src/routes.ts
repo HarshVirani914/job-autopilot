@@ -26,15 +26,18 @@ const OLD_IDS: Record<string, string> = {
 }
 
 /** The settings sections, in the order the settings page lists them; the hash is `settings/<id>`. */
-export const SETTINGS_SECTIONS: { id: string; label: string; about: string }[] = [
-  { id: "search", label: "What to look for", about: "Titles, places and the German level a posting may ask for" },
-  { id: "boards", label: "Job boards", about: "Which boards the browser reads, the searches on each, and their daily caps" },
-  { id: "work", label: "A run", about: "Jobs a run, search rounds, pacing and the time zone" },
-  { id: "notifications", label: "Notifications", about: "Silent mode and quiet hours" },
+export const SETTINGS_SECTIONS: { id: string; label: string; about: string; topics?: string[] }[] = [
+  { id: "search", label: "What to look for", about: "Titles, places and the German level a posting may ask for", topics: ["What to look for", "Places and language"] },
+  { id: "boards", label: "Job boards", about: "Which boards the browser reads, the searches on each, and the company boards", topics: ["Job boards", "Company boards"] },
+  { id: "scoring", label: "Scoring", about: "How jobs are scored and chosen, and how fast the boards are read", topics: ["Scoring and selection", "Discovery limits"] },
+  { id: "work", label: "A run", about: "Search rounds, the time zone, daily caps and pacing", topics: ["A run", "Caps and pacing"] },
+  { id: "notifications", label: "Notifications", about: "Silent mode and quiet hours", topics: ["Notifications"] },
   { id: "agent", label: "Agent", about: "Which agent does the work, and its model" },
   { id: "model", label: "Model", about: "The endpoint, the models and the key" },
   { id: "mailbox", label: "Mailbox", about: "The address portal accounts use" },
   { id: "vault", label: "Portal accounts", about: "The logins kept for job portals" },
+  { id: "secrets", label: "Keys and passwords", about: "What is stored in your Keychain: shown only as stored or missing" },
+  { id: "changes", label: "Changes", about: "Who changed which setting, and when" },
 ]
 
 // The earlier page-per-topic hashes lead to their section of the one settings page.

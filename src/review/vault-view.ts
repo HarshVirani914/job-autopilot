@@ -26,8 +26,13 @@ export interface VaultAccountsView {
 
 /** Reads the vault key from the login Keychain, as the launcher's vault command does. */
 export function keychainVaultKey(): string | null {
+  return keychainSecret("otium.vault");
+}
+
+/** Reads one secret from the login Keychain when it is needed, never keeping it; null when it is not stored. */
+export function keychainSecret(service: string): string | null {
   try {
-    const key = execFileSync("security", ["find-generic-password", "-a", process.env["USER"] ?? "", "-s", "otium.vault", "-w"], {
+    const key = execFileSync("security", ["find-generic-password", "-a", process.env["USER"] ?? "", "-s", service, "-w"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 10_000,

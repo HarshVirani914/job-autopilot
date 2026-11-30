@@ -62,7 +62,7 @@ about you. Otium is built around that rule:
 | **Tailoring** | Builds a CV and a cover letter per job, with sentences taken only from your approved library or a proposal you approve later. A truth check fails any claim with no source. |
 | **Applying** | Fills application forms in a real Chrome, one job at a time, with a runbook per system (Greenhouse, Workday, Personio, Lever, Ashby, SmartRecruiters, SuccessFactors, LinkedIn Easy Apply, board forms and a generic one). Creates portal accounts and reads verification mail itself. |
 | **Needs you** | CAPTCHAs, logins, unknown questions and critical new text pause that job and appear in the dashboard, with a one-click hand-off into the browser tab. |
-| **Dashboard** | Run, Needs you, Pipeline, Library and answers, past runs and one Settings page for everything you can change, at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
+| **Dashboard** | Run, Needs you, Pipeline, Library and answers, past runs and one Settings page for everything you can change (kept by Otium itself, checked before it is saved, with a diff, a reset to default and a history; keys and passwords only as stored or missing), at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
 | **Pacing** | Per-board caps over 24 hours, a run at any hour you choose, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
 | **Keep going** | Optionally loops live runs with random pauses while the computer stays on, until you stop it. |
 | **Accounts and mail** | Dedicated portal accounts with passwords in an encrypted vault; verification mails read over IMAP or Mailflare; employer replies move applications to Rejected or Interviewing. |
@@ -137,7 +137,7 @@ cd otium
 [`examples/user-data`](examples/user-data), helps an agent interview you to write your approved
 CV text, asks what you are looking for, sets up the mailbox, the model and the vault, and checks
 everything. Run it again at any time; each step shows what is set and offers to keep it.
-Secrets go to the macOS Keychain, never to a file.
+Secrets go to the macOS Keychain, never to a file. Every other setting is kept by Otium itself, in your data directory, and changed in the dashboard or with `otium settings`: nothing is edited in a YAML or env file.
 
 The last step of `init` puts the `otium` command on your PATH (until then, run it as `./otium` in the checkout; `otium doctor` warns when it is missing). Run `npm create otium` again later to reopen the setup in the same checkout.
 
@@ -151,6 +151,7 @@ otium open         # the dashboard: what needs you, drafts, results
 otium run live     # when the dry run looks right
 otium schedule 08:30 live weekdays   # start a run by itself at that time on those days
 otium quiet on     # silent mode: no notifications until `otium quiet off` (or set quiet hours)
+otium settings set pipeline.caps.linkedin.applications 3   # any setting; the dashboard's Settings page shows them all
 otium doctor       # check the setup, each problem with its fix
 ```
 
@@ -167,7 +168,7 @@ Bare `otium` shows a status line (`● running: pipeline, browser, review, herme
 otium update      # pull the newest Otium, reinstall packages and rebuild the dashboard if they changed
 ```
 
-`otium doctor` warns when your copy is behind, or when the packages or the dashboard build are older than the code. Running services keep the old code until `otium stop` and `otium start`. `update` needs a git clone on `main` with no edits to tracked files; your data, `autopilot.env` and `runs/` are never touched.
+`otium doctor` warns when your copy is behind, or when the packages or the dashboard build are older than the code. Running services keep the old code until `otium stop` and `otium start`. `update` needs a git clone on `main` with no edits to tracked files; your data, your settings, `autopilot.env` and `runs/` are never touched.
 
 ## Use your own agent
 
@@ -289,7 +290,7 @@ Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
 - The Bundesagentur client (`src/discovery/bundesagentur.ts`) is written new from the
   OpenAPI description in [bundesAPI/jobsuche-api](https://github.com/bundesAPI/jobsuche-api)
   (no licence stated; its description was read, no code was copied).
-- The Germany location signals in `search.yml` (`locations.inside`) come from
+- The Germany location signals in `search.yml` (`locations.inside`, imported into the settings) come from
   [ashishtiwari03/work-in-germany](https://github.com/ashishtiwari03/work-in-germany)
   (`config.yml`), MIT License, Copyright (c) 2026 Ashish Tiwari.
 - The place list and country codes in `data/geonames/` are built by

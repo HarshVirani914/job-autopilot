@@ -27,6 +27,7 @@ import type { Page, PageElement } from "../accounts/page.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { SiteLimits } from "../pacing/limits.ts";
 import { pageKind, siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
+import type { ConfigSource } from "../settings/source.ts";
 
 /** Decides a browser tool call: a refusal to give the agent instead of calling the browser, or null to pass it on. */
 export type BrowserGuard = (tool: string, args: Record<string, unknown>, page: Page) => string | null;
@@ -45,7 +46,7 @@ export interface EasyApplyHold {
 export interface BoardGuardOptions {
   limits: SiteLimits;
   /** pipeline.yml, read on every call. */
-  configPath: string;
+  configPath: ConfigSource;
   origins: SiteOrigins;
   /** Whether opening a board page needs a permit from use_site (default true; tests may turn it off). */
   requirePermits?: boolean;

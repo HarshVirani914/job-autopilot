@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SERVICES } from "../system.ts";
 
 import { detectAgents, type DetectedKind } from "../../agents/detect.ts";
 import { installAntigravity, installClaude, installCodex, installOpenCode, type InstallResult, type Scope } from "../../agents/install.ts";
@@ -162,12 +163,9 @@ async function run(ctx: Context, kind: DetectedKind, base: Parameters<typeof ins
   return installAntigravity({ ...base, token });
 }
 
-/** The on-demand stack's kept token; read only to hand to agy's plugin, never printed. */
+/** The pipeline's kept token, read from the Keychain only to hand to agy's plugin, never printed. */
 async function pipelineToken(ctx: Context): Promise<string | null> {
-  const file = ctx.env["AUTOPILOT_PIPELINE_TOKEN_FILE"] ?? join(ctx.root, "runs", "services", "pipeline.token");
-  if (!ctx.system.exists(file)) return null;
-  const r = await ctx.system.run("cat", [file]);
-  return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+  return (await ctx.system.keychain.get(SERVICES.pipelineToken)) || null;
 }
 
 function version(ctx: Context): string {

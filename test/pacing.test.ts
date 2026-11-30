@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 
+import { Settings } from "../src/settings/store.ts";
 import { PROFILE } from "./discovery-kit.ts";
 import { PipelineHarness, type ToolResult } from "./harness.ts";
 
@@ -180,10 +181,10 @@ describe("caps over 24 hours", () => {
     assert.deepEqual(s.sites.find((v) => v.site === "xing")?.views, { used: 0, cap: null, remaining: null, freeAt: null });
   });
 
-  test("an invalid pipeline config is refused with the problem", async () => {
-    await serverAt(MON_2300, "caps:\n  linkedin:\n    views: -1\n");
-    refused(await must().call("get_site_limits"), /pipeline config .* is invalid: caps\.linkedin\.views/);
-    refused(await must().call("start_run"), /is invalid/);
+  test("an invalid cap is refused when it is saved, with the problem", () => {
+    const settings = Settings.memory();
+    assert.throws(() => settings.set("pipeline.caps.linkedin.views", -1, "test"), /pipeline\.caps\.linkedin\.views: is a whole number from 0 to 1000/);
+    assert.equal(settings.get("pipeline.caps.linkedin.views"), 40);
   });
 
   test("site work needs a running run", async () => {
@@ -228,9 +229,9 @@ describe("pacing", () => {
     assert.equal((await use("indeed", "view")).nextAt, "2026-11-16T22:00:15.000Z");
   });
 
-  test("a config whose max gap is below its min gap is refused", async () => {
-    await serverAt(MON_2300, "pacing:\n  min_gap_seconds: 90\n");
-    refused(await must().call("get_site_limits"), /pacing: max_gap_seconds \(60\) is less than min_gap_seconds \(90\)/);
+  test("a max gap below the min gap is refused when it is saved", () => {
+    const settings = Settings.memory();
+    assert.throws(() => settings.set("pipeline.pacing.min_gap_seconds", 90, "test"), /max_gap_seconds \(60\) is less than min_gap_seconds \(90\)/);
   });
 });
 

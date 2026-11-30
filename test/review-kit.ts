@@ -28,6 +28,8 @@ export async function startReviewUi(t: TestContext, env: Record<string, string>)
       AUTOPILOT_REVIEW_STATIC: STATIC,
       // Never the real runs/services: a Hermes running there must not change what a test sees.
       AUTOPILOT_SERVICES_DIR: mkdtempSync(join(tmpdir(), "autopilot-services-")),
+      // The settings live in the data directory: never the checkout's user/.
+      AUTOPILOT_DATA: mkdtempSync(join(tmpdir(), "autopilot-data-")),
       ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],

@@ -1,14 +1,12 @@
 // Reads search.yml: what discovery searches for and how it scores. An unreadable or
 // invalid file stops the tool with an error naming the problem, the same way unanswered profile logistics do.
 
-import { readFileSync } from "node:fs";
-
-import { parse } from "yaml";
 import { z } from "zod";
 
 import { searchBoard } from "./bundesagentur.ts";
 import { DEFAULT_LIMITS, type HostLimits } from "./limiter.ts";
 import { SOURCES } from "./posting.ts";
+import { readDocument, type ConfigSource } from "../settings/source.ts";
 import { errorMessage } from "../util/error.ts";
 
 export const GERMAN_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2", "native"] as const;
@@ -120,20 +118,23 @@ export interface SearchConfig {
 
 export class SearchConfigError extends Error {}
 
-/** Reads search.yml; throws SearchConfigError naming the problem when it is unreadable or invalid. */
-export function loadSearch(path: string): SearchConfig {
-  let doc: unknown;
+/** Reads the search settings (or a search.yml at a path); throws SearchConfigError naming the problem when unreadable or invalid. */
+export function loadSearch(source: ConfigSource): SearchConfig {
+  let read: { doc: unknown; where: string };
   try {
-    doc = parse(readFileSync(path, "utf8"));
+    read = readDocument(source, "search", "search config");
   } catch (error) {
-    throw new SearchConfigError(
-      `Cannot read the search config ${path}: ${errorMessage(error)}`,
-    );
+    throw new SearchConfigError(`Cannot read the search config ${String(source)}: ${errorMessage(error)}`);
   }
+  return parseSearch(read.doc, read.where);
+}
+
+/** Validates a search document as loadSearch does; throws SearchConfigError naming `where` and every problem. */
+export function parseSearch(doc: unknown, where: string): SearchConfig {
   const parsed = schema.safeParse(doc);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
-    throw new SearchConfigError(`The search config ${path} is invalid: ${issues}`);
+    throw new SearchConfigError(`The ${where} is invalid: ${issues}`);
   }
   const s = parsed.data;
   return {

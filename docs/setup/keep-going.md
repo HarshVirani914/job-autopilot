@@ -36,8 +36,8 @@ not discover from the set the stack started with.
 
 Each computer has its own state, so each has its own loop, its own caps and its own pacing.
 Two computers that apply on **the same board account** add up: the board sees both. Give each
-a lower cap for that board in `pipeline.yml`, or run the loop on one computer and use the
-others for other boards (turn a board off in `search.yml`). Use different pause ranges so the
+a lower cap for that board in Settings, Caps and pacing, or run the loop on one computer and use the
+others for other boards (turn a board off in Settings, Job boards). Use different pause ranges so the
 runs do not start together.
 
 ## Settings

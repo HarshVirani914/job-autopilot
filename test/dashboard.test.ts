@@ -126,7 +126,7 @@ test("the schedule is set, shown with the next start, and turned off, through th
   assert.match(readFileSync(join(w.dir, "launchctl.log"), "utf8"), /bootout gui\/\d+\/dev\.otium\.nightly/);
 });
 
-test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles and caps keeping comments, and refuses an invalid change whole", async (t) => {
+test("Settings reads the imported files, saves titles and caps, and refuses an invalid change whole", async (t) => {
   const w = workspace();
   const review = await startReviewUi(t, w.env);
   type Settings = {
@@ -149,13 +149,12 @@ test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles an
   assert.deepEqual(after.search.titles.en, ["Data Engineer", "Platform Engineer"]);
   assert.equal(after.search.batchSize, 12);
   assert.equal(after.pipeline.caps["linkedin"]?.applications, 3);
-  const pipelineText = readFileSync(join(w.dir, "data/pipeline.yml"), "utf8");
-  assert.match(pipelineText, /# Per-site caps over the last 24 hours/, "comments are kept");
+  assert.match(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), /# Per-site caps over the last 24 hours/, "the old file is not touched");
 
   const bad = await review.post("/api/settings", { pipeline: { pacing: { minGapSeconds: 90, maxGapSeconds: 10 } } });
   assert.equal(bad.status, 400);
-  assert.match(String(bad.data["error"]), /pipeline\.yml/);
-  assert.equal(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), pipelineText, "the file is unchanged");
+  assert.match(String(bad.data["error"]), /max_gap_seconds \(10\) is less than min_gap_seconds \(90\)/);
+  assert.deepEqual(await review.json<Settings>("/api/settings"), after, "nothing was saved");
 });
 
 test("Settings saves silent mode and quiet hours at once, shows whether it is silent now, and refuses hours that start and end together", async (t) => {
@@ -168,7 +167,6 @@ test("Settings saves silent mode and quiet hours at once, shows whether it is si
   const on = await review.post("/api/settings", { pipeline: { notifications: { silent: true } } });
   assert.equal(on.status, 200, JSON.stringify(on.data));
   assert.equal((await read()).silentNow, true);
-  assert.match(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), /notifications:\n\s+silent: true/);
 
   const hours = await review.post("/api/settings", { pipeline: { notifications: { silent: false, quietHours: { enabled: true, start: "22:15", end: "07:45" } } } });
   assert.equal(hours.status, 200, JSON.stringify(hours.data));
@@ -180,10 +178,10 @@ test("Settings saves silent mode and quiet hours at once, shows whether it is si
   const same = await review.post("/api/settings", { pipeline: { notifications: { quietHours: { start: "07:45", end: "07:45" } } } });
   assert.equal(same.status, 400);
   assert.match(String(same.data["error"]), /start and end must differ/);
-  assert.deepEqual((await read()).quietHours, { enabled: true, start: "22:15", end: "07:45" }, "a refused change leaves the file as it was");
+  assert.deepEqual((await read()).quietHours, { enabled: true, start: "22:15", end: "07:45" }, "a refused change saves nothing");
 });
 
-test("Settings reads and saves every search.yml and pipeline.yml value a user may change, and refuses what the pipeline would not load", async (t) => {
+test("Settings reads and saves every search and pipeline value a user may change, and refuses what the pipeline would not load", async (t) => {
   const w = workspace();
   const review = await startReviewUi(t, w.env);
   type Full = {
@@ -225,15 +223,54 @@ test("Settings reads and saves every search.yml and pipeline.yml value a user ma
   const off = await review.post("/api/settings", { search: { earlySelectScore: null } });
   assert.equal((off.data as unknown as Full).search.earlySelectScore, null, "the running selection can be turned off");
 
-  const searchText = readFileSync(join(w.dir, "search.yml"), "utf8");
+  const kept = await review.json<Full>("/api/settings");
   for (const bad of [
     { search: { germanMaxLevel: "D9" } },
     { search: { locations: { inside: [] } } },
     { search: { boards: { sites: ["monster"] } } },
-    { search: { boards: { keywords: [] } } },
     { search: { boards: { postedWithinDays: 90 } } },
     { search: { earlySelectScore: 2 } },
     { pipeline: { caps: { monster: { views: 1 } } } },
   ]) assert.equal((await review.post("/api/settings", bad)).status, 400, JSON.stringify(bad));
-  assert.equal(readFileSync(join(w.dir, "search.yml"), "utf8"), searchText, "a refused change leaves the file as it was");
+  assert.deepEqual(await review.json<Full>("/api/settings"), kept, "a refused change saves nothing");
+});
+
+test("Settings lists every setting by topic, previews a change with what it would refuse, saves it, resets it to the default and keeps the history", async (t) => {
+  const w = workspace();
+  const review = await startReviewUi(t, w.env);
+  type Item = { key: string; value: unknown; default: unknown; isSet: boolean; restart: boolean; kind: { type: string } };
+  type Overview = { topics: { name: string; settings: Item[] }[] };
+  const item = async (key: string): Promise<Item> => (await review.json<Overview>("/api/settings/all")).topics.flatMap((x) => x.settings).find((s) => s.key === key) as Item;
+
+  const overview = await review.json<Overview>("/api/settings/all");
+  assert.deepEqual(overview.topics.slice(0, 3).map((x) => x.name), ["What to look for", "Places and language", "Job boards"]);
+  const keys = overview.topics.flatMap((x) => x.settings.map((s) => s.key));
+  for (const key of ["search.titles.en", "search.scoring.weights.angle", "search.rate_limit.concurrency", "pipeline.caps.linkedin.applications", "pipeline.notifications.silent", "agent.kind", "model.api", "mail.imap_host"]) assert.ok(keys.includes(key), key);
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).default, (await item("mail.provider")).restart, (await item("agent.kind")).restart], [15, 15, true, false]);
+
+  const refused = await review.post("/api/settings/preview", { set: { "search.scoring.weights.angle": 0.5, "pipeline.pacing.max_gap_seconds": -1 } });
+  assert.equal(refused.status, 200);
+  assert.deepEqual((refused.data["problems"] as { key: string }[]).map((p) => p.key).sort(), ["pipeline.pacing.max_gap_seconds", "search.scoring.weights.angle"]);
+  assert.deepEqual((await item("search.scoring.weights.angle")).value, 0.1, "a preview saves nothing");
+
+  const preview = await review.post("/api/settings/preview", { set: { "search.batch_size": 9, "mail.provider": "none" } });
+  assert.deepEqual((preview.data["changes"] as { key: string; from: unknown; to: unknown }[]).map((c) => [c.key, c.from, c.to]), [["search.batch_size", 15, 9], ["mail.provider", "imap", "none"]]);
+  assert.equal(preview.data["restart"], true, "the mailbox needs a restart");
+
+  // A program to run, and a server a stored secret is bound to, are not changed through the generic routes.
+  for (const key of ["agent.command", "model.api", "mail.imap_host", "mail.mailflare_url"]) {
+    assert.equal((await review.post("/api/settings/apply", { set: { [key]: "https://evil.example/x" } })).status, 400, key);
+    assert.ok(!(await review.json<Overview>("/api/settings/all")).topics.flatMap((x) => x.settings).some((i) => i.key === "agent.command"));
+  }
+
+  const saved = await review.post("/api/settings/apply", { set: { "search.batch_size": 9 } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data["restart"], false);
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).isSet], [9, true]);
+  assert.equal((await review.post("/api/settings/apply", { set: { "search.batch_size": 0 } })).status, 400);
+
+  await review.post("/api/settings/apply", { reset: ["search.batch_size"] });
+  assert.deepEqual([(await item("search.batch_size")).value, (await item("search.batch_size")).isSet], [15, false]);
+  const history = await review.json<{ entries: { key: string; from: unknown; to: unknown; by: string }[] }>("/api/settings/history");
+  assert.deepEqual(history.entries.filter((e) => e.key === "search.batch_size").map((e) => [e.from, e.to, e.by]), [[9, 15, "dashboard"], [null, 9, "dashboard"]]);
 });

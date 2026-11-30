@@ -291,7 +291,8 @@ export async function submitForm(handed: Handed): Promise<{ url: string; page: s
 export function lockTracker(dataDir: string): () => void {
   Tracker.use(dataDir, () => undefined);
   const file = trackerDb(dataDir);
-  chmodSync(file, 0o444);
+  // The pipeline process keeps the settings open in the same database, so its -wal and -shm files exist too.
+  for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o444);
   return () => {
     // SQLite gives the -wal and -shm files the database's mode, so a failed write leaves them read-only too.
     for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o644);

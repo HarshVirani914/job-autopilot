@@ -38,7 +38,7 @@ again at any time: each step shows what is set and offers to keep it, and
 | `finish` | Offers `npm link` (so `otium` works anywhere) and the automatic start, then checks everything |
 
 Secrets (the model key, the mailbox password, the vault key) go to the macOS Keychain,
-never to a file; the settings go to `autopilot.env`, which git ignores. Then:
+never to a file; the settings go to Otium's settings store (see [Settings](#settings)). Then:
 
 ```bash
 otium login        # with the services stopped: sign in to the job boards once
@@ -58,6 +58,207 @@ their own without any agent:
 AUTOPILOT_DATA=user node src/cv/main.ts fit applications/<a job folder>
 ```
 
+## Settings
+
+Every setting Otium has lives in one place, its settings store: the `otium.db` of your user data
+directory (the file the tracker uses; why it is there and not in the run's state database is in
+[ADR 0002](adr/0002-settings-in-the-user-database.md)). Nothing is edited in a file. You change a setting in
+the dashboard (Settings, a section per topic) or with `otium settings`; the pipeline server, discovery, the
+review UI and the launcher read them from the store, and a change to anything but a restart-only setting
+applies from the next call.
+
+- **Checked as the pipeline checks.** A value is checked by the same schema the pipeline loads its configuration
+  with (for example the four scoring weights must add up to 1, and the longest pause may not be shorter
+  than the shortest). A save that would add a problem is refused whole, naming it, and saves nothing; the
+  dashboard shows each message beside the setting while you type, and lists what would change (old value
+  to new) before you save.
+- **Reset and history.** Reset puts a setting back to its default; every change keeps its old value, when it was
+  made and by what (`dashboard`, `cli`, `init` or `import`): Settings, Changes, or `otium settings history`.
+- **Defaults.** Only what you set is stored, so a new release's default reaches every setting you never touched.
+- **Restart.** The settings marked below as needing a restart (the model endpoint and the mailbox) are read when the
+  services start; the dashboard says so after the save. Everything else applies from the next call.
+- **The first start** imports `search.yml`, `pipeline.yml`, `companies.yml` and `autopilot.env` once, leaves the files as they are, and
+  from then on ignores them (a value you had already set stays). `otium settings import [file ...]` reads one again;
+  `otium settings export [folder]` writes the four files out for sharing or backup, without a secret. The values
+  of `autopilot.env` the store keeps are the model, mailbox and agent ones; `AUTOPILOT_DATA` and the other
+  folders stay in `autopilot.env` or the environment, since the store is found through them. A variable already set in the
+  environment of a command wins over the stored value for that command.
+- **Services get them as environment variables.** `scripts/otium.sh` asks `otium settings env` for the stored
+  settings that are environment variables (`AUTOPILOT_AGENT`, `AUTOPILOT_MODEL_API`, `AUTOPILOT_IMAP_HOST`, ...) and
+  exports those not already set; the pipeline server and the review UI also fill what is still unset from the store.
+- **`otium settings`**: `list [topic]` (a `*` marks what you set), `get KEY`, `set KEY VALUE...` (a list is one
+  word per entry or comma-separated; `on`/`off` for a switch; `none` for no limit; JSON for the company boards),
+  `reset KEY`, `history [KEY]`, `import`, `export`, `env`.
+- **Agents read, never write.** `get_settings` (optionally one `topic` or `key` prefix) returns the settings
+  with their defaults and whether you set them. No tool changes a setting: an agent may not raise its own
+  caps, change its pacing or model, or touch a secret; those need you, in the dashboard.
+
+### Keys and passwords (the Keychain)
+
+Secrets are not settings and are never in the store, a file or the dashboard's answers. They live in the login
+Keychain, written with `security -i` on standard input so they never appear on a command line, and the
+dashboard (Settings, Keys and passwords) and `otium secrets status|set ID|delete ID|rotate ID` show only
+**stored** or **missing**.
+
+| Id | Keychain item | Notes |
+| --- | --- | --- |
+| `model-key` | `otium.model` | Typed in. Read when the services start. |
+| `imap-password` | `otium.imap` | Typed in (Gmail needs an app password). |
+| `mailflare-key` | `otium.mailflare` | Typed in. |
+| `vault-key` | `otium.vault` | Made by `scripts/keychain-setup.sh vault`. The vault itself, `runs/vault.age`, stays a file and the key cannot be replaced or deleted from here: the vault would be locked. |
+| `pipeline-token` | `otium.pipeline-token` | Made once (`otium secrets ensure`, run by `otium start`; a `runs/services/pipeline.token` of an earlier version is moved in and removed) and exported as `AUTOPILOT_PIPELINE_TOKEN` by the launcher. **Rotate** makes a new one: restart the stack, then the Hermes gateway once, since it keeps the token it first read. |
+
+An agent you connect by hand reads the token once with
+`security find-generic-password -a "$USER" -s otium.pipeline-token -w`.
+
+### The settings
+
+Defaults are those of a store with nothing set. Topics are the dashboard's.
+
+### What to look for
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `search.titles.en` | (none) | Titles and topics (English). A posting is kept only when its title names one of these. Each entry must start a word; entries of three letters or fewer must be the whole word. |
+| `search.titles.de` | (none) | Titles and topics (German). The same for German postings. A German compound needs its own entry. |
+| `search.exclusions` | (none) | Excluded words. A posting whose title contains one of these as a whole word is dropped. |
+
+### Places and language
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `search.locations.inside` | Germany, Deutschland | Places inside the search area. A posting in one of these places is inside the search area; one tied to another place is dropped. At least one. |
+| `search.locations.remote_open_to` | EMEA, Europe, European Union, EU, DACH, ... | Regions a remote job may be open to. A remote role may name one of these and still pass. |
+| `search.freshness_days` | 30 | Freshness (days). Postings older than this are dropped; younger ones score from 1 (today) to 0 (the window's end). |
+| `search.german.max_level` | native | Highest German level a posting may ask for. A posting asking for more is dropped (only when the requirement was read with confidence of at least 0.7). |
+
+### Job boards
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `search.job_boards.sites` | linkedin, xing, stepstone, indeed | Boards the browser reads. Which of linkedin, xing, stepstone, indeed the logged-in browser reads. Each is read under its own caps. |
+| `search.job_boards.keywords` | (none) | Searches. What to search for on each board, one search per entry. Empty reads no board. |
+| `search.job_boards.location` | Deutschland | Place. Where the boards search. |
+| `search.job_boards.posted_within_days` | 7 | Posted within (days). How old a posting may be on the boards. |
+| `search.route_board_jobs` | false | Follow board jobs to the employer. Selection follows each top board job to its application form first, so only jobs that can be applied to are tailored. |
+
+### Company boards
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `search.sources` | (none) | Company boards. The boards read when discovery is not given any: a list of { system, board, company? }. |
+| `search.bundesagentur.keywords` | (none) | Bundesagentur searches. What to search for at the Federal Employment Agency. A + or @ is not allowed. |
+| `search.bundesagentur.places` | (none) | Bundesagentur places. Each search also runs in each of these places. |
+| `search.bundesagentur.radius_km` | none | Bundesagentur radius (km). How far around each place. Empty uses the service's own. |
+| `search.bundesagentur.germany_wide` | false | Bundesagentur: all of Germany. Also run each search across Germany. |
+| `search.bundesagentur.max_pages` | 2 | Bundesagentur pages per search. Result pages read per search at most. |
+| `search.registry.prune_after` | 3 | Prune a board after (days). Separate days a registry board must be not found in a row before it is dropped. |
+| `search.registry.validate_limit` | 50 | Boards validated per call. Registry boards validate_registry reads per call when it is given no limit. |
+| `companies.companies` | (none) | Companies added by hand. A list of { system, board, company?, note? } read like any registry board. |
+
+### Scoring and selection
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `search.batch_size` | 15 | Jobs a run. How many jobs a run selects, tailors and applies to. |
+| `search.early_select_score` | none | Choose early at score. A job scoring at least this is selected as soon as it is scored, while discovery still reads. Empty selects only at the end. |
+| `search.scoring.weights.must_haves` | 0.5 | Weight: must-haves. The four weights must add up to 1. |
+| `search.scoring.weights.role_type` | 0.25 | Weight: kind of role. The four weights must add up to 1. |
+| `search.scoring.weights.freshness` | 0.15 | Weight: freshness. The four weights must add up to 1. |
+| `search.scoring.weights.angle` | 0.1 | Weight: angle. The four weights must add up to 1. |
+| `search.scoring.role_type.student` | 1 | Score of a student role. What a working-student or internship role scores as the kind of role. |
+| `search.scoring.role_type.full_time_after_study` | 0.8 | Score of a full-time role after study |
+| `search.scoring.role_type.other` | 0.6 | Score of any other role |
+| `search.scoring.must_haves.also_covered` | (none) | Skills your CV covers. Requirements a posting may name that your CV covers beyond the obvious. |
+| `search.scoring.must_haves.known_terms` | (none) | Skills you do not have. Requirements that count against a posting when it names them. |
+| `search.scoring.angles.full_at` | 6 | Angle matches for a full score |
+| `search.scoring.angles.keywords` | {} | Angles. A map from an angle's name to the words that show it. |
+| `search.dedupe.title_similarity` | 0.75 | Title similarity for duplicates. Two postings of one company with titles at least this alike are one job. |
+
+### Discovery limits
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `search.discovery_budget_minutes` | 75 | Reading time (minutes). How long a discovery read may take; sources not read by then carry over to the next run. |
+| `search.rate_limit.concurrency` | 2 | Requests at once per host |
+| `search.rate_limit.requests_per_second` | 2 | Requests a second per host |
+| `search.rate_limit.max_attempts` | 3 | Attempts per request |
+| `search.rate_limit.base_delay_ms` | 2000 | First retry delay (ms) |
+| `search.rate_limit.max_delay_ms` | 30000 | Longest retry delay (ms) |
+| `search.rate_limit.timeout_ms` | 30000 | Request timeout (ms) |
+| `search.rate_limit.parallel_boards` | 4 | Boards read at once. Boards on different hosts are read at once; boards sharing a host are read in turn. |
+| `search.rate_limit.details_max_age_days` | 7 | Reuse a detail for (days). How long a SmartRecruiters or Workday detail is reused before it is read again. |
+
+### A run
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `pipeline.max_rounds` | 4 | Search rounds. Discovery rounds a run may have: once applying drains a round, the next reads the boards again. |
+| `pipeline.timezone` | Europe/Berlin | Time zone. The time zone clock times (a daily start, quiet hours) are read in. |
+
+### Caps and pacing
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `pipeline.caps.linkedin.views` | 40 | linkedin: job pages. The most job pages on linkedin in any 24 hours. Empty means no cap. |
+| `pipeline.caps.linkedin.searches` | 16 | linkedin: search pages. The most search pages on linkedin in any 24 hours. Empty means no cap. |
+| `pipeline.caps.linkedin.applications` | 5 | linkedin: applications. The most applications on linkedin in any 24 hours. Empty means no cap. |
+| `pipeline.caps.xing.views` | none | xing: job pages. The most job pages on xing in any 24 hours. Empty means no cap. |
+| `pipeline.caps.xing.searches` | none | xing: search pages. The most search pages on xing in any 24 hours. Empty means no cap. |
+| `pipeline.caps.xing.applications` | 5 | xing: applications. The most applications on xing in any 24 hours. Empty means no cap. |
+| `pipeline.caps.stepstone.views` | none | stepstone: job pages. The most job pages on stepstone in any 24 hours. Empty means no cap. |
+| `pipeline.caps.stepstone.searches` | none | stepstone: search pages. The most search pages on stepstone in any 24 hours. Empty means no cap. |
+| `pipeline.caps.stepstone.applications` | 10 | stepstone: applications. The most applications on stepstone in any 24 hours. Empty means no cap. |
+| `pipeline.caps.indeed.views` | none | indeed: job pages. The most job pages on indeed in any 24 hours. Empty means no cap. |
+| `pipeline.caps.indeed.searches` | none | indeed: search pages. The most search pages on indeed in any 24 hours. Empty means no cap. |
+| `pipeline.caps.indeed.applications` | 10 | indeed: applications. The most applications on indeed in any 24 hours. Empty means no cap. |
+| `pipeline.pacing.min_gap_seconds` | 20 | Shortest pause (seconds). After an action on a site the next waits a random gap between the shortest and the longest. |
+| `pipeline.pacing.max_gap_seconds` | 60 | Longest pause (seconds). Not less than the shortest. |
+
+### Notifications
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `pipeline.notifications.silent` | false | Silent. Nothing notifies you until you turn this off; what happened is told once afterwards. |
+| `pipeline.notifications.quiet_hours.enabled` | false | Quiet hours. Stay silent between two clock times every day. |
+| `pipeline.notifications.quiet_hours.start` | 23:00 | Quiet hours from. HH:MM in your time zone; the hours may wrap past midnight. |
+| `pipeline.notifications.quiet_hours.end` | 08:00 | Quiet hours until. HH:MM; must differ from the start. |
+
+### Portal accounts
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `pipeline.accounts.address` | (empty) | Address for portal accounts. In the mailbox the pipeline reads, for example you+jobs@gmail.com. Empty makes no accounts. |
+| `pipeline.accounts.reserve` | none | Reserve address. For a portal that blocks the first. Empty has none. |
+
+### Agent
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `agent.kind` | hermes | Agent. The agent Start, Resume and Apply now run in. |
+| `agent.model` | (empty) | Agent model. For Claude Code or Codex; empty is the agent's own default. |
+| `agent.effort` | (empty) | Agent effort. For Claude Code or Codex; empty is the agent's own default. |
+| `agent.command` | (empty) | Agent command. The command the agent starts with, when not on the usual path. |
+
+### Model
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `model.api` | (empty) | Endpoint. An OpenAI-compatible endpoint. The key is in the Keychain. Needs a restart. |
+| `model.models` | (none) | Models. Tried in this order. Needs a restart. |
+| `model.vision_models` | (none) | Vision models. Models that read screenshots, tried in this order. Needs a restart. |
+
+### Mailbox
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `mail.provider` | (empty) | Mailbox. Empty chooses IMAP when its host is set, else Mailflare. Needs a restart. |
+| `mail.imap_host` | (empty) | IMAP host. The password is in the Keychain. Needs a restart. |
+| `mail.imap_user` | (empty) | IMAP user. Needs a restart. |
+| `mail.imap_port` | 993 | IMAP port. Needs a restart. |
+| `mail.mailflare_url` | (empty) | Mailflare address. The key is in the Keychain. Needs a restart. |
+
+
 ## Pipeline MCP server
 
 A TypeScript (strict) MCP server that owns the run state. Agents drive a run only
@@ -70,13 +271,13 @@ through its tools:
 | `stop_run` | Halt the open run; its phase and jobs are kept |
 | `resume_run` | Continue the open run from its saved phase |
 | `complete_phase` | Mark the current phase done and move to the next; after `reporting` the run is finished |
-| `run_discovery` | In `discovery`: fetch job boards (default: the sources in `search.yml` plus the registry's manual and discovered boards) through the per-host limiter, or take them from a collected set at most 12 hours old; store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest; add boards named in apply URLs to the registry |
-| `import_registry` | Read the vendored seed lists and `companies.yml` into the company registry, each board with the lists that name it |
+| `run_discovery` | In `discovery`: fetch job boards (default: the company boards in the search settings plus the registry's manual and discovered boards) through the per-host limiter, or take them from a collected set at most 12 hours old; store their postings and add them as jobs; skip what the tracker has, filter with the reason, score the rest; add boards named in apply URLs to the registry |
+| `import_registry` | Read the vendored seed lists and the companies you added by hand into the company registry, each board with the lists that name it |
 | `validate_registry` | Read registry boards to mark them live or dead; prune a board not found on `prune_after` separate days |
 | `get_registry` | Counts per status and source, and the registry entries matching a filter |
 | `start_discovery` | In `discovery`: read the default sources in the background and return at once; boards are stored, scored and (with `early_select_score`) selected as they come in; stops at `discovery_budget_minutes` |
 | `get_discovery` | Progress of the background discovery read: state, sources read and left, jobs added and selected, errors, sources carried over |
-| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in `search.yml`) as `selected`, skip the rest. With `route_board_jobs`, a top job found on a job board is listed under `routing` instead, and the rest stay as spares until every route is done (#108) |
+| `select_jobs` | In `selection`: keep the top N discovered jobs by score (default: `batch_size` in the search settings) as `selected`, skip the rest. With `route_board_jobs`, a top job found on a job board is listed under `routing` instead, and the rest stay as spares until every route is done (#108) |
 | `drop_job` | Removes a discovered or selected job from the run with a kept reason: kind `already-applied` (with evidence; the tracker gets an Applied row so later runs skip it), `posting-closed`, `no-way-to-apply` or `duplicate` (with `kept_job_id`). `detail` needs at least 30 characters; a job being a poor fit is not a reason. Refused for jobs already drafting or later, and after 8 drops in one run |
 | `next_route` | In `selection`, with `route_board_jobs` (#108): the best top job found on a job board whose application form is not known yet, for the browser agent to follow there; tops the batch up from the spares when a job had no way to apply; `done` when the batch is complete |
 | `record_route` | In `selection`: read the page in the agent's tab (through its own browser session) for the job `next_route` handed out: `page` keeps the employer's own job description for tailoring, `found` selects the job on its application page (refused on a page with no form yet), `none` skips it with the reason |
@@ -133,7 +334,7 @@ description, posted date, apply URL, first seen, last seen and content hash.
 | `bundesagentur` | a search: `{keywords}` (all of Germany) or `{keywords} @ {place} +{radius}km` | `GET /pc/v6/jobs` (v4 `/pc/v4/app/jobs` when v6 fails), 100 at a time by `page`, plus `GET /pc/v4/jobdetails/{base64(refnr)}` for titles the search keeps |
 
 Lever, Ashby and Workday give no company name, only the board slug; a source in
-`search.yml` (or `run_discovery`) can add `company: "Name"`, which replaces what the
+the search settings (`search.sources`, or `run_discovery`) can add `company: "Name"`, which replaces what the
 source says, so the tracker and cross-source merging match. Personio names the
 company only where the account sets a subcompany.
 
@@ -145,7 +346,7 @@ softgarden's and d.vinci's public lists were confirmed on 2026-11-15 (issue #9).
 The Bundesagentur Jobsuche API is unofficial: it is read with the public client id
 (`X-API-Key: jobboerse-jobsuche`), at low volume, and a search that fails is reported
 with its error without failing the run. Its searches come from the `bundesagentur`
-block of `search.yml`: each keyword in each place within `radius_km`, and each keyword
+settings (`search.bundesagentur.*`): each keyword in each place within `radius_km`, and each keyword
 across Germany with `germany_wide`, for jobs and internships published within
 `freshness_days`, at most `max_pages` pages each. When the v6 search fails, the v4
 search is used for it and for the rest of the run's searches. A detail is read only
@@ -163,8 +364,8 @@ detail request (SmartRecruiters, Workday), a detail that answers 404 leaves the
 listing's fields, and any other failed detail leaves the posting out, so no job is
 evaluated on half its text.
 
-**Rate limiting.** Every request goes through a per-host limiter, set by `rate_limit`
-in `search.yml`: at most `concurrency` requests at once and `requests_per_second`
+**Rate limiting.** Every request goes through a per-host limiter, set by `search.rate_limit.*`
+(Settings, Discovery limits): at most `concurrency` requests at once and `requests_per_second`
 per host. A 403 or 429 is retried after a backoff (`Retry-After` when the host sends
 one, else the base delay doubled per attempt, capped) that holds back every request
 to that host. A bot wall (a challenge page, or HTML where the API answers JSON) stops
@@ -179,8 +380,8 @@ order the fetches finish in. A SmartRecruiters or Workday detail is reused for
 title, so a nightly run spends one detail request per new or due posting rather
 than one per posting.
 
-What is searched and how it is scored lives in [`search.yml`](../search.yml)
-(`AUTOPILOT_SEARCH`, default `search.yml`): titles in English and German, title
+What is searched and how it is scored lives in the `search.*` settings
+(Settings, What to look for and the topics after it; the shipped [`search.yml`](../search.yml) is what the first start imports): titles in English and German, title
 exclusions, the search area and remote rules, the freshness window, the highest
 German level, sources, score weights and the batch size. It was seeded from the
 career-ops `portals.yml` and the profile's logistics, and is read on every call.
@@ -195,7 +396,7 @@ For each posting, `run_discovery`:
    with the same apply URL, or the same or a near-duplicate role, is `skipped`. A
    different team at the same company is kept.
 3. **Applies the hard filters**, each with its reason: search titles and exclusions,
-   freshness, location (roles tied to a place outside Germany; places search.yml does
+   freshness, location (roles tied to a place outside Germany; places the search settings do
    not name are looked up in a GeoNames place list in `data/geonames/`, so a small
    German town passes and a foreign city, country or country code such as "IT - Roma"
    is filtered), on-site rules (remote preference, relocation), start date, study end,
@@ -233,7 +434,7 @@ lists that name it:
   Workable, softgarden and d.vinci URLs are recognised; a posting's link to its own
   board adds nothing. Job-board postings will add boards the same way.
 
-A default `run_discovery` reads `search.yml`'s sources, then the registry's `manual`
+A default `run_discovery` reads the company boards of the search settings, then the registry's `manual`
 and `discovered` boards that are not pruned. Boards only the seed lists name are
 candidates: they are validated and kept, but not read each night, since they are far
 too many.
@@ -241,7 +442,7 @@ too many.
 Each read of a registry board, by `validate_registry` or by discovery, updates its
 status: `live` when it answers, `dead` when it is not found (404, or softgarden's
 400 for an unknown account), and `pruned` once it was not found on `prune_after`
-(`registry` in `search.yml`, default 3) separate days in a row. Several misses on one
+(`search.registry.prune_after`, default 3) separate days in a row. Several misses on one
 day count once. A pruned board is kept, is no longer read or validated unless asked
 for, and is live again when a read answers. A failed read of another kind (bot wall,
 timeout) leaves the status as it was. `validate_registry` reads never-read boards
@@ -254,7 +455,7 @@ account that does not exist has no host, so its failed read is not counted as a 
 The [Collect workflow](../.github/workflows/collect.yml) reads the public sources four
 times a day (02:43, 08:43, 14:43 and 17:43 UTC; GitHub starts scheduled runs late or
 drops them, so the night run does not rely on these) and on dispatch in GitHub Actions:
-`search.yml`'s boards, the boards in `companies.yml`, the boards earlier collections
+the search settings' boards, the companies added by hand, the boards earlier collections
 discovered from apply URLs, and the Bundesagentur searches. It skips Workday
 (`--skip workday`): every Workday host answers GitHub's runners with a Cloudflare bot
 wall, so those boards are listed as skipped and read on the Mac instead. It uses no secrets, no logins, no job boards and none of
@@ -566,19 +767,10 @@ messages above is sent, whatever the channel: they are written to `quiet-held.js
 state database (`AUTOPILOT_QUIET_HELD`), and when silence ends the pipeline server tells them in one
 message (at most ten listed) within a minute (`AUTOPILOT_QUIET_FLUSH_MS`, default 30000). Runs, the
 review UI's queue and the browser tab's banner are unchanged, so nothing is lost: silence hides
-only the ping. Two settings in `pipeline.yml`, read on every notice (no restart):
-
-```yaml
-notifications:
-  silent: false        # true: silent until set back
-  quiet_hours:         # silent every day between these times, in `timezone`; may pass midnight
-    enabled: false
-    start: "23:00"
-    end: "08:00"
-```
+only the ping. Two settings, read on every notice (no restart): `pipeline.notifications.silent` (true: silent until set back) and `pipeline.notifications.quiet_hours` (`enabled`, `start`, `end`: silent every day between these times, in `pipeline.timezone`; may pass midnight).
 
 Set them in Settings, Notifications, with `otium quiet on|off`, `otium quiet hours 23:00 08:00` and
-`otium quiet hours off`, or from the menu bar item (Go silent). An unreadable `pipeline.yml` never
+`otium quiet hours off`, or from the menu bar item (Go silent). A notification setting the pipeline cannot read never
 silences a notice.
 
 **Apply now** (#102), at the top of the review UI, applies the jobs the user approved or
@@ -650,7 +842,7 @@ The review UI reads the state database and the user data directory, and writes i
 
 Sites such as Workday and SuccessFactors need a candidate account per company site. The
 agent creates it itself with the dedicated Mailflare address, never with the user's own:
-`accounts.address` in `pipeline.yml` (default `jobs@example.com`), and
+`pipeline.accounts.address` (default: none), and
 `accounts.reserve` for a site that blocks the first address (null until the user creates
 that mailbox and allows it for the Mailflare key). The CV, the letters and the email
 field of application forms keep the profile's own address; the account tools never
@@ -820,12 +1012,11 @@ the user may call it at any time.
 
 ### Caps and pacing
 
-These live in `pipeline.yml` (`AUTOPILOT_PIPELINE`, default
-`pipeline.yml`, read on every call); a missing file or key takes the spec's value.
+These are the `pipeline.*` settings (Settings, A run and Caps and pacing), read on every call; a setting you never set takes the spec's value.
 
 **A run starts at any hour.** Nothing in the pipeline depends on the time of day: no tool is refused
 for the hour, and a run is never stopped by the clock. The boards' caps below protect them
-instead, over any 24 hours. A `run_window` key left in an older `pipeline.yml` is ignored. To start
+instead, over any 24 hours. A `run_window` key in an older `pipeline.yml` is not imported. To start
 runs by themselves at a time and on the days you choose, use the schedule (Tonight, or `otium schedule HH:MM dry|live [daily|weekdays|weekends|mon,wed,fri]`): a launchd job starts the stack when it is down and then the run, so it needs only the Mac awake; a run missed while it slept starts when it wakes.
 
 **Caps over 24 hours.** Job-board work in the logged-in browser goes through `use_site`, called
@@ -840,7 +1031,7 @@ action against the board's cap over the last 24 hours, and is refused once the c
 | `stepstone` | no cap | no cap | 10 |
 | `indeed` | no cap | no cap | 10 |
 
-Search results pages have a budget of their own (`caps.{site}.searches` in `pipeline.yml`),
+Search results pages have a budget of their own (`pipeline.caps.{site}.searches`),
 so they cannot use up LinkedIn's job-page views. `use_site` takes `action` `search` for a
 results page, `view` for a job page, or `apply`.
 
@@ -867,8 +1058,8 @@ stop holds. `get_site_limits` shows each board's counts, stop and next allowed t
 ### Job-board discovery
 
 LinkedIn, XING, StepStone and Indeed are read by the browser agent in the logged-in
-Chrome, never by `run_discovery` or the scheduled collection. `job_boards` in
-[`search.yml`](../search.yml) names the boards and the searches; `get_board_searches` turns
+Chrome, never by `run_discovery` or the scheduled collection. `search.job_boards.*` in
+the settings names the boards and the searches; `get_board_searches` turns
 them into each board's search pages (`AUTOPILOT_{SITE}_BOARDS` replaces a board's origin,
 for the mock site) with the board's budget for the last 24 hours. The agent reads each board in
 one tab of its own, calls `use_site` before every page it opens there (search and job
@@ -978,7 +1169,7 @@ so discovery, tailoring and applying overlap in one night:
   and returns at once; `get_discovery` shows its progress. Boards on different hosts are
   read at once through the same per-host limiter as before (no more requests per host),
   and each board is stored and scored as soon as its read finishes.
-- **Running selection.** With `early_select_score` in `search.yml`, a job scoring at
+- **Running selection.** With `search.early_select_score`, a job scoring at
   least that is selected as soon as it is scored, never more than `batch_size` in all.
   `select_jobs` at the end gives the slots left to the best of the rest; jobs already
   selected count wherever they are now. Without the setting, selection is as before.
@@ -1005,7 +1196,7 @@ so discovery, tailoring and applying overlap in one night:
   or filtered), so a round selects only new postings. Caps stay per night, and the run
   keeps one summary. `start_round` answers `started` false when the last round selected
   nothing, every job board is stopped or out of applications, or `max_rounds`
-  (`pipeline.yml`, default 4) is reached; `get_discovery` and the timings show each
+  (`pipeline.max_rounds`, default 4) is reached; `get_discovery` and the timings show each
   round's reads.
 - **Cheaper board reading (#87).** `check_board_listings` takes the cards of a results
   page (id, title, company, location) and says which job pages to open: a posting known
@@ -1127,21 +1318,21 @@ same way:
   per night, and a call from any agent counts as activity, so Apply now never starts a
   second agent next to one that is at work.
 - **Start from the dashboard in another agent.** Settings > Agent, mail and model picks
-  Hermes, Claude Code or Codex (`AUTOPILOT_AGENT` in `autopilot.env`;
+  Hermes, Claude Code or Codex (`agent.kind`, `AUTOPILOT_AGENT`;
   `AUTOPILOT_AGENT_COMMAND` for another command). Start, Resume and Apply now then run that
   CLI headless with only the two MCP servers connected: Claude Code with `--strict-mcp-config`,
   `--permission-mode dontAsk` and only the MCP tools allowed; Antigravity CLI is not started
   headless (it would approve every tool and cannot leave its own file and web tools out;
   install the plugin and start the night from `agy` itself); Codex in a read-only sandbox. The pipeline token reaches
   Claude and Antigravity through a 0600 config file and Codex through its environment, never
-  argv; the review UI reads it from the launcher's 0600 `runs/services/agent.token`.
+  argv; the review UI reads it from the Keychain when it starts such an agent.
   These use your own Claude, Google or OpenAI account, not the model endpoint. The commands were checked
   with stubs (`test/agents.test.ts`); a full night in each CLI has not been run yet.
 - **Or from the agent's own app.** Connect the pipeline (`http://127.0.0.1:8930/mcp`,
   header `Authorization: Bearer <token>`) and the browser proxy
   (`http://127.0.0.1:8932/mcp`) to Claude Code, Claude Desktop, Antigravity CLI, Codex, Cursor
   or any MCP client, then ask it to start tonight's dry run. Settings shows the commands.
-  A token that lasts needs the on-demand stack (`runs/services/pipeline.token`); a plain
+  The token is kept in the Keychain (`otium.pipeline-token`); a plain
   `up` makes a new one each time.
 
 ## Mock application site
@@ -1182,8 +1373,7 @@ Mailflare and vault secrets from the login Keychain (`security find-generic-pass
 and exports them to the pipeline process only; each `up` also generates a random
 pipeline token (`AUTOPILOT_PIPELINE_TOKEN`) that only the pipeline and the Hermes profile
 get. `AUTOPILOT_DATA` names the user data directory (default `user/` in this repository;
-`AUTOPILOT_RESUMES_DIR` is its older name). Settings such as `AUTOPILOT_DATA`,
-`MAILFLARE_MCP_URL` and the `AUTOPILOT_MODEL_*` endpoint can also go in `autopilot.env` in
+`AUTOPILOT_RESUMES_DIR` is its older name). `AUTOPILOT_DATA` and the other folders can go in `autopilot.env` in
 the repository root (gitignored; [`examples/autopilot.env`](../examples/autopilot.env) shows
 the format), which the launcher reads for whatever the environment leaves unset, so an
 on-demand start by launchd gets them too.
@@ -1207,7 +1397,7 @@ request reached it for `AUTOPILOT_IDLE_DOWN_MINUTES` (default 60; every request 
 While it is down none of its processes run (it uses about 130 MB while up). The review
 UI polls only while its tab is in view, so a tab left open does not keep it up.
 
-- The pipeline token is kept in `runs/services/pipeline.token` (0600) instead of a fresh
+- The pipeline token is kept in the Keychain (`otium.pipeline-token`) instead of a fresh
   one per `up`: a Hermes chat reads the profile before the stack it starts is up.
 - The pipeline's servers accept their launchd port as their own Host
   (`AUTOPILOT_FRONT_PORTS`); every other Host is still refused.
@@ -1290,7 +1480,8 @@ Settings that the sections above do not cover. Defaults are in the code that rea
 - Apply now: `AUTOPILOT_SERVICES_DIR`: default `runs/services`. Where the pid and log of that process go, as `AUTOPILOT_HERMES_NAME.pid` and `.log`, where `scripts/otium.sh status` and `down` find them.
 - Apply now: `AUTOPILOT_HERMES_NAME`: default `hermes`. The launcher's name for the process.
 - Apply now (auto-apply check interval in ms): `AUTOPILOT_AUTO_APPLY_MS`: default 15000. How often that is checked.
-- Review UI settings page: `AUTOPILOT_ENV_FILE`: default `autopilot.env` in the repository. Read for the mail and model Settings shows.
+- Settings: `AUTOPILOT_ENV_FILE`: default `autopilot.env` in the repository. Imported into the settings at the first start, then not read for settings; it still holds `AUTOPILOT_DATA` and the other folders.
+- `AUTOPILOT_PIPELINE_TOKEN_KEYCHAIN=1`: set by the launcher on the real stack: the review UI reads the pipeline token from the Keychain when it starts an agent. The acceptance stack gives a file of its constant token (`AUTOPILOT_PIPELINE_TOKEN_FILE`) instead.
 - Review UI schedule: `AUTOPILOT_LAUNCHER`: default `scripts/otium.sh`. Writes the daily schedule.
 - Review UI schedule: `AUTOPILOT_LAUNCH_AGENTS`: default `~/Library/LaunchAgents`. Where the schedule's launchd job is written.
 - `AUTOPILOT_NOTIFY=mac`: the launcher's default. Posts a macOS notification instead, which opens the job in the review UI when clicked.

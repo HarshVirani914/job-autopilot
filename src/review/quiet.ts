@@ -5,10 +5,10 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { parseDocument } from "yaml";
 
-import { writeFileAtomic } from "../files/atomic.ts";
 import { formatMinutes, loadPipelineConfig, PipelineConfigError, type PipelineConfig } from "../pacing/config.ts";
+import { SettingsError, type Settings } from "../settings/store.ts";
+import type { ConfigSource } from "../settings/source.ts";
 import { errorMessage } from "../util/error.ts";
 import type { ChatNotifier, Notice } from "./notify.ts";
 
@@ -40,7 +40,7 @@ interface Held {
 
 export interface QuietOptions {
   /** pipeline.yml, read on every notice so a change takes effect at once. */
-  configPath: string;
+  configPath: ConfigSource;
   /** Where held notices wait, one JSON line each. */
   heldPath: string;
   now: () => Date;
@@ -124,28 +124,25 @@ export interface SilentChange {
   quietHours?: false | { enabled?: boolean; start?: string; end?: string };
 }
 
-/** Edits the notifications of pipeline.yml in place, comments kept, and checks the file loads before replacing it. */
-export function changeNotifications(pipelinePath: string, change: SilentChange): void {
-  const doc = existsSync(pipelinePath) ? parseDocument(readFileSync(pipelinePath, "utf8")) : parseDocument("");
-  if (change.silent !== undefined) doc.setIn(["notifications", "silent"], change.silent);
+/** Changes the silent-mode settings as `by`; throws PipelineConfigError naming the problem when a value is refused. */
+export function changeNotifications(settings: Settings, change: SilentChange, by: string): void {
+  const set: Record<string, unknown> = {};
+  if (change.silent !== undefined) set["pipeline.notifications.silent"] = change.silent;
   const hours = change.quietHours;
-  if (hours === false) doc.setIn(["notifications", "quiet_hours", "enabled"], false);
+  if (hours === false) set["pipeline.notifications.quiet_hours.enabled"] = false;
   else if (hours) {
-    if (hours.enabled !== undefined) doc.setIn(["notifications", "quiet_hours", "enabled"], hours.enabled);
+    if (hours.enabled !== undefined) set["pipeline.notifications.quiet_hours.enabled"] = hours.enabled;
     for (const k of ["start", "end"] as const) {
       const v = hours[k];
       if (v === undefined) continue;
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new PipelineConfigError(`quiet hours ${k} is HH:MM, got ${v}.`);
-      doc.setIn(["notifications", "quiet_hours", k], v);
+      set[`pipeline.notifications.quiet_hours.${k}`] = v;
     }
   }
-  writeFileAtomic(pipelinePath, doc.toString({ lineWidth: 0 }), {
-    check: (temp) => {
-      try {
-        loadPipelineConfig(temp);
-      } catch (error) {
-        throw new PipelineConfigError(errorMessage(error).replaceAll(temp, pipelinePath));
-      }
-    },
-  });
+  try {
+    settings.apply({ set }, by);
+  } catch (error) {
+    if (error instanceof SettingsError) throw new PipelineConfigError(error.message);
+    throw error;
+  }
 }

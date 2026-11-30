@@ -71,7 +71,7 @@ export function registerRegistryTools(server: McpServer, deps: ToolDeps): void {
     {
       title: "Validate registry",
       description:
-        "Read registry boards to see whether they still answer: the given boards, or up to limit (default validate_limit in search.yml) of those due, never read first, then the longest unread. A board that answers is live; one not found (404) is dead, and pruned once it was not found on prune_after (search.yml, default 3) separate days in a row. A pruned board is kept but no longer read by discovery or validated unless include_pruned is set; a later read that answers makes it live again. A failed read other than a 404 (bot wall, timeout) leaves the status as it was. Discovery's own board reads count as validation too. SmartRecruiters and Workday boards are read one listing page deep. Works with or without a run; while a run is running it shares that run's limiter.",
+        "Read registry boards to see whether they still answer: the given boards, or up to limit (default validate_limit in the search settings) of those due, never read first, then the longest unread. A board that answers is live; one not found (404) is dead, and pruned once it was not found on prune_after (the search settings, default 3) separate days in a row. A pruned board is kept but no longer read by discovery or validated unless include_pruned is set; a later read that answers makes it live again. A failed read other than a 404 (bot wall, timeout) leaves the status as it was. Discovery's own board reads count as validation too. SmartRecruiters and Workday boards are read one listing page deep. Works with or without a run; while a run is running it shares that run's limiter.",
       inputSchema: {
         limit: z.number().int().min(1).optional(),
         system: z.enum(BOARD_SYSTEMS).optional(),
@@ -103,7 +103,7 @@ export function registerRegistryTools(server: McpServer, deps: ToolDeps): void {
     {
       title: "Get registry",
       description:
-        "Read the company registry: counts per status and per source, and the entries matching the filters (up to limit, default 100), each with its board, company, the lists that name it, status (unchecked, live, dead, pruned), misses and last read. run_discovery reads, besides search.yml's sources, the registry boards with source manual or discovered that are not pruned.",
+        "Read the company registry: counts per status and per source, and the entries matching the filters (up to limit, default 100), each with its board, company, the lists that name it, status (unchecked, live, dead, pruned), misses and last read. run_discovery reads, besides the search settings' sources, the registry boards with source manual or discovered that are not pruned.",
       inputSchema: {
         system: z.enum(BOARD_SYSTEMS).optional(),
         source: z.enum(REGISTRY_SOURCES).optional(),

@@ -1,11 +1,10 @@
 // Init step "search": what the user is looking for (kinds of work, titles, places,
-// salary) written to their search file. Does not run discovery.
+// salary) saved to the settings and the profile. Does not run discovery.
 
-import { cpSync, existsSync } from "node:fs";
-import { join } from "node:path";
-import { homePath } from "../envfile.ts";
+import { existsSync } from "node:fs";
+import { needSettings } from "../context.ts";
 import { YamlFile } from "../yamlfile.ts";
-import { type Wizard, saveEnv, absolute, shown } from "./shared.ts";
+import { type Wizard } from "./shared.ts";
 import { region, money } from "./region.ts";
 
 const KINDS: { key: string; label: string; dach?: boolean; per: string; amount: string }[] = [
@@ -14,17 +13,16 @@ const KINDS: { key: string; label: string; dach?: boolean; per: string; amount: 
   { key: "werkstudent", label: "Working student (Werkstudent)", dach: true, per: "an hour", amount: "18" },
 ];
 
-/** Writes the search file from the user's answers and saves its path. */
+/** Saves the user's titles to the settings, and the salary to the profile. */
 export async function stepSearch(w: Wizard): Promise<void> {
   const { ctx, p } = w;
-  const current = absolute(w, ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml"));
-  const search = new YamlFile(current);
-  const titles = (lang: string) => ((search.doc.getIn(["titles", lang]) as { toJSON(): unknown } | undefined)?.toJSON() as string[] | undefined) ?? [];
+  const settings = needSettings(ctx);
+  const titles = (lang: "en" | "de") => settings.get(`search.titles.${lang}`) as string[];
   const profile = existsSync(ctx.paths.profilePath) ? new YamlFile(ctx.paths.profilePath) : null;
   const r = region(profile?.str(["application_details", "address", "country"]) ?? "");
   const salary = (key: string) => profile?.str(["application_details", "salary_expectation", key]) ?? "";
-  const target = join(ctx.paths.dataDir, "search.yml");
-  const ownSearch = current === target;
+  // Titles the user (not the import of the shipped search.yml) chose are theirs to keep.
+  const ownSearch = settings.history("search.titles.en").some((h) => h.by !== "import");
   if (ownSearch) {
     const en = titles("en");
     const set = KINDS.filter((k) => salary(k.key)).map((k) => `${k.label.toLowerCase()} ${salary(k.key)}`);
@@ -67,13 +65,8 @@ export async function stepSearch(w: Wizard): Promise<void> {
     profile.save();
   }
 
-  if (!ownSearch) cpSync(current, target);
-  const out = new YamlFile(target);
-  out.set(["titles", "en"], en);
-  out.set(["titles", "de"], de);
-  out.save();
-  saveEnv(w, { AUTOPILOT_SEARCH: homePath(target, ctx.system.home) });
-  p.log("success", `Saved to ${shown(w, target)}. Places, exclusions and scoring are in the same file.`);
+  settings.apply({ set: { "search.titles.en": en, "search.titles.de": de } }, "init");
+  p.log("success", "Saved to the settings. Places, exclusions and scoring are there too: the dashboard's Settings page, or otium settings.");
 }
 
 // --- 6. Mailbox --------------------------------------------------------------------------

@@ -133,6 +133,9 @@ export class DiscoveryKit {
     return { ...this.#apis };
   }
 
+  /** The user data directory of the running server, where its settings are. */
+  dataDir = "";
+
   get h(): PipelineHarness {
     if (!this.#h) throw new Error("Call startServer() first.");
     return this.#h;
@@ -144,6 +147,7 @@ export class DiscoveryKit {
     // tracker imports it into otium.db (the tracker has no tool that adds rows without a run).
     const data = mkdtempSync(join(tmpdir(), "autopilot-discovery-data-"));
     this.#dirs.push(data);
+    this.dataDir = data;
     mkdirSync(join(data, "applications"));
     cpSync(TRACKER, join(data, "applications", "tracker.yml"));
     this.#h = new PipelineHarness({

@@ -47,6 +47,7 @@ export const SERVICES = {
   imap: "otium.imap",
   mailflare: "otium.mailflare",
   vault: "otium.vault",
+  pipelineToken: "otium.pipeline-token",
 } as const;
 
 /** The model key's service name before it was renamed; still read when the new one is not stored. */

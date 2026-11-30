@@ -34,7 +34,7 @@ unchanged, so check each one:
 
 `examples/user-data/README.md` explains the other files: stories, the approved library,
 the selection config, `answers.yml`, `documents.yml` with `documents/`, and
-`pipeline.yml`.
+`pipeline.yml` (its values, and those of `search.yml`, are imported into the settings at the first start).
 
 ## 2. Account mailbox on Mailflare
 
@@ -50,7 +50,7 @@ to it by Cloudflare Email Routing.
 2. Open **Mailboxes** and create a mailbox on your domain, for example
    `jobs@example.com`. Keep the local part generic: no name, no "autopilot".
 3. Send a test mail to it from another account and check that it arrives.
-4. Put the address in `pipeline.yml` under `accounts.address`.
+4. Put the address in Settings, Mailbox (`pipeline.accounts.address`).
 
 Do not create the reserve address yet: a second one is made only when a portal blocks
 the first.
@@ -76,8 +76,8 @@ With only **Read mail**, Mailflare allows `list_mailboxes`, `list_emails`, `get_
 for every drafting, moving, send-review and calendar tool. The check script calls
 `draft_email`, `mark_email_read`, `request_send` and `get_schedule` to prove that.
 
-Set the server's MCP URL for the launcher in `autopilot.env` (copy
-`examples/autopilot.env` to the repository root; git ignores it), or in the environment:
+Set the server's MCP URL in the dashboard (Settings, Mailbox) or with
+`otium settings set mail.mailflare_url …`, or in the environment:
 
 ```
 MAILFLARE_MCP_URL=https://mailflare.example.workers.dev/mcp
@@ -124,8 +124,8 @@ removes it (close other terminals first, open a new one afterwards).
 
 The pipeline server proxies the agent's model calls to an OpenAI-compatible endpoint and
 watches it (the code calls it the model proxy). There is no built-in
-endpoint or model: `otium init model` asks for yours, or set it in `autopilot.env`
-(`doctor` fails until you do):
+endpoint or model: `otium init model` asks for yours, or set it in Settings, Model, or with
+`otium settings set model.api …` and `model.models …` (`doctor` fails until you do):
 
 ```
 AUTOPILOT_MODEL_API=https://llm.example.com/api
@@ -193,7 +193,7 @@ otium doctor
 ```
 
 It checks the tools, that the profile is no longer the example person, the Keychain
-entries, the account address in `pipeline.yml`, a sign-in to the mailbox (no mail is
+entries, the account address in the settings, a sign-in to the mailbox (no mail is
 opened), that a Mailflare key sees only the account mailbox (and the profile's own
 address) and is refused for everything but reading, and one call to the first model.
 `--offline` skips the sign-in and the model call. Empty `application_details` fields are
