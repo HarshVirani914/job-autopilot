@@ -18,6 +18,12 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 - The settings the dashboard reads and saves now include `locations`, `freshness_days`, `german.max_level`, `early_select_score`, `route_board_jobs`, `discovery_budget_minutes` and `job_boards` of `search.yml`, and each board's search-page cap in `pipeline.yml`.
 
+## [0.6.1] - 2026-11-30
+
+### Fixed
+
+- **Hermes was refused by the pipeline after `otium stop` and `otium start`.** Every start made a new pipeline token, but Hermes keeps one gateway daemon that outlives the stack and holds the token it first read, so each call ended in "a valid bearer token is required" (the agent saw `MCPError`, even for `get_status`) until Hermes itself was restarted. The live stack now keeps one token in `runs/services/pipeline.token` (readable only by you) and reuses it on every start. After this update, restart the Hermes gateway once so it picks the token up; later restarts of the stack need no Hermes restart.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
