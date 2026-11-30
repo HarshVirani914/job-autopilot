@@ -296,6 +296,7 @@ export interface SettingsView {
     caps: Record<string, { views: number | null; applications: number | null }>
     maxRounds: number
     timezone: string
+    notifications: { silent: boolean; quietHours: { enabled: boolean; start: string; end: string }; silentNow: boolean }
     error: string | null
   }
   mail: { provider: string; address: string | null; reserve: string | null; imapHost: string | null; imapUser: string | null; imapPort: number; mailflareUrl: string | null }
@@ -327,6 +328,7 @@ export type SettingsChange = {
     caps?: Record<string, { views?: number | null; applications?: number | null }>
     maxRounds?: number
     timezone?: string
+    notifications?: { silent?: boolean; quietHours?: { enabled?: boolean; start?: string; end?: string } }
   }
 }
 

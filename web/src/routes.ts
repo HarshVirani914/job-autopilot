@@ -18,7 +18,8 @@ export const ROUTES: Route[] = [
   { id: "mailbox", view: "settings", tab: "mailbox", label: "Mailbox", group: "Settings" },
   { id: "agent", view: "settings", tab: "agent", label: "Agent", group: "Settings" },
   { id: "search", view: "settings", tab: "search", label: "Search", group: "Settings" },
-  { id: "limits", view: "settings", tab: "limits", label: "Nights and limits", group: "Settings" },
+  { id: "limits", view: "settings", tab: "limits", label: "Limits", group: "Settings" },
+  { id: "notifications", view: "settings", tab: "notifications", label: "Notifications", group: "Settings" },
   { id: "vault", view: "settings", tab: "vault", label: "Portal accounts", group: "Settings" },
 ]
 

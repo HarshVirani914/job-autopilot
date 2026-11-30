@@ -71,6 +71,7 @@ test("the menu bar plugin shows a grey dot when stopped and an orange one with t
   assert.match(on, /^● Otium/);
   assert.match(on, /Running: pipeline review/);
   assert.match(on, /param4=Stopping_the_run param5=run param6=stop/);
+  assert.match(on, /Go silent \(no notifications\) \| .*param4=Turning_silence_on param5=quiet param6=on terminal=false/);
   assert.match(on, /param4=Stopping param5=stop terminal=false/);
   assert.ok(readFileSync(b.file, "utf8").includes(`ROOT="${up.root}"`), "the checkout path is filled in");
 });

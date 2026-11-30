@@ -512,6 +512,49 @@ describe("chat message for a block", () => {
   });
 });
 
+describe("silent mode", () => {
+  /** A pipeline.yml in the run's folder; the pipeline reads it on every notice. */
+  function config(t: TestContext, notifications: string): { path: string; set: (text: string) => void } {
+    const path = join(tempDir(t, "autopilot-quiet-"), "pipeline.yml");
+    writeFileSync(path, notifications);
+    return { path, set: (text) => writeFileSync(path, text) };
+  }
+
+  test("while silent a flagged job posts nothing, and one message tells what was held once silence ends", async (t) => {
+    const pipeline = config(t, "notifications:\n  silent: true\n");
+    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path, AUTOPILOT_QUIET_FLUSH_MS: "100" } });
+    await flag(n, n.job.applyUrl);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await chatLines(n.chat), "", "silent: nothing was posted");
+    // The job still waits in the queue: silence hides the notice, not the work.
+    assert.equal((await n.review.json<QueueView>("/api/queue")).items.length, 1);
+
+    pipeline.set("notifications:\n  silent: false\n");
+    const text = await chatLines(n.chat, /while you were silent/);
+    assert.match(text, /One notice came while you were silent:/);
+    assert.match(text, /captcha: hCaptcha on the form/);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal((await chatLines(n.chat)).match(/while you were silent/g)?.length, 1, "told once");
+  });
+
+  test("quiet hours silence the notice without touching the switch", async (t) => {
+    // 00:00 to 23:59 covers the test's clock, whatever it is; the switch itself stays off.
+    const pipeline = config(t, 'notifications:\n  quiet_hours:\n    enabled: true\n    start: "00:00"\n    end: "23:59"\n');
+    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path } });
+    await flag(n, n.job.applyUrl);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await chatLines(n.chat), "");
+  });
+
+  test("an unreadable pipeline.yml never hides a notice", async (t) => {
+    const pipeline = config(t, "notifications:\n  silent: true\n");
+    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path } });
+    pipeline.set("notifications: [");
+    await flag(n, n.job.applyUrl);
+    assert.match(await chatLines(n.chat, /needs you\./), /needs you\./);
+  });
+});
+
 describe("stop", () => {
   test("the Stop button halts the run and closes the browser to agents", async (t) => {
     const n = await night(t);

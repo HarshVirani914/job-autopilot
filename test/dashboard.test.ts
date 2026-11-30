@@ -157,3 +157,28 @@ test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles an
   assert.match(String(bad.data["error"]), /pipeline\.yml/);
   assert.equal(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), pipelineText, "the file is unchanged");
 });
+
+test("Settings saves silent mode and quiet hours at once, shows whether it is silent now, and refuses hours that start and end together", async (t) => {
+  const w = workspace();
+  const review = await startReviewUi(t, w.env);
+  type Notifications = { silent: boolean; quietHours: { enabled: boolean; start: string; end: string }; silentNow: boolean };
+  const read = async (): Promise<Notifications> => (await review.json<{ pipeline: { notifications: Notifications } }>("/api/settings")).pipeline.notifications;
+  assert.deepEqual(await read(), { silent: false, quietHours: { enabled: false, start: "23:00", end: "08:00" }, silentNow: false });
+
+  const on = await review.post("/api/settings", { pipeline: { notifications: { silent: true } } });
+  assert.equal(on.status, 200, JSON.stringify(on.data));
+  assert.equal((await read()).silentNow, true);
+  assert.match(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), /notifications:\n\s+silent: true/);
+
+  const hours = await review.post("/api/settings", { pipeline: { notifications: { silent: false, quietHours: { enabled: true, start: "22:15", end: "07:45" } } } });
+  assert.equal(hours.status, 200, JSON.stringify(hours.data));
+  const saved = await read();
+  assert.equal(saved.silent, false);
+  assert.deepEqual(saved.quietHours, { enabled: true, start: "22:15", end: "07:45" });
+
+  assert.equal((await review.post("/api/settings", { pipeline: { notifications: { quietHours: { start: "7am" } } } })).status, 400);
+  const same = await review.post("/api/settings", { pipeline: { notifications: { quietHours: { start: "07:45", end: "07:45" } } } });
+  assert.equal(same.status, 400);
+  assert.match(String(same.data["error"]), /start and end must differ/);
+  assert.deepEqual((await read()).quietHours, { enabled: true, start: "22:15", end: "07:45" }, "a refused change leaves the file as it was");
+});

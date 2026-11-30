@@ -12,7 +12,8 @@ import { mailProvider } from "../cli/context.ts";
 import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
 import { loadSearch } from "../discovery/search.ts";
 import { writeFileAtomic } from "../files/atomic.ts";
-import { loadPipelineConfig } from "../pacing/config.ts";
+import { formatMinutes, loadPipelineConfig } from "../pacing/config.ts";
+import { isSilent } from "./quiet.ts";
 import { AGENT_INFO, AGENT_KINDS, isAgentKind, type AgentKind } from "./agents.ts";
 import { ReviewError } from "./morning.ts";
 import { errorMessage } from "../util/error.ts";
@@ -37,6 +38,8 @@ export interface SettingsView {
     caps: Record<string, { views: number | null; applications: number | null }>;
     maxRounds: number;
     timezone: string;
+    /** Silent mode: nothing notifies the user while `silent` is on or inside the quiet hours. */
+    notifications: { silent: boolean; quietHours: { enabled: boolean; start: string; end: string }; silentNow: boolean };
     error: string | null;
   };
   mail: { provider: string; address: string | null; reserve: string | null; imapHost: string | null; imapUser: string | null; imapPort: number; mailflareUrl: string | null };
@@ -94,6 +97,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     caps: {},
     maxRounds: 0,
     timezone: "",
+    notifications: { silent: false, quietHours: { enabled: false, start: "23:00", end: "08:00" }, silentNow: false },
     error: null,
   };
   let address: string | null = null;
@@ -103,6 +107,11 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pipeline.pacing = { minGapSeconds: p.minGapSeconds, maxGapSeconds: p.maxGapSeconds };
     pipeline.caps = Object.fromEntries(Object.entries(p.caps).map(([site, c]) => [site, { views: c.view, applications: c.apply }]));
     pipeline.maxRounds = p.maxRounds;
+    pipeline.notifications = {
+      silent: p.notifications.silent,
+      quietHours: { enabled: p.notifications.quietHours.enabled, start: formatMinutes(p.notifications.quietHours.start), end: formatMinutes(p.notifications.quietHours.end) },
+      silentNow: isSilent(p, new Date()),
+    };
     address = p.accounts.address || null;
     reserve = p.accounts.reserve;
     pipeline.timezone = p.timezone;
@@ -196,6 +205,22 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
     if (pipeline["timezone"] !== undefined) {
       if (typeof pipeline["timezone"] !== "string" || !pipeline["timezone"].trim()) throw new ReviewError(400, "timezone is a name such as Europe/Berlin.");
       doc.set("timezone", pipeline["timezone"].trim());
+    }
+    const notifications = pipeline["notifications"] as Record<string, unknown> | undefined;
+    if (notifications) {
+      if (notifications["silent"] !== undefined) {
+        if (typeof notifications["silent"] !== "boolean") throw new ReviewError(400, "silent is on or off.");
+        doc.setIn(["notifications", "silent"], notifications["silent"]);
+      }
+      const hours = notifications["quietHours"] as Record<string, unknown> | undefined;
+      if (hours) {
+        if (hours["enabled"] !== undefined) doc.setIn(["notifications", "quiet_hours", "enabled"], hours["enabled"] === true);
+        for (const k of ["start", "end"] as const) {
+          if (hours[k] === undefined) continue;
+          if (typeof hours[k] !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hours[k])) throw new ReviewError(400, `quiet hours ${k} is HH:MM.`);
+          doc.setIn(["notifications", "quiet_hours", k], hours[k]);
+        }
+      }
     }
     if (pipeline["maxRounds"] !== undefined) doc.set("max_rounds", int(pipeline["maxRounds"], "rounds", 1, 20));
     replaceChecked(cfg.pipelinePath, doc, (path) => void loadPipelineConfig(path));

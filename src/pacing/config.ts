@@ -1,4 +1,4 @@
-// Reads pipeline.yml: the per-site caps (counted over the last 24 hours, whenever a run starts) and
+// Reads pipeline.yml: silent mode (notifications), the per-site caps (counted over the last 24 hours, whenever a run starts) and
 // the pacing. A missing file or key takes the default value; an invalid file stops the tool with an
 // error naming the problem. A run_window key from an older file is ignored.
 
@@ -37,6 +37,13 @@ export interface SiteCaps {
 export interface PipelineConfig {
   /** The time zone clock times in the settings (a schedule, quiet hours) are read in. */
   timezone: string;
+  /** Silent mode: while on, nothing notifies the user; what happened is held and told once when it ends. */
+  notifications: {
+    /** Silent until the user turns it off. */
+    silent: boolean;
+    /** Silent between two clock times every day (in `timezone`), a window that may wrap past midnight. */
+    quietHours: { enabled: boolean; /** Minutes after local midnight. */ start: number; end: number };
+  };
   caps: Record<Site, SiteCaps>;
   /** The gap after an action on a site before the next one is drawn between these. */
   minGapSeconds: number;
@@ -55,6 +62,7 @@ export interface PipelineConfig {
 /** The default values: Germany's time zone, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 each. */
 export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   timezone: "Europe/Berlin",
+  notifications: { silent: false, quietHours: { enabled: false, start: 23 * 60, end: 8 * 60 } },
   caps: {
     linkedin: { view: 40, search: 16, apply: 5 },
     xing: { view: null, search: null, apply: 5 },
@@ -70,6 +78,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
 export class PipelineConfigError extends Error {}
 
 const cap = z.number().int().min(0).nullable();
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be "HH:MM"');
 
 const schema = z.object({
   timezone: z
@@ -82,6 +91,12 @@ const schema = z.object({
         return false;
       }
     }, "is not a known time zone")
+    .optional(),
+  notifications: z
+    .object({
+      silent: z.boolean().optional(),
+      quiet_hours: z.object({ enabled: z.boolean().optional(), start: clock.optional(), end: clock.optional() }).optional(),
+    })
     .optional(),
   caps: z
     .object(Object.fromEntries(SITES.map((s) => [s, z.object({ views: cap.optional(), searches: cap.optional(), applications: cap.optional() }).optional()])))
@@ -111,6 +126,15 @@ export function loadPipelineConfig(path: string): PipelineConfig {
   }
   const raw = parsed.data;
   const d = DEFAULT_PIPELINE_CONFIG;
+  const quiet = raw.notifications?.quiet_hours;
+  const quietHours = {
+    enabled: quiet?.enabled ?? d.notifications.quietHours.enabled,
+    start: quiet?.start === undefined ? d.notifications.quietHours.start : minutes(quiet.start),
+    end: quiet?.end === undefined ? d.notifications.quietHours.end : minutes(quiet.end),
+  };
+  if (quietHours.start === quietHours.end) {
+    throw new PipelineConfigError(`The pipeline config ${path} is invalid: notifications.quiet_hours: start and end must differ`);
+  }
   const caps = Object.fromEntries(
     SITES.map((site) => {
       const given = raw.caps?.[site];
@@ -140,10 +164,21 @@ export function loadPipelineConfig(path: string): PipelineConfig {
   }
   return {
     timezone: raw.timezone ?? d.timezone,
+    notifications: { silent: raw.notifications?.silent ?? d.notifications.silent, quietHours },
     caps,
     minGapSeconds,
     maxGapSeconds,
     accounts,
     maxRounds: raw.max_rounds ?? d.maxRounds,
   };
+}
+
+function minutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+/** Minutes after midnight as HH:MM. */
+export function formatMinutes(total: number): string {
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
