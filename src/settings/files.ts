@@ -37,7 +37,7 @@ export interface ImportReport {
 const OLD_NAMES: Record<string, string> = { AUTOPILOT_MODEL_API: "AUTOPILOT_LISA_API", AUTOPILOT_MODEL_MODELS: "AUTOPILOT_LISA_MODELS", AUTOPILOT_MODEL_VISION_MODELS: "AUTOPILOT_LISA_VISION_MODELS" };
 
 /** The value of a setting as an environment variable's text gives it. */
-function fromText(def: SettingDef, text: string): unknown {
+export function fromText(def: SettingDef, text: string): unknown {
   switch (def.kind.type) {
     case "terms":
       return text.split(",");

@@ -2,7 +2,7 @@
 // or a Mailflare MCP key, with a live sign-in check. Secrets go to the Keychain.
 // Does not read mail; probes.ts does the sign-in.
 
-import { mailProvider, type MailProviderName } from "../context.ts";
+import { mailProvider, needSettings, type MailProviderName } from "../context.ts";
 import { mailboxSignIn, mailflareKey } from "../probes.ts";
 import { SERVICES } from "../system.ts";
 import { EXAMPLE_ACCOUNT, YamlFile } from "../yamlfile.ts";
@@ -62,15 +62,14 @@ export async function stepMail(w: Wizard): Promise<void> {
 }
 
 async function accountAddress(w: Wizard, suggestion: string): Promise<string> {
-  const pipeline = new YamlFile(w.ctx.paths.pipelinePath);
-  const now = pipeline.str(["accounts", "address"]);
+  const settings = needSettings(w.ctx);
+  const now = String(settings.get("pipeline.accounts.address"));
   const address = await w.p.text({
     message: "Address the agent signs up with",
     initial: now && now !== EXAMPLE_ACCOUNT ? now : suggestion,
     validate: email,
   });
-  pipeline.set(["accounts", "address"], address);
-  pipeline.save();
+  settings.set("pipeline.accounts.address", address, "init");
   return address;
 }
 
@@ -153,9 +152,7 @@ async function mailNone(w: Wizard): Promise<boolean> {
     initial: true,
   });
   if (!sure) return false;
-  const pipeline = new YamlFile(w.ctx.paths.pipelinePath);
-  pipeline.set(["accounts", "address"], "");
-  pipeline.save();
+  needSettings(w.ctx).set("pipeline.accounts.address", "", "init");
   saveEnv(w, { AUTOPILOT_MAIL: "none" });
   return true;
 }

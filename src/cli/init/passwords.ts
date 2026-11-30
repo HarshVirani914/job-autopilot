@@ -3,9 +3,8 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { mailProvider } from "../context.ts";
+import { mailProvider, needSettings } from "../context.ts";
 import { SERVICES } from "../system.ts";
-import { YamlFile } from "../yamlfile.ts";
 import type { Wizard } from "./shared.ts";
 
 /** Makes the vault key if missing and stores the portal password; needs age installed. */
@@ -24,7 +23,7 @@ export async function stepPasswords(w: Wizard): Promise<void> {
     }
   } else p.log("success", "The vault key is in the Keychain.");
   if (mailProvider(ctx.env) === "none") return;
-  const address = new YamlFile(ctx.paths.pipelinePath).str(["accounts", "address"]);
+  const address = String(needSettings(ctx).get("pipeline.accounts.address"));
   const vaultExists = existsSync(join(ctx.root, "runs", "vault.age"));
   p.note(
     [

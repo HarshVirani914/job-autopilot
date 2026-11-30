@@ -50,8 +50,8 @@ Every day
                        start a run by itself at that time, every day or on the days you name (launchd)
   quiet on|off|hours HH:MM HH:MM
                        silent mode: no notification while it is on, or between the hours you set
-  settings env|import|export
-                       the settings Otium keeps (the dashboard is where you change them)
+  settings list|get|set|reset|history|import|export
+                       every setting Otium keeps, as the dashboard's Settings page shows them
   status               which services run
   menubar install|uninstall|status
                        a menu bar dot (SwiftBar) that shows whether the services run
