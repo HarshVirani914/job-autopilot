@@ -3,7 +3,7 @@
 // records each process the launcher starts (its arguments and its AUTOPILOT_*, MAILFLARE_*,
 // MOCK_* and PLAYWRIGHT_* environment) and then stays up like a server, so the tests check
 // which process gets which Keychain secret, that no secret is printed or put on a command
-// line, and that the Mac is kept awake until the end of the run window.
+// line, and that the Mac is kept awake while a run runs.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -221,10 +221,9 @@ test("up starts the browser, the pipeline and the review UI as processes; only t
     assert.match(next ?? "", /^[0-9a-f]{64}$/);
     assert.notEqual(next, token);
 
-    // Past that hour the pipeline keeps the Mac awake for as long as the run runs.
+    // The pipeline keeps the Mac awake for as long as a run runs, at any hour; up itself holds nothing.
     assert.equal(started(run.node, "src/pipeline/main.ts").env["AUTOPILOT_KEEP_AWAKE"], "1");
-    // 21:30 to 07:00 is 9.5 hours.
-    assert.equal(run.caffeinate, "-i -m -s -t 34200");
+    assert.equal(run.caffeinate, "");
     assert.ok(existsSync(join(s.data, "documents")), "an empty documents/ folder is created in the user data directory");
   } finally {
     cleanup(s);

@@ -1,7 +1,7 @@
-// The chat message for a block outside the run window: when a job needs the user while they are awake,
-// they get a message saying where the browser is, with the link to the review page, so they can solve it
-// right away. Also announces the jobs the gate queues and the end of a run, only while the run window is
-// not open.
+// The chat message for a job that needs the user: it says where the browser is, with the link to the
+// review page, so they can solve it right away. Also announces the jobs the gate queues and the end
+// of a run. Whether the user hears it at all (silent mode) is decided by the notifier these are
+// given (src/review/quiet.ts), not here.
 //
 // Hermes 0.23.1 has one supported way for a process to post a message: `hermes send --to
 // <platform[:chat]>`, which delivers to a messaging platform Hermes is configured for (message on
@@ -12,8 +12,6 @@
 import { spawn } from "node:child_process";
 
 import type { NeedsYouEvent } from "../applying/apply.ts";
-import { loadPipelineConfig } from "../pacing/config.ts";
-import { windowAt } from "../pacing/window.ts";
 
 /** One announcement, for notifiers that show a title and a short line. */
 export interface Notice {
@@ -146,33 +144,12 @@ export function needsYouMessage(event: NeedsYouEvent, links: ChatLinks): string 
   return `${lines.join("\n")}\n`;
 }
 
-/** Whether the run window is open now, when the user is asleep and nothing is announced. An unreadable config counts as closed. */
-export function windowOpen(configPath: string, now: () => Date): boolean {
-  try {
-    const window = windowAt(loadPipelineConfig(configPath), now());
-    return window.enabled && window.open;
-  } catch {
-    // An unreadable config: tell the user rather than stay quiet.
-    return false;
-  }
-}
-
 const jobName = (j: { jobId: string; company: string | null; title: string | null }): string =>
   [j.company, j.title].filter(Boolean).join(", ") || j.jobId;
 
-/**
- * The needsYou hook of the applying tools: posts the message when the run window is not
- * open (closed, or turned off), that is when the user is likely awake. Inside the open
- * window the job waits for the morning review.
- */
-export function chatOutsideWindow(
-  notifier: ChatNotifier,
-  links: ChatLinks,
-  configPath: string,
-  now: () => Date,
-): (event: NeedsYouEvent) => void {
+/** The needsYou hook of the applying tools: tells the user a job needs them. */
+export function chatNeedsYou(notifier: ChatNotifier, links: ChatLinks): (event: NeedsYouEvent) => void {
   return (event) => {
-    if (windowOpen(configPath, now)) return;
     const message = event.kind === "your-turn" ? "Your turn: the form is refilled. Click to take the tab over." : `Needs you: ${event.reason}`;
     notifier.post(needsYouMessage(event, links), { title: jobName(event), message, jobId: event.jobId });
   };
@@ -186,8 +163,8 @@ export interface QueuedJob {
 }
 
 /** The gate queued `jobs` for the user's approval: one message for the batch. */
-export function announceQueued(notifier: ChatNotifier, links: ChatLinks, configPath: string, now: () => Date, jobs: QueuedJob[]): void {
-  if (jobs.length === 0 || windowOpen(configPath, now)) return;
+export function announceQueued(notifier: ChatNotifier, links: ChatLinks, jobs: QueuedJob[]): void {
+  if (jobs.length === 0) return;
   const lines = [
     jobs.length === 1 ? "A job waits for your approval." : `${jobs.length} jobs wait for your approval.`,
     ...jobs.map((j) => `- ${jobName(j)}: ${j.reason}`),
@@ -211,8 +188,7 @@ export interface RunEnd {
 }
 
 /** A run finished or stopped: the counts, and where to look. */
-export function announceRunEnd(notifier: ChatNotifier, links: ChatLinks, configPath: string, now: () => Date, end: RunEnd): void {
-  if (windowOpen(configPath, now)) return;
+export function announceRunEnd(notifier: ChatNotifier, links: ChatLinks, end: RunEnd): void {
   const kind = end.applyOnly ? "Apply-now run" : end.dryRun ? "Dry run" : "Run";
   const head = end.status === "finished" ? `${kind} finished.` : `${kind} stopped${end.stopReason ? `: ${end.stopReason}` : ""}.`;
   const { submitted, needsYou, queued } = end.counts;

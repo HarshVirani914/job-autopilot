@@ -63,7 +63,7 @@ about you. Otium is built around that rule:
 | **Applying** | Fills application forms in a real Chrome, one job at a time, with a runbook per system (Greenhouse, Workday, Personio, Lever, Ashby, SmartRecruiters, SuccessFactors, LinkedIn Easy Apply, board forms and a generic one). Creates portal accounts and reads verification mail itself. |
 | **Needs you** | CAPTCHAs, logins, unknown questions and critical new text pause that job and appear in the dashboard, with a one-click hand-off into the browser tab. |
 | **Dashboard** | Tonight, Needs you, Pipeline, Library and answers, History and Settings at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
-| **Pacing** | A run window, per-board daily caps, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
+| **Pacing** | Per-board caps over 24 hours, a run at any hour you choose, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
 | **Keep going** | Optionally loops live runs with random pauses while the computer stays on, until you stop it. |
 | **Accounts and mail** | Dedicated portal accounts with passwords in an encrypted vault; verification mails read over IMAP or Mailflare; employer replies move applications to Rejected or Interviewing. |
 | **Acceptance run** | A whole night, and the user's morning, against a built-in mock application site, with a pass or fail per criterion. It is how an agent and model get *verified*. |
@@ -193,7 +193,7 @@ Running a local model: [docs/setup/local-models.md](docs/setup/local-models.md).
 - The agent runs **contained**: no terminal, file, code or web tool, a browser only through a
   redacting proxy that uploads only staged files, read-only skills, and none of your secrets.
 - Services listen on `127.0.0.1` only and refuse any request from a web page.
-- You decide the volume: one batch per night, per-board daily caps, a run window, random gaps.
+- You decide the volume: one batch per run, per-board caps over 24 hours, random gaps.
 
 Read [SECURITY.md](SECURITY.md) for the trust model and how to report a vulnerability. Applying
 automatically can breach a job board's terms of service; you are responsible for how you use it.

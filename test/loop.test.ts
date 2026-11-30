@@ -10,10 +10,15 @@ import { test } from "node:test";
 import { RunStore } from "../src/pipeline/store.ts";
 import { readLoop, setLoop, tickLoop } from "../src/review/loop.ts";
 
-function setup(window = false) {
+/** Ends the run the agent had: every phase done, so it finished. */
+function finishRun(store: RunStore): void {
+  for (let run = store.latestRun(); run?.status === "running"; run = store.latestRun()) store.lifecycle.completePhase(run.phase);
+}
+
+function setup() {
   const dir = mkdtempSync(join(tmpdir(), "autopilot-loop-"));
   const pipelinePath = join(dir, "pipeline.yml");
-  writeFileSync(pipelinePath, `run_window:\n  enabled: ${window}\n`);
+  writeFileSync(pipelinePath, "");
   const store = new RunStore(join(dir, "state.db"));
   let clock = new Date("2026-11-28T10:00:00.000Z");
   let started = 0;
@@ -30,13 +35,13 @@ test("on: a run starts at once; when it ends a random pause follows, then the ne
   s.tick();
   assert.equal(s.started(), 1, "nothing while the run works");
   assert.equal(readLoop(s.dir).nextAt, null);
-  s.store.lifecycle.stopRun("run window closed (22:00 to 07:00); unfinished jobs carry over to the next night");
+  finishRun(s.store);
   s.tick(0);
   const paused = readLoop(s.dir);
   assert.ok(paused.nextAt);
   s.advance(61);
   s.tick();
-  assert.equal(s.started(), 2, "the next run starts when the pause is over (a stopped run is resumed)");
+  assert.equal(s.started(), 2, "the next run starts when the pause is over");
   s.store.close();
 });
 
@@ -45,7 +50,7 @@ test("a pause is drawn between the minimum and the maximum and doubles after run
   setLoop(s.dir, { enabled: true, pauseMinMinutes: 30, pauseMaxMinutes: 90 }, new Date("2026-11-28T10:00:00.000Z"));
   s.tick();
   s.store.lifecycle.startRun(false);
-  s.store.lifecycle.stopRun("run window closed (test)"); // ends the run without a submission
+  finishRun(s.store); // ends the run without a submission
   s.tick(0.5);
   const first = readLoop(s.dir);
   assert.equal(first.emptyRuns, 1);
@@ -88,14 +93,23 @@ test("a run stopped for any reason but the window's closing turns the loop off w
   s.store.close();
 });
 
-test("with the run window on and closed the loop waits for it to open", () => {
-  const s = setup(true); // 22:00 to 07:00 Berlin; 10:00 UTC is 11:00 there
+test("the loop starts a run at any hour: nothing waits for a window", () => {
+  const s = setup();
+  setLoop(s.dir, { enabled: true }, new Date("2026-11-28T10:00:00.000Z")); // 11:00 in Berlin
+  s.tick();
+  assert.equal(s.started(), 1);
+  s.store.close();
+});
+
+test("a run stopped by anything but a finish stops the loop", () => {
+  const s = setup();
   setLoop(s.dir, { enabled: true }, new Date("2026-11-28T10:00:00.000Z"));
   s.tick();
-  assert.equal(s.started(), 0);
-  const state = readLoop(s.dir);
-  assert.match(state.note ?? "", /run window/);
-  assert.ok(Date.parse(state.nextAt ?? "") > Date.parse("2026-11-28T10:00:00.000Z"));
+  s.store.lifecycle.startRun(false);
+  s.store.lifecycle.stopRun("the model endpoint went away");
+  s.tick();
+  assert.equal(readLoop(s.dir).enabled, false);
+  assert.match(readLoop(s.dir).note ?? "", /the model endpoint went away/);
   s.store.close();
 });
 

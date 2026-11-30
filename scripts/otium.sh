@@ -18,8 +18,8 @@
 #       or more hours old) and read the sources it skipped or could not read here; when it
 #       is missing or more than 12 hours old, read every public board here instead.
 #       --no-fetch skips both. Then start the pipeline, the browser and the review UI,
-#       write the Hermes profile, and keep the Mac awake until 07:00 (or --until) and,
-#       whatever the hour, for as long as a run runs.
+#       write the Hermes profile. The Mac is kept awake for as long as a run runs, at any
+#       hour; --until HH:MM keeps it awake until then as well.
 #   scripts/otium.sh run live|dry
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
 #       to runs/services/hermes.log. Or start it from Hermes.app in the otium profile.
@@ -588,7 +588,7 @@ refresh_collection() {
 # --- Commands --------------------------------------------------------------------------
 
 cmd_up() {
-  local until="07:00" fetch=1 on_demand=0
+  local until="" fetch=1 on_demand=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --until) until="${2:?--until needs HH:MM}"; shift 2 ;;
@@ -598,7 +598,7 @@ cmd_up() {
       *) usage ;;
     esac
   done
-  [[ "$until" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--until wants HH:MM, got $until"
+  [ -z "$until" ] || [[ "$until" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "--until wants HH:MM, got $until"
   check_tools
   check_data
   set_stack
@@ -631,7 +631,7 @@ cmd_up() {
   if [ "$on_demand" = 0 ]; then install_profile; else copy_skills; fi
   forget_secrets
 
-  keep_awake "$until"
+  if [ -n "$until" ]; then keep_awake "$until"; fi
   cat <<EOF
 Running (logs in runs/services).
   Start the run: otium run dry   (then otium run live when the drafts look right; or in Hermes.app, profile otium)

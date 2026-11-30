@@ -1,7 +1,7 @@
 // Builds the acceptance run's three configs from FIXED inputs, never the user's, so the
 // verdict does not change when the user tunes their own: fixtures/search.yml (a frozen
 // copy) and examples/user-data/pipeline.yml. The result reads only the mock site, with
-// every mock posting selected, no run window, the scenario's LinkedIn cap and short pacing.
+// every mock posting selected, the scenario's LinkedIn cap and short pacing.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,7 +61,6 @@ export function acceptanceSearch(realYaml: string): Doc {
 
 export function acceptancePipeline(realYaml: string): Doc {
   const doc = record(parse(realYaml));
-  doc["run_window"] = { ...record(doc["run_window"]), enabled: false };
   const caps = record(doc["caps"]);
   doc["caps"] = { ...caps, linkedin: { ...record(caps["linkedin"]), applications: ACCEPTANCE_LINKEDIN_CAP } };
   doc["pacing"] = { min_gap_seconds: 5, max_gap_seconds: 15 };

@@ -50,7 +50,7 @@ async function freePort(): Promise<number> {
 async function agent(t: TestContext, pipeline: string) {
   const dir = tempDir(t, "autopilot-permits-");
   const config = join(dir, "pipeline.yml");
-  writeFileSync(config, `run_window:\n  enabled: false\n${pipeline}`);
+  writeFileSync(config, `${pipeline}`);
   const port = await freePort();
   await kit.startServer({
     AUTOPILOT_PIPELINE: config,
@@ -133,7 +133,7 @@ describe("LinkedIn's search pages have a budget of their own", () => {
     await kit.ok("use_site", { site: "linkedin", action: "search" });
     const second = await kit.h.call("use_site", { site: "linkedin", action: "search" });
     assert.equal(second.isError, true);
-    assert.match(second.text, /Daily cap reached for linkedin: 1 of 1 search-page views/);
+    assert.match(second.text, /Cap reached for linkedin: 1 of 1 search-page views/);
     // The job-page views are untouched.
     const seen = (await kit.ok("use_site", { site: "linkedin", action: "view" }))["site"] as { views: { used: number; remaining: number }; searchViews: { used: number } };
     assert.equal(seen.views.used, 1);

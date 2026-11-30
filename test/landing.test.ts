@@ -54,11 +54,11 @@ type HandedJob = Handed & {
   deferred: { id: string; site: string; reason: string }[];
 };
 
-/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml after the run window. */
+/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml. */
 function env(t: TestContext, pipeline = "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n"): Record<string, string> {
   const dir = tempDir(t, "autopilot-landing-");
   const path = join(dir, "pipeline.yml");
-  writeFileSync(path, `run_window:\n  enabled: false\n${pipeline.includes("accounts:") ? "" : `accounts:\n  address: ${ACCOUNT}\n`}${pipeline}`);
+  writeFileSync(path, `${pipeline.includes("accounts:") ? "" : `accounts:\n  address: ${ACCOUNT}\n`}${pipeline}`);
   return {
     AUTOPILOT_PIPELINE: path,
     AUTOPILOT_LINKEDIN_BOARDS: `${site.url}/boards/linkedin`,
@@ -580,7 +580,7 @@ describe("classify_landing", () => {
     }
   });
 
-  test("a XING posting that landed on an ATS is still handed back after XING is stopped for the night", async (t) => {
+  test("a XING posting that landed on an ATS is still handed back after XING is stopped for 24 hours", async (t) => {
     const { browser } = await applyingRun(t, kit, { env: env(t), discover: () => record("xing", ["5005"]), jobs: 1 });
     const handed = await next();
     assert.ok(handed.job);

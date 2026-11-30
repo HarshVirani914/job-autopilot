@@ -41,8 +41,7 @@ afterEach(async () => {
   await kit.afterEach();
 });
 
-// NOW is 21:00 in Berlin on the 15th. The morning after, and the next evening in the
-// run window (22:00 to 07:00, the default).
+// NOW is 21:00 in Berlin on the 15th. The morning after, and the next evening.
 const MORNING = "2026-11-16T07:00:00.000Z";
 const LATER_MORNING = "2026-11-16T07:30:00.000Z";
 const NEXT_NIGHT = "2026-11-16T21:30:00.000Z";

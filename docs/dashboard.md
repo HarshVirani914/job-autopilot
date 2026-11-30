@@ -21,7 +21,7 @@ the menu bar item (the dashboard cannot stop the services it is served by).
 | Your facts | **Answers**, **New library text** | Answers to screening questions the agent could not fill, and proposed library sentences waiting for your approval. |
 | Settings | **Model** | The endpoint, the main, fallback and screenshot models and the API key. **Load the endpoint's models** fills the suggestions from the endpoint itself; **Test** makes one real call. The key goes to the Keychain and is never shown again. |
 | Settings | **Mailbox** | IMAP or Mailflare, the account address and a reserve address, with a **Test** that signs in. The mailbox password is stored by `otium init mail`; the page shows whether one is stored. |
-| Settings | **Agent**, **Search**, **Nights and limits**, **Portal accounts** | The agent a Start runs in; job titles and words to leave out; the run window, time zone, pacing and per-board caps; the portal logins in the vault. |
+| Settings | **Agent**, **Search**, **Limits**, **Portal accounts** | The agent a Start runs in; job titles and words to leave out; the time zone, pacing and per-board caps; the portal logins in the vault. |
 
 Model and mailbox changes are read when the services start, so after saving the page tells you to restart them (`otium stop`, `otium start`, or the menu bar item). Search and night limits apply from the next night.
 

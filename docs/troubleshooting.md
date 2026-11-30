@@ -22,8 +22,7 @@ Logs of each service are in `runs/services/` (`pipeline.log`, `browser.log`, `re
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Tools say the run window is closed | The window is 22:00 to 07:00 by default. Turn it off in Settings (or `run_window: { enabled: false }` in `pipeline.yml`) to run in the day. |
-| A board is "stopped for the night" | It showed a warning, a checkpoint or a login wall, so the pipeline stopped working it. Run `otium login <board>` with the services stopped, then it works again next night. |
+| A board is "stopped for 24 hours" | It showed a warning, a checkpoint or a login wall, so the pipeline stopped working it. Run `otium login <board>` with the services stopped, then it works again after the 24 hours. |
 | A board's daily cap is reached | Caps are per night and set in `pipeline.yml` (`caps`). The remaining jobs wait, released, for the next night. |
 | Discovery found few postings | The collected set may be missing or older than 12 hours, so the Mac read the boards itself. Check `search.yml` (titles, locations, exclusions) and the hard filters from your profile's logistics. |
 | Every job is queued, none released | The gate holds a job whose fit is not `apply`, has a missing must-have, a failed truth check, or a critical proposed sentence. The reasons are on each queued job in the morning review. |

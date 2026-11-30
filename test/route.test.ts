@@ -45,7 +45,7 @@ interface NextRoute {
 function env(t: TestContext): Record<string, string> {
   const dir = tempDir(t, "autopilot-route-");
   const pipeline = join(dir, "pipeline.yml");
-  writeFileSync(pipeline, "run_window:\n  enabled: false\npacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n");
+  writeFileSync(pipeline, "pacing:\n  min_gap_seconds: 0\n  max_gap_seconds: 0\n");
   const search = join(dir, "search.yml");
   writeFileSync(search, `${readFileSync(SEARCH, "utf8")}\nroute_board_jobs: true\n`);
   return {

@@ -168,7 +168,7 @@ const makeServer =() => createPipelineServer(store, {
 store.lifecycle.onRunEnd((run) => {
   const jobs = store.jobs.inRun(run.id);
   const count = (state: string): number => jobs.filter((j) => j.state === state).length;
-  announceRunEnd(chat.notifier, chat.links, pipelineConfig, now, {
+  announceRunEnd(chat.notifier, chat.links, {
     dryRun: run.dryRun,
     applyOnly: run.applyOnly,
     status: run.status === "finished" ? "finished" : "stopped",

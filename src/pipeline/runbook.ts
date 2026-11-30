@@ -20,7 +20,7 @@ const SKILL_FOLDERS = { run: "otium-run", apply: "apply" } as const;
 
 /** What the MCP initialize answer tells every client, before it calls anything. */
 export const SERVER_INSTRUCTIONS = [
-  "This server runs Otium's overnight job-application pipeline: it owns the run and its state.",
+  "This server runs Otium's job-application pipeline, at any hour: it owns the run and its state.",
   "Before you start, resume or check a run, call get_runbook (skill run) and follow it step by step; it names the other parts to read (skill apply and its references).",
   "Every step is a call to this server's tools. Browse only with the browser tools of the second MCP server the user connected (Playwright through the pipeline's proxy); never write files or run commands for the run.",
   "Start a dry run unless the user asks for a live or real one in so many words.",

@@ -112,7 +112,7 @@ export function JobCard(props: {
           ) : null}
           {item.status === "refilling" ? (
             <p className="text-muted-foreground">
-              The tab was closed. The agent refills the form up to this page in the run window and hands it to you.
+              The tab was closed. The agent refills the form up to this page in its next run and hands it to you.
             </p>
           ) : null}
         </div>

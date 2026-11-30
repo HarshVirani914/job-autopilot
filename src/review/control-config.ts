@@ -7,7 +7,7 @@ import { AGENT_INFO, isAgentKind, type AgentKind } from "./agents.ts";
 export interface ControlConfig {
   /** search.yml: titles and batch size. */
   searchPath: string;
-  /** pipeline.yml: run window, caps, pacing, rounds. */
+  /** pipeline.yml: time zone, caps, pacing, rounds. */
   pipelinePath: string;
   /** autopilot.env, read for the mail and model settings (the environment wins). */
   envFile: string;

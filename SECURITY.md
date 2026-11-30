@@ -66,7 +66,7 @@ pages it visits** and the **model's output** are not.
 
 - Anything that requires an attacker to already control your Mac, your Keychain or your user account.
 - A job board banning an account for automation: this is a risk of using the tool, not a vulnerability.
-- Findings that depend on turning a protection off (for example running with the run window disabled).
+- Findings that depend on turning a protection off (for example setting the pacing gaps to zero).
 - Denial of service against your own local services.
 
 ## Hardening tips for users

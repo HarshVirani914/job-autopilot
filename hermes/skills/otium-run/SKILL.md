@@ -1,6 +1,6 @@
 ---
 name: otium-run
-description: Runs tonight's job-application batch end to end through the pipeline server's tools - start or resume the run, then discovery, selection that finds each job's application form, parallel tailoring with one-at-a-time applying overlapping it, the overnight gate, and the closing report. Also applies right away to the jobs the user approved or handed back (apply now). Use when the user asks to start, resume, stop or check tonight's run, a dry run, apply now, or the autopilot.
+description: Runs a job-application batch end to end through the pipeline server's tools, at any hour - start or resume the run, then discovery, selection that finds each job's application form, parallel tailoring with one-at-a-time applying overlapping it, the submit gate, and the closing report. Also applies right away to the jobs the user approved or handed back (apply now). Use when the user asks to start, resume, stop or check a run (tonight's, today's, now), a dry run, apply now, or the autopilot.
 ---
 
 # Otium run
@@ -8,8 +8,9 @@ description: Runs tonight's job-application batch end to end through the pipelin
 The pipeline server owns the run. Every step below is a pipeline tool call; you never
 write files, run commands or browse on your own. The `apply` skill holds the judgement rules
 for tailoring one job (reading a posting, the fit verdict, proposing a library sentence);
-this skill says when each tool is called. Nobody is asked anything overnight: the overnight
-gate (`gate_jobs`) holds what needs the user for their morning review.
+this skill says when each tool is called. Nobody is asked anything during a run: the submit
+gate (`gate_jobs`) holds what needs the user for their next look at the review UI. A run may start
+at any hour; there is no night-only window, so never tell the user it has to wait for the evening.
 
 Call the pipeline tools by their names; arguments in `code` are the tools' own.
 
@@ -19,19 +20,18 @@ Call the pipeline tools by their names; arguments in `code` are the tools' own.
    `running`, carry on from its phase. Otherwise start a new one with `start_run`.
 2. **Dry run unless the user says live.** Pass `dry_run` true unless their message asks for a
    live or real run in so many words. Say which one you started.
-3. Tools other than the reading ones are refused outside 22:00-07:00 (Berlin). If
-   `start_run` is refused for the run window, read `get_site_limits`, tell the user when the
-   window opens, and stop.
+3. A run starts whenever the user asks. The job boards' own limits still hold: each board's
+   caps count the last 24 hours (`get_site_limits` shows them and when a used-up cap has room
+   again), so a board that is used up waits while the others go on.
 4. Tell the user in one short message that the run has started (id, dry or live), then work
-   on without waiting for them. They may be asleep: never end a step with a question.
+   on without waiting for them. They may be asleep or away: never end a step with a question.
 5. **Apply now.** When the user's message says "Apply now" (the review UI's button sends it):
    `get_status`; with no run open, `start_run` with `apply_only` true (always live; no
    `dry_run`). The run starts in phase applying: go straight to section 4 and apply to
    what `next_application` hands out, one job at a time, without discovery, tailoring,
    `gate_jobs` or `start_round`. Once `next_application` returns no `job` and no `wait`,
    `complete_phase` applying, then section 5. With a run open, resume or carry on with it
-   as in step 1 instead: it takes the approved and handed-back jobs itself. An apply-only
-   run works at any hour, outside the run window too. The review UI may also send this by
+   as in step 1 instead: it takes the approved and handed-back jobs itself. The review UI may also send this by
    itself when the user handed a job back and no agent would take it, or say the running run
    lost its agent: then carry on with that run as in step 1.
 
@@ -436,5 +436,4 @@ For a quick look at a run, call `get_status` with `states` (for example
 ## Stopping
 
 When the user asks to stop, call `stop_run` with the `reason` and tell them its phase and the
-jobs' states from `get_status`. A run stopped by the end of the run window continues with
-`resume_run` the next night.
+jobs' states from `get_status`. A stopped run continues with `resume_run`.

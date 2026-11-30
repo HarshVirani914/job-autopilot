@@ -1,7 +1,7 @@
-# Keep going: run in the day, run until you stop
+# Keep going: run again and again until you stop
 
-Nights are unattended runs on a schedule. If the computer at home stays on while you are out,
-**Keep going** (Tonight, in the dashboard) runs live again and again, like nights, until you stop it.
+A run can start at any hour. If the computer at home stays on while you are out,
+**Keep going** (Tonight, in the dashboard) runs live again and again until you stop it.
 
 ## What it does
 
@@ -12,28 +12,25 @@ Nights are unattended runs on a schedule. If the computer at home stays on while
 3. Starts the next run, and so on, until you press **Stop looping** or stop the run (Stop the
    run turns the loop off too).
 
-A run the window closed on is resumed, not replaced.
-
 ## What keeps a board from seeing a bot
 
-Everything a night has holds in every run of the loop:
+Everything a run has holds in every run of the loop:
 
-- the **caps per night** for each board (views, search pages, applications), counted from the
-  window's opening, so a loop that reaches them leaves the used-up board for the next night while
+- the **caps over 24 hours** for each board (views, search pages, applications), so a loop that
+  reaches them leaves the used-up board alone until its oldest actions are 24 hours old while
   the others go on;
 - the **random gap** between actions on a board (20 to 60 seconds by default);
-- **site stops**: a warning, a checkpoint or a login wall stops that board until the next night;
+- **site stops**: a warning, a checkpoint or a login wall stops that board for 24 hours;
 - **rotation across boards**: the next application is on another board than the last one when
   one is waiting, so no board sees applications from your account in a row;
 - the **pauses between runs**, above.
 
-## In the day
+## At any hour
 
-The run window (22:00 to 07:00 by default) also holds for the loop: outside it, the loop waits.
-To run in the day, turn the window off (Settings, or `run_window: { enabled: false }` in
-`pipeline.yml`). A run started from the dashboard also reads the **newest collected set** first
-(the same fetch `up` does, a Collect run when the newest set is 3 hours old or more), so a daytime
-run does not discover from the set the stack started with.
+There is no night-only window: a loop, a Start from the dashboard or a daily schedule can run at
+any hour. A run started from the dashboard also reads the **newest collected set** first (the same
+fetch `up` does, a Collect run when the newest set is 3 hours old or more), so a daytime run does
+not discover from the set the stack started with.
 
 ## More than one computer
 

@@ -18,8 +18,8 @@ import { registerRetentionTools } from "../retention/tools.ts";
 import { AccountsError, Vault } from "../accounts/vault.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { SiteLimits } from "../pacing/limits.ts";
-import { gateByRunWindow, registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
-import { chatOutsideWindow, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
+import { registerSiteTools, type PacingOptions } from "../pacing/tools.ts";
+import { chatNeedsYou, defaultChatLinks, LogNotifier, type ChatLinks, type ChatNotifier } from "../review/notify.ts";
 import { defaultTailoringConfig, type TailoringConfig } from "../tailoring/tailor.ts";
 import type { ModelService } from "../model-proxy/run.ts";
 import { BackgroundDiscovery, registerFlowTools } from "./flow.ts";
@@ -47,7 +47,7 @@ export function newProcessState(): ProcessState {
   return { limiters: new RunLimiters(), background: new BackgroundDiscovery() };
 }
 
-/** Builds one MCP server with every pipeline tool, gated by the run window, over `store`. */
+/** Builds one MCP server with every pipeline tool over `store`. */
 export function createPipelineServer(
   store: RunStore,
   discovery: DiscoveryConfig = defaultDiscoveryConfig,
@@ -62,15 +62,13 @@ export function createPipelineServer(
   accounts: AccountsSetup = { vault: new Vault("runs/vault.age", null, discovery.now), browser: null, mail: null, mailFrom: {} },
   // Where the agent harness writes its logs and step screenshots; retention deletes them after 15 days.
   logsDir: string = defaultLogsDir,
-  // Where a block outside the run window is announced: the Hermes chat, with links.
+  // Where a job that needs the user is announced: the Hermes chat, with links.
   chat: { notifier: ChatNotifier; links: ChatLinks } = { notifier: new LogNotifier(), links: defaultChatLinks },
   // The process's own state: the per-host limiters and the background discovery read. Over
   // HTTP main.ts passes one set to the server of every MCP session.
   processState: ProcessState = newProcessState(),
 ): McpServer {
   const server = new McpServer({ name: "otium-pipeline", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
-  // Before any tool is registered: outside the run window every tool but a few is refused.
-  gateByRunWindow(server, store, pacing);
   // Outermost: every call, refused ones too, notes which agent harness is at work (any MCP client).
   noteCallingAgent(server, (name) => store.usage.noteAgent(name));
   registerRunbookTool(server);
@@ -88,7 +86,7 @@ export function createPipelineServer(
     answers,
     tracker: tailoring,
     now: discovery.now,
-    needsYou: chatOutsideWindow(chat.notifier, chat.links, pacing.configPath, discovery.now),
+    needsYou: chatNeedsYou(chat.notifier, chat.links),
     browser: accounts.browser,
     // Whether the agent already has an account on a portal; null when it can make none.
     hasAccount: async (host: string): Promise<boolean | null> => {

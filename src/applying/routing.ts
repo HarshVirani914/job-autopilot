@@ -132,10 +132,10 @@ function boardUnavailable(
   const landed = site !== null && (landing?.kind === "board-form" || landing?.kind === "linkedin-easy-apply");
   if (!deps.sites) return { site, reason: `${site}: the board caps are not configured for applying` };
   const view = deps.sites.limits.view(loadPipelineConfig(deps.sites.configPath), site);
-  if (view.stopped) return { site, reason: `${site} is stopped for the night of ${view.night} after a ${view.stopped.kind} (${view.stopped.detail})` };
+  if (view.stopped) return { site, reason: `${site} is stopped for 24 hours after a ${view.stopped.kind} (${view.stopped.detail})` };
   const onBoardItself = site === "linkedin" || landed;
   if (onBoardItself && view.applications.remaining !== null && view.applications.remaining <= 0) {
-    return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} on the night of ${view.night}` };
+    return { site, reason: `${site} application cap reached: ${view.applications.used} of ${view.applications.cap ?? 0} in the last 24 hours` };
   }
   return null;
 }

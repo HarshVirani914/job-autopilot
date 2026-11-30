@@ -7,7 +7,7 @@
 // URL; Resolve takes the live tab over with the your-turn banner, or has the agent refill
 // it first; while the user holds a tab no agent browser call reaches the browser and no job
 // is handed out; Done hands the job back to applying from the user's page; Stop and
-// `autopilot stop` halt the run; a block outside the run window posts a chat message
+// `autopilot stop` halt the run; a block posts a chat message
 // with the noVNC link; actions from another site are refused. the banner's Continue
 // button and the note reach the agent as handoff.note; Apply now refuses while a run runs,
 // a tab is held or Hermes works, and starts Hermes once; the Mac notifier gets argv only.
@@ -75,10 +75,8 @@ interface Night {
 /**
  * A Greenhouse run in phase applying with one job handed to agent "browser", opened in a
  * new tab as the agent does, and the review UI running on the same state database.
- * `window` is the run window: off (the harness default, so every hour is outside it) or
- * open at the test clock (21:00 in Berlin).
  */
-async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Record<string, string>; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
+async function night(t: TestContext, opts: { env?: Record<string, string>; reviewEnv?: Record<string, string> } = {}): Promise<Night> {
   const root = tempDir(t, "autopilot-review-");
   const chat = join(root, "chat.txt");
   const port = await freePort();
@@ -94,11 +92,6 @@ async function night(t: TestContext, opts: { window?: "off" | "open"; env?: Reco
     AUTOPILOT_VAULT_KEY: await generateX25519Identity(),
   };
   Object.assign(env, opts.env ?? {});
-  if (opts.window === "open") {
-    const pipeline = join(root, "pipeline.yml");
-    writeFileSync(pipeline, `timezone: Europe/Berlin\nrun_window:\n  enabled: true\n  start: "20:00"\n  end: "23:00"\n`);
-    env["AUTOPILOT_PIPELINE"] = pipeline;
-  }
   const { proof, resumes } = await applyingRun(t, kit, { env, discover: () => kit.discover("mockco"), jobs: 4 });
   const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
   assert.ok(handed.job);
@@ -495,8 +488,8 @@ describe("Resolve and Done", () => {
   });
 });
 
-describe("chat message for a block outside the run window", () => {
-  test("a flag outside the run window posts a message with the noVNC link", async (t) => {
+describe("chat message for a block", () => {
+  test("a flag posts a message with the noVNC link", async (t) => {
     const n = await night(t);
     await flag(n, n.job.applyUrl);
     const text = await chatLines(n.chat, /noVNC/);
@@ -516,13 +509,6 @@ describe("chat message for a block outside the run window", () => {
     assert.match(text, /^send --to telegram:12345 --quiet\n/);
     assert.match(text, /needs you\./);
     assert.ok(text.includes(`Browser (noVNC): ${NOVNC}`));
-  });
-
-  test("a flag inside the open run window waits for the morning review", async (t) => {
-    const n = await night(t, { window: "open" });
-    await flag(n, n.job.applyUrl);
-    await new Promise((r) => setTimeout(r, 500));
-    assert.equal(await chatLines(n.chat), "");
   });
 });
 

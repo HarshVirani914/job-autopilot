@@ -33,7 +33,6 @@ export interface SettingsView {
   search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null };
   pipeline: {
     path: string;
-    runWindow: { enabled: boolean; start: string; end: string };
     pacing: { minGapSeconds: number; maxGapSeconds: number };
     caps: Record<string, { views: number | null; applications: number | null }>;
     maxRounds: number;
@@ -61,8 +60,6 @@ export interface SettingsView {
     options: { models: string[]; efforts: string[] } | null;
   };
 }
-
-const hhmm = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 /**
  * Whether the model endpoint is a local server (Ollama, llama.cpp) running with too small a
@@ -93,7 +90,6 @@ export function settingsView(cfg: ControlConfig): SettingsView {
 
   const pipeline: SettingsView["pipeline"] = {
     path: cfg.pipelinePath,
-    runWindow: { enabled: false, start: "22:00", end: "07:00" },
     pacing: { minGapSeconds: 0, maxGapSeconds: 0 },
     caps: {},
     maxRounds: 0,
@@ -104,7 +100,6 @@ export function settingsView(cfg: ControlConfig): SettingsView {
   let reserve: string | null = null;
   try {
     const p = loadPipelineConfig(cfg.pipelinePath);
-    pipeline.runWindow = { enabled: p.runWindow.enabled, start: hhmm(p.runWindow.start), end: hhmm(p.runWindow.end) };
     pipeline.pacing = { minGapSeconds: p.minGapSeconds, maxGapSeconds: p.maxGapSeconds };
     pipeline.caps = Object.fromEntries(Object.entries(p.caps).map(([site, c]) => [site, { views: c.view, applications: c.apply }]));
     pipeline.maxRounds = p.maxRounds;
@@ -145,7 +140,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
 
 /**
  * Saves the parts of the settings the body carries: titles and batch size into search.yml;
- * run window, pacing, application caps and rounds into pipeline.yml. Comments stay. A file is
+ * time zone, pacing, application caps and rounds into pipeline.yml. Comments stay. A file is
  * replaced only once its new version loads as the pipeline would load it.
  */
 export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>): SettingsView {
@@ -184,15 +179,6 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
   const pipeline = body["pipeline"] as Record<string, unknown> | undefined;
   if (pipeline) {
     const doc = readDoc(cfg.pipelinePath);
-    const win = pipeline["runWindow"] as Record<string, unknown> | undefined;
-    if (win) {
-      if (win["enabled"] !== undefined) doc.setIn(["run_window", "enabled"], win["enabled"] === true);
-      for (const k of ["start", "end"] as const) {
-        if (win[k] === undefined) continue;
-        if (typeof win[k] !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(win[k])) throw new ReviewError(400, `run window ${k} is HH:MM.`);
-        doc.setIn(["run_window", k], win[k]);
-      }
-    }
     const pacing = pipeline["pacing"] as Record<string, unknown> | undefined;
     if (pacing) {
       if (pacing["minGapSeconds"] !== undefined) doc.setIn(["pacing", "min_gap_seconds"], int(pacing["minGapSeconds"], "shortest gap", 0, 3600));

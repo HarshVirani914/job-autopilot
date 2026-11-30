@@ -287,7 +287,6 @@ export interface SettingsView {
   search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null }
   pipeline: {
     path: string
-    runWindow: { enabled: boolean; start: string; end: string }
     pacing: { minGapSeconds: number; maxGapSeconds: number }
     caps: Record<string, { views: number | null; applications: number | null }>
     maxRounds: number
@@ -319,7 +318,6 @@ export type SettingsChange = {
   agentEffort?: string
   search?: { titles?: { en?: string[]; de?: string[] }; exclusions?: string[]; batchSize?: number }
   pipeline?: {
-    runWindow?: { enabled?: boolean; start?: string; end?: string }
     pacing?: { minGapSeconds?: number; maxGapSeconds?: number }
     caps?: Record<string, { views?: number | null; applications?: number | null }>
     maxRounds?: number

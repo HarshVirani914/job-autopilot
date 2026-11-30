@@ -51,11 +51,11 @@ type HandedJob = Handed & {
   deferred: { id: string; site: string; reason: string }[];
 };
 
-/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml after the run window (the shipped caps). */
+/** The mock site's boards and ATS flows in place of the real ones; `pipeline` is pipeline.yml (the shipped caps). */
 function env(t: TestContext, pipeline = NO_PACING): Record<string, string> {
   const dir = tempDir(t, "autopilot-easy-apply-");
   const path = join(dir, "pipeline.yml");
-  writeFileSync(path, `run_window:\n  enabled: false\n${pipeline}`);
+  writeFileSync(path, `${pipeline}`);
   return {
     AUTOPILOT_PIPELINE: path,
     AUTOPILOT_LINKEDIN_BOARDS: `${site.url}/boards/linkedin`,
@@ -310,7 +310,7 @@ describe("LinkedIn Easy Apply", () => {
     const done = await submit(browser, handed);
     assert.deepEqual([done["state"], done["by"]], ["submitted", "url"]);
     assert.match(String((await application(jobId))["submission"] && (done["proof"] as { folder: string }).folder), new RegExp(jobId));
-    assert.deepEqual(await linkedinLimits().then((l) => l.applications), { used: 1, cap: 5, remaining: 4 });
+    assert.deepEqual(await linkedinLimits().then((l) => l.applications), { used: 1, cap: 5, remaining: 4, freeAt: null });
 
     const [sub] = site.recorder.submissions;
     assert.ok(sub);
@@ -396,7 +396,7 @@ describe("LinkedIn Easy Apply", () => {
       submitted++;
     }
     assert.equal(submitted, 5);
-    assert.deepEqual(await linkedinLimits().then((l) => l.applications), { used: 5, cap: 5, remaining: 0 });
+    assert.deepEqual(await linkedinLimits().then((l) => l.applications), { used: 5, cap: 5, remaining: 0, freeAt: "2026-11-16T20:00:00.000Z" });
     assert.equal(last.deferred.length, 1);
     assert.equal(last.deferred[0]?.site, "linkedin");
     assert.match(last.deferred[0]?.reason ?? "", /linkedin application cap reached: 5 of 5/);
@@ -431,11 +431,11 @@ describe("LinkedIn Easy Apply", () => {
     assert.equal(((await application(first.job.id))["flag"] as { kind: string }).kind, "captcha");
     assert.equal((await linkedinLimits()).stopped?.kind, "warning");
 
-    assert.match(await browser.call("browser_navigate", { url: `${site.url}/boards/linkedin/jobs/view/4010/` }), /linkedin is stopped for the night/);
+    assert.match(await browser.call("browser_navigate", { url: `${site.url}/boards/linkedin/jobs/view/4010/` }), /linkedin is stopped for 24 hours/);
     const second = await next();
     assert.equal(second.job, null);
     assert.equal(second.deferred[0]?.site, "linkedin");
-    assert.match(second.deferred[0]?.reason ?? "", /linkedin is stopped for the night/);
+    assert.match(second.deferred[0]?.reason ?? "", /linkedin is stopped for 24 hours/);
     assert.equal(site.recorder.submissions.length, 0);
   });
 
@@ -448,12 +448,12 @@ describe("LinkedIn Easy Apply", () => {
     const modal = `${site.url}/boards/linkedin/jobs/view/${first.job.applyUrl.split("/").at(-2) ?? ""}/apply/?openSDUIApplyFlow=true`;
     await open(browser, modal);
     const flagged = await kit.ok("flag_job", { agent: "browser", job_id: first.job.id, kind: "captcha", detail: "security check in the Easy Apply modal", url: modal });
-    assert.match(String((flagged["application"] as { flag: { detail: string } }).flag.detail), /linkedin is stopped for the night/);
+    assert.match(String((flagged["application"] as { flag: { detail: string } }).flag.detail), /linkedin is stopped for 24 hours/);
     assert.equal((await linkedinLimits()).stopped?.kind, "verification");
-    assert.match(await browser.call("browser_click", { element: "Next", ref: "e10" }), /linkedin is stopped for the night/);
+    assert.match(await browser.call("browser_click", { element: "Next", ref: "e10" }), /linkedin is stopped for 24 hours/);
     const second = await next();
     assert.equal(second.job, null);
-    assert.match(second.deferred[0]?.reason ?? "", /linkedin is stopped for the night/);
+    assert.match(second.deferred[0]?.reason ?? "", /linkedin is stopped for 24 hours/);
   });
 
   test("a LinkedIn posting that links to the company's website is applied to there, not through Easy Apply", async (t) => {

@@ -1,5 +1,6 @@
-// Reads pipeline.yml: the run window, the per-site daily caps and pacing . A missing file or key takes the
-// default value; an invalid file stops the tool with an error naming the problem.
+// Reads pipeline.yml: the per-site caps (counted over the last 24 hours, whenever a run starts) and
+// the pacing. A missing file or key takes the default value; an invalid file stops the tool with an
+// error naming the problem. A run_window key from an older file is ignored.
 
 import { existsSync, readFileSync } from "node:fs";
 
@@ -7,7 +8,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { errorMessage } from "../util/error.ts";
 
-/** The job boards the logged-in browser works on, each under its own daily caps. */
+/** The job boards the logged-in browser works on, each under its own caps for any 24 hours. */
 export const SITES = ["linkedin", "xing", "stepstone", "indeed"] as const;
 export type Site = (typeof SITES)[number];
 
@@ -20,13 +21,13 @@ export const SITE_ACTIONS = ["view", "search", "apply"] as const;
 export type SiteAction = (typeof SITE_ACTIONS)[number];
 
 /**
- * What a site showed that stops it for the rest of the night. login: a login wall, the
+ * What a site showed that stops it for the next 24 hours. login: a login wall, the
  * logged-in session is gone (logging in is never automated).
  */
 export const WARNING_KINDS = ["warning", "checkpoint", "verification", "login"] as const;
 export type WarningKind = (typeof WARNING_KINDS)[number];
 
-/** Daily caps per action; null means no cap. */
+/** Caps per action over the last 24 hours; null means no cap. */
 export interface SiteCaps {
   view: number | null;
   search: number | null;
@@ -34,15 +35,8 @@ export interface SiteCaps {
 }
 
 export interface PipelineConfig {
-  /** The time zone the window and nights are reckoned in. */
+  /** The time zone clock times in the settings (a schedule, quiet hours) are read in. */
   timezone: string;
-  runWindow: {
-    /** false lets every tool work at any hour (acceptance runs, tests). */
-    enabled: boolean;
-    /** Minutes after local midnight. */
-    start: number;
-    end: number;
-  };
   caps: Record<Site, SiteCaps>;
   /** The gap after an action on a site before the next one is drawn between these. */
   minGapSeconds: number;
@@ -58,10 +52,9 @@ export interface PipelineConfig {
   maxRounds: number;
 }
 
-/** The default values: 22:00 to 07:00 in Germany, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 each. */
+/** The default values: Germany's time zone, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 each. */
 export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   timezone: "Europe/Berlin",
-  runWindow: { enabled: true, start: 22 * 60, end: 7 * 60 },
   caps: {
     linkedin: { view: 40, search: 16, apply: 5 },
     xing: { view: null, search: null, apply: 5 },
@@ -76,7 +69,6 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
 
 export class PipelineConfigError extends Error {}
 
-const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be "HH:MM"');
 const cap = z.number().int().min(0).nullable();
 
 const schema = z.object({
@@ -90,9 +82,6 @@ const schema = z.object({
         return false;
       }
     }, "is not a known time zone")
-    .optional(),
-  run_window: z
-    .object({ enabled: z.boolean().optional(), start: clock.optional(), end: clock.optional() })
     .optional(),
   caps: z
     .object(Object.fromEntries(SITES.map((s) => [s, z.object({ views: cap.optional(), searches: cap.optional(), applications: cap.optional() }).optional()])))
@@ -122,14 +111,6 @@ export function loadPipelineConfig(path: string): PipelineConfig {
   }
   const raw = parsed.data;
   const d = DEFAULT_PIPELINE_CONFIG;
-  const runWindow = {
-    enabled: raw.run_window?.enabled ?? d.runWindow.enabled,
-    start: raw.run_window?.start === undefined ? d.runWindow.start : minutes(raw.run_window.start),
-    end: raw.run_window?.end === undefined ? d.runWindow.end : minutes(raw.run_window.end),
-  };
-  if (runWindow.start === runWindow.end) {
-    throw new PipelineConfigError(`The pipeline config ${path} is invalid: run_window: start and end must differ`);
-  }
   const caps = Object.fromEntries(
     SITES.map((site) => {
       const given = raw.caps?.[site];
@@ -159,20 +140,10 @@ export function loadPipelineConfig(path: string): PipelineConfig {
   }
   return {
     timezone: raw.timezone ?? d.timezone,
-    runWindow,
     caps,
     minGapSeconds,
     maxGapSeconds,
     accounts,
     maxRounds: raw.max_rounds ?? d.maxRounds,
   };
-}
-
-function minutes(hhmm: string): number {
-  const [h, m] = hhmm.split(":").map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
-}
-
-export function formatMinutes(total: number): string {
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }

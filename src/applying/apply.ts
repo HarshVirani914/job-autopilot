@@ -74,7 +74,7 @@ export interface ApplyingDeps {
   onSubmitted?: (runId: string, jobId: string) => void;
   /**
    * Called once a job needs the user (flagged, or handed over after a refill); the pipeline
-    * server posts a Hermes chat message from it when the run window is not open.
+    * server posts a Hermes chat message from it.
    */
   needsYou?: (event: NeedsYouEvent) => void;
   /** Whether the vault has an account for a host; null when no account can be made (no vault key). */
@@ -145,7 +145,7 @@ export interface NextApplication {
   personal: PersonalAnswer[];
   /** Jobs taken out of the queue on the way: closed postings, missing runbooks, failed staging. */
   setAside: { id: string; state: "skipped" | "needs-you" | "failed"; reason: string }[];
-  /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for the next night. */
+  /** Released jobs passed over because their job board is stopped or at its cap tonight; they stay released for a later run. */
   deferred: { id: string; site: Site; reason: string }[];
   wait: { reason: "busy" | "held" | "upstream"; detail: string; retryAfterSeconds: number } | null;
   /** Set when the user handed the job back (Done) or asked for a refill (Resolve); see next_application. */
@@ -296,8 +296,8 @@ export async function flagJob(store: RunStore, deps: ApplyingDeps, agent: string
   const site = flag.kind === "captcha" || flag.kind === "login" ? siteOfUrl(flag.url ?? app.applyUrl, deps.sites?.origins) : null;
   if (site !== null && deps.sites) {
     // Outside the store's transaction: the counters keep their own connection.
-    const stop = deps.sites.limits.report(loadPipelineConfig(deps.sites.configPath), site, flag.kind === "login" ? "login" : "verification", `${flag.kind} when applying: ${flag.detail}`);
-    detail += `; ${site} is stopped for the night of ${stop.site.night}`;
+    deps.sites.limits.report(loadPipelineConfig(deps.sites.configPath), site, flag.kind === "login" ? "login" : "verification", `${flag.kind} when applying: ${flag.detail}`);
+    detail += `; ${site} is stopped for 24 hours`;
   }
   return store.transaction(() => {
     held(store, agent, jobId);

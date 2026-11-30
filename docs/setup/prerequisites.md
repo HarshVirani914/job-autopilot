@@ -169,7 +169,7 @@ brew install terminal-notifier
 ```
 
 The autopilot pokes you with a macOS notification when a job needs you, when the gate
-queues jobs for approval and when a run ends, outside the run window. Clicking one opens
+queues jobs for approval and when a run ends (unless silent mode is on). Clicking one opens
 the review UI on that job. Without `terminal-notifier` the notification still shows
 (through osascript) but does not open anything; `scripts/otium.sh up` warns about it.
 Allow notifications for terminal-notifier in System Settings, Notifications.
