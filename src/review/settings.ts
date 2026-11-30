@@ -10,7 +10,9 @@ import { modelEnv, modelNames } from "../config/model-env.ts";
 import { EnvFile } from "../cli/envfile.ts";
 import { mailProvider } from "../cli/context.ts";
 import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
-import { loadSearch } from "../discovery/search.ts";
+import { loadBoards } from "../boards/config.ts";
+import { SITES } from "../boards/sites.ts";
+import { GERMAN_LEVELS, loadSearch } from "../discovery/search.ts";
 import { writeFileAtomic } from "../files/atomic.ts";
 import { formatMinutes, loadPipelineConfig } from "../pacing/config.ts";
 import { isSilent } from "./quiet.ts";
@@ -31,11 +33,27 @@ function onPath(command: string, env: Record<string, string | undefined>): boole
 }
 
 export interface SettingsView {
-  search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null };
+  search: {
+    path: string;
+    titles: { en: string[]; de: string[] };
+    exclusions: string[];
+    /** Where a job may be: places inside the search area, and regions a remote job may be open to. */
+    locations: { inside: string[]; remoteOpenTo: string[] };
+    freshnessDays: number | null;
+    germanMaxLevel: string | null;
+    batchSize: number | null;
+    /** A job scoring at least this is selected while discovery still reads; null selects only at the end. */
+    earlySelectScore: number | null;
+    routeBoardJobs: boolean;
+    discoveryBudgetMinutes: number | null;
+    /** The job boards the logged-in browser reads, and the searches run on each. */
+    boards: { sites: string[]; keywords: string[]; location: string; postedWithinDays: number };
+    error: string | null;
+  };
   pipeline: {
     path: string;
     pacing: { minGapSeconds: number; maxGapSeconds: number };
-    caps: Record<string, { views: number | null; applications: number | null }>;
+    caps: Record<string, { views: number | null; searches: number | null; applications: number | null }>;
     maxRounds: number;
     timezone: string;
     /** Silent mode: nothing notifies the user while `silent` is on or inside the quiet hours. */
@@ -80,13 +98,36 @@ export async function modelContext(cfg: ControlConfig, fetcher: typeof fetch = f
 export function settingsView(cfg: ControlConfig): SettingsView {
   const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
 
-  const search: SettingsView["search"] = { path: cfg.searchPath, titles: { en: [], de: [] }, exclusions: [], batchSize: null, error: null };
+  const search: SettingsView["search"] = {
+    path: cfg.searchPath,
+    titles: { en: [], de: [] },
+    exclusions: [],
+    locations: { inside: [], remoteOpenTo: [] },
+    freshnessDays: null,
+    germanMaxLevel: null,
+    batchSize: null,
+    earlySelectScore: null,
+    routeBoardJobs: false,
+    discoveryBudgetMinutes: null,
+    boards: { sites: [], keywords: [], location: "Deutschland", postedWithinDays: 7 },
+    error: null,
+  };
   try {
     const doc = readDoc(cfg.searchPath);
     const parsed = doc.toJS() as { titles?: { en?: string[]; de?: string[] }; exclusions?: string[] };
     search.titles = { en: parsed.titles?.en ?? [], de: parsed.titles?.de ?? [] };
     search.exclusions = parsed.exclusions ?? [];
-    search.batchSize = loadSearch(cfg.searchPath).batchSize;
+    const loaded = loadSearch(cfg.searchPath);
+    search.batchSize = loaded.batchSize;
+    search.locations = { inside: loaded.insidePlaces, remoteOpenTo: loaded.remoteOpenTo };
+    search.freshnessDays = loaded.freshnessDays;
+    search.germanMaxLevel = loaded.germanMaxLevel;
+    search.earlySelectScore = loaded.earlySelectScore;
+    search.routeBoardJobs = loaded.routeBoardJobs;
+    search.discoveryBudgetMinutes = loaded.discoveryBudgetMinutes;
+    const boards = loadBoards(cfg.searchPath);
+    const first = boards.searches[0];
+    search.boards = { sites: boards.sites, keywords: boards.searches.map((b) => b.keywords), location: first?.location ?? "Deutschland", postedWithinDays: first?.postedWithinDays ?? 7 };
   } catch (error) {
     search.error = errorMessage(error);
   }
@@ -105,7 +146,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
   try {
     const p = loadPipelineConfig(cfg.pipelinePath);
     pipeline.pacing = { minGapSeconds: p.minGapSeconds, maxGapSeconds: p.maxGapSeconds };
-    pipeline.caps = Object.fromEntries(Object.entries(p.caps).map(([site, c]) => [site, { views: c.view, applications: c.apply }]));
+    pipeline.caps = Object.fromEntries(Object.entries(p.caps).map(([site, c]) => [site, { views: c.view, searches: c.search, applications: c.apply }]));
     pipeline.maxRounds = p.maxRounds;
     pipeline.notifications = {
       silent: p.notifications.silent,
@@ -148,7 +189,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
 }
 
 /**
- * Saves the parts of the settings the body carries: titles and batch size into search.yml;
+ * Saves the parts of the settings the body carries: titles, places, freshness, German level, selection and the job boards into search.yml;
  * time zone, pacing, application caps and rounds into pipeline.yml. Comments stay. A file is
  * replaced only once its new version loads as the pipeline would load it.
  */
@@ -183,6 +224,50 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
     }
     if (search["exclusions"] !== undefined) doc.setIn(["exclusions"], terms(search["exclusions"], "exclusions"));
     if (search["batchSize"] !== undefined) doc.set("batch_size", int(search["batchSize"], "batch size", 1, 100));
+    const locations = search["locations"] as Record<string, unknown> | undefined;
+    if (locations) {
+      if (locations["inside"] !== undefined) {
+        const inside = terms(locations["inside"], "locations.inside");
+        if (inside.length === 0) throw new ReviewError(400, "locations.inside needs at least one place.");
+        doc.setIn(["locations", "inside"], inside);
+      }
+      if (locations["remoteOpenTo"] !== undefined) doc.setIn(["locations", "remote_open_to"], terms(locations["remoteOpenTo"], "locations.remoteOpenTo"));
+    }
+    if (search["freshnessDays"] !== undefined) doc.set("freshness_days", int(search["freshnessDays"], "freshness", 1, 365));
+    if (search["germanMaxLevel"] !== undefined) {
+      if (typeof search["germanMaxLevel"] !== "string" || !(GERMAN_LEVELS as readonly string[]).includes(search["germanMaxLevel"])) throw new ReviewError(400, `German level is one of ${GERMAN_LEVELS.join(", ")}.`);
+      doc.setIn(["german", "max_level"], search["germanMaxLevel"]);
+    }
+    if (search["earlySelectScore"] !== undefined) {
+      const score = search["earlySelectScore"];
+      if (score === null) doc.delete("early_select_score");
+      else if (typeof score !== "number" || score < 0 || score > 1) throw new ReviewError(400, "early select score is a number from 0 to 1, or off.");
+      else doc.set("early_select_score", score);
+    }
+    if (search["routeBoardJobs"] !== undefined) {
+      if (typeof search["routeBoardJobs"] !== "boolean") throw new ReviewError(400, "route board jobs is on or off.");
+      doc.set("route_board_jobs", search["routeBoardJobs"]);
+    }
+    if (search["discoveryBudgetMinutes"] !== undefined) doc.set("discovery_budget_minutes", int(search["discoveryBudgetMinutes"], "discovery budget", 1, 600));
+    const boards = search["boards"] as Record<string, unknown> | undefined;
+    if (boards) {
+      if (boards["sites"] !== undefined) {
+        const sites = terms(boards["sites"], "boards.sites");
+        const unknown = sites.filter((s) => !(SITES as readonly string[]).includes(s));
+        if (unknown.length > 0) throw new ReviewError(400, `Unknown job board: ${unknown.join(", ")}. The boards are ${SITES.join(", ")}.`);
+        doc.setIn(["job_boards", "sites"], sites);
+      }
+      if (boards["keywords"] !== undefined) {
+        const keywords = terms(boards["keywords"], "boards.keywords");
+        if (keywords.length === 0) throw new ReviewError(400, "The job boards need at least one search.");
+        doc.setIn(["job_boards", "keywords"], keywords);
+      }
+      if (boards["location"] !== undefined) {
+        if (typeof boards["location"] !== "string" || !boards["location"].trim()) throw new ReviewError(400, "boards.location is a place such as Deutschland.");
+        doc.setIn(["job_boards", "location"], boards["location"].trim());
+      }
+      if (boards["postedWithinDays"] !== undefined) doc.setIn(["job_boards", "posted_within_days"], int(boards["postedWithinDays"], "posted within", 1, 30));
+    }
     replaceChecked(cfg.searchPath, doc, (path) => void loadSearch(path));
   }
   const pipeline = body["pipeline"] as Record<string, unknown> | undefined;
@@ -196,7 +281,8 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
     const caps = pipeline["caps"] as Record<string, Record<string, unknown>> | undefined;
     if (caps) {
       for (const [site, c] of Object.entries(caps)) {
-        for (const k of ["views", "applications"] as const) {
+        if (!(SITES as readonly string[]).includes(site)) throw new ReviewError(400, `Unknown job board: ${site}.`);
+        for (const k of ["views", "searches", "applications"] as const) {
           if (c[k] === undefined) continue;
           doc.setIn(["caps", site, k], c[k] === null ? null : int(c[k], `${site} ${k}`, 0, 1000));
         }

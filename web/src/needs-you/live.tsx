@@ -1,4 +1,4 @@
-// The live line of the running night and the Apply now button.
+// The live line of the running run and the Apply now button.
 
 import { PlayIcon } from "lucide-react"
 import { type LiveStatus } from "@/api"

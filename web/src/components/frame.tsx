@@ -1,5 +1,5 @@
-// The dashboard's two surfaces, after the registries' look (coss, kibo-ui): a Frame is a
-// titled panel on --card; a Well is the inset surface inside it that holds the content.
+// The dashboard's two surfaces, as flat sections: a Frame is a titled, hairline-ruled panel; a Well is its padded
+// body. They do not nest as boxes, so a page reads as ruled regions, not cards in cards.
 
 import type { ComponentProps, ReactNode } from "react"
 import { CircleCheckIcon, OctagonXIcon } from "lucide-react"
@@ -21,8 +21,8 @@ export function Frame({
   id?: string
 }) {
   return (
-    <section id={id} className={cn("flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-1.5", className)}>
-      <header className="flex min-h-9 items-center justify-between gap-3 px-2.5 text-sm">
+    <section id={id} className={cn("flex min-w-0 flex-col rounded-lg border bg-card", className)}>
+      <header className="flex min-h-11 items-center justify-between gap-3 border-b px-4 text-sm">
         <h2 className="shrink-0 font-medium">{title}</h2>
         {aside ? <div className="flex min-w-0 items-center gap-2 text-muted-foreground">{aside}</div> : null}
       </header>
@@ -32,7 +32,7 @@ export function Frame({
 }
 
 export function Well({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("rounded-lg border bg-well p-4", className)} {...props} />
+  return <div className={cn("p-4", className)} {...props} />
 }
 
 /** The title and one line of what a page is for. */

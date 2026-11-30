@@ -182,3 +182,58 @@ test("Settings saves silent mode and quiet hours at once, shows whether it is si
   assert.match(String(same.data["error"]), /start and end must differ/);
   assert.deepEqual((await read()).quietHours, { enabled: true, start: "22:15", end: "07:45" }, "a refused change leaves the file as it was");
 });
+
+test("Settings reads and saves every search.yml and pipeline.yml value a user may change, and refuses what the pipeline would not load", async (t) => {
+  const w = workspace();
+  const review = await startReviewUi(t, w.env);
+  type Full = {
+    search: {
+      locations: { inside: string[]; remoteOpenTo: string[] };
+      freshnessDays: number;
+      germanMaxLevel: string;
+      earlySelectScore: number | null;
+      routeBoardJobs: boolean;
+      discoveryBudgetMinutes: number;
+      boards: { sites: string[]; keywords: string[]; location: string; postedWithinDays: number };
+    };
+    pipeline: { caps: Record<string, { views: number | null; searches: number | null; applications: number | null }> };
+  };
+  const saved = await review.post("/api/settings", {
+    search: {
+      locations: { inside: ["Berlin", " Hamburg ", "Berlin"], remoteOpenTo: ["EU"] },
+      freshnessDays: 14,
+      germanMaxLevel: "C1",
+      earlySelectScore: 0.9,
+      routeBoardJobs: false,
+      discoveryBudgetMinutes: 20,
+      boards: { sites: ["linkedin", "indeed"], keywords: ["Data Engineer", "Platform Engineer"], location: "Berlin", postedWithinDays: 3 },
+    },
+    pipeline: { caps: { linkedin: { searches: 8 }, xing: { views: 30 } } },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const after = saved.data as unknown as Full;
+  assert.deepEqual(after.search.locations, { inside: ["Berlin", "Hamburg"], remoteOpenTo: ["EU"] });
+  assert.equal(after.search.freshnessDays, 14);
+  assert.equal(after.search.germanMaxLevel, "C1");
+  assert.equal(after.search.earlySelectScore, 0.9);
+  assert.equal(after.search.routeBoardJobs, false);
+  assert.equal(after.search.discoveryBudgetMinutes, 20);
+  assert.deepEqual(after.search.boards, { sites: ["linkedin", "indeed"], keywords: ["Data Engineer", "Platform Engineer"], location: "Berlin", postedWithinDays: 3 });
+  assert.equal(after.pipeline.caps["linkedin"]?.searches, 8);
+  assert.equal(after.pipeline.caps["xing"]?.views, 30);
+
+  const off = await review.post("/api/settings", { search: { earlySelectScore: null } });
+  assert.equal((off.data as unknown as Full).search.earlySelectScore, null, "the running selection can be turned off");
+
+  const searchText = readFileSync(join(w.dir, "search.yml"), "utf8");
+  for (const bad of [
+    { search: { germanMaxLevel: "D9" } },
+    { search: { locations: { inside: [] } } },
+    { search: { boards: { sites: ["monster"] } } },
+    { search: { boards: { keywords: [] } } },
+    { search: { boards: { postedWithinDays: 90 } } },
+    { search: { earlySelectScore: 2 } },
+    { pipeline: { caps: { monster: { views: 1 } } } },
+  ]) assert.equal((await review.post("/api/settings", bad)).status, 400, JSON.stringify(bad));
+  assert.equal(readFileSync(join(w.dir, "search.yml"), "utf8"), searchText, "a refused change leaves the file as it was");
+});

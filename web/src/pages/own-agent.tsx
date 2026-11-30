@@ -1,4 +1,4 @@
-// Settings, Agent: how to start nights from inside the agent app you already use. The dashboard's own
+// Settings, Agent: how to start runs from inside the agent app you already use. The dashboard's own
 // Start button needs none of this. Setup is one command, `otium init agents`, which installs Otium
 // with each agent's own commands; the rest is what to say to the agent and what to do for other apps.
 
@@ -14,7 +14,7 @@ type Mark = ComponentType<SVGProps<SVGSVGElement>>
 const APPS: { name: string; kind?: "claude" | "codex" | "antigravity"; mark: Mark; how: string }[] = [
   { name: "Claude Code", kind: "claude", mark: ClaudeCodeMark, how: "Installs a plugin. Claude Code asks for the pipeline token once and keeps it in your system's secure store." },
   { name: "Codex", kind: "codex", mark: CodexMark, how: "Installs the skills and adds both servers with codex mcp add. Setup then shows you one line for config.toml (the token's variable)." },
-  { name: "Antigravity CLI", kind: "antigravity", mark: AntigravityMark, how: "Installs a plugin built for this Mac. You start the night from it and stay at the keyboard: it asks before it uses its own tools." },
+  { name: "Antigravity CLI", kind: "antigravity", mark: AntigravityMark, how: "Installs a plugin built for this Mac. You start the run from it and stay at the keyboard: it asks before it uses its own tools." },
   { name: "OpenCode", mark: OpenCodeMark, how: "Installs the skills. Setup then shows the entry to paste into your opencode.json, with the token as an environment variable." },
 ]
 
@@ -30,9 +30,9 @@ export function OwnAgent({ agent }: { agent: SettingsView["agent"] }) {
   return (
     <section className="flex flex-col gap-4" aria-labelledby="own-agent">
       <div className="flex flex-col gap-1">
-        <h3 id="own-agent" className="font-medium">Start nights from your own agent (optional)</h3>
+        <h3 id="own-agent" className="font-medium">Start runs from your own agent (optional)</h3>
         <p className="text-muted-foreground">
-          Pressing Start on this dashboard is enough. This is for when you would rather open an agent you already use and ask it to run the night. It shows up here like any other night, with that agent's name on it.
+          Pressing Start on this dashboard is enough. This is for when you would rather open an agent you already use and ask it to start a run. It shows up here like any other night, with that agent's name on it.
         </p>
       </div>
 
@@ -78,7 +78,7 @@ export function OwnAgent({ agent }: { agent: SettingsView["agent"] }) {
           <p><span className="font-medium">2. Keep the services running.</span> Use Start in the menu bar or the sidebar, or run <Code>otium start</Code>.</p>
         </li>
         <li>
-          <p><span className="font-medium">3. Ask the agent.</span> Open it and say <Code>Start tonight's dry run with Otium.</Code> It reads how from the pipeline and follows it. The first run is always a dry run: it stops before every Submit, so nothing is sent.</p>
+          <p><span className="font-medium">3. Ask the agent.</span> Open it and say <Code>Start a dry run with Otium.</Code> It reads how from the pipeline and follows it. The first run is always a dry run: it stops before every Submit, so nothing is sent.</p>
         </li>
       </ol>
       <p className="text-xs text-muted-foreground">Check the setup any time with <Code>otium doctor</Code>: its Agent section confirms the services answer and the agent sees them.</p>

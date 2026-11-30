@@ -1,4 +1,4 @@
-// The run summary: one night's counts, jobs and what needs you.
+// The run summary: one run's counts, jobs and what needs you.
 
 import { useCallback, useState, type ReactNode } from "react"
 import { ScrollTextIcon } from "lucide-react"
@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useLoad, LoadState, Nothing, Section, name, when, ExternalLink } from "@/morning/shared"
 
-/** One night's summary. When `controlled`, the caller picks the night (`run`, or the latest) and the date chips are left out. */
+/** One run's summary. When `controlled`, the caller picks the run (`run`, or the latest) and the date chips are left out. */
 export function SummaryPage({ run: picked, controlled = false }: { run?: string; controlled?: boolean } = {}) {
   const [own, setRun] = useState<string | undefined>(undefined)
   const run = picked ?? own
@@ -27,7 +27,7 @@ export function SummaryPage({ run: picked, controlled = false }: { run?: string;
         </div>
       ) : null}
       <LoadState error={error} loading={data === null} />
-      {data && !s ? <Nothing icon={ScrollTextIcon} title="No run yet" text="The summary of each night appears here once a run has started." /> : null}
+      {data && !s ? <Nothing icon={ScrollTextIcon} title="No run yet" text="The summary of each run appears here once a run has started." /> : null}
       {s ? (
         <>
           <p className="text-sm text-muted-foreground">

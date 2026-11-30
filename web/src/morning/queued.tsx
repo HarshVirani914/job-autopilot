@@ -49,7 +49,7 @@ export function QueuedPage() {
               onClick={() => decide(item, "approve")}
             >
               {busy === `approve:${item.id}` ? <Spinner data-icon="inline-start" /> : <CheckIcon data-icon="inline-start" />}
-              Approve for tonight
+              Approve for the next run
             </Button>
           </CardFooter>
         </Card>

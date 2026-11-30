@@ -289,11 +289,25 @@ export interface TonightView {
 }
 
 export interface SettingsView {
-  search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null }
+  search: {
+    path: string
+    titles: { en: string[]; de: string[] }
+    exclusions: string[]
+    locations: { inside: string[]; remoteOpenTo: string[] }
+    freshnessDays: number | null
+    germanMaxLevel: string | null
+    batchSize: number | null
+    /** A job scoring at least this is selected while discovery still reads; null selects only at the end. */
+    earlySelectScore: number | null
+    routeBoardJobs: boolean
+    discoveryBudgetMinutes: number | null
+    boards: { sites: string[]; keywords: string[]; location: string; postedWithinDays: number }
+    error: string | null
+  }
   pipeline: {
     path: string
     pacing: { minGapSeconds: number; maxGapSeconds: number }
-    caps: Record<string, { views: number | null; applications: number | null }>
+    caps: Record<string, { views: number | null; searches: number | null; applications: number | null }>
     maxRounds: number
     timezone: string
     notifications: { silent: boolean; quietHours: { enabled: boolean; start: string; end: string }; silentNow: boolean }
@@ -322,10 +336,21 @@ export type SettingsChange = {
   /** The model and effort for Claude Code or Codex; an empty string keeps the agent's own default. */
   agentModel?: string
   agentEffort?: string
-  search?: { titles?: { en?: string[]; de?: string[] }; exclusions?: string[]; batchSize?: number }
+  search?: {
+    titles?: { en?: string[]; de?: string[] }
+    exclusions?: string[]
+    locations?: { inside?: string[]; remoteOpenTo?: string[] }
+    freshnessDays?: number
+    germanMaxLevel?: string
+    batchSize?: number
+    earlySelectScore?: number | null
+    routeBoardJobs?: boolean
+    discoveryBudgetMinutes?: number
+    boards?: { sites?: string[]; keywords?: string[]; location?: string; postedWithinDays?: number }
+  }
   pipeline?: {
     pacing?: { minGapSeconds?: number; maxGapSeconds?: number }
-    caps?: Record<string, { views?: number | null; applications?: number | null }>
+    caps?: Record<string, { views?: number | null; searches?: number | null; applications?: number | null }>
     maxRounds?: number
     timezone?: string
     notifications?: { silent?: boolean; quietHours?: { enabled?: boolean; start?: string; end?: string } }

@@ -13,7 +13,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { routeFromHash } from "@/routes"
+import { routeFromHash, SETTINGS_SECTIONS } from "@/routes"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
@@ -124,7 +124,7 @@ export function App() {
     })
 
   const removeJob = (item: QueueItem) => {
-    if (!window.confirm(`Remove ${jobName(item)}? The autopilot will not apply to it, tonight or later.`)) return
+    if (!window.confirm(`Remove ${jobName(item)}? The autopilot will not apply to it, now or later.`)) return
     return act(`remove:${item.id}`, async () => {
       await api.remove(item.id)
       return { tone: "info", title: "Removed", text: `${jobName(item)} is skipped for good; no run will apply to it.` }
@@ -157,16 +157,16 @@ export function App() {
           <Separator orientation="vertical" className="mr-1 data-vertical:h-4 data-vertical:self-center" />
           <Breadcrumb>
             <BreadcrumbList>
-              <BreadcrumbItem className="hidden md:block">{route.group}</BreadcrumbItem>
+              <BreadcrumbItem className="hidden md:block">{route.view === "settings" ? "Settings" : route.group}</BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
-                <BreadcrumbPage>{route.label}</BreadcrumbPage>
+                <BreadcrumbPage>{route.view === "settings" ? (SETTINGS_SECTIONS.find((x) => x.id === route.tab)?.label ?? "What to look for") : route.label}</BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
         </header>
       <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
-        {route.view === "tonight" ? <TonightPage /> : null}
+        {route.view === "run" ? <TonightPage /> : null}
         {route.view === "pipeline" ? <PipelinePage /> : null}
         {route.view === "library" ? <LibraryPage tab={route.tab} /> : null}
         {route.view === "history" ? <HistoryNightsPage tab={route.tab} /> : null}

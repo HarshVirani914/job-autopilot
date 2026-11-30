@@ -1,17 +1,21 @@
-// Settings: one screen per topic. Model and mailbox have their own files; this one holds the
-// search, the limits and the agent. Secrets are written to the Keychain and never shown again.
+// Settings: one page for everything a user may change, in sections down a list on the left. Each
+// section saves to the file that holds its values (search.yml, pipeline.yml, autopilot.env) through
+// the same validated route, so a refused change leaves the file as it was. Secrets are written
+// to the Keychain and never shown again.
 
 import { useEffect, useState, type ComponentType, type SVGProps } from "react"
 import { FeatherIcon, SaveIcon } from "lucide-react"
 
 import { control, type AgentKind, type SettingsChange, type SettingsView } from "@/api"
 import { AntigravityMark, ClaudeCodeMark, CodexMark } from "@/components/agent-icons"
-import { Frame, NoticeAlert, PageHeader, Well, errorText, type Notice } from "@/components/frame"
+import { NoticeAlert, PageHeader, errorText, type Notice } from "@/components/frame"
+import { SettingRow, SettingsGroup } from "@/components/setting"
 import { MailPage } from "@/pages/mail-settings"
 import { OwnAgent } from "@/pages/own-agent"
 import { ModelPage } from "@/pages/model-settings"
 import { TagInput } from "@/components/tag-input"
 import { VaultPage } from "@/morning/vault"
+import { SETTINGS_SECTIONS } from "@/routes"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -26,31 +30,47 @@ import { usePoll } from "@/lib/use-poll"
 
 const AGENT_MARKS: Record<AgentKind, ComponentType<SVGProps<SVGSVGElement>>> = { hermes: FeatherIcon, claude: ClaudeCodeMark, antigravity: AntigravityMark, codex: CodexMark }
 
+const SITES = ["linkedin", "xing", "stepstone", "indeed"] as const
 const SITE_LABELS: Record<string, string> = { linkedin: "LinkedIn", xing: "XING", stepstone: "StepStone", indeed: "Indeed" }
-
-const PAGES: Record<string, { title: string; about: string }> = {
-  model: { title: "Model", about: "The model the agent thinks with: where it runs, which model, and the key." },
-  mailbox: { title: "Mailbox", about: "Where verification mails are read, and the addresses the agent signs up to portals with." },
-  agent: { title: "Agent", about: "Which agent runs a night when you press Start, and how to connect an agent's own app." },
-  search: { title: "Search", about: "What jobs to look for. Saved to search.yml with its comments kept, and used from the next night." },
-  limits: { title: "Limits", about: "How fast it works and how many applications each job board gets in 24 hours. Saved to pipeline.yml and used from the next run." },
-  notifications: { title: "Notifications", about: "Silent mode: for when you run Otium while you sleep or are out. Nothing pings you, and what happened is told once when it ends." },
-  vault: { title: "Portal accounts", about: "The logins the agent made or was given for job portals. The passwords stay encrypted on this Mac." },
-}
+const GERMAN_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2", "native"]
 
 export function SettingsPage({ tab }: { tab?: string }) {
-  const kind = tab && PAGES[tab] ? tab : "search"
-  const page = PAGES[kind]!
+  const kind = SETTINGS_SECTIONS.some((x) => x.id === tab) ? tab! : "search"
+  const section = SETTINGS_SECTIONS.find((x) => x.id === kind)!
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title={page.title}>{page.about}</PageHeader>
-      {kind === "model" ? <ModelPage /> : null}
-      {kind === "mailbox" ? <MailPage /> : null}
-      {kind === "agent" ? <AgentPage /> : null}
-      {kind === "search" ? <SearchForm /> : null}
-      {kind === "limits" ? <LimitsForm /> : null}
-      {kind === "notifications" ? <NotificationsForm /> : null}
-      {kind === "vault" ? <div className="max-w-4xl"><VaultPage /></div> : null}
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Settings">Everything you can change, kept in your files and checked before it is saved. Changes to a run apply from the next run.</PageHeader>
+      <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:self-start lg:overflow-visible lg:pb-0">
+          {SETTINGS_SECTIONS.map((x) => (
+            <a
+              key={x.id}
+              href={`#settings/${x.id}`}
+              aria-current={x.id === kind ? "page" : undefined}
+              className={cn(
+                "shrink-0 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+                x.id === kind && "bg-accent text-foreground",
+              )}
+            >
+              {x.label}
+            </a>
+          ))}
+        </nav>
+        <div className="flex min-w-0 max-w-3xl flex-col gap-5">
+          <div>
+            <h2 className="text-lg font-semibold">{section.label}</h2>
+            <p className="text-sm text-muted-foreground">{section.about}</p>
+          </div>
+          {kind === "search" ? <SearchForm /> : null}
+          {kind === "boards" ? <BoardsForm /> : null}
+          {kind === "work" ? <NightForm /> : null}
+          {kind === "notifications" ? <NotificationsForm /> : null}
+          {kind === "agent" ? <AgentPage /> : null}
+          {kind === "model" ? <ModelPage /> : null}
+          {kind === "mailbox" ? <MailPage /> : null}
+          {kind === "vault" ? <VaultPage /> : null}
+        </div>
+      </div>
     </div>
   )
 }
@@ -74,10 +94,22 @@ function useSettingsSave() {
   return { settings, saving, notice, save }
 }
 
-function SaveBar({ saving, onUndo }: { saving: boolean; onUndo: () => void }) {
+/** Why a typed whole number cannot be saved, or null when it can; an empty one is allowed when `optional`. */
+function whole(text: string, name: string, min: number, max: number, optional = false): string | null {
+  if (text.trim() === "") return optional ? null : `${name} needs a number`
+  const n = Number(text)
+  return Number.isInteger(n) && n >= min && n <= max ? null : `${name}: a whole number from ${min} to ${max}`
+}
+
+function Problems({ list }: { list: (string | null)[] }) {
+  const shown = list.filter((p): p is string => p !== null)
+  return shown.length > 0 ? <p role="alert" className="text-xs text-destructive">{shown.join(". ")}</p> : null
+}
+
+function SaveBar({ saving, blocked, onUndo }: { saving: boolean; blocked?: boolean; onUndo: () => void }) {
   return (
-    <div className="flex gap-2">
-      <Button type="submit" disabled={saving}>
+    <div className="flex gap-2 pt-1">
+      <Button type="submit" disabled={saving || blocked}>
         {saving ? <Spinner data-icon="inline-start" /> : <SaveIcon data-icon="inline-start" />}
         Save
       </Button>
@@ -88,143 +120,281 @@ function SaveBar({ saving, onUndo }: { saving: boolean; onUndo: () => void }) {
   )
 }
 
+/** The loading and error states every form starts with; null once the settings and the file they came from are readable. */
+function gate(settings: { data: SettingsView | null; error: string | null }, file: "search" | "pipeline") {
+  const s = settings.data
+  if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-96" />
+  const broken = s[file].error
+  return broken ? <NoticeAlert notice={{ tone: "error", title: `${file}.yml cannot be read`, text: broken }} /> : null
+}
+
 function SearchForm() {
   const { settings, saving, notice, save } = useSettingsSave()
   const s = settings.data
   const [en, setEn] = useState<string[]>([])
   const [de, setDe] = useState<string[]>([])
   const [skip, setSkip] = useState<string[]>([])
-  const [batch, setBatch] = useState("15")
+  const [inside, setInside] = useState<string[]>([])
+  const [remote, setRemote] = useState<string[]>([])
+  const [fresh, setFresh] = useState("30")
+  const [level, setLevel] = useState("B2")
   const load = (v: SettingsView) => {
     setEn(v.search.titles.en)
     setDe(v.search.titles.de)
     setSkip(v.search.exclusions)
-    setBatch(String(v.search.batchSize ?? 15))
+    setInside(v.search.locations.inside)
+    setRemote(v.search.locations.remoteOpenTo)
+    setFresh(String(v.search.freshnessDays ?? 30))
+    setLevel(v.search.germanMaxLevel ?? "B2")
   }
   useEffect(() => {
     if (s) load(s)
   }, [s])
-  if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-96" />
-  if (s.search.error) return <NoticeAlert notice={{ tone: "error", title: "search.yml cannot be read", text: s.search.error }} />
+  const blocked = gate(settings, "search")
+  if (blocked || !s) return blocked
+  const problems = [inside.length === 0 ? "Name at least one place" : null, whole(fresh, "Freshness", 1, 365)]
   return (
     <form
-      className="flex max-w-3xl flex-col gap-5"
+      className="flex flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault()
-        void save({ search: { titles: { en, de }, exclusions: skip, batchSize: Number(batch) } })
+        void save({ search: { titles: { en, de }, exclusions: skip, locations: { inside, remoteOpenTo: remote }, freshnessDays: Number(fresh), germanMaxLevel: level } })
       }}
     >
       <NoticeAlert notice={notice} />
-      <Frame title="Job titles and topics" aside={<code title={s.search.path} className="truncate font-mono text-xs">{fileName(s.search.path)}</code>}>
-        <Well>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="titles-en">English</FieldLabel>
-              <TagInput id="titles-en" value={en} onChange={setEn} placeholder="Add a title or topic and press Enter" />
-              <FieldDescription>A posting must match one of these to be considered. Paste a list to add many at once.</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="titles-de">German</FieldLabel>
-              <TagInput id="titles-de" value={de} onChange={setDe} placeholder="The same in German" />
-            </Field>
-          </FieldGroup>
-        </Well>
-      </Frame>
-      <Frame title="Leave out">
-        <Well>
-          <Field>
-            <FieldLabel htmlFor="exclusions">Words that rule a posting out</FieldLabel>
-            <TagInput id="exclusions" value={skip} onChange={setSkip} placeholder="Senior, Java, Manager ..." />
-            <FieldDescription>A posting with one of these in its title is skipped.</FieldDescription>
-          </Field>
-        </Well>
-      </Frame>
-      <Frame title="Per night">
-        <Well>
-          <Field className="max-w-40">
-            <FieldLabel htmlFor="batch">Jobs a night</FieldLabel>
-            <Input id="batch" type="number" min={1} max={100} value={batch} onChange={(e) => setBatch(e.target.value)} />
-            <FieldDescription>How many jobs one night picks. Places and scoring are in search.yml; edit them there.</FieldDescription>
-          </Field>
-        </Well>
-      </Frame>
-      <SaveBar saving={saving} onUndo={() => load(s)} />
+      <SettingsGroup title="Titles" aside={<code title={s.search.path}>{fileName(s.search.path)}</code>}>
+        <SettingRow label="English" htmlFor="titles-en" hint="A posting must name one of these to be considered. Paste a list to add many.">
+          <TagInput id="titles-en" value={en} onChange={setEn} placeholder="Add a title or topic and press Enter" />
+        </SettingRow>
+        <SettingRow label="German" htmlFor="titles-de">
+          <TagInput id="titles-de" value={de} onChange={setDe} placeholder="The same in German" />
+        </SettingRow>
+        <SettingRow label="Leave out" htmlFor="exclusions" hint="A posting with one of these in its title is skipped.">
+          <TagInput id="exclusions" value={skip} onChange={setSkip} placeholder="Senior, Java, Manager" />
+        </SettingRow>
+      </SettingsGroup>
+      <SettingsGroup title="Where and how fresh">
+        <SettingRow label="Places" htmlFor="inside" hint="A job in one of these is inside your search area.">
+          <TagInput id="inside" value={inside} onChange={setInside} placeholder="Berlin, Germany" />
+        </SettingRow>
+        <SettingRow label="Remote roles open to" htmlFor="remote" hint="A remote job is kept when it is open to one of these.">
+          <TagInput id="remote" value={remote} onChange={setRemote} placeholder="EU, Europe, DACH" />
+        </SettingRow>
+        <SettingRow label="Posted within (days)" htmlFor="fresh" hint="Older postings are dropped; younger ones score higher.">
+          <Input id="fresh" className="w-28" inputMode="numeric" value={fresh} onChange={(e) => setFresh(e.target.value)} />
+        </SettingRow>
+        <SettingRow label="German level" hint="The highest level a posting may ask for. A posting that asks for more is dropped.">
+          <ToggleGroup value={[level]} onValueChange={(v: string[]) => v[0] && setLevel(v[0])} variant="outline" aria-label="Highest German level" className="flex-wrap">
+            {GERMAN_LEVELS.map((l) => (
+              <ToggleGroupItem key={l} value={l}>
+                {l}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </SettingRow>
+      </SettingsGroup>
+      <Problems list={problems} />
+      <SaveBar saving={saving} blocked={problems.some(Boolean)} onUndo={() => load(s)} />
     </form>
   )
 }
 
-function LimitsForm() {
+interface BoardsDraft {
+  sites: string[]
+  keywords: string[]
+  location: string
+  within: string
+  caps: Record<string, { views: string; searches: string; applications: string }>
+}
+
+const capText = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n))
+
+function boardsDraft(s: SettingsView): BoardsDraft {
+  return {
+    sites: s.search.boards.sites,
+    keywords: s.search.boards.keywords,
+    location: s.search.boards.location,
+    within: String(s.search.boards.postedWithinDays),
+    caps: Object.fromEntries(SITES.map((site) => [site, { views: capText(s.pipeline.caps[site]?.views), searches: capText(s.pipeline.caps[site]?.searches), applications: capText(s.pipeline.caps[site]?.applications) }])),
+  }
+}
+
+function BoardsForm() {
   const { settings, saving, notice, save } = useSettingsSave()
   const s = settings.data
-  const [d, setD] = useState<Draft | null>(null)
+  const [d, setD] = useState<BoardsDraft | null>(null)
   useEffect(() => {
-    if (s) setD(toDraft(s))
+    if (s) setD(boardsDraft(s))
   }, [s])
-  if (!s || !d) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-96" />
-  if (s.pipeline.error) return <NoticeAlert notice={{ tone: "error", title: "pipeline.yml cannot be read", text: s.pipeline.error }} />
-  const set = (patch: Partial<Draft>) => setD({ ...d, ...patch })
+  const blocked = gate(settings, "search") ?? gate(settings, "pipeline")
+  if (blocked || !s || !d) return blocked
+  const set = (patch: Partial<BoardsDraft>) => setD({ ...d, ...patch })
+  const setCap = (site: string, key: "views" | "searches" | "applications", value: string) => set({ caps: { ...d.caps, [site]: { ...d.caps[site]!, [key]: value } } })
+  const problems = [
+    d.sites.length > 0 && d.keywords.length === 0 ? "A board needs at least one search" : null,
+    !d.location.trim() ? "Name a place to search" : null,
+    whole(d.within, "Posted within", 1, 30),
+    ...SITES.flatMap((site) => (["views", "searches", "applications"] as const).map((k) => whole(d.caps[site]![k], `${SITE_LABELS[site]} ${k}`, 0, 1000, true))),
+  ]
+  const cap = (v: string) => (v.trim() === "" ? null : Number(v))
   return (
     <form
-      className="flex max-w-3xl flex-col gap-5"
+      className="flex flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault()
         void save({
-          pipeline: {
-            pacing: { minGapSeconds: Number(d.minGap), maxGapSeconds: Number(d.maxGap) },
-            caps: Object.fromEntries(Object.entries(d.caps).map(([site, v]) => [site, { applications: v === "" ? null : Number(v) }])),
-            maxRounds: Number(d.maxRounds),
-            timezone: d.timezone,
-          },
+          search: { boards: { sites: d.sites, ...(d.keywords.length > 0 ? { keywords: d.keywords } : {}), location: d.location, postedWithinDays: Number(d.within) } },
+          pipeline: { caps: Object.fromEntries(SITES.map((site) => [site, { views: cap(d.caps[site]!.views), searches: cap(d.caps[site]!.searches), applications: cap(d.caps[site]!.applications) }])) },
         })
       }}
     >
       <NoticeAlert notice={notice} />
-      <Frame title="Time zone" aside={<code title={s.pipeline.path} className="truncate font-mono text-xs">{fileName(s.pipeline.path)}</code>}>
-        <Well>
-          <Field className="w-56">
-            <FieldLabel htmlFor="tz">Time zone</FieldLabel>
-            <Input id="tz" placeholder="Europe/Berlin" value={d.timezone} onChange={(e) => set({ timezone: e.target.value })} />
-            <FieldDescription>Clock times in these settings, such as a daily start or quiet hours, are read in this time zone. A run can start at any hour.</FieldDescription>
-          </Field>
-        </Well>
-      </Frame>
-      <Frame title="How fast it works">
-        <Well>
-          <FieldGroup>
-            <div className="flex flex-wrap gap-4">
-              <Field className="w-40">
-                <FieldLabel htmlFor="min-gap">Shortest pause (s)</FieldLabel>
-                <Input id="min-gap" type="number" min={0} value={d.minGap} onChange={(e) => set({ minGap: e.target.value })} />
-              </Field>
-              <Field className="w-40">
-                <FieldLabel htmlFor="max-gap">Longest pause (s)</FieldLabel>
-                <Input id="max-gap" type="number" min={0} value={d.maxGap} onChange={(e) => set({ maxGap: e.target.value })} />
-              </Field>
-              <Field className="w-40">
-                <FieldLabel htmlFor="rounds">Search rounds</FieldLabel>
-                <Input id="rounds" type="number" min={1} max={20} value={d.maxRounds} onChange={(e) => set({ maxRounds: e.target.value })} />
-              </Field>
-            </div>
-            <FieldDescription>Between two actions on a site the agent waits a random time between the two pauses, as a person would. More search rounds look further for jobs but take longer.</FieldDescription>
-          </FieldGroup>
-        </Well>
-      </Frame>
-      <Frame title="Applications per job board, per 24 hours">
-        <Well>
-          <FieldGroup>
-            <div className="flex flex-wrap gap-4">
-              {Object.keys(d.caps).map((site) => (
-                <Field key={site} className="w-32">
-                  <FieldLabel htmlFor={"cap-" + site}>{SITE_LABELS[site] ?? site}</FieldLabel>
-                  <Input id={"cap-" + site} type="number" min={0} placeholder="no limit" value={d.caps[site]} onChange={(e) => set({ caps: { ...d.caps, [site]: e.target.value } })} />
-                </Field>
+      <SettingsGroup title="Boards and their caps" aside="over any 24 hours; empty means no cap">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="py-2 pr-3 font-normal">Board</th>
+                <th className="px-3 py-2 font-normal">Read it</th>
+                <th className="px-3 py-2 font-normal">Job pages</th>
+                <th className="px-3 py-2 font-normal">Search pages</th>
+                <th className="px-3 py-2 font-normal">Applications</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {SITES.map((site) => (
+                <tr key={site}>
+                  <td className="py-2.5 pr-3 font-medium">{SITE_LABELS[site]}</td>
+                  <td className="px-3 py-2.5">
+                    <Switch
+                      aria-label={`Read ${SITE_LABELS[site]}`}
+                      checked={d.sites.includes(site)}
+                      onCheckedChange={(on) => set({ sites: SITES.filter((x) => (x === site ? on : d.sites.includes(x))) })}
+                    />
+                  </td>
+                  {(["views", "searches", "applications"] as const).map((k) => (
+                    <td key={k} className="px-3 py-2.5">
+                      <Input aria-label={`${SITE_LABELS[site]} ${k}`} className="h-8 w-20 font-mono" inputMode="numeric" placeholder="no cap" value={d.caps[site]![k]} onChange={(e) => setCap(site, k, e.target.value)} />
+                    </td>
+                  ))}
+                </tr>
               ))}
-            </div>
-            <FieldDescription>Only the boards' own forms count. Empty means no limit. Applications on a company's own page count against nothing.</FieldDescription>
-          </FieldGroup>
-        </Well>
-      </Frame>
-      <SaveBar saving={saving} onUndo={() => setD(toDraft(s))} />
+            </tbody>
+          </table>
+        </div>
+        <p className="py-3 text-xs/5 text-muted-foreground">Only a board's own pages and forms count. An application on a company's own page counts against nothing.</p>
+      </SettingsGroup>
+      <SettingsGroup title="What the boards search for" aside={<code title={s.search.path}>{fileName(s.search.path)}</code>}>
+        <SettingRow label="Searches" htmlFor="board-keywords" hint="Each one is typed into every board you read.">
+          <TagInput id="board-keywords" value={d.keywords} onChange={(keywords) => set({ keywords })} placeholder="Working Student AI" />
+        </SettingRow>
+        <SettingRow label="Place" htmlFor="board-location">
+          <Input id="board-location" className="w-64" value={d.location} onChange={(e) => set({ location: e.target.value })} />
+        </SettingRow>
+        <SettingRow label="Posted within (days)" htmlFor="board-within">
+          <Input id="board-within" className="w-28" inputMode="numeric" value={d.within} onChange={(e) => set({ within: e.target.value })} />
+        </SettingRow>
+      </SettingsGroup>
+      <Problems list={problems} />
+      <SaveBar saving={saving} blocked={problems.some(Boolean)} onUndo={() => setD(boardsDraft(s))} />
+    </form>
+  )
+}
+
+interface NightDraft {
+  batch: string
+  rounds: string
+  early: boolean
+  earlyScore: string
+  route: boolean
+  budget: string
+  minGap: string
+  maxGap: string
+  timezone: string
+}
+
+function nightDraft(s: SettingsView): NightDraft {
+  return {
+    batch: String(s.search.batchSize ?? 15),
+    rounds: String(s.pipeline.maxRounds),
+    early: s.search.earlySelectScore !== null,
+    earlyScore: String(s.search.earlySelectScore ?? 0.9),
+    route: s.search.routeBoardJobs,
+    budget: String(s.search.discoveryBudgetMinutes ?? 75),
+    minGap: String(s.pipeline.pacing.minGapSeconds),
+    maxGap: String(s.pipeline.pacing.maxGapSeconds),
+    timezone: s.pipeline.timezone,
+  }
+}
+
+function NightForm() {
+  const { settings, saving, notice, save } = useSettingsSave()
+  const s = settings.data
+  const [d, setD] = useState<NightDraft | null>(null)
+  useEffect(() => {
+    if (s) setD(nightDraft(s))
+  }, [s])
+  const blocked = gate(settings, "search") ?? gate(settings, "pipeline")
+  if (blocked || !s || !d) return blocked
+  const set = (patch: Partial<NightDraft>) => setD({ ...d, ...patch })
+  const score = Number(d.earlyScore)
+  const problems = [
+    whole(d.batch, "Jobs a run", 1, 100),
+    whole(d.rounds, "Search rounds", 1, 20),
+    whole(d.budget, "Reading time", 1, 600),
+    whole(d.minGap, "Shortest pause", 0, 3600),
+    whole(d.maxGap, "Longest pause", 0, 3600),
+    Number(d.maxGap) < Number(d.minGap) ? "The longest pause is shorter than the shortest" : null,
+    d.early && !(score >= 0 && score <= 1) ? "Early selection score: a number from 0 to 1" : null,
+    !d.timezone.trim() ? "Name a time zone such as Europe/Berlin" : null,
+  ]
+  return (
+    <form
+      className="flex flex-col gap-6"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save({
+          search: { batchSize: Number(d.batch), earlySelectScore: d.early ? score : null, routeBoardJobs: d.route, discoveryBudgetMinutes: Number(d.budget) },
+          pipeline: { maxRounds: Number(d.rounds), pacing: { minGapSeconds: Number(d.minGap), maxGapSeconds: Number(d.maxGap) }, timezone: d.timezone },
+        })
+      }}
+    >
+      <NoticeAlert notice={notice} />
+      <SettingsGroup title="Choosing jobs" aside={<code title={s.search.path}>{fileName(s.search.path)}</code>}>
+        <SettingRow label="Jobs a run" htmlFor="batch" hint="How many jobs one run tailors and applies to.">
+          <Input id="batch" className="w-28 font-mono" inputMode="numeric" value={d.batch} onChange={(e) => set({ batch: e.target.value })} />
+        </SettingRow>
+        <SettingRow label="Search rounds" htmlFor="rounds" hint="More rounds look further for new postings but take longer.">
+          <Input id="rounds" className="w-28 font-mono" inputMode="numeric" value={d.rounds} onChange={(e) => set({ rounds: e.target.value })} />
+        </SettingRow>
+        <SettingRow label="Reading time (minutes)" htmlFor="budget" hint="How long one read of the boards may take. What is left carries over to the next run.">
+          <Input id="budget" className="w-28 font-mono" inputMode="numeric" value={d.budget} onChange={(e) => set({ budget: e.target.value })} />
+        </SettingRow>
+        <SettingRow label="Follow board jobs to the employer" hint="Before a job from a board is chosen, the agent opens its apply button, so only jobs that can be applied to are tailored.">
+          <Switch aria-label="Follow board jobs to the employer" checked={d.route} onCheckedChange={(route) => set({ route })} />
+        </SettingRow>
+        <SettingRow label="Choose early" hint="Pick a job as soon as it scores high enough, while the boards are still being read, so tailoring starts at once.">
+          <div className="flex items-center gap-3">
+            <Switch aria-label="Choose early" checked={d.early} onCheckedChange={(early) => set({ early })} />
+            <Input aria-label="Score needed" className="w-24 font-mono" inputMode="decimal" disabled={!d.early} value={d.earlyScore} onChange={(e) => set({ earlyScore: e.target.value })} />
+            <span className="text-xs text-muted-foreground">score from 0 to 1</span>
+          </div>
+        </SettingRow>
+      </SettingsGroup>
+      <SettingsGroup title="Pace and clock" aside={<code title={s.pipeline.path}>{fileName(s.pipeline.path)}</code>}>
+        <SettingRow label="Pause between actions (seconds)" hint="After each action on a board the agent waits a random time between these, as a person would.">
+          <div className="flex items-center gap-2">
+            <Input aria-label="Shortest pause" className="w-24 font-mono" inputMode="numeric" value={d.minGap} onChange={(e) => set({ minGap: e.target.value })} />
+            <span className="text-muted-foreground">to</span>
+            <Input aria-label="Longest pause" className="w-24 font-mono" inputMode="numeric" value={d.maxGap} onChange={(e) => set({ maxGap: e.target.value })} />
+          </div>
+        </SettingRow>
+        <SettingRow label="Time zone" htmlFor="tz" hint="Clock times here, such as quiet hours, are read in it. A run can start at any hour.">
+          <Input id="tz" className="w-56" placeholder="Europe/Berlin" value={d.timezone} onChange={(e) => set({ timezone: e.target.value })} />
+        </SettingRow>
+      </SettingsGroup>
+      <Problems list={problems} />
+      <SaveBar saving={saving} blocked={problems.some(Boolean)} onUndo={() => setD(nightDraft(s))} />
     </form>
   )
 }
@@ -245,11 +415,12 @@ function NotificationsForm() {
   useEffect(() => {
     if (s) load(s)
   }, [s])
-  if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-64" />
-  if (s.pipeline.error) return <NoticeAlert notice={{ tone: "error", title: "pipeline.yml cannot be read", text: s.pipeline.error }} />
+  const blocked = gate(settings, "pipeline")
+  if (blocked || !s) return blocked
+  const problems = [hoursOn && start === end ? "Quiet hours cannot start and end at the same time" : null]
   return (
     <form
-      className="flex max-w-3xl flex-col gap-5"
+      className="flex flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault()
         void save({ pipeline: { notifications: { silent, quietHours: { enabled: hoursOn, start, end } } } }, "Saved. It takes effect at once; no restart.")
@@ -259,41 +430,24 @@ function NotificationsForm() {
       {s.pipeline.notifications.silentNow ? (
         <NoticeAlert notice={{ tone: "info", title: "Silent right now", text: "Nothing notifies you at the moment. Jobs that need you wait in Needs you." }} />
       ) : null}
-      <Frame title="Silent mode" aside={<code title={s.pipeline.path} className="truncate font-mono text-xs">{fileName(s.pipeline.path)}</code>}>
-        <Well>
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <Switch id="silent" checked={silent} onCheckedChange={setSilent} />
-              <FieldLabel htmlFor="silent">Stay silent until I turn it off</FieldLabel>
-            </Field>
-            <FieldDescription>
-              No macOS notification and no chat message: not for a job that needs you, not for jobs waiting for your approval, not when a run ends. Runs go on, and the Needs you page and the browser banner show everything. When silence ends you get one message that lists what you missed. In a terminal: otium quiet on or otium quiet off.
-            </FieldDescription>
-          </FieldGroup>
-        </Well>
-      </Frame>
-      <Frame title="Quiet hours">
-        <Well>
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <Switch id="hours" checked={hoursOn} onCheckedChange={setHoursOn} />
-              <FieldLabel htmlFor="hours">Be silent every day between set hours</FieldLabel>
-            </Field>
-            <div className="flex flex-wrap gap-4">
-              <Field className="w-32" data-disabled={!hoursOn || undefined}>
-                <FieldLabel htmlFor="q-start">From</FieldLabel>
-                <Input id="q-start" type="time" disabled={!hoursOn} value={start} onChange={(e) => setStart(e.target.value)} />
-              </Field>
-              <Field className="w-32" data-disabled={!hoursOn || undefined}>
-                <FieldLabel htmlFor="q-end">Until</FieldLabel>
-                <Input id="q-end" type="time" disabled={!hoursOn} value={end} onChange={(e) => setEnd(e.target.value)} />
-              </Field>
-            </div>
-            <FieldDescription>For example 23:00 to 08:00 while you sleep. The hours may pass midnight and are read in your time zone ({s.pipeline.timezone}), set under Limits.</FieldDescription>
-          </FieldGroup>
-        </Well>
-      </Frame>
-      <SaveBar saving={saving} onUndo={() => load(s)} />
+      <SettingsGroup title="Silent mode" aside={<code title={s.pipeline.path}>{fileName(s.pipeline.path)}</code>}>
+        <SettingRow
+          label="Stay silent until I turn it off"
+          hint="No macOS notification and no chat message: not for a job that needs you, not for jobs waiting for your approval, not when a run ends. Runs go on. When silence ends you get one message listing what you missed. In a terminal: otium quiet on or off."
+        >
+          <Switch aria-label="Stay silent until I turn it off" checked={silent} onCheckedChange={setSilent} />
+        </SettingRow>
+        <SettingRow label="Quiet hours" hint={`Silent every day between two times, read in ${s.pipeline.timezone}. They may pass midnight.`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <Switch aria-label="Quiet hours" checked={hoursOn} onCheckedChange={setHoursOn} />
+            <Input aria-label="From" type="time" className="w-32" disabled={!hoursOn} value={start} onChange={(e) => setStart(e.target.value)} />
+            <span className="text-muted-foreground">to</span>
+            <Input aria-label="Until" type="time" className="w-32" disabled={!hoursOn} value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+        </SettingRow>
+      </SettingsGroup>
+      <Problems list={problems} />
+      <SaveBar saving={saving} blocked={problems.some(Boolean)} onUndo={() => load(s)} />
     </form>
   )
 }
@@ -303,14 +457,14 @@ function AgentPage() {
   const s = settings.data
   if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-48" />
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-3xl">
       <AgentFrame agent={s.agent} onSaved={settings.refresh} />
     </div>
   )
 }
 
 /**
- * Which agent harness a start from the dashboard runs in, and how to run a night from an
+ * Which agent harness a start from the dashboard runs in, and how to start a run from an
  * agent's own app instead. Either way the pipeline owns the run, so every page here shows it.
  */
 function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved: () => Promise<void> }) {
@@ -345,12 +499,11 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
   }
   const current = agent.choices.find((c) => c.kind === agent.kind)
   return (
-    <Frame title="Agent" className="md:col-span-2">
-      <Well className="flex flex-col gap-4 text-sm">
+    <div className="flex flex-col gap-4 text-sm">
         <NoticeAlert notice={notice} />
         <FieldGroup className="gap-3">
           <Field>
-            <FieldLabel id="agent-label">Which agent runs the night</FieldLabel>
+            <FieldLabel id="agent-label">Which agent does the work</FieldLabel>
             <FieldDescription>Start, Resume and Apply on this dashboard run in the one you pick. It takes effect at the next start, no restart needed.</FieldDescription>
             <div role="radiogroup" aria-labelledby="agent-label" className="grid gap-2 sm:grid-cols-2">
               {agent.choices.map((c) => {
@@ -412,28 +565,10 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
         </FieldGroup>
         <Separator />
         <OwnAgent agent={agent} />
-      </Well>
-    </Frame>
+    </div>
   )
 }
 
-interface Draft {
-  timezone: string
-  minGap: string
-  maxGap: string
-  maxRounds: string
-  caps: Record<string, string>
-}
-
-function toDraft(s: SettingsView): Draft {
-  return {
-    timezone: s.pipeline.timezone,
-    minGap: String(s.pipeline.pacing.minGapSeconds),
-    maxGap: String(s.pipeline.pacing.maxGapSeconds),
-    maxRounds: String(s.pipeline.maxRounds),
-    caps: Object.fromEntries(Object.entries(s.pipeline.caps).map(([site, c]) => [site, c.applications === null ? "" : String(c.applications)])),
-  }
-}
 
 /** The last part of a path: the file a setting lives in, with the full path on hover. */
 function fileName(path: string): string {

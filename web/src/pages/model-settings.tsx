@@ -103,7 +103,7 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
     >
       {needsHermes ? (
         <p className="text-sm text-muted-foreground">
-          Your agent is {s.agent.label}, which uses the model of your own account. These settings only matter if you also start nights in Hermes.
+          Your agent is {s.agent.label}, which uses the model of your own account. These settings only matter if you also start runs in Hermes.
         </p>
       ) : null}
       <Frame title="Endpoint" aside={<span className="font-mono text-xs">{s.model.api ? "set" : "not set"}</span>}>
@@ -162,7 +162,7 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
       </Frame>
 
       <NoticeAlert notice={result} />
-      {context ? <NoticeAlert notice={{ tone: "error", title: "This server's context is too small for a night", text: context }} /> : null}
+      {context ? <NoticeAlert notice={{ tone: "error", title: "This server's context is too small for a run", text: context }} /> : null}
       {saved ? <RestartNotice /> : null}
 
       <div className="flex flex-wrap gap-2">

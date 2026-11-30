@@ -6,6 +6,18 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+### Changed
+
+- **The page is called Run, not Tonight.** A run can start at any hour, so the dashboard says run (Run, Runs, Past runs, Start a dry run) instead of night and tonight. `#tonight` still opens it.
+- **One Settings page.** Everything a user may change is in one place with a list of sections on the left (What to look for, Job boards, A night, Notifications, Agent, Model, Mailbox, Portal accounts) instead of seven pages in the sidebar. It now also covers what only the files could change before: the places a job may be in and the regions a remote job may be open to, how old a posting may be, the highest German level, the job boards the browser reads with their searches, place and age, every board's caps for job pages, search pages and applications, jobs a night, search rounds, reading time, following board jobs to the employer, choosing early, the pause between actions and the time zone. A number is checked as you type, and a change the pipeline would refuse is refused whole, as before. The old addresses (`#model`, `#limits`, and the others) lead to their section.
+- **Pipeline is a table.** Every application is a row with its status, fit and date; the bar on top splits them by status and filters them, a column header sorts, and the status of a row changes from the row. The board of draggable cards is gone, and with it the drag-and-drop libraries.
+- **Tonight shows the night's data, not a drawing.** The phases are a stepper with the time each took, the jobs are split by outcome in one bar and listed as rows; the line map is gone.
+- **A flatter look.** Neutral graphite surfaces instead of blue ones, ruled regions instead of cards inside cards, a smaller corner radius. Scarlet stays for the run only.
+
+### Added
+
+- The settings the dashboard reads and saves now include `locations`, `freshness_days`, `german.max_level`, `early_select_score`, `route_board_jobs`, `discovery_budget_minutes` and `job_boards` of `search.yml`, and each board's search-page cap in `pipeline.yml`.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
