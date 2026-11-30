@@ -205,7 +205,7 @@ async function controlRoute(opts: ReviewOptions, method: string, path: string, b
     if (method === "POST") {
       setLoop(dir, body, now);
       // Act at once: turning it on starts the first run without waiting for the next tick.
-      if (opts.control) tickLoop({ store: opts.store, apply: opts.applyNow ?? null, dir, pipelinePath: opts.control.pipelinePath, now: () => now });
+      if (opts.control) tickLoop({ store: opts.store, apply: opts.applyNow ?? null, dir, now: () => now });
       return loopView(dir, now);
     }
     return undefined;

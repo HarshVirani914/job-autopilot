@@ -26,6 +26,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { RunStore } from "../src/pipeline/store.ts";
+import { Settings } from "../src/settings/store.ts";
 import { applyingRun, PNG, refused, tempDir, type Handed } from "./applying-kit.ts";
 import { DiscoveryKit, NOW } from "./discovery-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
@@ -65,6 +66,8 @@ async function freePort(): Promise<number> {
 }
 
 interface Night {
+  /** The user data directory the pipeline and the review UI share, where the settings are. */
+  resumes: string;
   proof: string;
   chat: string;
   proxy: string;
@@ -98,7 +101,7 @@ async function night(t: TestContext, opts: { env?: Record<string, string>; revie
   fake.openTab(handed.job.applyUrl, "Apply");
   // The run's own Resumes copy, never the real one next to this repository.
   const review = await startReview(t, { AUTOPILOT_STATE_DB: kit.h.dbPath, AUTOPILOT_PROOF: proof, AUTOPILOT_RESUMES: resumes, ...opts.reviewEnv });
-  return { proof, chat, proxy: `http://127.0.0.1:${port}/mcp`, review, job: handed.job };
+  return { resumes, proof, chat, proxy: `http://127.0.0.1:${port}/mcp`, review, job: handed.job };
 }
 
 interface Review {
@@ -121,6 +124,8 @@ async function startReview(t: TestContext, env: Record<string, string>): Promise
       AUTOPILOT_NOW: NOW,
       // Never the real runs/services: a Hermes running there must not change what a test sees.
       AUTOPILOT_SERVICES_DIR: tempDir(t, "autopilot-services-"),
+      // The settings live in the data directory: never the checkout's user/.
+      AUTOPILOT_DATA: tempDir(t, "autopilot-data-"),
       ...env,
     },
     stdio: ["ignore", "pipe", "inherit"],
@@ -513,23 +518,20 @@ describe("chat message for a block", () => {
 });
 
 describe("silent mode", () => {
-  /** A pipeline.yml in the run's folder; the pipeline reads it on every notice. */
-  function config(t: TestContext, notifications: string): { path: string; set: (text: string) => void } {
-    const path = join(tempDir(t, "autopilot-quiet-"), "pipeline.yml");
-    writeFileSync(path, notifications);
-    return { path, set: (text) => writeFileSync(path, text) };
-  }
+  /** The run's settings, opened from the test as a second process would: the pipeline reads them on every notice. */
+  const settingsOf = (n: Night): Settings => Settings.open(n.resumes);
 
   test("while silent a flagged job posts nothing, and one message tells what was held once silence ends", async (t) => {
-    const pipeline = config(t, "notifications:\n  silent: true\n");
-    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path, AUTOPILOT_QUIET_FLUSH_MS: "100" } });
+    const n = await night(t, { env: { AUTOPILOT_QUIET_FLUSH_MS: "100" } });
+    const settings = settingsOf(n);
+    settings.set("pipeline.notifications.silent", true, "test");
     await flag(n, n.job.applyUrl);
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(await chatLines(n.chat), "", "silent: nothing was posted");
     // The job still waits in the queue: silence hides the notice, not the work.
     assert.equal((await n.review.json<QueueView>("/api/queue")).items.length, 1);
 
-    pipeline.set("notifications:\n  silent: false\n");
+    settings.set("pipeline.notifications.silent", false, "test");
     const text = await chatLines(n.chat, /while you were silent/);
     assert.match(text, /One notice came while you were silent:/);
     assert.match(text, /captcha: hCaptcha on the form/);
@@ -539,19 +541,11 @@ describe("silent mode", () => {
 
   test("quiet hours silence the notice without touching the switch", async (t) => {
     // 00:00 to 23:59 covers the test's clock, whatever it is; the switch itself stays off.
-    const pipeline = config(t, 'notifications:\n  quiet_hours:\n    enabled: true\n    start: "00:00"\n    end: "23:59"\n');
-    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path } });
+    const n = await night(t);
+    settingsOf(n).apply({ set: { "pipeline.notifications.quiet_hours.enabled": true, "pipeline.notifications.quiet_hours.start": "00:00", "pipeline.notifications.quiet_hours.end": "23:59" } }, "test");
     await flag(n, n.job.applyUrl);
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(await chatLines(n.chat), "");
-  });
-
-  test("an unreadable pipeline.yml never hides a notice", async (t) => {
-    const pipeline = config(t, "notifications:\n  silent: true\n");
-    const n = await night(t, { env: { AUTOPILOT_PIPELINE: pipeline.path } });
-    pipeline.set("notifications: [");
-    await flag(n, n.job.applyUrl);
-    assert.match(await chatLines(n.chat, /needs you\./), /needs you\./);
   });
 });
 

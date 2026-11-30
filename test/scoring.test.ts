@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
+import { loadSearch } from "../src/discovery/search.ts";
+import { Settings } from "../src/settings/store.ts";
 import { DiscoveryKit, SEARCH, expectedId } from "./discovery-kit.ts";
 
 const kit = new DiscoveryKit();
@@ -126,14 +128,11 @@ describe("search.yml filters", () => {
     assert.deepEqual(boards.map((b) => [b.board, b.found]), [["acme", 9]]);
   });
 
-  test("an invalid search.yml is reported as a tool error", async (t) => {
-    const search = searchWith(t, (yml) => yml.replace("angle: 0.1 }", "angle: 0.2 }"));
-    await kit.startServer({ AUTOPILOT_SEARCH: search });
-    await kit.startInDiscovery();
-    const res = await kit.h.call("run_discovery", { sources: [{ system: "greenhouse", board: "acme" }] });
-    assert.equal(res.isError, true);
-    assert.match(res.text, /search\.yml is invalid: scoring\.weights: must sum to 1/);
+  test("weights that do not add up to 1 are refused when saved, and by the loader of a YAML file", (t) => {
+    assert.throws(() => Settings.memory().set("search.scoring.weights.angle", 0.2, "test"), /scoring\.weights: must sum to 1/);
+    assert.throws(() => loadSearch(searchWith(t, (yml) => yml.replace("angle: 0.1 }", "angle: 0.2 }"))), /search config .* is invalid: scoring\.weights: must sum to 1/);
   });
+
 });
 
 describe("weighted scoring", () => {

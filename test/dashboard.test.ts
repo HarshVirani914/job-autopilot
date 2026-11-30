@@ -126,7 +126,7 @@ test("the schedule is set, shown with the next start, and turned off, through th
   assert.match(readFileSync(join(w.dir, "launchctl.log"), "utf8"), /bootout gui\/\d+\/dev\.otium\.nightly/);
 });
 
-test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles and caps keeping comments, and refuses an invalid change whole", async (t) => {
+test("Settings reads the imported files, saves titles and caps, and refuses an invalid change whole", async (t) => {
   const w = workspace();
   const review = await startReviewUi(t, w.env);
   type Settings = {
@@ -149,13 +149,12 @@ test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles an
   assert.deepEqual(after.search.titles.en, ["Data Engineer", "Platform Engineer"]);
   assert.equal(after.search.batchSize, 12);
   assert.equal(after.pipeline.caps["linkedin"]?.applications, 3);
-  const pipelineText = readFileSync(join(w.dir, "data/pipeline.yml"), "utf8");
-  assert.match(pipelineText, /# Per-site caps over the last 24 hours/, "comments are kept");
+  assert.match(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), /# Per-site caps over the last 24 hours/, "the old file is not touched");
 
   const bad = await review.post("/api/settings", { pipeline: { pacing: { minGapSeconds: 90, maxGapSeconds: 10 } } });
   assert.equal(bad.status, 400);
-  assert.match(String(bad.data["error"]), /pipeline\.yml/);
-  assert.equal(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), pipelineText, "the file is unchanged");
+  assert.match(String(bad.data["error"]), /max_gap_seconds \(10\) is less than min_gap_seconds \(90\)/);
+  assert.deepEqual(await review.json<Settings>("/api/settings"), after, "nothing was saved");
 });
 
 test("Settings saves silent mode and quiet hours at once, shows whether it is silent now, and refuses hours that start and end together", async (t) => {
@@ -168,7 +167,6 @@ test("Settings saves silent mode and quiet hours at once, shows whether it is si
   const on = await review.post("/api/settings", { pipeline: { notifications: { silent: true } } });
   assert.equal(on.status, 200, JSON.stringify(on.data));
   assert.equal((await read()).silentNow, true);
-  assert.match(readFileSync(join(w.dir, "data/pipeline.yml"), "utf8"), /notifications:\n\s+silent: true/);
 
   const hours = await review.post("/api/settings", { pipeline: { notifications: { silent: false, quietHours: { enabled: true, start: "22:15", end: "07:45" } } } });
   assert.equal(hours.status, 200, JSON.stringify(hours.data));
@@ -180,10 +178,10 @@ test("Settings saves silent mode and quiet hours at once, shows whether it is si
   const same = await review.post("/api/settings", { pipeline: { notifications: { quietHours: { start: "07:45", end: "07:45" } } } });
   assert.equal(same.status, 400);
   assert.match(String(same.data["error"]), /start and end must differ/);
-  assert.deepEqual((await read()).quietHours, { enabled: true, start: "22:15", end: "07:45" }, "a refused change leaves the file as it was");
+  assert.deepEqual((await read()).quietHours, { enabled: true, start: "22:15", end: "07:45" }, "a refused change saves nothing");
 });
 
-test("Settings reads and saves every search.yml and pipeline.yml value a user may change, and refuses what the pipeline would not load", async (t) => {
+test("Settings reads and saves every search and pipeline value a user may change, and refuses what the pipeline would not load", async (t) => {
   const w = workspace();
   const review = await startReviewUi(t, w.env);
   type Full = {
@@ -225,15 +223,14 @@ test("Settings reads and saves every search.yml and pipeline.yml value a user ma
   const off = await review.post("/api/settings", { search: { earlySelectScore: null } });
   assert.equal((off.data as unknown as Full).search.earlySelectScore, null, "the running selection can be turned off");
 
-  const searchText = readFileSync(join(w.dir, "search.yml"), "utf8");
+  const kept = await review.json<Full>("/api/settings");
   for (const bad of [
     { search: { germanMaxLevel: "D9" } },
     { search: { locations: { inside: [] } } },
     { search: { boards: { sites: ["monster"] } } },
-    { search: { boards: { keywords: [] } } },
     { search: { boards: { postedWithinDays: 90 } } },
     { search: { earlySelectScore: 2 } },
     { pipeline: { caps: { monster: { views: 1 } } } },
   ]) assert.equal((await review.post("/api/settings", bad)).status, 400, JSON.stringify(bad));
-  assert.equal(readFileSync(join(w.dir, "search.yml"), "utf8"), searchText, "a refused change leaves the file as it was");
+  assert.deepEqual(await review.json<Full>("/api/settings"), kept, "a refused change saves nothing");
 });

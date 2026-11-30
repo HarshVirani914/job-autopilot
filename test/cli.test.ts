@@ -400,6 +400,7 @@ test("doctor lists each job board with what the login preflight last found", asy
   const { root, home } = scratchRepo();
   const mac = fakeMac(home);
   writeFileSync(join(root, "search.yml"), "job_boards:\n  sites: [linkedin, xing, stepstone]\n  keywords: [KI]\n");
+  mkdirSync(join(root, "user"), { recursive: true });
   mkdirSync(join(root, "runs"), { recursive: true });
   const now = Date.now();
   const at = (hours: number) => new Date(now - hours * 3_600_000).toISOString();

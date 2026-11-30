@@ -15,6 +15,7 @@ import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { dataPaths } from "../config/data-dir.ts";
+import { fillEnv, openSettings } from "../settings/open.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { easyApplyHold } from "../applying/landing.ts";
 import { defaultStagingConfig } from "../documents/staging.ts";
@@ -55,6 +56,8 @@ if (fixedRandom !== undefined && !(Number(fixedRandom) >= 0 && Number(fixedRando
 }
 const limits = new SiteLimits(statePath, now, fixedRandom === undefined ? Math.random : () => Number(fixedRandom));
 const data = dataPaths(env);
+const settings = openSettings(env);
+fillEnv(settings, env);
 const profilePath = data.profilePath;
 const timeout = Number(env["AUTOPILOT_CV_TIMEOUT_MS"]);
 const modelProxy = await modelProxyFromEnv(env, store);
@@ -97,7 +100,7 @@ function reviewPorts(e: Record<string, string | undefined>): number[] {
     .map((pair) => pair[0] as number);
   return [front, ...bound];
 }
-const pipelineConfig = data.pipelinePath;
+const pipelineConfig = settings;
 const origins = applyOrigins(env);
 const stagingDir = env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir;
 const browser = upstream
@@ -137,10 +140,10 @@ const chat = {
 const processState = newProcessState();
 const makeServer =() => createPipelineServer(store, {
   profilePath,
-  searchPath: env["AUTOPILOT_SEARCH"] ?? defaultDiscoveryConfig.searchPath,
+  searchPath: settings,
   dataDir: data.dataDir,
   seedsDir: env["AUTOPILOT_REGISTRY_SEEDS"] ?? defaultDiscoveryConfig.seedsDir,
-  companiesPath: env["AUTOPILOT_COMPANIES"] ?? defaultDiscoveryConfig.companiesPath,
+  companiesPath: settings,
   collectedPath: env["AUTOPILOT_COLLECTED"] ?? defaultDiscoveryConfig.collectedPath,
   apis: apisFromEnv(env),
   now,

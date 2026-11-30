@@ -29,11 +29,11 @@ svc=""; while [ $# -gt 0 ]; do [ "$1" = -s ] && svc="$2"; shift; done
 for m in $KEYCHAIN_MISSING; do [ "$m" = "$svc" ] && exit 44; done
 printf 's3cret-%s-value\\n' "$(printf '%s' "$svc" | sed 's/[^A-Za-z0-9_]/-/g')"
 `,
-  // The version check, the collect CLI (run for real: the test repository has a stand-in),
+  // The version check, the collect CLI and the settings read (run for real: the test repository has a stand-in or none),
   // and every other script: one JSON line, then a server stays up, a one-shot command exits.
   node: `#!/bin/bash
 [ "$1" = -p ] && { echo 26; exit 0; }
-case "$1" in */collect/main.ts|src/collect/main.ts) exec "$REAL_NODE" "$@" ;; esac
+case "$1" in */collect/main.ts|src/collect/main.ts|src/cli/main.ts) exec "$REAL_NODE" "$@" ;; esac
 "$REAL_NODE" -e 'const e=process.env; console.log(JSON.stringify({argv:process.argv.slice(1), cwd:process.cwd(), env:Object.fromEntries(Object.entries(e).filter(([k])=>/^(AUTOPILOT_|MAILFLARE_|MOCK_|PLAYWRIGHT_)/.test(k)))}))' -- "$@" >> "$NODE_LOG"
 case "$1" in
   */pipeline/main.ts|*/acceptance/pipeline.ts|*/review/main.ts|*/cli.js|*/mock-site/main.ts|*/mailflare-main.ts) exec sleep 30 ;;

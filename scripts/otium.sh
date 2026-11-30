@@ -96,6 +96,17 @@ runs="$root/runs"
 services="$runs/services"
 data="${AUTOPILOT_DATA:-${AUTOPILOT_RESUMES_DIR:-$root/user}}"
 [ -d "$data" ] && data="$(cd "$data" && pwd -P)"
+# Settings Otium keeps itself (the dashboard and `otium settings` change them): those that are
+# environment variables, for any not set above. The first start imports autopilot.env and the YAML
+# files into them. Only AUTOPILOT_DATA and the other paths stay in autopilot.env: the store is found through them.
+if [ -d "$data" ] && command -v node >/dev/null 2>&1; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    key="${line%%=*}"
+    value="${line#*=}"
+    [[ "$line" == *=* && "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || continue
+    [ -z "${!key:-}" ] && export "$key=$value"
+  done < <(cd "$root" && AUTOPILOT_DATA="$data" node src/cli/main.ts settings env 2>/dev/null || true)
+fi
 hermes_home="${HERMES_HOME:-$HOME/.hermes}"
 playwright_mcp="$root/node_modules/@playwright/mcp/cli.js"
 
@@ -423,6 +434,9 @@ export_paths() {
     AUTOPILOT_PROOF="$state/proof" \
     AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
     AUTOPILOT_NOVNC_URL=""
+  # The acceptance stack starts from fixtures, never from the user's autopilot.env.
+  [ -n "$prefix" ] && export AUTOPILOT_ENV_FILE="$state/autopilot.env"
+  return 0
 }
 
 # Arguments: the entry point (src/pipeline/main.ts, or the acceptance one), then NAME=value

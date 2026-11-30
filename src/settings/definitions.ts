@@ -107,7 +107,7 @@ export const DEFINITIONS: readonly SettingDef[] = [
 
   doc("search", "locations.inside", { type: "terms" }, "Places and language", "Places inside the search area", "A posting in one of these places is inside the search area; one tied to another place is dropped. At least one.", ["Germany", "Deutschland"]),
   doc("search", "locations.remote_open_to", { type: "terms" }, "Places and language", "Regions a remote job may be open to", "A remote role may name one of these and still pass.", ["EMEA", "Europe", "European Union", "EU", "DACH", "Worldwide", "Anywhere", "Global"]),
-  doc("search", "freshness_days", { type: "int", min: 1, max: 365 }, "Places and language", "Freshness (days)", "Postings older than this are dropped; younger ones score from 1 (today) to 0 (the window's end).", 30),
+  doc("search", "freshness_days", { type: "int", min: 1, max: 3650 }, "Places and language", "Freshness (days)", "Postings older than this are dropped; younger ones score from 1 (today) to 0 (the window's end).", 30),
   doc("search", "german.max_level", { type: "choice", options: GERMAN_LEVELS }, "Places and language", "Highest German level a posting may ask for", "A posting asking for more is dropped (only when the requirement was read with confidence of at least 0.7).", "native"),
 
   doc("search", "job_boards.sites", { type: "terms" }, "Job boards", "Boards the browser reads", `Which of ${SITES.join(", ")} the logged-in browser reads. Each is read under its own caps.`, [...SITES]),
@@ -121,12 +121,12 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("search", "bundesagentur.places", { type: "terms" }, "Company boards", "Bundesagentur places", "Each search also runs in each of these places.", []),
   doc("search", "bundesagentur.radius_km", { type: "int", min: 0, max: 200, nullable: true }, "Company boards", "Bundesagentur radius (km)", "How far around each place. Empty uses the service's own.", null, { absentWhenNull: true }),
   doc("search", "bundesagentur.germany_wide", { type: "bool" }, "Company boards", "Bundesagentur: all of Germany", "Also run each search across Germany.", false),
-  doc("search", "bundesagentur.max_pages", { type: "int", min: 1, max: 50 }, "Company boards", "Bundesagentur pages per search", "Result pages read per search at most.", 2),
-  doc("search", "registry.prune_after", { type: "int", min: 1, max: 365 }, "Company boards", "Prune a board after (days)", "Separate days a registry board must be not found in a row before it is dropped.", 3),
-  doc("search", "registry.validate_limit", { type: "int", min: 1, max: 5000 }, "Company boards", "Boards validated per call", "Registry boards validate_registry reads per call when it is given no limit.", 50),
+  doc("search", "bundesagentur.max_pages", { type: "int", min: 1, max: 1000 }, "Company boards", "Bundesagentur pages per search", "Result pages read per search at most.", 2),
+  doc("search", "registry.prune_after", { type: "int", min: 1, max: 3650 }, "Company boards", "Prune a board after (days)", "Separate days a registry board must be not found in a row before it is dropped.", 3),
+  doc("search", "registry.validate_limit", { type: "int", min: 1, max: 100000 }, "Company boards", "Boards validated per call", "Registry boards validate_registry reads per call when it is given no limit.", 50),
   doc("companies", "companies", { type: "json" }, "Company boards", "Companies added by hand", "A list of { system, board, company?, note? } read like any registry board.", []),
 
-  doc("search", "batch_size", { type: "int", min: 1, max: 100 }, "Scoring and selection", "Jobs a run", "How many jobs a run selects, tailors and applies to.", 15),
+  doc("search", "batch_size", { type: "int", min: 1, max: 1000 }, "Scoring and selection", "Jobs a run", "How many jobs a run selects, tailors and applies to.", 15),
   doc("search", "early_select_score", { type: "number", min: 0, max: 1, nullable: true }, "Scoring and selection", "Choose early at score", "A job scoring at least this is selected as soon as it is scored, while discovery still reads. Empty selects only at the end.", null, { absentWhenNull: true }),
   doc("search", "scoring.weights.must_haves", { type: "number", min: 0, max: 1 }, "Scoring and selection", "Weight: must-haves", "The four weights must add up to 1.", 0.5),
   doc("search", "scoring.weights.role_type", { type: "number", min: 0, max: 1 }, "Scoring and selection", "Weight: kind of role", "The four weights must add up to 1.", 0.25),
@@ -141,17 +141,17 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("search", "scoring.angles.keywords", { type: "json" }, "Scoring and selection", "Angles", "A map from an angle's name to the words that show it.", {}),
   doc("search", "dedupe.title_similarity", { type: "number", min: 0, max: 1 }, "Scoring and selection", "Title similarity for duplicates", "Two postings of one company with titles at least this alike are one job.", 0.75),
 
-  doc("search", "discovery_budget_minutes", { type: "number", min: 1, max: 600 }, "Discovery limits", "Reading time (minutes)", "How long a discovery read may take; sources not read by then carry over to the next run.", 75),
-  rate("concurrency", "Requests at once per host", "", { type: "int", min: 1, max: 64 }, limits.concurrency),
-  rate("requests_per_second", "Requests a second per host", "", { type: "number", min: 0.01, max: 100 }, limits.requestsPerSecond),
-  rate("max_attempts", "Attempts per request", "", { type: "int", min: 1, max: 20 }, limits.maxAttempts),
-  rate("base_delay_ms", "First retry delay (ms)", "", { type: "int", min: 0, max: 600000 }, limits.baseDelayMs),
-  rate("max_delay_ms", "Longest retry delay (ms)", "", { type: "int", min: 0, max: 600000 }, limits.maxDelayMs),
-  rate("timeout_ms", "Request timeout (ms)", "", { type: "int", min: 1, max: 600000 }, limits.timeoutMs),
-  rate("parallel_boards", "Boards read at once", "Boards on different hosts are read at once; boards sharing a host are read in turn.", { type: "int", min: 1, max: 32 }, 4),
-  rate("details_max_age_days", "Reuse a detail for (days)", "How long a SmartRecruiters or Workday detail is reused before it is read again.", { type: "number", min: 0, max: 365 }, 7),
+  doc("search", "discovery_budget_minutes", { type: "number", min: 0.001, max: 10080 }, "Discovery limits", "Reading time (minutes)", "How long a discovery read may take; sources not read by then carry over to the next run.", 75),
+  rate("concurrency", "Requests at once per host", "", { type: "int", min: 1, max: 1000 }, limits.concurrency),
+  rate("requests_per_second", "Requests a second per host", "", { type: "number", min: 0.001, max: 1000 }, limits.requestsPerSecond),
+  rate("max_attempts", "Attempts per request", "", { type: "int", min: 1, max: 100 }, limits.maxAttempts),
+  rate("base_delay_ms", "First retry delay (ms)", "", { type: "int", min: 0, max: 3600000 }, limits.baseDelayMs),
+  rate("max_delay_ms", "Longest retry delay (ms)", "", { type: "int", min: 0, max: 3600000 }, limits.maxDelayMs),
+  rate("timeout_ms", "Request timeout (ms)", "", { type: "int", min: 1, max: 3600000 }, limits.timeoutMs),
+  rate("parallel_boards", "Boards read at once", "Boards on different hosts are read at once; boards sharing a host are read in turn.", { type: "int", min: 1, max: 1000 }, 4),
+  rate("details_max_age_days", "Reuse a detail for (days)", "How long a SmartRecruiters or Workday detail is reused before it is read again.", { type: "number", min: 0, max: 3650 }, 7),
 
-  doc("pipeline", "max_rounds", { type: "int", min: 1, max: 20 }, "A run", "Search rounds", "Discovery rounds a run may have: once applying drains a round, the next reads the boards again.", DEFAULT_PIPELINE_CONFIG.maxRounds),
+  doc("pipeline", "max_rounds", { type: "int", min: 1, max: 1000 }, "A run", "Search rounds", "Discovery rounds a run may have: once applying drains a round, the next reads the boards again.", DEFAULT_PIPELINE_CONFIG.maxRounds),
   doc("pipeline", "timezone", { type: "text", placeholder: "Europe/Berlin" }, "A run", "Time zone", "The time zone clock times (a daily start, quiet hours) are read in.", DEFAULT_PIPELINE_CONFIG.timezone),
 
   ...caps,
@@ -220,7 +220,8 @@ export function normalise(def: SettingDef, value: unknown): { ok: true; value: u
     case "bool":
       return typeof value === "boolean" ? { ok: true, value } : bad("is on or off.");
     case "text":
-      return typeof value === "string" ? { ok: true, value: value.trim() } : bad("is text.");
+      if (typeof value !== "string") return bad("is text.");
+      return /[\x00-\x1f\x7f]/.test(value.trim()) ? bad("cannot contain line breaks or control characters.") : { ok: true, value: value.trim() };
     case "email": {
       if (value === null && k.nullable) return { ok: true, value: null };
       if (typeof value !== "string" || !(value.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))) return bad("is an email address, or empty.");

@@ -57,6 +57,8 @@ export class PipelineHarness {
     // The pipeline config defaults to the shipped caps and pacing.
     const env: Record<string, string> = {
       AUTOPILOT_COLLECTED: join(this.dir, "collected.json.gz"),
+      // The settings are kept in the data directory, so each server gets one of its own.
+      AUTOPILOT_DATA: join(this.dir, "data"),
       AUTOPILOT_PIPELINE: PIPELINE_DEFAULT,
       // next_job and next_application answer an empty queue at once; the long-poll test sets its own.
       AUTOPILOT_LONG_POLL_SECONDS: "0",

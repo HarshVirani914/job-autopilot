@@ -2,7 +2,7 @@
 // history of changes and a reset to default. Read back through the loaders the services use.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,6 +11,7 @@ import { loadBoards } from "../src/boards/config.ts";
 import { loadSearch } from "../src/discovery/search.ts";
 import { loadManual } from "../src/discovery/registry.ts";
 import { DEFAULT_PIPELINE_CONFIG, loadPipelineConfig } from "../src/pacing/config.ts";
+import { firstStart, importFiles, writeExport } from "../src/settings/files.ts";
 import { Settings, SettingsError } from "../src/settings/store.ts";
 
 test("a store with nothing set loads as the defaults", () => {
@@ -70,4 +71,65 @@ test("each change is in the history, reset puts the default back, and a restart-
   const log = settings.history("search.batch_size");
   assert.deepEqual(log.map((h) => [h.from, h.to, h.by]), [[10, 15, "dashboard"], [null, 10, "cli"]]);
   assert.equal(settings.list().find((s) => s.def.key === "search.batch_size")?.isSet, false);
+});
+
+test("the first start imports the files once and leaves them alone; the store is the truth afterwards", () => {
+  const dir = mkdtempSync(join(tmpdir(), "otium-first-"));
+  try {
+    const files = { search: join(dir, "search.yml"), pipeline: join(dir, "pipeline.yml"), env: join(dir, "autopilot.env") };
+    const search = "titles:\n  en: [Python, RAG]\nbatch_size: 9\nlegacy_key: 1\n";
+    writeFileSync(files.search, search);
+    writeFileSync(files.pipeline, "caps:\n  linkedin:\n    views: 12\n    applications: null\nrun_window: 22:00-06:00\n");
+    writeFileSync(files.env, "AUTOPILOT_AGENT=codex\nAUTOPILOT_LISA_API=https://old.example/v1\nAUTOPILOT_LISA_MODELS=a, b\nAUTOPILOT_DATA=/somewhere\n");
+    const settings = Settings.memory();
+    const report = firstStart(settings, files);
+    assert.deepEqual(report?.ignored.sort(), ["autopilot.env: AUTOPILOT_DATA", "pipeline: run_window", "search: legacy_key"]);
+    assert.deepEqual(loadSearch(settings).titles, ["Python", "RAG"]);
+    assert.equal(loadSearch(settings).batchSize, 9);
+    assert.deepEqual([loadPipelineConfig(settings).caps.linkedin.view, loadPipelineConfig(settings).caps.linkedin.apply], [12, null]);
+    assert.deepEqual(settings.env(), { AUTOPILOT_AGENT: "codex", AUTOPILOT_MODEL_API: "https://old.example/v1", AUTOPILOT_MODEL_MODELS: "a,b" });
+    assert.equal(readFileSync(files.search, "utf8"), search, "the file is not changed");
+
+    settings.set("search.batch_size", 5, "dashboard");
+    writeFileSync(files.search, "batch_size: 30\n");
+    assert.equal(firstStart(settings, files), null, "a second start imports nothing");
+    assert.equal(loadSearch(settings).batchSize, 5);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a value the files hold that is refused is reported and the rest is imported", () => {
+  const dir = mkdtempSync(join(tmpdir(), "otium-refused-"));
+  try {
+    writeFileSync(join(dir, "search.yml"), "batch_size: 0\nfreshness_days: 21\n");
+    const settings = Settings.memory();
+    const report = importFiles(settings, { search: join(dir, "search.yml") }, "import");
+    assert.deepEqual(report.refused.map((r) => r.key), ["search.batch_size"]);
+    assert.equal(loadSearch(settings).freshnessDays, 21);
+    assert.equal(loadSearch(settings).batchSize, 15);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("export writes files the loaders read back as the same settings, and no secret", () => {
+  const settings = Settings.memory();
+  settings.apply({ set: { "search.titles.en": ["Python"], "search.job_boards.keywords": ["KI"], "pipeline.caps.xing.views": 7, "pipeline.accounts.address": "jobs@example.org", "companies.companies": [{ system: "personio", board: "acme" }], "agent.kind": "claude", "model.models": ["a", "b"] } }, "test");
+  const dir = mkdtempSync(join(tmpdir(), "otium-export-"));
+  try {
+    const written = writeExport(settings, dir);
+    assert.deepEqual(written.map((p) => p.slice(dir.length + 1)).sort(), ["autopilot.env", "companies.yml", "pipeline.yml", "search.yml"]);
+    assert.equal(readFileSync(join(dir, "autopilot.env"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l).join(","), "AUTOPILOT_AGENT=claude,AUTOPILOT_MODEL_MODELS=a,b");
+    assert.deepEqual(loadSearch(join(dir, "search.yml")), loadSearch(settings));
+    assert.deepEqual(loadBoards(join(dir, "search.yml")), loadBoards(settings));
+    assert.deepEqual(loadPipelineConfig(join(dir, "pipeline.yml")), loadPipelineConfig(settings));
+    assert.deepEqual(loadManual(join(dir, "companies.yml")).entries, loadManual(settings).entries);
+    const again = Settings.memory();
+    importFiles(again, { search: join(dir, "search.yml"), pipeline: join(dir, "pipeline.yml"), companies: join(dir, "companies.yml"), env: join(dir, "autopilot.env") }, "import");
+    assert.deepEqual(again.document("search"), settings.document("search"));
+    assert.deepEqual(again.env(), settings.env());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

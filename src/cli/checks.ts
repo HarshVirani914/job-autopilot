@@ -9,7 +9,7 @@ import { loadBoards } from "../boards/config.ts";
 import { modelEnv, modelNames } from "../config/model-env.ts";
 import { ago, readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../boards/session.ts";
 import { agentChecks } from "./agent-check.ts";
-import { type Context, mailProvider } from "./context.ts";
+import { type Context, mailProvider, settingsOf } from "./context.ts";
 import { listModels, mailboxSignIn, mailflareKey, pingModel } from "./probes.ts";
 import { SERVICES } from "./system.ts";
 import { updateChecks } from "./update.ts";
@@ -128,7 +128,7 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
 
   // Your data
   const S = "Your data";
-  const { dataDir, profilePath, pipelinePath } = ctx.paths;
+  const { dataDir, profilePath } = ctx.paths;
   if (!ctx.system.exists(dataDir)) {
     add({ section: S, label: "User data directory", status: "fail", detail: `${dataDir} does not exist`, fix: "otium init" });
   } else {
@@ -155,7 +155,7 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   const provider = mailProvider(ctx.env);
   let address = "";
   try {
-    address = ctx.system.exists(pipelinePath) ? new YamlFile(pipelinePath).str(["accounts", "address"]) : "";
+    address = String(settingsOf(ctx)?.get("pipeline.accounts.address") ?? "");
   } catch {
     address = "";
   }
@@ -235,7 +235,8 @@ export async function runChecks(ctx: Context, options: { online: boolean }): Pro
   const B = "Job boards";
   let sites: string[] = [];
   try {
-    sites = loadBoards(ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml")).sites;
+    const settings = settingsOf(ctx);
+    sites = settings ? loadBoards(settings).sites : [];
   } catch {
     sites = [];
   }

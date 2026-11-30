@@ -20,6 +20,8 @@ import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
 import { runMenubar } from "./menubar.ts";
 import { runQuiet } from "./quiet.ts";
+import { runSettings } from "./settings.ts";
+import { openSettings } from "../settings/open.ts";
 import { splash } from "./splash.ts";
 import { stackState } from "./stack.ts";
 import { runUpdate } from "./update.ts";
@@ -48,6 +50,8 @@ Every day
                        start a run by itself at that time, every day or on the days you name (launchd)
   quiet on|off|hours HH:MM HH:MM
                        silent mode: no notification while it is on, or between the hours you set
+  settings env|import|export
+                       the settings Otium keeps (the dashboard is where you change them)
   status               which services run
   menubar install|uninstall|status
                        a menu bar dot (SwiftBar) that shows whether the services run
@@ -86,7 +90,7 @@ async function login(ctx: Context, args: string[]): Promise<number> {
   let sites = named as Site[];
   if (sites.length === 0) {
     try {
-      sites = loadBoards(ctx.env["AUTOPILOT_SEARCH"] ?? join(ctx.root, "search.yml")).sites;
+      sites = loadBoards(openSettings(ctx.env, ctx.root)).sites;
     } catch {
       sites = [...SITES];
     }
@@ -188,8 +192,16 @@ async function main(argv: string[]): Promise<number> {
       process.stdout.write(`${formatChecks(checks, Boolean(process.stdout.isTTY))}\n`);
       return checks.some((c) => c.status === "fail") ? 1 : 0;
     }
+    case "settings": {
+      const settings = openSettings(ctx().env, ROOT);
+      try {
+        return runSettings(rest, ctx(), settings, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
+      } finally {
+        settings.close();
+      }
+    }
     case "quiet":
-      return runQuiet(rest, ctx().paths.pipelinePath, new Date(), (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
+      return runQuiet(rest, openSettings(ctx().env, ROOT), new Date(), (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
     case "menubar":
       return runMenubar(ctx(), rest[0], (line) => process.stdout.write(`${line}\n`));
     case "update":

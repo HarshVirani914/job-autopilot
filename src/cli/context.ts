@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { dataPaths, type DataPaths } from "../config/data-dir.ts";
 import { EnvFile, expandHome } from "./envfile.ts";
+import { openSettings } from "../settings/open.ts";
+import type { Settings } from "../settings/store.ts";
 import type { System } from "./system.ts";
 
 export interface Context {
@@ -56,4 +58,9 @@ export function mailProvider(env: Record<string, string | undefined>): MailProvi
   const chosen = env["AUTOPILOT_MAIL"]?.trim().toLowerCase();
   if (chosen === "imap" || chosen === "mailflare" || chosen === "none") return chosen;
   return env["AUTOPILOT_IMAP_HOST"] ? "imap" : env["MAILFLARE_MCP_URL"] ? "mailflare" : "none";
+}
+
+/** The settings of the user data directory, imported on first use; null when the directory does not exist yet (nothing is created). */
+export function settingsOf(ctx: Context): Settings | null {
+  return ctx.system.exists(ctx.paths.dataDir) ? openSettings(ctx.env, ctx.root) : null;
 }

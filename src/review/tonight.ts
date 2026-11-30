@@ -134,7 +134,7 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
   const schedule = readSchedule(cfg.launchAgents);
   let capacity = 15;
   try {
-    capacity = loadSearch(cfg.searchPath).batchSize;
+    capacity = loadSearch(cfg.settings).batchSize;
   } catch {
     // An unreadable search.yml shows on Settings; Tonight keeps the default.
   }
@@ -161,7 +161,7 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
 function boardLines(cfg: ControlConfig, now: Date): BoardSessionLine[] {
   let sites: string[] = [];
   try {
-    sites = loadBoards(cfg.searchPath).sites;
+    sites = loadBoards(cfg.settings).sites;
   } catch {
     return [];
   }

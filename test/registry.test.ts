@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
+import { Settings } from "../src/settings/store.ts";
 import { DiscoveryKit, idIn, SEARCH, type BoardView } from "./discovery-kit.ts";
 
 const kit = new DiscoveryKit();
@@ -235,19 +236,17 @@ describe("companies the user adds by hand", () => {
     const path = companies(t, "companies:\n  - { system: recruitee, board: acme }\n  - { system: greenhouse, board: acme }\n");
     await kit.startServer({ AUTOPILOT_COMPANIES: path });
     await kit.ok("import_registry");
-    writeFileSync(path, "companies: []\n");
+    Settings.open(kit.dataDir).set("companies.companies", [], "test");
     const lists = (await kit.ok("import_registry"))["lists"] as { source: string; dropped: number }[];
     assert.equal(lists.find((l) => l.source === "manual")?.dropped, 2);
     assert.deepEqual((await entry("greenhouse", "acme")).sources, ["work-in-germany", "ats-scrapers"]);
     assert.equal((await registry({ system: "recruitee" })).entries.length, 0);
   });
 
-  test("an entry that names no board stops the tool with an error", async (t) => {
-    const path = companies(t, "companies:\n  - { system: personio, board: https://acme.jobs.personio.de }\n");
-    await kit.startServer({ AUTOPILOT_COMPANIES: path });
-    const res = await kit.h.call("import_registry");
-    assert.equal(res.isError, true);
-    assert.match(res.text, /companies\.0\.board: "https:\/\/acme\.jobs\.personio\.de" is no personio board/);
+  test("an entry that names no board is refused when it is saved, naming the entry", () => {
+    const settings = Settings.memory();
+    assert.throws(() => settings.set("companies.companies", [{ system: "personio", board: "https://acme.jobs.personio.de" }], "test"), /companies\.0\.board: "https:\/\/acme\.jobs\.personio\.de" is no personio board/);
+    assert.deepEqual(settings.get("companies.companies"), []);
   });
 
   test("run_discovery reads them by default, without import_registry", async (t) => {

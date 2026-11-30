@@ -5,11 +5,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { modelContext } from "../src/review/settings.ts";
+import { Settings } from "../src/settings/store.ts";
 import { contextWarning, isLocalEndpoint, localContext, MIN_CONTEXT_TOKENS } from "../src/cli/probes.ts";
 
 const server = (routes: Record<string, unknown>): typeof fetch =>
@@ -51,9 +52,7 @@ describe("local endpoints", () => {
 describe("Settings asks the model server", () => {
   const cfg = (env: Record<string, string>) => {
     const dir = mkdtempSync(join(tmpdir(), "autopilot-ctx-"));
-    const envFile = join(dir, "autopilot.env");
-    writeFileSync(envFile, "");
-    return { searchPath: "", pipelinePath: "", envFile, env, launchAgents: dir, launcher: async () => ({ status: 0, output: "" }) };
+    return { settings: Settings.memory(), env, launchAgents: dir, launcher: async () => ({ status: 0, output: "" }) };
   };
   const small = server({ "GET /props": { default_generation_settings: { n_ctx: 8192 } } });
 

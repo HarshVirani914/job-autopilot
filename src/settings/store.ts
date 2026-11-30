@@ -203,13 +203,14 @@ export class Settings implements SettingsReader {
       const from = before.get(key);
       const to = after.get(key);
       const resetting = (edit.reset ?? []).includes(key);
-      if (same(from, to) && !(resetting && this.#isSet(key))) continue;
+      if (same(from, to) && !(resetting && this.isSet(key))) continue;
       changes.push({ key, label: def.label, from, to, restart: def.restart === true });
     }
     return changes;
   }
 
-  #isSet(key: string): boolean {
+  /** Whether a setting was set (not just defaulted). */
+  isSet(key: string): boolean {
     return this.#db.prepare("SELECT 1 FROM settings WHERE key = ?").get(key) !== undefined;
   }
 
@@ -268,19 +269,6 @@ export class Settings implements SettingsReader {
   /** Keeps a note with the settings. */
   setMeta(name: string, value: string): void {
     this.#db.prepare("INSERT INTO settings_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value").run(name, value);
-  }
-
-  /** Runs `work` in one write transaction, so two processes cannot both do a first-start import. */
-  exclusive<T>(work: () => T): T {
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = work();
-      this.#db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
   }
 }
 

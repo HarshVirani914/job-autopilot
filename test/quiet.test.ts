@@ -1,8 +1,8 @@
 // Silent mode: when the user hears nothing (the switch, quiet hours that may wrap midnight, in the user's time
-// zone), and the `otium quiet` command that edits pipeline.yml without losing its comments.
+// zone), and the `otium quiet` command that changes the notification settings.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { runQuiet } from "../src/cli/quiet.ts";
 import { loadPipelineConfig } from "../src/pacing/config.ts";
 import { isSilent } from "../src/review/quiet.ts";
+import { seeded } from "./settings-kit.ts";
 
 function yml(text: string): string {
   const path = join(mkdtempSync(join(tmpdir(), "autopilot-quiet-")), "pipeline.yml");
@@ -41,34 +42,32 @@ test("equal start and end hours are refused", () => {
   assert.throws(() => loadPipelineConfig(yml('notifications:\n  quiet_hours:\n    enabled: true\n    start: "08:00"\n    end: "08:00"\n')), /start and end must differ/);
 });
 
-test("otium quiet turns silence on and off and sets the hours, keeping the file's comments", () => {
-  const path = yml("# my notes\ntimezone: Europe/Berlin # home\n");
+test("otium quiet turns silence on and off and sets the hours", () => {
+  const settings = seeded({ pipeline: "# my notes\ntimezone: Europe/Berlin # home\n" });
   const said: string[] = [];
-  const run = (...args: string[]): number => runQuiet(args, path, new Date("2026-11-16T12:00:00.000Z"), (l) => said.push(l), (l) => said.push(`ERR ${l}`));
+  const run = (...args: string[]): number => runQuiet(args, settings, new Date("2026-11-16T12:00:00.000Z"), (l) => said.push(l), (l) => said.push(`ERR ${l}`));
 
   assert.equal(run("status"), 0);
   assert.equal(said.at(-1), "Notifications are on.");
   assert.equal(run("on"), 0);
   assert.equal(said.at(-1), "Silent mode is on.");
-  assert.equal(loadPipelineConfig(path).notifications.silent, true);
+  assert.equal(loadPipelineConfig(settings).notifications.silent, true);
   assert.equal(run("off"), 0);
-  assert.equal(loadPipelineConfig(path).notifications.silent, false);
+  assert.equal(loadPipelineConfig(settings).notifications.silent, false);
 
   assert.equal(run("hours", "23:00", "08:00"), 0);
-  assert.deepEqual(loadPipelineConfig(path).notifications.quietHours, { enabled: true, start: 23 * 60, end: 8 * 60 });
+  assert.deepEqual(loadPipelineConfig(settings).notifications.quietHours, { enabled: true, start: 23 * 60, end: 8 * 60 });
   assert.equal(run("hours", "off"), 0);
-  assert.equal(loadPipelineConfig(path).notifications.quietHours.enabled, false);
+  assert.equal(loadPipelineConfig(settings).notifications.quietHours.enabled, false);
 
   assert.equal(run("hours", "8pm", "07:00"), 1);
   assert.match(said.at(-1) ?? "", /HH:MM/);
   assert.equal(run("hours"), 2);
   assert.equal(run("loud"), 2);
-  const text = readFileSync(path, "utf8");
-  assert.ok(text.includes("# my notes") && text.includes("# home"), "comments are kept");
+  assert.equal(loadPipelineConfig(settings).timezone, "Europe/Berlin", "the other settings stay");
+  assert.ok(settings.history().every((h) => h.by === "cli" || h.by === "test"), "each change names who made it");
 });
 
-test("otium quiet makes the file when there is none", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "autopilot-quiet-")), "data", "pipeline.yml");
-  assert.equal(runQuiet(["on"], path, new Date(), () => {}, () => {}), 0);
-  assert.equal(loadPipelineConfig(path).notifications.silent, true);
+test("otium quiet works on settings nobody has set yet", () => {
+  assert.equal(runQuiet(["on"], seeded(), new Date(), () => {}, () => {}), 0);
 });

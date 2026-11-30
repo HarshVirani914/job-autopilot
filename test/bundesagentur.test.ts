@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
+import { Settings } from "../src/settings/store.ts";
 import { DiscoveryKit, SEARCH, type BoardView } from "./discovery-kit.ts";
 
 const kit = new DiscoveryKit();
@@ -165,12 +166,10 @@ describe("Bundesagentur searches in search.yml", () => {
     assert.equal(requests().filter((r) => r.startsWith("/pc/v6/")).length, 3);
   });
 
-  test("a search keyword with @ is rejected as invalid config", async (t) => {
-    const path = searchWith(t, "bundesagentur:\n  keywords: [KI @ Hof]\n");
-    await kit.startServer({ AUTOPILOT_SEARCH: path });
-    await kit.startInDiscovery();
-    const res = await kit.h.call("run_discovery");
-    assert.equal(res.isError, true);
-    assert.match(res.text, /bundesagentur\.keywords\.0: must not contain @ or \+/);
+  test("a search keyword with @ is refused when it is saved", () => {
+    const settings = Settings.memory();
+    assert.throws(() => settings.set("search.bundesagentur.keywords", ["KI @ Hof"], "test"), /bundesagentur\.keywords\.0: must not contain @ or \+/);
+    assert.deepEqual(settings.get("search.bundesagentur.keywords"), []);
   });
+
 });
