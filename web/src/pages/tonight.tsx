@@ -5,7 +5,7 @@
 import { useState } from "react"
 import { InboxIcon, MoonStarIcon, PlayIcon, RotateCwIcon, SquareIcon } from "lucide-react"
 
-import { api, control, type Queue, type RunMode, type TonightView } from "@/api"
+import { api, control, WEEKDAYS, type Queue, type RunMode, type TonightView, type Weekday } from "@/api"
 import { Frame, NoticeAlert, Well, clock, errorText, type Notice } from "@/components/frame"
 import { LineMap, OUTCOME, OutcomeMark, duration, jobLabel, outcomeOf, stationStages } from "@/components/line-map"
 import {
@@ -406,15 +406,26 @@ function FirstNight() {
   )
 }
 
+const DAY_LABELS: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" }
+
+/** "every day", "weekdays", "weekends" or the days, as a short phrase. */
+function daysPhrase(days: readonly Weekday[]): string {
+  if (days.length === WEEKDAYS.length) return "every day"
+  if (days.length === 5 && !days.includes("sat") && !days.includes("sun")) return "weekdays"
+  if (days.length === 2 && days.includes("sat") && days.includes("sun")) return "weekends"
+  return days.map((d) => DAY_LABELS[d]).join(", ")
+}
+
 function NextNight({ t, onSaved, onError, refresh }: { t: TonightView; onSaved: (text: string) => void; onError: (text: string) => void; refresh: () => Promise<void> }) {
   const [time, setTime] = useState(t.schedule?.time ?? "22:30")
   const [mode, setMode] = useState<RunMode>(t.schedule?.mode ?? "dry")
+  const [days, setDays] = useState<Weekday[]>(t.schedule?.days ?? [...WEEKDAYS])
   const [saving, setSaving] = useState(false)
   const save = async (off: boolean) => {
     setSaving(true)
     try {
-      const res = await control.setSchedule(off ? null : { time, mode })
-      onSaved(res.message || (off ? "No daily run." : `A ${mode} night every day at ${time}.`))
+      const res = await control.setSchedule(off ? null : { time, mode, days })
+      onSaved(res.message || (off ? "No scheduled run." : `A ${mode} run ${daysPhrase(days)} at ${time}.`))
     } catch (e) {
       onError(errorText(e))
     } finally {
@@ -423,7 +434,7 @@ function NextNight({ t, onSaved, onError, refresh }: { t: TonightView; onSaved: 
     }
   }
   return (
-    <Frame title="Next night" aside={<span className="font-mono text-xs">{t.schedule ? "daily" : "by hand"}</span>}>
+    <Frame title="Next run" aside={<span className="font-mono text-xs">{t.schedule ? daysPhrase(t.schedule.days) : "by hand"}</span>}>
       <Well className="flex flex-col gap-4">
         {t.schedule ? (
           <p className="flex items-baseline gap-3">
@@ -431,7 +442,7 @@ function NextNight({ t, onSaved, onError, refresh }: { t: TonightView; onSaved: 
             <span className="text-sm text-muted-foreground">{t.schedule.mode} · next {clock(t.nextAt)}</span>
           </p>
         ) : (
-          <p className="text-sm text-muted-foreground">You start each night yourself. Set a time and the Mac starts one every day.</p>
+          <p className="text-sm text-muted-foreground">You start each run yourself. Set a time and the days, and the Mac starts one by itself, at any hour.</p>
         )}
         <FieldGroup className="gap-3">
           <div className="flex flex-wrap items-end gap-3">
@@ -439,16 +450,26 @@ function NextNight({ t, onSaved, onError, refresh }: { t: TonightView; onSaved: 
               <FieldLabel htmlFor="schedule-time">Time</FieldLabel>
               <Input id="schedule-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
             </Field>
-            <ToggleGroup value={[mode]} onValueChange={(v: string[]) => v[0] && setMode(v[0] as RunMode)} variant="outline" aria-label="Kind of night">
+            <ToggleGroup value={[mode]} onValueChange={(v: string[]) => v[0] && setMode(v[0] as RunMode)} variant="outline" aria-label="Kind of run">
               <ToggleGroupItem value="dry">Dry</ToggleGroupItem>
               <ToggleGroupItem value="live">Live</ToggleGroupItem>
             </ToggleGroup>
           </div>
-          <FieldDescription>The Mac must be awake then; a night missed while it slept starts when it wakes.</FieldDescription>
+          <Field>
+            <FieldLabel id="schedule-days">Days</FieldLabel>
+            <ToggleGroup multiple value={days} onValueChange={(v: string[]) => setDays(WEEKDAYS.filter((d) => v.includes(d)))} variant="outline" aria-labelledby="schedule-days">
+              {WEEKDAYS.map((d) => (
+                <ToggleGroupItem key={d} value={d}>
+                  {DAY_LABELS[d]}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </Field>
+          <FieldDescription>The Mac must be awake then; a run missed while it slept starts when it wakes. The services start by themselves when they are down.</FieldDescription>
           <div className="flex gap-2">
-            <Button size="sm" disabled={saving || !/^\d\d:\d\d$/.test(time)} onClick={() => void save(false)}>
+            <Button size="sm" disabled={saving || days.length === 0 || !/^\d\d:\d\d$/.test(time)} onClick={() => void save(false)}>
               {saving ? <Spinner data-icon="inline-start" /> : null}
-              {t.schedule ? "Save" : "Run every day"}
+              {t.schedule ? "Save" : "Schedule runs"}
             </Button>
             {t.schedule ? (
               <Button size="sm" variant="ghost" disabled={saving} onClick={() => void save(true)}>

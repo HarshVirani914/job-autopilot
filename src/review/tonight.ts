@@ -149,7 +149,7 @@ export async function tonightView(store: RunStore, cfg: ControlConfig, apply: Ap
     capacity,
     slots,
     schedule,
-    nextAt: schedule ? nextOccurrence(schedule.time, now).toISOString() : null,
+    nextAt: schedule ? nextOccurrence(schedule.time, now, schedule.days).toISOString() : null,
     canStart: startable(store, apply, now),
     applyNow: applyNowState(store, apply, () => now),
     preparing: preparingRun(apply),

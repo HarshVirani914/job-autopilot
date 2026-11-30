@@ -43,8 +43,8 @@ Every day
   start [--no-fetch]   start the services (pipeline, browser, dashboard)
   run dry|live         start tonight's run (dry stops before every Submit)
   run stop             stop the running run now
-  schedule HH:MM dry|live | off
-                       start a night by itself every day (launchd)
+  schedule HH:MM dry|live [daily|weekdays|mon,wed,fri] | off
+                       start a run by itself at that time, every day or on the days you name (launchd)
   status               which services run
   menubar install|uninstall|status
                        a menu bar dot (SwiftBar) that shows whether the services run

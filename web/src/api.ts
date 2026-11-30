@@ -223,9 +223,14 @@ export const api = {
 
 export type RunMode = "dry" | "live"
 
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+
 export interface Schedule {
   time: string
   mode: RunMode
+  /** The weekdays a run starts on; all seven for every day. */
+  days: Weekday[]
 }
 
 export interface Stage {

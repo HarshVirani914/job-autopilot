@@ -260,8 +260,9 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
   const env = { AUTOPILOT_LAUNCH_AGENTS: agents, AUTOPILOT_CLOCK: "22:30:00" };
   const plistPath = join(agents, "dev.otium.nightly.plist");
   try {
-    assert.match(launch(s, ["schedule", "status"], env).output, /No daily run/);
+    assert.match(launch(s, ["schedule", "status"], env).output, /No scheduled run/);
     assert.equal(launch(s, ["schedule", "25:00", "live"], env).status, 1);
+    assert.equal(launch(s, ["schedule", "22:30", "live", "someday"], env).status, 1);
     assert.equal(launch(s, ["schedule", "22:30", "tonight"], env).status, 1);
     assert.ok(!existsSync(plistPath), "nothing installed on a refused time or mode");
 
@@ -272,6 +273,19 @@ test("schedule installs a daily launchd job that starts a night with nightly; ni
     assert.ok(plist.includes(`<string>${join(s.repo, "scripts/otium.sh")}</string><string>nightly</string><string>dry</string>`));
     assert.match(launch(s, ["schedule", "status"], env).output, /A dry run every day at 07:05\./);
     assert.match(readFileSync(launchctlLog, "utf8"), /^bootstrap gui\/\d+ .*dev\.otium\.nightly\.plist$/m);
+
+    // Named days: one calendar entry per weekday (launchd: 1 is Monday), read back in the same words.
+    const days = launch(s, ["schedule", "15:20", "live", "mon,wed,fri"], env);
+    assert.equal(days.status, 0, days.output);
+    const weekly = readFileSync(plistPath, "utf8");
+    assert.deepEqual([...weekly.matchAll(/<key>Weekday<\/key><integer>(\d)<\/integer><key>Hour<\/key><integer>15<\/integer><key>Minute<\/key><integer>20<\/integer>/g)].map((m) => m[1]), ["1", "3", "5"]);
+    assert.match(launch(s, ["schedule", "status"], env).output, /A live run on mon, wed, fri at 15:20\./);
+    assert.equal(launch(s, ["schedule", "weekends", "live"], env).status, 1, "days come after the mode");
+    const weekdays = launch(s, ["schedule", "09:00", "dry", "weekdays"], env);
+    assert.equal(weekdays.status, 0, weekdays.output);
+    assert.equal([...readFileSync(plistPath, "utf8").matchAll(/<key>Weekday<\/key>/g)].length, 5);
+    launch(s, ["schedule", "07:05", "dry"], env);
+    assert.ok(!readFileSync(plistPath, "utf8").includes("Weekday"), "every day is one calendar entry without a weekday");
 
     // The schedule's job: the stack is down, so nightly starts it, then the run.
     fakeCollection(s);

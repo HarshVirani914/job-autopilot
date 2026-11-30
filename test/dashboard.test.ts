@@ -52,7 +52,7 @@ type Tonight = {
   run: { number: number; status: string; phase: string; dryRun: boolean; stages: { phase: string; seconds: number }[] } | null;
   capacity: number;
   canStart: { ok: boolean; reason: string | null };
-  schedule: { time: string; mode: string } | null;
+  schedule: { time: string; mode: string; days: string[] } | null;
   nextAt: string | null;
 };
 
@@ -95,7 +95,7 @@ test("Start runs a dry or live night through Hermes in the otium profile", async
   assert.equal(again.status, 409, "Hermes is still working");
 });
 
-test("the daily schedule is set, shown with the next start, and turned off, through the launcher's launchd job", async (t) => {
+test("the schedule is set, shown with the next start, and turned off, through the launcher's launchd job", async (t) => {
   const w = workspace();
   const review = await startReviewUi(t, w.env);
   assert.equal((await review.json<{ schedule: unknown }>("/api/schedule")).schedule, null);
@@ -103,12 +103,22 @@ test("the daily schedule is set, shown with the next start, and turned off, thro
 
   const set = await review.post("/api/schedule", { time: "22:30", mode: "live" });
   assert.equal(set.status, 200, JSON.stringify(set.data));
-  assert.deepEqual(set.data["schedule"], { time: "22:30", mode: "live" });
+  const everyDay = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  assert.deepEqual(set.data["schedule"], { time: "22:30", mode: "live", days: everyDay });
   assert.ok(existsSync(join(w.dir, "LaunchAgents/dev.otium.nightly.plist")));
   const tonight = await review.json<Tonight>("/api/tonight");
-  assert.deepEqual(tonight.schedule, { time: "22:30", mode: "live" });
+  assert.deepEqual(tonight.schedule, { time: "22:30", mode: "live", days: everyDay });
   assert.ok(tonight.nextAt && Date.parse(tonight.nextAt) > at(20).getTime(), "the next start is ahead");
   assert.deepEqual(tonight.canStart, { ok: true, reason: null });
+
+  assert.equal((await review.post("/api/schedule", { time: "22:30", mode: "live", days: ["someday"] })).status, 400);
+  assert.equal((await review.post("/api/schedule", { time: "22:30", mode: "live", days: [] })).status, 400);
+  const weekdays = await review.post("/api/schedule", { time: "08:15", mode: "dry", days: ["fri", "mon", "wed"] });
+  assert.equal(weekdays.status, 200, JSON.stringify(weekdays.data));
+  assert.deepEqual(weekdays.data["schedule"], { time: "08:15", mode: "dry", days: ["mon", "wed", "fri"] });
+  const weekly = await review.json<Tonight>("/api/tonight");
+  const nextDay = new Date(weekly.nextAt ?? "").getDay();
+  assert.ok([1, 3, 5].includes(nextDay), "the next start falls on one of the days");
 
   const off = await review.post("/api/schedule", { off: true });
   assert.equal(off.status, 200, JSON.stringify(off.data));
@@ -140,7 +150,7 @@ test("Settings reads search.yml, pipeline.yml and autopilot.env, saves titles an
   assert.equal(after.search.batchSize, 12);
   assert.equal(after.pipeline.caps["linkedin"]?.applications, 3);
   const pipelineText = readFileSync(join(w.dir, "data/pipeline.yml"), "utf8");
-  assert.match(pipelineText, /# Per-site caps for one night/, "comments are kept");
+  assert.match(pipelineText, /# Per-site caps over the last 24 hours/, "comments are kept");
 
   const bad = await review.post("/api/settings", { pipeline: { pacing: { minGapSeconds: 90, maxGapSeconds: 10 } } });
   assert.equal(bad.status, 400);
