@@ -14,6 +14,8 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Fixed
 
+- **Picking an agent in Settings did not change the agent for the run.** The services read `autopilot.env` into their environment when they start, and the environment won over the file, so the dashboard kept using the old agent, model, effort, endpoint and mail settings until a restart. A save now takes effect at once. The agent choice is also a list of cards that say what each agent is, which one is in use and which are not on this Mac.
+- **Setting up your own agent is explained step by step.** Settings, Agent now says what the optional "start nights from your agent's app" route is for and shows the real setup: `otium init agents` installs Otium into Claude Code, Codex, Antigravity CLI and OpenCode with each agent's own commands, then you ask the agent to start tonight's dry run. Other MCP apps (Cursor, Claude Desktop) get the two server addresses and the token. Agents have their logos.
 - **A model endpoint, model name or mail server with a line break in it gets a clear error.** The dashboard refused it before, but only after dropping the stored key or password and with a server error. It now checks every value first, so nothing is written or forgotten, and an endpoint address with a space or that is not a valid URL is refused too.
 
 ## [0.4.0] - 2026-11-30

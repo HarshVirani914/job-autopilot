@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { macSystem, SERVICES, type System } from "../src/cli/system.ts";
 import { listEndpointModels, saveMail, saveModel, secretsView, testMail, testModel } from "../src/review/connections.ts";
-import type { ControlConfig } from "../src/review/control-config.ts";
+import { chosenAgent, type ControlConfig } from "../src/review/control-config.ts";
 import { saveSettings, settingsView } from "../src/review/settings.ts";
 
 const REPO = join(import.meta.dirname, "..");
@@ -161,6 +161,17 @@ test("a value with a line break or a space in an address is refused before anyth
   assert.equal(readFileSync(join(dir, "autopilot.env"), "utf8"), before, "the file is untouched");
   assert.equal(secrets.get(SERVICES.model), "k");
   assert.equal(secrets.get(SERVICES.imap), "pw");
+});
+
+test("a saved agent and model replace the value the service started with", async () => {
+  // The launcher puts autopilot.env into the service's environment, and the environment wins.
+  const { cfg } = rig();
+  cfg.env = { AUTOPILOT_AGENT: "hermes", AUTOPILOT_MODEL_API: "https://old.example/v1" };
+  saveSettings(cfg, { agent: "claude" });
+  assert.equal(settingsView(cfg).agent.kind, "claude");
+  assert.equal(chosenAgent(cfg.envFile, cfg.env).kind, "claude", "the next start uses it");
+  await saveModel(cfg, { api: "https://new.example/v1" });
+  assert.equal(settingsView(cfg).model.api, "https://new.example/v1");
 });
 
 test("exclusions and the timezone save with the other search and night settings", () => {

@@ -151,7 +151,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
 export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>): SettingsView {
   if (body["agent"] !== undefined) {
     if (!isAgentKind(body["agent"])) throw new ReviewError(400, `agent is one of ${AGENT_KINDS.join(", ")}.`);
-    const file = new EnvFile(cfg.envFile);
+    const file = new EnvFile(cfg.envFile, cfg.env);
     file.set("AUTOPILOT_AGENT", body["agent"]);
     file.save();
   }
@@ -163,7 +163,7 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
     const effort = body["agentEffort"] === undefined ? now.effort : String(body["agentEffort"]).trim();
     const problem = modelProblem(kind, model, effort);
     if (problem) throw new ReviewError(400, problem);
-    const file = new EnvFile(cfg.envFile);
+    const file = new EnvFile(cfg.envFile, cfg.env);
     for (const [key, value] of [["AUTOPILOT_AGENT_MODEL", model], ["AUTOPILOT_AGENT_EFFORT", effort]] as const) value ? file.set(key, value) : file.unset(key);
     file.save();
   }

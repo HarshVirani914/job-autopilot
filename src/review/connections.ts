@@ -90,7 +90,7 @@ export async function testModel(cfg: ControlConfig, body: Record<string, unknown
 
 /** Saves the endpoint, the model names and, when typed, the key. Takes effect when the services start. */
 export async function saveModel(cfg: ControlConfig, body: Record<string, unknown>): Promise<void> {
-  const file = new EnvFile(cfg.envFile);
+  const file = new EnvFile(cfg.envFile, cfg.env);
   const typedKey = typeof body["key"] === "string" && body["key"].trim() !== "";
   if (body["api"] !== undefined) {
     const api = url(body["api"], "the endpoint");
@@ -118,7 +118,7 @@ export async function saveModel(cfg: ControlConfig, body: Record<string, unknown
 export async function saveMail(cfg: ControlConfig, body: Record<string, unknown>): Promise<void> {
   const provider = body["provider"];
   if (provider !== undefined && provider !== "imap" && provider !== "mailflare" && provider !== "none") throw new ReviewError(400, "provider is imap, mailflare or none.");
-  const file = new EnvFile(cfg.envFile);
+  const file = new EnvFile(cfg.envFile, cfg.env);
   const now = settingsEnv(cfg);
   // A stored password or key belongs to the server it was saved for: naming another server drops it,
   // and `otium init mail` stores the one for the new server.
