@@ -322,7 +322,8 @@ export interface SettingsView {
     connected: boolean
     pipelineUrl: string | null
     browserUrl: string | null
-    tokenFile: string | null
+    /** The Keychain item that keeps the pipeline token that lasts. */
+    tokenKeychain: string
     /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
     model: string
     effort: string
@@ -438,7 +439,21 @@ export interface SettingHistoryEntry {
   by: string
 }
 
+export interface SecretView {
+  id: string
+  label: string
+  about: string
+  status: "stored" | "missing"
+  /** The user types it in; otherwise Otium or a script makes it. */
+  typed: boolean
+  rotatable: boolean
+}
+
 export const control = {
+  secretsStatus: () => call<{ secrets: SecretView[] }>("/api/secrets"),
+  setSecret: (id: string, value: string) => post<{ message: string }>("/api/secrets/set", { id, value }),
+  deleteSecret: (id: string) => post<{ message: string }>("/api/secrets/delete", { id }),
+  rotateSecret: (id: string) => post<{ message: string }>("/api/secrets/rotate", { id }),
   settingsAll: () => call<{ topics: { name: string; settings: SettingItem[] }[] }>("/api/settings/all"),
   previewSettings: (edit: SettingsEdit) => post<{ changes: SettingChange[]; problems: SettingProblem[]; restart: boolean }>("/api/settings/preview", edit),
   applySettings: (edit: SettingsEdit) => post<{ changes: SettingChange[]; restart: boolean }>("/api/settings/apply", edit),

@@ -1,8 +1,6 @@
 // What Settings shows and saves, read from and written to the settings store: the search and
 // pipeline values, and the agent and model choices. Secrets are shown only as stored or missing.
 
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { hasModelChoice, MODEL_OPTIONS } from "../agents/models.ts";
 import { findCommand, realPlatform } from "../agents/platform.ts";
 import { modelEnv, modelNames } from "../config/model-env.ts";
@@ -18,12 +16,6 @@ import { AGENT_INFO, AGENT_KINDS, type AgentKind } from "./agents.ts";
 import { ReviewError } from "./morning.ts";
 import { errorMessage } from "../util/error.ts";
 import { chosen, chosenAgent, settingsEnv, type ControlConfig } from "./control-config.ts";
-
-/** The on-demand stack's kept pipeline token (runs/services/pipeline.token), as an absolute path, or null. Its contents are never read here. */
-function tokenFile(env: Record<string, string | undefined>): string | null {
-  const file = resolve(env["AUTOPILOT_SERVICES_DIR"] || "runs/services", "pipeline.token");
-  return existsSync(file) ? file : null;
-}
 
 /** Whether `command` is found on the service's PATH or in the folders a login shell adds (src/agents/platform.ts). */
 function onPath(command: string, env: Record<string, string | undefined>): boolean {
@@ -68,10 +60,11 @@ export interface SettingsView {
     choices: { kind: AgentKind; label: string; note: string; installed: boolean }[];
     /** Whether the stack gave this server the pipeline's address and token, which every agent but Hermes needs. */
     connected: boolean;
-    /** For connecting an agent's own app: the two MCP servers, and the file that keeps a token that lasts (on-demand stack), if any. */
+    /** For connecting an agent's own app: the two MCP servers, and where the token that lasts is kept. */
     pipelineUrl: string | null;
     browserUrl: string | null;
-    tokenFile: string | null;
+    /** Where the pipeline token that lasts is kept: the Keychain item the user reads it from to connect an agent's own app. */
+    tokenKeychain: string;
     /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
     model: string;
     effort: string;
@@ -181,7 +174,7 @@ export function settingsView(cfg: ControlConfig): SettingsView {
       connected: Boolean(env["AUTOPILOT_PIPELINE_MCP_URL"] && env["PLAYWRIGHT_MCP_URL"]),
       pipelineUrl: env["AUTOPILOT_PIPELINE_MCP_URL"] || null,
       browserUrl: env["PLAYWRIGHT_MCP_URL"] || null,
-      tokenFile: tokenFile(env),
+      tokenKeychain: "otium.pipeline-token",
     },
   };
 }

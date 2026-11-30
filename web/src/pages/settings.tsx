@@ -10,6 +10,7 @@ import { control, type AgentKind, type SettingsView } from "@/api"
 import { AntigravityMark, ClaudeCodeMark, CodexMark } from "@/components/agent-icons"
 import { NoticeAlert, PageHeader, errorText, type Notice } from "@/components/frame"
 import { ChangesPage } from "@/pages/settings-changes"
+import { SecretsPage } from "@/pages/settings-secrets"
 import { TopicsForm } from "@/pages/settings-topics"
 import { MailPage } from "@/pages/mail-settings"
 import { OwnAgent } from "@/pages/own-agent"
@@ -60,6 +61,7 @@ export function SettingsPage({ tab }: { tab?: string }) {
           {kind === "model" ? <ModelPage /> : null}
           {kind === "mailbox" ? <MailPage /> : null}
           {kind === "vault" ? <VaultPage /> : null}
+          {kind === "secrets" ? <SecretsPage /> : null}
           {kind === "changes" ? <ChangesPage /> : null}
         </div>
       </div>

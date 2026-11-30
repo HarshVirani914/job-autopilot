@@ -36,6 +36,7 @@ export const SETTINGS_SECTIONS: { id: string; label: string; about: string; topi
   { id: "model", label: "Model", about: "The endpoint, the models and the key" },
   { id: "mailbox", label: "Mailbox", about: "The address portal accounts use" },
   { id: "vault", label: "Portal accounts", about: "The logins kept for job portals" },
+  { id: "secrets", label: "Keys and passwords", about: "What is stored in your Keychain: shown only as stored or missing" },
   { id: "changes", label: "Changes", about: "Who changed which setting, and when" },
 ]
 

@@ -53,7 +53,7 @@ export async function installClaude(t: InstallTarget): Promise<InstallResult> {
   const install = await t.run(t.command, ["plugin", "install", `${PLUGIN_NAME}@${MARKETPLACE_NAME}`, "--scope", t.scope], { cwd });
   steps.push(`${t.command} plugin install ${PLUGIN_NAME}@${MARKETPLACE_NAME} --scope ${t.scope}`);
   if (install.code !== 0) return fail(steps, `plugin install failed: ${firstLine(install)}`);
-  return { ok: true, steps, todo: ["Claude Code asks for the pipeline token the first time the plugin loads (runs/services/pipeline.token); it keeps it in the OS secure store."] };
+  return { ok: true, steps, todo: ["Claude Code asks for the pipeline token the first time the plugin loads (Keychain item otium.pipeline-token); it keeps it in the OS secure store."] };
 }
 
 /** Uninstalls the plugin at `scope`; a failing command is returned as an error result. */
@@ -80,7 +80,7 @@ export async function installCodex(t: InstallTarget): Promise<InstallResult> {
     steps.push(`${t.command} ${args.join(" ")}`);
     if (r.code !== 0 && !/already/i.test(r.stderr + r.stdout)) return fail(steps, `codex mcp add failed: ${firstLine(r)}`);
   }
-  const todo = [`Add to your Codex config.toml, and export ${pkg.tokenEnv} (the contents of runs/services/pipeline.token) where Codex starts:\n${pkg.tokenConfig}`];
+  const todo = [`Add to your Codex config.toml, and export ${pkg.tokenEnv} (the Keychain item otium.pipeline-token: \`security find-generic-password -a "$USER" -s otium.pipeline-token -w\`) where Codex starts:\n${pkg.tokenConfig}`];
   if (t.scope !== "user") todo.push(`Codex added the servers to your user config; the ${t.scope} scope applies to the skills only.`);
   return { ok: true, steps, todo };
 }
@@ -157,7 +157,7 @@ export async function installOpenCode(t: InstallTarget): Promise<InstallResult> 
   return {
     ok: true,
     steps,
-    todo: [`Add this to your opencode.json (~/.config/opencode/opencode.json for all projects) and export ${pkg.tokenEnv} (the contents of runs/services/pipeline.token) where OpenCode starts. OpenCode versions differ in this file's layout; \`opencode mcp add\` writes the right one if this does not load:\n${JSON.stringify(entry, null, 2)}`],
+    todo: [`Add this to your opencode.json (~/.config/opencode/opencode.json for all projects) and export ${pkg.tokenEnv} (the Keychain item otium.pipeline-token: \`security find-generic-password -a "$USER" -s otium.pipeline-token -w\`) where OpenCode starts. OpenCode versions differ in this file's layout; \`opencode mcp add\` writes the right one if this does not load:\n${JSON.stringify(entry, null, 2)}`],
   };
 }
 

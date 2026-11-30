@@ -20,6 +20,7 @@ import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
 import { runMenubar } from "./menubar.ts";
 import { runQuiet } from "./quiet.ts";
+import { runSecrets } from "./secrets.ts";
 import { runSettings } from "./settings.ts";
 import { openSettings } from "../settings/open.ts";
 import { splash } from "./splash.ts";
@@ -52,6 +53,8 @@ Every day
                        silent mode: no notification while it is on, or between the hours you set
   settings list|get|set|reset|history|import|export
                        every setting Otium keeps, as the dashboard's Settings page shows them
+  secrets status|set|delete|rotate
+                       the keys and passwords in your Keychain (stored or missing, never shown)
   status               which services run
   menubar install|uninstall|status
                        a menu bar dot (SwiftBar) that shows whether the services run
@@ -74,6 +77,16 @@ More
                        start the services when Hermes or the dashboard is opened
   acceptance [--live]  a whole night against the built-in mock sites
 `;
+
+/** A secret typed without echo on a terminal, or read from a pipe. */
+async function readSecret(message: string): Promise<string> {
+  if (!process.stdin.isTTY) {
+    let text = "";
+    for await (const chunk of process.stdin) text += String(chunk);
+    return text.replace(/\n$/, "");
+  }
+  return clackPrompter().secret({ message });
+}
 
 async function launcher(args: string[]): Promise<number> {
   return macSystem().interactive("bash", [join(ROOT, "scripts", "otium.sh"), ...args], { cwd: ROOT });
@@ -200,6 +213,8 @@ async function main(argv: string[]): Promise<number> {
         settings.close();
       }
     }
+    case "secrets":
+      return runSecrets(rest, ctx(), readSecret, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
     case "quiet":
       return runQuiet(rest, openSettings(ctx().env, ROOT), new Date(), (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
     case "menubar":

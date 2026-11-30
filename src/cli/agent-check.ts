@@ -89,14 +89,9 @@ async function pipelineAnswers(ctx: Context, url: string): Promise<Line> {
   }
 }
 
-/** The token the stack keeps for the agent: the on-demand file, else the environment's. Never printed. */
+/** The token the stack keeps for the agent: the Keychain's, else the environment's. Never printed. */
 async function pipelineToken(ctx: Context): Promise<string | null> {
-  const file = ctx.env["AUTOPILOT_PIPELINE_TOKEN_FILE"] ?? join(ctx.root, "runs", "services", "pipeline.token");
-  if (ctx.system.exists(file)) {
-    const read = await ctx.system.run("cat", [file]);
-    if (read.code === 0 && read.stdout.trim()) return read.stdout.trim();
-  }
-  return ctx.env["AUTOPILOT_PIPELINE_TOKEN"] || null;
+  return (await ctx.system.keychain.get(SERVICES.pipelineToken)) || ctx.env["AUTOPILOT_PIPELINE_TOKEN"] || null;
 }
 
 async function browserAnswers(ctx: Context, url: string): Promise<Line> {

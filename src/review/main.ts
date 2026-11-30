@@ -16,7 +16,7 @@ import { fillEnv, openSettings } from "../settings/open.ts";
 import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
 import { createReviewServer } from "./server.ts";
-import { keychainVaultKey } from "./vault-view.ts";
+import { keychainSecret, keychainVaultKey } from "./vault-view.ts";
 import { IDLE_MS, watchAutoApply, type ApplyNowConfig } from "./apply-now.ts";
 import { tickLoop } from "./loop.ts";
 import { chosenAgent } from "./control-config.ts";
@@ -41,11 +41,13 @@ const host = (m[1] as string).replace(/^\[(.*)\]$/, "$1");
 
 if (tabs) watchContinue(store, tabs, Number(env["AUTOPILOT_BANNER_POLL_MS"] ?? 2000));
 
-// The pipeline's token, for an agent other than Hermes: read from the launcher's 0600 file when such
-// an agent starts, or given directly (tests). Deleted from the environment so children never inherit it.
+// The pipeline's token, for an agent other than Hermes: read from the Keychain when such an agent
+// starts (the acceptance stack's constant one from a file), or given directly (tests). Deleted from
+// the environment so children never inherit it.
 const directToken = env["AUTOPILOT_PIPELINE_TOKEN"] ?? "";
 delete env["AUTOPILOT_PIPELINE_TOKEN"];
 const pipelineToken = (): string => {
+  if (env["AUTOPILOT_PIPELINE_TOKEN_KEYCHAIN"] === "1") return keychainSecret("otium.pipeline-token") ?? "";
   const file = env["AUTOPILOT_PIPELINE_TOKEN_FILE"];
   if (!file) return directToken;
   try {
