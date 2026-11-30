@@ -14,8 +14,11 @@ export const ROUTES: Route[] = [
   { id: "replies", view: "history", tab: "replies", label: "Employer replies", group: "Past nights" },
   { id: "answers", view: "library", tab: "answers", label: "Answers", group: "Your facts" },
   { id: "library-text", view: "library", tab: "provisional", label: "New library text", group: "Your facts" },
-  { id: "settings", view: "settings", tab: "search", label: "Search and schedule", group: "Settings" },
-  { id: "connections", view: "settings", tab: "connections", label: "Agent, mail and model", group: "Settings" },
+  { id: "model", view: "settings", tab: "model", label: "Model", group: "Settings" },
+  { id: "mailbox", view: "settings", tab: "mailbox", label: "Mailbox", group: "Settings" },
+  { id: "agent", view: "settings", tab: "agent", label: "Agent", group: "Settings" },
+  { id: "search", view: "settings", tab: "search", label: "Search", group: "Settings" },
+  { id: "limits", view: "settings", tab: "limits", label: "Nights and limits", group: "Settings" },
   { id: "vault", view: "settings", tab: "vault", label: "Portal accounts", group: "Settings" },
 ]
 
@@ -24,6 +27,8 @@ const OLD_IDS: Record<string, string> = {
   queued: "approve",
   provisional: "library-text",
   library: "approve",
+  settings: "search",
+  connections: "agent",
 }
 
 /** The route a hash names; an unknown or empty hash opens Tonight. */

@@ -30,16 +30,17 @@ function onPath(command: string, env: Record<string, string | undefined>): boole
 }
 
 export interface SettingsView {
-  search: { path: string; titles: { en: string[]; de: string[] }; batchSize: number | null; error: string | null };
+  search: { path: string; titles: { en: string[]; de: string[] }; exclusions: string[]; batchSize: number | null; error: string | null };
   pipeline: {
     path: string;
     runWindow: { enabled: boolean; start: string; end: string };
     pacing: { minGapSeconds: number; maxGapSeconds: number };
     caps: Record<string, { views: number | null; applications: number | null }>;
     maxRounds: number;
+    timezone: string;
     error: string | null;
   };
-  mail: { provider: string; address: string | null };
+  mail: { provider: string; address: string | null; reserve: string | null; imapHost: string | null; imapUser: string | null; imapPort: number; mailflareUrl: string | null };
   model: { api: string | null; models: string[]; visionModels: string[] };
   agent: {
     /** The agent Start, Resume and Apply now run in. */
@@ -79,11 +80,12 @@ export async function modelContext(cfg: ControlConfig, fetcher: typeof fetch = f
 export function settingsView(cfg: ControlConfig): SettingsView {
   const env = { ...new EnvFile(cfg.envFile).values(), ...defined(cfg.env) };
 
-  const search: SettingsView["search"] = { path: cfg.searchPath, titles: { en: [], de: [] }, batchSize: null, error: null };
+  const search: SettingsView["search"] = { path: cfg.searchPath, titles: { en: [], de: [] }, exclusions: [], batchSize: null, error: null };
   try {
     const doc = readDoc(cfg.searchPath);
-    const titles = (doc.toJS() as { titles?: { en?: string[]; de?: string[] } }).titles;
-    search.titles = { en: titles?.en ?? [], de: titles?.de ?? [] };
+    const parsed = doc.toJS() as { titles?: { en?: string[]; de?: string[] }; exclusions?: string[] };
+    search.titles = { en: parsed.titles?.en ?? [], de: parsed.titles?.de ?? [] };
+    search.exclusions = parsed.exclusions ?? [];
     search.batchSize = loadSearch(cfg.searchPath).batchSize;
   } catch (error) {
     search.error = errorMessage(error);
@@ -95,9 +97,11 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pacing: { minGapSeconds: 0, maxGapSeconds: 0 },
     caps: {},
     maxRounds: 0,
+    timezone: "",
     error: null,
   };
   let address: string | null = null;
+  let reserve: string | null = null;
   try {
     const p = loadPipelineConfig(cfg.pipelinePath);
     pipeline.runWindow = { enabled: p.runWindow.enabled, start: hhmm(p.runWindow.start), end: hhmm(p.runWindow.end) };
@@ -105,6 +109,8 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pipeline.caps = Object.fromEntries(Object.entries(p.caps).map(([site, c]) => [site, { views: c.view, applications: c.apply }]));
     pipeline.maxRounds = p.maxRounds;
     address = p.accounts.address || null;
+    reserve = p.accounts.reserve;
+    pipeline.timezone = p.timezone;
   } catch (error) {
     pipeline.error = errorMessage(error);
   }
@@ -112,7 +118,15 @@ export function settingsView(cfg: ControlConfig): SettingsView {
   return {
     search,
     pipeline,
-    mail: { provider: mailProvider(env), address },
+    mail: {
+      provider: mailProvider(env),
+      address,
+      reserve,
+      imapHost: env["AUTOPILOT_IMAP_HOST"] || null,
+      imapUser: env["AUTOPILOT_IMAP_USER"] || null,
+      imapPort: Number(env["AUTOPILOT_IMAP_PORT"]) || 993,
+      mailflareUrl: env["MAILFLARE_MCP_URL"] || null,
+    },
     model: { api: modelEnv(env, "API") ?? null, models: modelNames(env, "MODELS"), visionModels: modelNames(env, "VISION_MODELS") },
     agent: {
       ...chosen(cfg),
@@ -163,6 +177,7 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
         doc.setIn(["titles", lang], terms(titles[lang], `titles.${lang}`));
       }
     }
+    if (search["exclusions"] !== undefined) doc.setIn(["exclusions"], terms(search["exclusions"], "exclusions"));
     if (search["batchSize"] !== undefined) doc.set("batch_size", int(search["batchSize"], "batch size", 1, 100));
     replaceChecked(cfg.searchPath, doc, (path) => void loadSearch(path));
   }
@@ -191,6 +206,10 @@ export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>):
           doc.setIn(["caps", site, k], c[k] === null ? null : int(c[k], `${site} ${k}`, 0, 1000));
         }
       }
+    }
+    if (pipeline["timezone"] !== undefined) {
+      if (typeof pipeline["timezone"] !== "string" || !pipeline["timezone"].trim()) throw new ReviewError(400, "timezone is a name such as Europe/Berlin.");
+      doc.set("timezone", pipeline["timezone"].trim());
     }
     if (pipeline["maxRounds"] !== undefined) doc.set("max_rounds", int(pipeline["maxRounds"], "rounds", 1, 20));
     replaceChecked(cfg.pipelinePath, doc, (path) => void loadPipelineConfig(path));

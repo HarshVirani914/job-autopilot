@@ -1,6 +1,7 @@
 // What the dashboard's run control and settings views share: the paths they read, and which agent is chosen.
 
 import { EnvFile } from "../cli/envfile.ts";
+import type { System } from "../cli/system.ts";
 import { AGENT_INFO, isAgentKind, type AgentKind } from "./agents.ts";
 
 export interface ControlConfig {
@@ -14,6 +15,8 @@ export interface ControlConfig {
   env: Record<string, string | undefined>;
   /** Where the schedule's launchd job lives (~/Library/LaunchAgents). */
   launchAgents: string;
+  /** The Keychain and the network for the model and mailbox checks; the real Mac unless a test passes one. */
+  system?: System;
   /** Runs scripts/otium.sh with these arguments and waits; the seam tests replace. */
   launcher: (args: string[]) => Promise<{ status: number; output: string }>;
 }

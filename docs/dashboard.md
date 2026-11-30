@@ -19,7 +19,15 @@ the menu bar item (the dashboard cannot stop the services it is served by).
 | Past nights | **Nights** | One row per night: what it sent, what it handed back, how long it took. Pick a night to read its report. |
 | Past nights | **Documents**, **Employer replies** | The CV and letter written for each job (read only), and mail from employers. |
 | Your facts | **Answers**, **New library text** | Answers to screening questions the agent could not fill, and proposed library sentences waiting for your approval. |
-| Settings | **Search and schedule**, **Agent, mail and model**, **Portal accounts** | What to search for and the nights' limits; the agent, mailbox and model endpoint; portal accounts in the vault. |
+| Settings | **Model** | The endpoint, the main, fallback and screenshot models and the API key. **Load the endpoint's models** fills the suggestions from the endpoint itself; **Test** makes one real call. The key goes to the Keychain and is never shown again. |
+| Settings | **Mailbox** | IMAP or Mailflare, the account address and a reserve address, with a **Test** that signs in. The mailbox password is stored by `otium init mail`; the page shows whether one is stored. |
+| Settings | **Agent**, **Search**, **Nights and limits**, **Portal accounts** | The agent a Start runs in; job titles and words to leave out; the run window, time zone, pacing and per-board caps; the portal logins in the vault. |
+
+Model and mailbox changes are read when the services start, so after saving the page tells you to restart them (`otium stop`, `otium start`, or the menu bar item). Search and night limits apply from the next night.
+
+## Model settings
+
+![Model settings](images/dashboard-model.png)
 
 ## Needs you
 
