@@ -167,10 +167,15 @@ read_secrets() {
     # keeps the token of the pipeline it first met: a fresh token per run left the next run's
     # agent refused ("a valid token is required").
     AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN"
-  elif ! on_demand_installed; then
-    AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
   else
+    # One token for the live stack, kept in a 0600 file across stops and starts: Hermes keeps one
+    # gateway daemon that outlives the stack and holds the token it first read, so a fresh token
+    # per start left every call refused ("a valid bearer token is required") until Hermes restarted.
     AUTOPILOT_PIPELINE_TOKEN="$(cat "$token_file" 2>/dev/null || true)"
+    if [ "${#AUTOPILOT_PIPELINE_TOKEN}" -ne 64 ]; then
+      AUTOPILOT_PIPELINE_TOKEN="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+      mkdir -p "$services" && (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$token_file")
+    fi
   fi
   [ "${#AUTOPILOT_PIPELINE_TOKEN}" -eq 64 ] || die "could not generate the pipeline token"
   if [ "${#missing[@]}" -gt 0 ]; then
