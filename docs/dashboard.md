@@ -25,9 +25,9 @@ Each section saves to the file that holds its values and is checked the way the 
 
 Model and mailbox changes are read when the services start, so after saving the page tells you to restart them (`otium stop`, `otium start`, or the menu bar item). Search and night limits apply from the next night.
 
-## Model settings
+## Settings
 
-![Model settings](images/dashboard-model.png)
+![Settings: job boards and their caps](images/dashboard-model.png)
 
 ## Needs you
 
@@ -45,4 +45,4 @@ starts a short apply-only run for it by itself.
 
 Run and Needs you also work on a phone on the same network.
 
-<p><img src="images/dashboard-tonight-mobile.png" alt="Tonight on a phone" width="300"></p>
+<p><img src="images/dashboard-tonight-mobile.png" alt="Run on a phone" width="300"></p>

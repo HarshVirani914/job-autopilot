@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="A 30-second tour: a dry night from the terminal, the dashboard's night line, a CAPTCHA handed back to you, and what it will not do" width="760"><br>
-  <sub><a href="docs/media/demo.mp4">Watch the 30-second tour as a video</a></sub>
+  <img src="docs/images/demo.gif" alt="A 20-second tour of the dashboard: a run in progress, a job handed back to you, the pipeline table with its filter and a job opened, and the settings page" width="760"><br>
+  <sub><a href="docs/media/demo.mp4">Watch the tour as a video</a></sub>
 </p>
 
 <p align="center">
@@ -62,7 +62,7 @@ about you. Otium is built around that rule:
 | **Tailoring** | Builds a CV and a cover letter per job, with sentences taken only from your approved library or a proposal you approve later. A truth check fails any claim with no source. |
 | **Applying** | Fills application forms in a real Chrome, one job at a time, with a runbook per system (Greenhouse, Workday, Personio, Lever, Ashby, SmartRecruiters, SuccessFactors, LinkedIn Easy Apply, board forms and a generic one). Creates portal accounts and reads verification mail itself. |
 | **Needs you** | CAPTCHAs, logins, unknown questions and critical new text pause that job and appear in the dashboard, with a one-click hand-off into the browser tab. |
-| **Dashboard** | Tonight, Needs you, Pipeline, Library and answers, History and Settings at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
+| **Dashboard** | Run, Needs you, Pipeline, Library and answers, past runs and one Settings page for everything you can change, at `http://127.0.0.1:6090`: start, stop or schedule a run, read the morning summary, approve held jobs, answer questions. |
 | **Pacing** | Per-board caps over 24 hours, a run at any hour you choose, random gaps between actions, board stops after a warning, and rotation across boards, so a board does not see a bot. |
 | **Keep going** | Optionally loops live runs with random pauses while the computer stays on, until you stop it. |
 | **Accounts and mail** | Dedicated portal accounts with passwords in an encrypted vault; verification mails read over IMAP or Mailflare; employer replies move applications to Rejected or Interviewing. |
@@ -70,20 +70,20 @@ about you. Otium is built around that rule:
 
 ## Screenshots
 
-The dashboard after a night against the built-in mock site (fictional postings, no real data).
+The dashboard during a run against the built-in mock site (fictional postings, no real data).
 
 <p align="center">
-  <img src="docs/images/dashboard-tonight.png" alt="Tonight: the night's line from discovery to report, with each job as a station coloured by outcome" width="860">
+  <img src="docs/images/dashboard-tonight.png" alt="Run: the phases from warm up to report with the time each took, one bar of jobs by outcome, and a row per job" width="860">
 </p>
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/dashboard-needs-you.png" alt="Needs you: a job flagged for a CAPTCHA, with Resolve, Remove and Done"></td>
-    <td width="50%"><img src="docs/images/dashboard-pipeline.png" alt="Pipeline: every application by status in a board"></td>
+    <td width="50%"><img src="docs/images/dashboard-pipeline.png" alt="Pipeline: every application as a table, filtered by status from the bar above it"></td>
   </tr>
   <tr>
     <td align="center"><sub><b>Needs you</b>: what the agent handed back, and why</sub></td>
-    <td align="center"><sub><b>Pipeline</b>: every application by status</sub></td>
+    <td align="center"><sub><b>Pipeline</b>: every application, filterable by status</sub></td>
   </tr>
 </table>
 

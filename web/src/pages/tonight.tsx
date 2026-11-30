@@ -343,10 +343,10 @@ function RunPanel({ t, run }: { t: TonightView; run: NonNullable<TonightView["ru
                     const o = outcomeOf(s.state)
                     return (
                       <tr key={s.id} className="h-10">
-                        <td className="w-9 pl-3">
+                        <td className="w-10 min-w-10 pl-3">
                           <OutcomeMark outcome={o} />
                         </td>
-                        <td className="max-w-0 truncate pr-3">
+                        <td className="w-full max-w-0 truncate pr-3">
                           {s.state === "needs-you" ? (
                             <a href={`#job=${encodeURIComponent(s.id)}`} className="underline-offset-4 hover:underline">
                               {jobLabel(s)}
@@ -355,8 +355,8 @@ function RunPanel({ t, run }: { t: TonightView; run: NonNullable<TonightView["ru
                             jobLabel(s)
                           )}
                         </td>
-                        <td className="hidden pr-3 text-muted-foreground sm:table-cell">{o.label}</td>
-                        <td className="pr-3 text-right font-mono text-xs text-muted-foreground">{clock(s.updatedAt)}</td>
+                        <td className="hidden pr-6 whitespace-nowrap text-muted-foreground sm:table-cell">{o.label}</td>
+                        <td className="pr-3 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">{clock(s.updatedAt)}</td>
                       </tr>
                     )
                   })}
