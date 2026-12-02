@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { normaliseCompany, sameRole } from "../discovery/dedupe.ts";
 import { CHANNELS, keyOf, recordByHand, recordFollowed, sameCompany, TRACKER_STATUSES, type Channel, type TrackerStatus } from "../tracker/tracker.ts";
-import { appendEvent } from "./events.ts";
+import { appendEvent, eventsOf } from "./events.ts";
 import { OLD_STORES, type OldRow, type OldStore, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
@@ -30,6 +30,8 @@ export const jobShape = z.strictObject({
   notes: z.string(),
   /** The day the user means to follow up, or null. */
   followUp: z.string().nullable(),
+  /** The day something is due, such as an answer to an offer or a task to send back, or null. */
+  deadline: z.string().nullable(),
   /** Every row this entry stands for, as each store named it. */
   origins: z.array(nameShape),
   addedAt: z.string(),
@@ -44,7 +46,7 @@ export const reportShape = importShape.extend({ found: z.boolean(), unstored: z.
 /** The title similarity at which two roles at one company count as the same. */
 const SIMILARITY = 0.75;
 
-type Row = { number: number; company: string; role: string; url: string; status: TrackerStatus; channel: Channel; contacts: string; notes: string; follow_up: string | null; added_at: string; updated_at: string };
+type Row = { number: number; company: string; role: string; url: string; status: TrackerStatus; channel: Channel; contacts: string; notes: string; follow_up: string | null; deadline: string | null; added_at: string; updated_at: string };
 type NameRow = { number: number; source: Source; ref: string; company: string; role: string; url: string };
 export type Name = { company: string; role: string; url: string };
 
@@ -79,6 +81,7 @@ function toJob(row: Row, names: NameRow[]): LedgerJob {
     contacts: row.contacts,
     notes: row.notes,
     followUp: row.follow_up,
+    deadline: row.deadline,
     origins: names.filter((n) => n.number === row.number).map(({ source, ref, company, role, url }) => ({ source, ref, company, role, url })),
     addedAt: row.added_at,
     updatedAt: row.updated_at,
@@ -265,14 +268,49 @@ export const APPLICATION_STATUSES = ["Submitted", "Applied", "Replied", "Intervi
 
 const isApplication = (status: TrackerStatus): boolean => (APPLICATION_STATUSES as readonly TrackerStatus[]).includes(status);
 
-/** Every application, the one changed last first. */
-export function applications(db: DatabaseSync): LedgerJob[] {
-  return ledgerJobs(db)
-    .filter((j) => isApplication(j.status))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || Number(b.id.slice(4)) - Number(a.id.slice(4)));
+/** Why an application asks for the user's attention. */
+export const DUE = ["follow_up", "deadline", "no_reply"] as const;
+export const applicationShape = jobShape.extend({ due: z.array(z.enum(DUE)) });
+export type Application = z.infer<typeof applicationShape>;
+
+/** How many days ahead a deadline is already due: late enough to matter, early enough to act. */
+const DEADLINE_NOTICE_DAYS = 3;
+const OVER: readonly TrackerStatus[] = ["Rejected", "Ghosted", "Withdrawn"];
+const UNANSWERED: readonly TrackerStatus[] = ["Submitted", "Applied"];
+
+export interface Reminders {
+  /** Today as 2026-12-24, in the user's time zone. */
+  today: string;
+  /** Days without a reply after which an application with no follow-up date asks for one. */
+  followUpDays: number;
 }
 
-const FIELDS = { contacts: ["contacts", "job_contacts_changed"], notes: ["notes", "job_notes_changed"], followUp: ["follow_up", "job_follow_up_changed"] } as const;
+const dayAfter = (day: string, days: number): string => new Date(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** When the application went out: the change that made it one, or the day it was added as one. */
+function appliedAt(db: DatabaseSync, job: LedgerJob): string {
+  const changes = eventsOf(db, { kind: "job", id: job.id }).filter((e) => e.kind === "job_status_changed" && (UNANSWERED as readonly string[]).includes(e.change.to ?? ""));
+  return changes.at(-1)?.at ?? job.addedAt;
+}
+
+function dueOf(db: DatabaseSync, job: LedgerJob, { today, followUpDays }: Reminders): Application["due"] {
+  if (OVER.includes(job.status)) return [];
+  const due: Application["due"] = [];
+  if (job.followUp !== null && job.followUp <= today) due.push("follow_up");
+  if (job.deadline !== null && job.deadline <= dayAfter(today, DEADLINE_NOTICE_DAYS)) due.push("deadline");
+  if (job.followUp === null && UNANSWERED.includes(job.status) && dayAfter(appliedAt(db, job), followUpDays) <= today) due.push("no_reply");
+  return due;
+}
+
+/** Every application, the one changed last first, each with why it is due, if it is. */
+export function applications(db: DatabaseSync, reminders: Reminders): Application[] {
+  return ledgerJobs(db)
+    .filter((j) => isApplication(j.status))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || Number(b.id.slice(4)) - Number(a.id.slice(4)))
+    .map((j) => ({ ...j, due: dueOf(db, j, reminders) }));
+}
+
+const FIELDS = { contacts: ["contacts", "job_contacts_changed"], notes: ["notes", "job_notes_changed"], followUp: ["follow_up", "job_follow_up_changed"], deadline: ["deadline", "job_deadline_changed"] } as const;
 
 function setField(c: Change, id: string, field: keyof typeof FIELDS, value: string | null): void {
   const before = ledgerJob(c.db, id)[field];
@@ -288,6 +326,7 @@ export interface Followed {
   contacts?: string | undefined;
   notes?: string | undefined;
   followUp?: string | null | undefined;
+  deadline?: string | null | undefined;
 }
 
 /**
@@ -299,7 +338,7 @@ export function updateApplication(c: Change, id: string, changes: Followed): Led
   const before = ledgerJob(c.db, id);
   if (!isApplication(before.status)) throw new Refusal(`Job ${id} is not an application: the ledger has it as ${before.status}.`);
   if (changes.status !== undefined) setStatus(c, id, changes.status);
-  for (const field of ["contacts", "notes", "followUp"] as const) {
+  for (const field of ["contacts", "notes", "followUp", "deadline"] as const) {
     const value = changes[field];
     if (value !== undefined) setField(c, id, field, value);
   }

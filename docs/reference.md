@@ -196,6 +196,7 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 | `pipeline.approval.new_system` | on | Ask before a new application system. The new core asks before submitting the first application through a system Otium has not used before. |
 | `pipeline.approval.always` | off | Ask before every application. The new core asks before submitting any application. |
 | `pipeline.max_rounds` | 4 | Search rounds. Discovery rounds a run may have: once applying drains a round, the next reads the boards again. |
+| `pipeline.tracker.follow_up_days` | 14 | Follow up after (days). An application with no reply and no follow-up date asks for one after this many days. |
 | `pipeline.timezone` | Europe/Berlin | Time zone. The time zone clock times (a daily start, quiet hours) are read in. |
 
 ### Caps and pacing
@@ -1363,8 +1364,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `get_board` | none | The newest run as one picture: what each source gave, the jobs at each stage and who is working on which |
 | `list_needs_you` | none | Every job that waits for you, where it stopped and why |
-| `list_applications` | none | The tracker: every application with its status, contacts, notes and follow-up date |
-| `update_application` | `job_id`, `status`, `contacts`, `notes`, `follow_up`, `reason` | Records what happened after applying; only what is given changes |
+| `list_applications` | none | The tracker: every application with its status, contacts, notes, follow-up date, deadline and why it is due |
+| `update_application` | `job_id`, `status`, `contacts`, `notes`, `follow_up`, `deadline`, `reason` | Records what happened after applying; only what is given changes |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 | `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
@@ -1527,12 +1528,14 @@ current pipeline's, each with Approve or Hand back (with a note) and Skip: the c
 
 **Applications** is the tracker view of the ledger: every entry that is `Submitted`, `Applied`,
 `Replied`, `Interviewing`, `Offer`, `Rejected`, `Ghosted` or `Withdrawn`, yours and Otium's.
-`update_application` sets a status (all of these but `Submitted`), contacts, notes and a follow-up
-date; each thing that changes is an event, and the status and note are written to the tracker too.
+`update_application` sets a status (all of these but `Submitted`), contacts, notes, a follow-up
+date and a deadline; each thing that changes is an event, and the status and note are written to the tracker too.
 Read the tracker (`import_ledger`) takes in what the current pipeline wrote since. The list is
-searched and filtered by status and by who applied. An application with a follow-up date that has
-come, or still `Applied` 14 days after it was added with none set, is marked and listed under
-**Follow up now**. **Export** writes everything to a folder (`export_data`).
+searched and filtered by status and by who applied. An application is due, and listed under
+**Due now**, when its follow-up date has come (`follow_up`), when its deadline is within 3 days or
+past (`deadline`), or when it is still `Submitted` or `Applied`, has no follow-up date and
+`pipeline.tracker.follow_up_days` days have passed since it went out (`no_reply`). A rejected,
+ghosted or withdrawn application is never due. **Export** writes everything to a folder (`export_data`).
 
 ### Export
 

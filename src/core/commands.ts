@@ -12,7 +12,8 @@ import { carryOver } from "./carry.ts";
 import { changing, reading, working, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
-import { addByHand, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
+import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
+import { remindersFor } from "./reminders.ts";
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
@@ -175,16 +176,16 @@ export const COMMANDS: readonly Command[] = [
   reading({
     name: "list_applications",
     title: "Applications",
-    description: "The tracker: every application, made by the user or by Otium, with its status, contacts, notes and follow-up date.",
+    description: "The tracker: every application, made by the user or by Otium, with its status, contacts, notes, follow-up date and deadline, and why it is due when it is.",
     givenBy: "both",
     input: z.strictObject({}),
-    output: z.strictObject({ applications: z.array(jobShape) }),
-    handle: (db) => ({ applications: applications(db) }),
+    output: z.strictObject({ applications: z.array(applicationShape) }),
+    handle: (db, _input, places, now) => ({ applications: applications(db, remindersFor(places.dataDir, now)) }),
   }),
   changing({
     name: "update_application",
     title: "Update an application",
-    description: "Set what happened to an application after applying, and keep contacts, notes and a follow-up date on it. Only what you give changes. Refused for a role that was never applied to.",
+    description: "Set what happened to an application after applying, and keep contacts, notes, a follow-up date and a deadline on it. Only what you give changes. Refused for a role that was never applied to.",
     givenBy: "both",
     input: z.strictObject({
       job_id: jobId,
@@ -192,13 +193,14 @@ export const COMMANDS: readonly Command[] = [
       contacts: z.string().trim().max(2000).optional(),
       notes: z.string().trim().max(5000).optional(),
       follow_up: z.union([z.iso.date(), z.literal("")]).optional().describe("The day to follow up, as 2026-12-24; empty takes it away."),
+      deadline: z.union([z.iso.date(), z.literal("")]).optional().describe("The day something is due, as 2026-12-24; empty takes it away."),
       reason,
     }),
     output: z.strictObject({ job: jobShape }),
     // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
     before: (places) => withTracker(places.dataDir, () => undefined),
     handle: (change, input) => ({
-      job: updateApplication(change, input.job_id, { status: input.status, contacts: input.contacts, notes: input.notes, followUp: input.follow_up === undefined ? undefined : input.follow_up || null }),
+      job: updateApplication(change, input.job_id, { status: input.status, contacts: input.contacts, notes: input.notes, followUp: input.follow_up === undefined ? undefined : input.follow_up || null, deadline: input.deadline === undefined ? undefined : input.deadline || null }),
     }),
   }),
   changing({

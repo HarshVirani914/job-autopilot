@@ -162,6 +162,9 @@ const MIGRATIONS: string[] = [
   ALTER TABLE core_ledger ADD COLUMN follow_up TEXT;
   UPDATE core_ledger SET channel = 'autopilot' WHERE number IN (SELECT number FROM core_ledger_names WHERE source IN ('sourcing', 'run_history'));
   `,
+  `
+  ALTER TABLE core_ledger ADD COLUMN deadline TEXT;
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

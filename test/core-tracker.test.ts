@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { openCore, type Who } from "../src/core/core.ts";
+import { Settings } from "../src/settings/store.ts";
 import { Tracker } from "../src/tracker/tracker.ts";
 import { tailoringCore } from "./core-tasks-kit.ts";
 
@@ -74,4 +75,30 @@ test("what needs you lists each waiting job with why, until it is handed back or
   await kit.give("hand_back_job", { job_id: first.jobId, reason: "solved it" }, "dashboard");
   await kit.give("skip_job", { job_id: second.jobId }, "dashboard");
   assert.deepEqual(await waiting(), []);
+});
+
+test("a deadline is kept on an application, and each application says whether it is due and why", async (t) => {
+  const { give, data } = core(t);
+  const add = async (company: string, status = "Applied") => (await give("add_application", { company, role: "ML Intern", status }))["job"].id as string;
+  const [silent, dated, answered, over, planned] = [await add("Silent"), await add("Dated", "Interviewing"), await add("Answered", "Replied"), await add("Over", "Rejected"), await add("Planned")];
+  const set = (await give("update_application", { job_id: dated, deadline: "2026-12-04", reason: "they want the task back" }))["job"];
+  assert.equal(set.deadline, "2026-12-04");
+  await give("update_application", { job_id: over, deadline: "2026-12-04", follow_up: "2026-12-01" });
+  await give("update_application", { job_id: planned, follow_up: "2027-02-01" });
+
+  const later = openCore(data, () => new Date("2026-12-20T10:00:00.000Z"), { stateDb: join(data, "none.db") });
+  t.after(() => later.close());
+  const due = async (settings: object) => {
+    const listed = (await later.give("list_applications", settings, "dashboard")) as Record<string, any>;
+    return Object.fromEntries(listed["applications"].map((a: any) => [a.id, a.due]));
+  };
+  assert.deepEqual(await due({}), { [silent]: ["no_reply"], [dated]: ["deadline"], [answered]: [], [over]: [], [planned]: [] });
+
+  const settings = Settings.open(data);
+  settings.set("pipeline.tracker.follow_up_days", 30, "dashboard");
+  settings.close();
+  assert.deepEqual((await due({}))[silent], []);
+
+  await give("update_application", { job_id: dated, deadline: "" });
+  assert.equal(((await later.give("list_ledger", { job_id: dated }, "dashboard")) as Record<string, any>)["jobs"][0].deadline, null);
 });

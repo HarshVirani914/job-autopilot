@@ -161,6 +161,8 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("pipeline", "approval.new_system", { type: "bool" }, "A run", "Ask before a new application system", "Ask before submitting the first application through an application system Otium has not used before.", DEFAULT_PIPELINE_CONFIG.approval.newSystem),
   doc("pipeline", "approval.always", { type: "bool" }, "A run", "Ask before every application", "Ask before submitting any application.", DEFAULT_PIPELINE_CONFIG.approval.always),
 
+  doc("pipeline", "tracker.follow_up_days", { type: "int", min: 1, max: 365 }, "A run", "Follow up after (days)", "An application with no reply and no follow-up date asks for one after this many days.", DEFAULT_PIPELINE_CONFIG.followUpDays),
+
   ...caps,
   doc("pipeline", "pacing.min_gap_seconds", { type: "int", min: 0, max: 3600 }, "Caps and pacing", "Shortest pause (seconds)", "After an action on a site the next waits a random gap between the shortest and the longest.", DEFAULT_PIPELINE_CONFIG.minGapSeconds),
   doc("pipeline", "pacing.max_gap_seconds", { type: "int", min: 0, max: 3600 }, "Caps and pacing", "Longest pause (seconds)", "Not less than the shortest.", DEFAULT_PIPELINE_CONFIG.maxGapSeconds),

@@ -43,7 +43,7 @@ test("the export holds every ledger entry, event and tracker row as JSON and CSV
   }
   assert.deepEqual(json(folder, "tracker.json"), Tracker.use(data, (tracker) => tracker.list({ all: true })));
   const csv = readFileSync(join(folder, "ledger.csv"), "utf8");
-  assert.match(csv, /^id,company,role,url,status,channel,followUp,contacts,notes,addedAt,updatedAt,origins\r\n/);
+  assert.match(csv, /^id,company,role,url,status,channel,followUp,deadline,contacts,notes,addedAt,updatedAt,origins\r\n/);
   assert.ok(csv.includes('"Acme, ""Quoted"" GmbH"'), csv);
   assert.ok(csv.includes("'=HYPERLINK(1)"), "no cell a spreadsheet would run");
   assert.ok(readFileSync(join(folder, "events.csv"), "utf8").includes('"applied\non their site"'));
