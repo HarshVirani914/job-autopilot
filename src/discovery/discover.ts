@@ -17,7 +17,8 @@ import { boardKey, isBoardSystem, loadManual, type BoardSystem } from "./registr
 import { loadSkills, scorePosting } from "./scoring.ts";
 import { loadSearch, type SearchConfig } from "./search.ts";
 import { Tracker, type TrackerEntry } from "../tracker/tracker.ts";
-import { adapterContext, fetchInParallel, withCompany } from "./board-read.ts";
+import { adapterContext } from "./board-read.ts";
+import { fetchInParallel, withCompany } from "./parallel.ts";
 import { noteInRegistry } from "./registry-ops.ts";
 import type { ConfigSource } from "../settings/source.ts";
 

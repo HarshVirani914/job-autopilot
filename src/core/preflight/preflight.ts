@@ -32,6 +32,13 @@ export interface PreflightPlaces {
   sessionsPath: string;
 }
 
+/** The environment as a run sees it: the stored settings, and over them whatever the process sets. */
+export function environmentOf(places: PreflightPlaces, settings: Settings): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...settings.env() };
+  for (const [key, value] of Object.entries(places.env)) if (value) env[key] = value;
+  return env;
+}
+
 function runCheck(check: Check, context: CheckContext): Preflight["checks"][number] {
   const { name, required } = check;
   try {
@@ -46,8 +53,7 @@ function runCheck(check: Check, context: CheckContext): Preflight["checks"][numb
 export function runPreflight(places: PreflightPlaces, now: Date): Preflight {
   const settings = Settings.open(places.dataDir);
   try {
-    const env = { ...settings.env() };
-    for (const [key, value] of Object.entries(places.env)) if (value) env[key] = value;
+    const env = environmentOf(places, settings);
     const context: CheckContext = {
       paths: dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" }),
       env,

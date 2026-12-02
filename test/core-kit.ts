@@ -55,23 +55,49 @@ export interface Kit {
   data: string;
   /** Where `otium login` would store the portals' sessions. */
   sessions: string;
+  /** Where the collected set is looked for. */
+  collected: string;
+  pipeline: PipelineHarness;
 }
 
-export async function startCore(t: TestContext): Promise<Kit> {
+export interface Options {
+  /** More environment for every surface and the server. */
+  env?: Record<string, string>;
+  /** The search.yml the settings are seeded from; without it, one that reads no company board. */
+  search?: string;
+  /** Changes the ready user data directory before anything opens it. */
+  seed?: (data: string) => void;
+}
+
+// No test reads a live board: an adapter a test does not point at a fixture server finds nothing listening.
+const NO_BOARDS = Object.fromEntries(
+  ["GREENHOUSE", "LEVER", "ASHBY", "SMARTRECRUITERS", "WORKDAY", "PERSONIO", "RECRUITEE", "JOIN", "WORKABLE", "SOFTGARDEN", "DVINCI", "BUNDESAGENTUR"].map(
+    (system) => [`AUTOPILOT_${system}_API`, "http://127.0.0.1:9"],
+  ),
+);
+
+export async function startCore(t: TestContext, options: Options = {}): Promise<Kit> {
   const pipeline = new PipelineHarness({}, { transport: "http" });
   const data = join(pipeline.dir, "data");
   makeReady(data);
+  options.seed?.(data);
   const sessions = join(pipeline.dir, "board-sessions.json");
   const search = join(pipeline.dir, "search.yml");
-  writeFileSync(search, "job_boards:\n  sites: [linkedin, xing]\n  keywords: [AI Engineer]\n");
+  writeFileSync(search, options.search ?? "job_boards:\n  sites: [linkedin, xing]\n  keywords: [AI Engineer]\n");
   const env = {
     AUTOPILOT_DATA: data,
     AUTOPILOT_ENV_FILE: join(pipeline.dir, "autopilot.env"),
     AUTOPILOT_SEARCH: search,
+    // Not the checkout's companies.yml, whose boards would be read.
+    AUTOPILOT_COMPANIES: join(pipeline.dir, "companies.yml"),
+    AUTOPILOT_COLLECTED: join(pipeline.dir, "collected.json.gz"),
+    AUTOPILOT_CORE_TICK_MS: "50",
+    ...NO_BOARDS,
     AUTOPILOT_STATE_DB: pipeline.dbPath,
     AUTOPILOT_BOARD_SESSIONS: sessions,
     AUTOPILOT_PIPELINE_TOKEN: pipeline.token,
     ...MODEL_ENV,
+    ...options.env,
   };
   pipeline.env = env;
   t.after(() => pipeline.dispose());
@@ -126,5 +152,5 @@ export async function startCore(t: TestContext): Promise<Kit> {
       return res.code === 0 ? { refused: null, data: JSON.parse(res.stdout) } : { refused: res.stderr.trim(), data: {} };
     },
   };
-  return { mcp, http, cli, all: [mcp, http, cli], data, sessions };
+  return { mcp, http, cli, all: [mcp, http, cli], data, sessions, collected: env.AUTOPILOT_COLLECTED, pipeline };
 }

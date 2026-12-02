@@ -33,7 +33,7 @@ for (const name of ["mcp", "http", "cli"] as const) {
     assert.equal(status["run"].status, "closed");
     const who = name === "mcp" ? `agent:${AGENT}` : name === "http" ? "dashboard" : "cli";
     assert.deepEqual(
-      status["events"].map((e: any) => [e.kind, e.who, e.reason, e.change.from, e.change.to]),
+      status["events"].filter((e: any) => e.who !== "pipeline").map((e: any) => [e.kind, e.who, e.reason, e.change.from, e.change.to]),
       [
         ["run_started", who, "tonight", null, "running"],
         ["run_stopped", who, "too slow", "running", "stopped"],
@@ -57,7 +57,7 @@ test("a refused command changes nothing and appends no event", async (t) => {
   assert.notEqual((await mcp.give("close_run")).refused, null);
   const status = await done(mcp, "get_status");
   assert.equal(status["run"].status, "running");
-  assert.equal(status["events"].length, 1);
+  assert.equal(status["events"].filter((e: any) => e.who !== "pipeline").length, 1);
 });
 
 // Reaches into the database: no command edits an event, which is the point.

@@ -7,7 +7,8 @@ import { type BoardResult, type PostingSource } from "./posting.ts";
 import { boardFromUrl, boardKey, isBoardNotFound, isBoardSystem, loadManual, loadSeeds, type BoardSystem, type RegistrySource } from "./registry.ts";
 import { loadSearch } from "./search.ts";
 import type { BoardReport, DiscoveryConfig } from "./discover.ts";
-import { adapterContext, fetchInParallel } from "./board-read.ts";
+import { adapterContext } from "./board-read.ts";
+import { fetchInParallel } from "./parallel.ts";
 
 /**
  * What a board read tells the registry: whether the board answers (when the registry

@@ -5,7 +5,8 @@
 // only for real blockers (CAPTCHA, login, a question without an answer).
 
 import { htmlToText } from "../discovery/text.ts";
-import { rankJobs, selectJobs } from "../discovery/selection.ts";
+import { rankJobs } from "../discovery/rank.ts";
+import { selectJobs } from "../discovery/selection.ts";
 import { AccountsError } from "../accounts/vault.ts";
 import { StateError, type Job, type Route, type RunStore } from "../pipeline/store.ts";
 import { capturePage, needsRoute, target, type ApplyingDeps } from "./apply.ts";

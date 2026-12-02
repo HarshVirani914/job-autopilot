@@ -3,6 +3,7 @@
 import { earlierAttempt, earlierAttemptReason } from "./history.ts";
 import { SITES } from "../pacing/config.ts";
 import { type Job, type RunStore } from "../pipeline/store.ts";
+import { rankJobs } from "./rank.ts";
 
 export interface SelectionReport {
   limit: number;
@@ -10,13 +11,6 @@ export interface SelectionReport {
   skipped: string[];
   /** Jobs whose application page the browser agent finds before they are selected: next_route hands them out. */
   routing: string[];
-}
-
-/** Discovered jobs by rank: score, then newest posted date, then id. */
-export function rankJobs<J extends { score: number | null; postedAt: string | null; id: string }>(jobs: J[]): J[] {
-  return [...jobs].sort(
-    (a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.postedAt ?? "").localeCompare(a.postedAt ?? "") || a.id.localeCompare(b.id),
-  );
 }
 
 /**

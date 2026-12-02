@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { COMMANDS, type Command } from "./commands.ts";
 import { openCoreDatabase, transaction } from "./db.ts";
+import { orchestrate } from "./orchestrator.ts";
 import type { Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
 
@@ -26,6 +27,8 @@ export interface Core {
   commands(who: Who): Described[];
   /** Carries out a command; throws Refusal when it is unknown, not theirs to give, wrongly asked or not possible now. */
   give(name: string, input: unknown, who: Who): Record<string, unknown>;
+  /** Starts the orchestrator, which does the open run's work; the function returned halts it. One process only. */
+  orchestrate(everyMs: number): () => Promise<void>;
   close(): void;
 }
 
@@ -40,6 +43,8 @@ export interface CoreOptions {
   env?: Record<string, string | undefined>;
   /** Where `otium login` stores the portals' sessions. */
   boardSessions?: string;
+  /** The collected set a run takes boards from. */
+  collected?: string;
 }
 
 /** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
@@ -49,6 +54,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
     stateDb: options.stateDb ?? "runs/state.db",
     env: options.env ?? process.env,
     sessionsPath: options.boardSessions ?? "runs/board-sessions.json",
+    collectedPath: options.collected ?? "runs/collected/collected.json.gz",
   };
   const db = openCoreDatabase(dataDir);
   return {
@@ -74,6 +80,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       const before = command.before?.(places, at) as never;
       return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: at.toISOString() }, value, before)));
     },
+    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs),
     close: () => db.close(),
   };
 }

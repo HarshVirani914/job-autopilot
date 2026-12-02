@@ -40,7 +40,8 @@ export function latestRun(db: DatabaseSync): Run | null {
   return row ? fromRow(row) : null;
 }
 
-function findRun(db: DatabaseSync, id: string): Run {
+/** One run; refused when there is none of that id. */
+export function findRun(db: DatabaseSync, id: string): Run {
   const number = /^run-(\d+)$/.exec(id)?.[1];
   const row = number ? (db.prepare("SELECT * FROM core_runs WHERE number = ?").get(Number(number)) as Row | undefined) : undefined;
   if (!row) throw new Refusal(`There is no run ${id}.`);

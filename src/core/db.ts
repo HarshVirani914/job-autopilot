@@ -83,6 +83,39 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE core_runs ADD COLUMN left_out TEXT NOT NULL DEFAULT '[]';
   `,
+  `
+  CREATE TABLE core_sourcing (
+    run INTEGER PRIMARY KEY REFERENCES core_runs(number),
+    state TEXT NOT NULL,
+    sources INTEGER NOT NULL,
+    collection TEXT,
+    error TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+  );
+  CREATE TABLE core_sources_read (
+    run INTEGER NOT NULL REFERENCES core_runs(number),
+    key TEXT NOT NULL,
+    system TEXT NOT NULL,
+    board TEXT NOT NULL,
+    error TEXT,
+    PRIMARY KEY (run, key)
+  );
+  CREATE TABLE core_postings (
+    run INTEGER NOT NULL REFERENCES core_runs(number),
+    id TEXT NOT NULL,
+    merge_key TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    reason TEXT,
+    score REAL,
+    job INTEGER REFERENCES core_ledger(number),
+    posting TEXT NOT NULL,
+    breakdown TEXT,
+    PRIMARY KEY (run, id)
+  );
+  CREATE INDEX core_postings_merge ON core_postings (run, merge_key);
+  CREATE INDEX core_postings_id ON core_postings (id);
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
