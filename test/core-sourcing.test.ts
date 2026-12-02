@@ -97,8 +97,9 @@ test("a started run sources, filters, scores and selects by itself, and each sel
   const ledger = (await done(mcp, "list_ledger"))["jobs"];
   assert.equal(ledger.length, 2, "only the batch enters the ledger");
   const record = await done(mcp, "get_job", { job_id: selected[0].jobId });
-  assert.equal(record["progress"].state, "selected");
-  assert.deepEqual(record["stages"].map((s: any) => s.stage), ["sourced", "scored", "selected"]);
+  // Read in this run, so past the open check without being asked for again.
+  assert.equal(record["progress"].state, "checked_open");
+  assert.deepEqual(record["stages"].map((s: any) => s.stage), ["sourced", "scored", "selected", "checked_open"]);
   assert.equal(record["stages"][1].produced.score, selected[0].score);
   assert.ok(record["events"].every((e: any) => e.who === "pipeline"), JSON.stringify(record["events"]));
 
@@ -174,6 +175,8 @@ test("a new run reads its sources again and does not take a role twice", async (
   await done(mcp, "start_run");
   await sourced(mcp);
   const [first] = await postings(mcp, { outcome: "selected" });
+  // A job left unfinished would be carried into the next run.
+  await done(mcp, "skip_job", { job_id: first.jobId });
   await done(mcp, "stop_run");
   await done(mcp, "close_run");
   greenhouse.requests.length = 0;

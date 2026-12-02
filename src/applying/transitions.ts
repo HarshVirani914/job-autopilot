@@ -8,7 +8,8 @@ import { join, resolve } from "node:path";
 import { writeApplication, type AutopilotStatus } from "../tracker/tracker.ts";
 import { StateError, type Application, type RunStore } from "../pipeline/store.ts";
 import type { ApplyingDeps, FlagKind } from "./apply.ts";
-import { ApplyingError, type SuccessBy } from "./runbook.ts";
+import { decodePng } from "./page.ts";
+import type { SuccessBy } from "./runbook.ts";
 
 /** Who records the submission, and for which job. */
 export interface SubmissionInput {
@@ -52,17 +53,6 @@ export function proofFolder(deps: ApplyingDeps, runId: string, jobId: string): s
   const folder = resolve(deps.applying.proofDir, runId, jobId);
   mkdirSync(folder, { recursive: true });
   return folder;
-}
-
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-/** Decodes a base64 PNG (a data URL is fine); throws ApplyingError when it is not a PNG. */
-export function decodePng(base64: string): Buffer {
-  const data = Buffer.from(base64.replace(/^data:image\/png;base64,/, ""), "base64");
-  if (data.length < PNG_MAGIC.length || !data.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)) {
-    throw new ApplyingError("The screenshot is not a base64 PNG.");
-  }
-  return data;
 }
 
 /** Writes the proof files, moves the job to submitted and writes the tracker row. A tracker failure is reported in the result, never undoes the move. */
@@ -162,3 +152,5 @@ function trackerWrite(store: RunStore, deps: ApplyingDeps, jobId: string, status
   store.applications.setApplicationTracker(jobId, { ...tracker, wrote: status });
   return tracker;
 }
+
+export { decodePng };

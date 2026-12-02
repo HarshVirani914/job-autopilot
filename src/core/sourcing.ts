@@ -24,6 +24,7 @@ import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
 import { appendEvent } from "./events.ts";
 import { importOldStores, ledgerMatcher, type LedgerJob, type Name } from "./ledger.ts";
+import { passAsFresh } from "./open-check.ts";
 import { readRunHistory, readTracker } from "./old-stores.ts";
 import { environmentOf } from "./preflight/preflight.ts";
 import { latestRun, type Change } from "./runs.ts";
@@ -228,12 +229,13 @@ function takeIn(pass: Pass, postings: SourcedPosting[]): void {
 }
 
 /** Takes a selected posting into the ledger and through the stages it has passed; returns its job. */
-function enter(pass: Pass, posting: Posting, breakdown: ScoreBreakdown, why: string): string {
-  const c = change(pass, why);
+function enter(pass: Pick<Pass, "db" | "runId" | "now">, posting: Posting, breakdown: ScoreBreakdown, why: string): string {
+  const c: Change = { db: pass.db, who: "pipeline", reason: why, at: pass.now().toISOString() };
   const { id: postingId, source, board, title, location, applyUrl } = posting;
   const jobId = addSourced(c, asRole(posting), { tookIn: { run: pass.runId, source, board }, produced: { postingId, title, location, applyUrl } });
   advance(c, jobId, "scored", { tookIn: { postingId }, produced: { score: breakdown.total, breakdown } });
   advance(c, jobId, "selected", { tookIn: { score: breakdown.total }, produced: { why } });
+  passAsFresh(c, jobId, posting);
   return jobId;
 }
 
@@ -256,5 +258,27 @@ function selectRest(pass: Pass): void {
       store.decidePosting(db, runId, w.id, "selected", null, jobId);
       syncTask(change(pass, "selected"), jobId);
     } else store.decidePosting(db, runId, w.id, "left_out", `selection: ranked ${rank} (score ${w.score}), below the batch of ${search.batchSize}`, null);
+  }
+}
+
+/**
+ * Gives the slots that closed postings freed to the best jobs selection left out, once the run
+ * has sourced. Call it inside a transaction.
+ */
+export function refill(db: DatabaseSync, runId: string, batchSize: number, now: () => Date): void {
+  const state = store.sourcingState(db, runId);
+  if (state === null || state === "sourcing" || state === "failed") return;
+  let free = batchSize - store.selectedCount(db, runId);
+  if (free <= 0) return;
+  for (const w of rankJobs(store.waiting(db, runId, "left_out"))) {
+    const job = ledgerMatcher(db)(asRole(w.posting));
+    if (job) {
+      store.decidePosting(db, runId, w.id, "known", repeats(job), job.id);
+      continue;
+    }
+    const jobId = enter({ db, runId, now }, w.posting, w.breakdown, `selected: the next best (score ${w.score}) for a slot a closed posting freed`);
+    store.decidePosting(db, runId, w.id, "selected", null, jobId);
+    syncTask({ db, who: "pipeline", reason: "selected", at: now().toISOString() }, jobId);
+    if (--free === 0) return;
   }
 }

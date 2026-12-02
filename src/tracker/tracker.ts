@@ -14,7 +14,7 @@ export {
   type Channel, type EntryUpdate, type TrackerEntry, type TrackerStatus,
 } from "./entry.ts";
 export { keyOf } from "./entry.ts";
-export { recordByHand, TrackerError, trackerDb } from "./db.ts";
+export { recordByHand, recordSubmitted, TrackerError, trackerDb } from "./db.ts";
 export { resolveApplicationFolder, type FolderFailure } from "./folders.ts";
 export { matchEntries, sameCompany } from "./match.ts";
 export { Tracker } from "./store.ts";

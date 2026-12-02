@@ -1352,7 +1352,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 
 | Command | Input | Effect |
 |---|---|---|
-| `start_run` | `dry_run`, `reason` | Starts a run, which then sources by itself; refused while one is running or stopped, or when preflight fails |
+| `start_run` | `dry_run`, `reason` | Starts a run, which carries over unfinished jobs and then sources by itself; refused while one is running or stopped, or when preflight fails |
 | `preflight` | none | The checklist a run must pass before it starts |
 | `stop_run` | `run_id`, `reason` | Stops the running run |
 | `resume_run` | `run_id`, `reason` | Resumes a stopped run, and tries failed sourcing again; a closed run is never resumed |
@@ -1375,7 +1375,11 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `record_fit` | `task_id`, `judgements`, `verdict`, `reason`, `fix_first`, `worker` | Agents only: writes the fit rows and verdict |
 | `build_application` | `task_id`, `worker` | Agents only: `select`, `check-truth`, `build` and `ats-check`, stopping at the first failure |
 | `propose_provisional` | `task_id`, `item`, `critical`, `worker` | Agents only: adds a sentence for this application to the library |
-| `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task; the job becomes tailored, or retrying with the reason |
+| `count_step` | `task_id`, `url`, `worker` | Agents only: counts a page of the application against the runbook's step cap |
+| `resolve_questions` | `task_id`, `questions`, `worker` | Agents only: answers screening questions from the answer bank |
+| `ready_to_submit` | `task_id`, `worker` | Agents only: the one clearance to click Submit |
+| `record_submission` | `task_id`, `worker` | Agents only: takes the proof from the confirmation page |
+| `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying), `needs_you` or `closed` (the posting is gone) |
 
 Every input is optional, except `company` and `role` of `add_application`, `job_id` of the job
 commands, `reason` of `drop_job` and what a task command works on. A command that changes
@@ -1429,16 +1433,15 @@ Stopping the run halts it; resuming goes on with the sources not read yet.
 
 ### Tasks and leases
 
-Every selected job gets a tailoring task, also one selected early. `next_task` hands the best-scored
+Every selected job gets a tailoring task once its posting is known to be open, also one selected early. `next_task` hands the best-scored
 waiting task to an agent, which holds it under a lease of 30 minutes that every command on the
-task renews. A holder is the agent, plus `worker` where one agent runs several. The job moves to
-`checked_open`; whether the posting is still open is not checked yet. A lease that runs out
+task renews. A holder is the agent, plus `worker` where one agent runs several. A lease that runs out
 closes the task and queues a new one for the job, which goes on in the same application folder
 with what was recorded. A task command is refused when the task is another holder's, expired,
 cancelled or finished, or its run is not running. Skipping, dropping or parking a job cancels its
 task, and so does closing the run. Leases do not run out while the run is stopped. While a CV
-command runs, other commands on its task are refused, except `renew_task`. A job whose run is no
-longer open cannot be retried or handed back to be tailored; skip or drop it. The CV commands run `src/cv` (`AUTOPILOT_CV_SCRIPT` names
+command runs, other commands on its task are refused, except `renew_task`. A job retried or handed
+back while no run is open gets its task when the next run carries it over. The CV commands run `src/cv` (`AUTOPILOT_CV_SCRIPT` names
 another script), each stopped after 5 minutes.
 
 ### The ledger
@@ -1465,8 +1468,8 @@ A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_op
 It may leave them as `needs_you`, `retrying` (with what it waits for), `closed` (the posting is
 gone) or `skipped`. A job that waits goes back only to the stage where it stopped. `applied`,
 `closed` and `skipped` are final. Any other move is refused, with the same message on every
-surface. Sourcing takes a job as far as `selected`, a tailoring task as far as `tailored`, and the
-gate and staging as far as `staged`; nothing moves it further yet.
+surface. Sourcing takes a job to `checked_open`, a tailoring task to `tailored`, the gate and staging
+to `staged`, and an applying task to `applied`.
 
 ### Gate, staging and approval
 
@@ -1485,6 +1488,31 @@ default only the first application through an application system Otium has not u
 runbook that covers the posting, else its job board or host). A job that waits for your approval,
 held by the gate or before its submit, goes on with `approve_job` or ends with `skip_job`;
 `hand_back_job` is refused for it. An approved job is not asked about again.
+
+### Open check and carry-over
+
+A posting read in this run, or at most 6 hours earlier, goes to `checked_open` as it is selected.
+An older one is asked for first, by the closed-posting rules of its runbook; the same happens to a
+job that has waited that long for tailoring. A closed posting is dropped as `closed`, and once the
+run has sourced, the best job selection left out takes its slot. At apply time the application page
+is the check: the agent reports the task `closed`.
+
+A new run first carries over every job that is not applied, closed or skipped: it keeps its stage,
+and counts against `search.batch_size`, so sourcing fills only the free slots.
+
+### Applying
+
+A staged job gets an applying task; only one is held at a time, since there is one browser.
+`next_task` hands the runbook, the apply URL, the staged documents and the personal fields.
+`ready_to_submit` clears the single click on Submit; in a dry run it says not to click, and the
+reported job stays `staged`. `record_submission` takes the proof through the browser proxy: the
+page must be the runbook's confirmation on the job's own site. Only then does `done` take the job to
+`applied`, which writes the tracker row as Submitted. Once Submit was cleared, the job is never
+cleared again, and a task that fails goes to `needs_you` rather than being retried. Proofs are saved
+in `{AUTOPILOT_PROOF}/core/{run}/{job}/`.
+
+Not yet in the core: applying on job boards (such a job waits in needs you to be applied to by
+hand), portal accounts and verification mail, and a confirmation mail as proof.
 
 The causes of `drop_job` are `other` (the default), `already_applied` (the ledger and the
 tracker then have the role as Applied), `posting_closed` (the job is closed), `no_way_to_apply`

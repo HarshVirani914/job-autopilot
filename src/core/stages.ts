@@ -11,7 +11,7 @@ import { eventShape, eventsOf, appendEvent } from "./events.ts";
 import { addFromSource, jobShape, ledgerJob, setStatus, type Name } from "./ledger.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
-import { refuseWithoutTask, syncTask } from "./tasks.ts";
+import { syncTask } from "./tasks.ts";
 
 /** The stages in order; a job's state is the last one it reached. */
 export const STAGES = ["sourced", "scored", "selected", "checked_open", "tailored", "gated", "staged", "applying", "applied"] as const;
@@ -154,6 +154,16 @@ export function advance(c: Change, id: string, to: Stage, pass: Pass): void {
   addPass(c, id, to, pass);
 }
 
+/** Records when the posting of a job was last known to take applications. */
+export function markOpen(c: Change, id: string, at: string): void {
+  c.db.prepare("UPDATE core_jobs SET open_at = ? WHERE number = ?").run(at, numberOf(id));
+}
+
+/** Puts a job whose attempt ended before anything was sent back to staged, with nothing recorded as passed. */
+export function backToStaged(c: Change, id: string): void {
+  move(c, id, "staged", { kind: "job_moved" });
+}
+
 /** Sets a job aside until the user acts or its cause is fixed; `why` says what it waits for. */
 export function park(c: Change, id: string, as: "needs_you" | "retrying", why: string): void {
   move(c, id, as, { kind: "job_parked", why });
@@ -196,7 +206,6 @@ export function dropJob(c: Change, id: string, cause: DropCause): void {
 function resume(c: Change, id: string, from: SideState, kind: string, refused: string): void {
   const { state, stoppedAt } = standing(c.db, id);
   if (state !== from) throw new Refusal(`Job ${id} is ${state}, ${refused}`);
-  refuseWithoutTask(c.db, id, stoppedAt as Stage);
   move(c, id, stoppedAt as Stage, { kind });
 }
 

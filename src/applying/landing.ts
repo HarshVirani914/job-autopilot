@@ -414,7 +414,7 @@ function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url
     for (const s of job.sources) {
       const rb = findRunbook(config.runbooksDir, s.source, s.applyUrl);
       const board = siteOfUrl(s.applyUrl, origins);
-      const page = rb ? rewrite(config, rb, s.applyUrl) : board ? withOrigin(board, s.applyUrl, origins) : s.applyUrl;
+      const page = rb ? rewrite(config.origins, rb, s.applyUrl) : board ? withOrigin(board, s.applyUrl, origins) : s.applyUrl;
       if (same(page)) return job;
     }
   }

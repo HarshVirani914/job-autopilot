@@ -8,7 +8,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { appendEvent, type Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
-import { stageFor } from "./work/list.ts";
+import { freshSince } from "./open-check.ts";
+import { AGENT_STAGES, stageFor } from "./work/list.ts";
 
 export const LEASE_MS = 30 * 60_000;
 
@@ -54,12 +55,14 @@ const openTasks = (db: DatabaseSync, where: string, ...values: number[]): Row[] 
 export function syncTask(c: Change, jobId: string): void {
   const job = Number(jobId.slice(4));
   const state = (c.db.prepare("SELECT state FROM core_jobs WHERE number = ?").get(job) as { state: string } | undefined)?.state ?? "unknown";
-  const kind = stageFor(state)?.kind;
+  const stage = stageFor(state);
+  const kind = stage?.kind;
   const [open] = openTasks(c.db, "job = ?", job);
   if (open && open.kind === kind) return;
   if (open) close(c, open, "cancelled", "task_cancelled", `${idOf(open.number)}: the job is ${state}`);
   const run = latestRun(c.db);
   if (kind === undefined || !run || run.status === "closed") return;
+  if (stage?.idle?.(c.db, run.id, jobId)) return;
   const number = Number(run.id.slice(4));
   if (c.db.prepare("SELECT 1 FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(number, job) === undefined) return;
   c.db.prepare("INSERT INTO core_tasks (run, job, kind, state) VALUES (?, ?, ?, 'queued')").run(number, job, kind);
@@ -105,12 +108,20 @@ export function claimTask(c: Change, holder: string): Task | null {
   const number = Number(run.id.slice(4));
   const [held] = c.db.prepare("SELECT * FROM core_tasks WHERE state = 'held' AND holder = ?").all(holder) as Row[];
   if (held) return renew(c, held);
+  // Stages that run one at a time, and those whose work needs a posting known to be open.
+  const alone = AGENT_STAGES.filter((s) => s.exclusive).map((s) => s.kind);
+  const open = AGENT_STAGES.filter((s) => s.needsOpen).map((s) => s.kind);
   const next = c.db
     .prepare(
-      `SELECT t.* FROM core_tasks t JOIN core_postings p ON p.run = t.run AND p.job = t.job AND p.outcome = 'selected'
-       WHERE t.run = ? AND t.state = 'queued' ORDER BY p.score DESC, t.number LIMIT 1`,
+      `SELECT t.* FROM core_tasks t
+       JOIN core_postings p ON p.run = t.run AND p.job = t.job AND p.outcome = 'selected'
+       JOIN core_jobs j ON j.number = t.job
+       WHERE t.run = ? AND t.state = 'queued'
+       AND NOT (t.kind IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM core_tasks h WHERE h.state = 'held' AND h.kind = t.kind))
+       AND NOT (t.kind IN (SELECT value FROM json_each(?)) AND (j.open_at IS NULL OR j.open_at < ?))
+       ORDER BY p.score DESC, t.number LIMIT 1`,
     )
-    .get(number) as Row | undefined;
+    .get(number, JSON.stringify(alone), JSON.stringify(open), freshSince(new Date(c.at))) as Row | undefined;
   if (!next) return null;
   c.db.prepare("UPDATE core_tasks SET state = 'held', holder = ? WHERE number = ?").run(holder, next.number);
   event(c, next, "task_claimed", "held", `${idOf(next.number)} claimed by ${holder}`);
@@ -130,16 +141,6 @@ export function heldTask(c: Change, taskId: string, holder: string): Task {
   if (state !== "held") throw new Refusal(`Task ${taskId} is ${state} and no longer current. Ask next_task for one.`);
   if (run?.id !== own || run.status !== "running") throw new Refusal(`Run ${own} is ${run?.id === own ? run.status : "closed"}, not running.`);
   return renew(c, r);
-}
-
-/** Refuses to send a job back to wait for tailoring when the run that selected it is not the open one, since no task would be queued. */
-export function refuseWithoutTask(db: DatabaseSync, jobId: string, stage: string): void {
-  const kind = stageFor(stage)?.kind;
-  if (kind === undefined) return;
-  const selected = db.prepare("SELECT run FROM core_postings WHERE job = ? AND outcome = 'selected'").get(Number(jobId.slice(4))) as { run: number } | undefined;
-  const run = latestRun(db);
-  if (!selected || (run && run.status !== "closed" && run.id === `run-${selected.run}`)) return;
-  throw new Refusal(`Job ${jobId} was selected by run-${selected.run}, which is not the open run, so nothing would ${kind} it. Skip or drop it.`);
 }
 
 /** Closes a held task with what its holder reported. */

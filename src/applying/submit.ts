@@ -7,8 +7,9 @@ import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { type Application, type RunStore } from "../pipeline/store.ts";
 import { decodePng, held, markSubmitted, type SubmissionInput, type SubmissionResult } from "./transitions.ts";
+import { belongs, capturePage } from "./page.ts";
 import { boardOf } from "./routing.ts";
-import { ApplyingError, coversHost, describeSuccess, isSuccess, type Runbook, type SuccessBy } from "./runbook.ts";
+import { ApplyingError, describeSuccess, isSuccess, type SuccessBy } from "./runbook.ts";
 import { escapeHtml } from "../util/html.ts";
 import { type ApplyingDeps, mustRunbook } from "./apply.ts";
 
@@ -147,30 +148,4 @@ export async function recordSubmission(store: RunStore, deps: ApplyingDeps, inpu
   }
 }
 
-// Run in the page: its URL and HTML. The answer is base64 so no JSON escaping can break
-// it on the way back; it is decoded and redacted here, not in the proxy.
-const CAPTURE = `() => {
-  const info = { url: String(location.href), html: document.documentElement.outerHTML };
-  return "AUTOPILOT_PAGE_" + btoa(unescape(encodeURIComponent(JSON.stringify(info))));
-}`;
-
-/** The URL and HTML of the page open in the agent's browser, with the vault's passwords replaced. */
-export async function capturePage(browser: NonNullable<ApplyingDeps["browser"]>): Promise<{ url: string; html: string }> {
-  const res = await browser.callTool("browser_evaluate", { function: CAPTURE }, { redact: false });
-  const encoded = /AUTOPILOT_PAGE_([A-Za-z0-9+/=]+)/.exec(res.text)?.[1];
-  if (res.isError || !encoded) throw new ApplyingError("Cannot read the page open in the browser.");
-  const info = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as { url: string; html: string };
-  return { url: await browser.scrub(info.url), html: await browser.scrub(info.html) };
-}
-
-/** Whether `host` is the job's apply host or one of its runbook's hosts. */
-export function belongs(app: Application, runbook: Runbook, host: string): boolean {
-  if (host === "") return false;
-  try {
-    if (new URL(app.applyUrl).host.toLowerCase() === host) return true;
-  } catch {
-    // No usable apply URL: only the runbook's hosts.
-  }
-  return coversHost(runbook, host);
-}
-
+export { belongs, capturePage };

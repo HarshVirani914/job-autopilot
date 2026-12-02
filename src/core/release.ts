@@ -6,8 +6,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
+import { siteOfUrl } from "../boards/sites.ts";
 import { dataPaths } from "../config/data-dir.ts";
-import { stageFiles } from "../documents/stage-files.ts";
+import { loadSearch } from "../discovery/search.ts";
+import { readStaging, stageFiles } from "../documents/stage-files.ts";
 import { ruleReasons } from "../gate/rules.ts";
 import { loadPipelineConfig, type PipelineConfig } from "../pacing/config.ts";
 import { Settings } from "../settings/store.ts";
@@ -15,9 +17,11 @@ import { errorMessage } from "../util/error.ts";
 import { causeOf, fixed } from "./causes.ts";
 import type { Places } from "./command.ts";
 import { transaction } from "./db.ts";
+import { checkStale } from "./open-check.ts";
 import type { CheckContext } from "./preflight/check.ts";
 import { environmentOf } from "./preflight/preflight.ts";
 import { latestRun, type Change } from "./runs.ts";
+import { refill } from "./sourcing.ts";
 import { postingOfJob } from "./sourcing-store.ts";
 import { advance, askApproval, jobRecord, park, retryJob, type State } from "./stages.ts";
 import { systemOf, systemUsed } from "./system.ts";
@@ -28,6 +32,7 @@ interface Ready {
   approval: PipelineConfig["approval"];
   runbooksDir: string;
   stagingDir: string;
+  batchSize: number;
 }
 
 function prepare(places: Places, now: Date): Ready {
@@ -40,6 +45,7 @@ function prepare(places: Places, now: Date): Ready {
       approval: loadPipelineConfig(settings).approval,
       runbooksDir: env["AUTOPILOT_RUNBOOKS"] || "runbooks",
       stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging",
+      batchSize: loadSearch(settings).batchSize,
     };
   } finally {
     settings.close();
@@ -81,19 +87,26 @@ function approvalNeeded(c: Change, id: string, system: string, ready: Ready): st
   return null;
 }
 
+/** Stages a job's uploads from what its tailoring recorded; returns where they are and what they are. */
+async function uploads(db: DatabaseSync, places: Places, runId: string, id: string, ready: Ready) {
+  const application = applicationFor(db, id);
+  if (!application?.frontMatter) throw new Error(`nothing was recorded of the tailoring of ${id}`);
+  const { posting } = postingOfJob(db, runId, id);
+  const fm = application.frontMatter;
+  const staging = await stageFiles(
+    { configPath: ready.context.paths.documentsConfigPath, documentsDir: ready.context.paths.documentsDir, stagingDir: ready.stagingDir, dataDir: places.dataDir },
+    { jobId: id, app: application.folder, language: fm["cv_lang"] === "de" ? "de" : "en", roleType: String(fm["role_type"] ?? "unknown"), coverLetter: fm["cover_letter"] !== false },
+  );
+  return { application, posting, staging };
+}
+
 async function stage(db: DatabaseSync, places: Places, runId: string, id: string, ready: Ready, now: () => Date): Promise<void> {
   const change = (reason: string): Change => ({ db, who: "pipeline", reason, at: now().toISOString() });
   const still = (): boolean => running(db) === runId && jobRecord(db, id).progress?.state === "gated";
   try {
-    const application = applicationFor(db, id);
-    if (!application?.frontMatter) throw new Error(`nothing was recorded of the tailoring of ${id}`);
-    const { posting } = postingOfJob(db, runId, id);
-    const fm = application.frontMatter;
-    const staging = await stageFiles(
-      { configPath: ready.context.paths.documentsConfigPath, documentsDir: ready.context.paths.documentsDir, stagingDir: ready.stagingDir, dataDir: places.dataDir },
-      { jobId: id, app: application.folder, language: fm["cv_lang"] === "de" ? "de" : "en", roleType: String(fm["role_type"] ?? "unknown"), coverLetter: fm["cover_letter"] !== false },
-    );
+    const { application, posting, staging } = await uploads(db, places, runId, id, ready);
     const system = systemOf(ready.runbooksDir, posting.source, posting.applyUrl);
+    const board = siteOfUrl(posting.applyUrl);
     transaction(db, () => {
       if (!still()) return;
       const c = change("documents staged");
@@ -101,6 +114,8 @@ async function stage(db: DatabaseSync, places: Places, runId: string, id: string
         tookIn: { folder: join("applications", application.folder) },
         produced: { system, folder: staging.folder, documents: staging.documents.map((d) => d.name), anlagen: staging.anlagen.name, warnings: staging.warnings ?? [] },
       });
+      // Applying on a board needs its caps, pacing and landing rules, which the core does not have yet.
+      if (board) return park(c, id, "needs_you", `apply by hand on ${board}: the new core does not apply on job boards yet`);
       const ask = approvalNeeded(c, id, system, ready);
       if (ask) askApproval(c, id, ask);
     });
@@ -116,18 +131,19 @@ async function stage(db: DatabaseSync, places: Places, runId: string, id: string
 export async function releaseJobs(db: DatabaseSync, places: Places, now: () => Date, signal: AbortSignal): Promise<void> {
   const runId = running(db);
   if (!runId) return;
-  const parked = jobsOf(db, runId, "retrying", "gated");
-  const tailored = jobsOf(db, runId, "tailored");
-  if (parked.length === 0 && tailored.length === 0 && jobsOf(db, runId, "gated").length === 0) return;
   const ready = prepare(places, now());
   const pipeline = (reason: string): Change => ({ db, who: "pipeline", reason, at: now().toISOString() });
-  for (const job of parked) {
+  await checkStale(db, { env: ready.context.env, runbooksDir: ready.runbooksDir }, runId, now, signal);
+  transaction(db, () => {
+    if (running(db) === runId) refill(db, runId, ready.batchSize, now);
+  });
+  for (const job of jobsOf(db, runId, "retrying", "gated")) {
     if (!fixed(ready.context, job.why)) continue;
     transaction(db, () => {
       if (jobRecord(db, job.id).progress?.state === "retrying") retryJob(pipeline(`${job.why.replace("waiting for: ", "")} is there now`), job.id);
     });
   }
-  for (const job of tailored) {
+  for (const job of jobsOf(db, runId, "tailored")) {
     transaction(db, () => {
       if (running(db) === runId && jobRecord(db, job.id).progress?.state === "tailored") gate(pipeline("gate"), job.id);
     });
@@ -135,5 +151,11 @@ export async function releaseJobs(db: DatabaseSync, places: Places, now: () => D
   for (const job of jobsOf(db, runId, "gated")) {
     if (signal.aborted) return;
     await stage(db, places, runId, job.id, ready, now);
+  }
+  // The staging folder is not kept as long as a job may wait, so a staged job's uploads are made again when they are gone.
+  for (const job of jobsOf(db, runId, "staged")) {
+    if (signal.aborted) return;
+    if (readStaging(ready, job.id)) continue;
+    await uploads(db, places, runId, job.id, ready).catch((error: unknown) => console.error(`${job.id} could not be staged again: ${errorMessage(error)}`));
   }
 }

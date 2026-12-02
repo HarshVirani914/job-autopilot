@@ -5,11 +5,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 
+import type { PageBrowser } from "../applying/page.ts";
 import type { Change } from "./runs.ts";
 import type { SourcingPlaces } from "./sourcing.ts";
 
-/** Where the files a command reads outside the core's tables are. */
-export type Places = SourcingPlaces;
+/** Where the files a command reads outside the core's tables are, and the agent's browser. */
+export type Places = SourcingPlaces & { browser?: PageBrowser | undefined };
 
 /** The user's surfaces (dashboard, CLI), agents, or both. */
 export type GivenBy = "user" | "agent" | "both";

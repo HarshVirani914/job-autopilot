@@ -5,16 +5,14 @@
 import { z } from "zod";
 
 import { changing, working, type Command, type Places } from "./command.ts";
+import { withTracker } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
-import { postingOfJob, sourcingState } from "./sourcing-store.ts";
-import { advance, jobRecord, park, recordShape, type JobRecord } from "./stages.ts";
+import { sourcingState } from "./sourcing-store.ts";
+import { advance, backToStaged, dropJob, jobRecord, park, recordShape, type JobRecord } from "./stages.ts";
 import { claimTask, heldTask, holderOf, reportTask, type Task } from "./tasks.ts";
 import { AGENT_STAGES, stageOf } from "./work/list.ts";
 import type { AgentStage, Toolkit } from "./work/stage.ts";
-
-/** How old a read of a posting may be and still count as fresh enough not to check it is open. */
-const FRESH_MS = 6 * 3_600_000;
 
 const worker = z
   .string()
@@ -78,27 +76,25 @@ function toolkit<U>(stage: AgentStage<U>): Toolkit<U> {
   };
 }
 
-/** A job claimed for the first time is checked open before its work starts. */
-function checkOpen(c: Change, task: Task): void {
-  if (jobRecord(c.db, task.jobId).progress?.state !== "selected") return;
-  const { posting } = postingOfJob(c.db, task.runId, task.jobId);
-  const fresh = Date.parse(c.at) - Date.parse(posting.lastSeen) <= FRESH_MS;
-  const why = fresh ? "the posting was read less than 6 hours earlier" : "the posting was read more than 6 hours earlier, and there is no open check yet";
-  advance(c, task.jobId, "checked_open", { tookIn: { lastSeen: posting.lastSeen }, produced: { checked: false, why } });
-}
+const OUTCOMES = ["done", "failed", "needs_you", "closed"] as const;
 
-/** Closes a task with its outcome: the job reaches the stage's next, or is parked as retrying with the reason. */
-function report(c: Change, task: Task, outcome: "done" | "failed", reason: string | undefined): JobRecord {
-  if (outcome === "failed") {
-    if (reason === undefined) throw new Refusal("A failed task needs a reason.");
-    reportTask(c, task, "failed", reason);
-    park(c, task.jobId, "retrying", reason);
-  } else {
-    const stage = stageOf(task.kind);
-    const produced = stage.finish(c, task);
-    reportTask(c, task, "done", stage.reaches);
-    advance(c, task.jobId, stage.reaches, { tookIn: { task: task.id }, produced });
+/** Closes a task with its outcome and moves its job accordingly. */
+function report(c: Change, task: Task, outcome: (typeof OUTCOMES)[number], reason: string | undefined): JobRecord {
+  const stage = stageOf(task.kind);
+  if (outcome === "done") {
+    const { produced, back } = stage.finish(c, task);
+    reportTask(c, task, "done", back ?? stage.reaches);
+    if (back === undefined) advance(c, task.jobId, stage.reaches, { tookIn: { task: task.id }, produced });
+    else backToStaged({ ...c, reason: back }, task.jobId);
+    return jobRecord(c.db, task.jobId);
   }
+  if (reason === undefined) throw new Refusal(outcome === "failed" ? "A failed task needs a reason." : `A task reported ${outcome} needs a reason.`);
+  const ask = stage.mustAsk?.(c.db, task.jobId) ?? null;
+  if (outcome === "closed" && ask) throw new Refusal(`Job ${task.jobId} cannot be reported closed. ${ask}.`);
+  reportTask(c, task, "failed", reason);
+  if (outcome === "closed") dropJob(c, task.jobId, "posting_closed");
+  else if (outcome === "needs_you" || ask) park(c, task.jobId, "needs_you", ask ? `${ask}. ${reason}` : reason);
+  else park(c, task.jobId, "retrying", reason);
   return jobRecord(c.db, task.jobId);
 }
 
@@ -124,8 +120,9 @@ export const TASK_COMMANDS: readonly Command[] = [
       const state = run ? sourcingState(change.db, run.id) : null;
       const sourcing = state === null || state === "sourcing";
       if (!task) return { task: null, sourcing };
-      const handed = stageOf(task.kind).handOut(change, task, user.get(task.kind));
-      checkOpen(change, task);
+      const stage = stageOf(task.kind);
+      if (stage.claimedAs && jobRecord(change.db, task.jobId).progress?.state !== stage.claimedAs) advance(change, task.jobId, stage.claimedAs, { tookIn: { task: task.id }, produced: {} });
+      const handed = stage.handOut(change, task, user.get(task.kind));
       const { id, kind, jobId, expiresAt } = task;
       return { task: { id, kind, jobId, expiresAt, ...handed }, sourcing };
     },
@@ -146,11 +143,15 @@ export const TASK_COMMANDS: readonly Command[] = [
     name: "report_task",
     title: "Report a task",
     description:
-      "Close your task. done is refused until the work is complete; the job then moves to the next stage (a tailor task: tailored). failed needs the reason; the job is set aside as retrying.",
+      "Close your task. done is refused until the work is complete; the job then moves to the next stage (a tailor task: tailored, an apply task: applied). Every other outcome needs the reason: failed sets the job aside to be retried, needs_you hands it to the user, closed drops it because the posting takes no more applications.",
     givenBy: "agent",
-    input: z.strictObject({ ...onTask, outcome: z.enum(["done", "failed"]), reason: z.string().trim().min(1).max(500).optional().describe("Required with failed: why.") }),
+    input: z.strictObject({ ...onTask, outcome: z.enum(OUTCOMES), reason: z.string().trim().min(1).max(500).optional().describe("Required unless done: why.") }),
     output: recordShape,
-    before: (places: Places) => places.dataDir,
+    // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
+    before: (places: Places) => {
+      withTracker(places.dataDir, () => undefined);
+      return places.dataDir;
+    },
     handle: (change, input, dataDir) => report(change, free(change, input, dataDir), input.outcome, input.reason),
   }),
   ...AGENT_STAGES.flatMap((s) => s.commands(toolkit(s))),

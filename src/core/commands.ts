@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 
+import { carryOver } from "./carry.ts";
 import { changing, reading, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
 import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
@@ -44,7 +45,7 @@ export const COMMANDS: readonly Command[] = [
     name: "start_run",
     title: "Start run",
     description:
-      "Start a new run, which then sources, scores and selects by itself; get_status shows how far it is. With dry_run true nothing is ever submitted. Refused while a run is running or stopped, and when a required preflight check fails. Portals that are not logged in are left out of the run.",
+      "Start a new run, which carries over the jobs earlier runs left unfinished and then sources, scores and selects what fills the batch; get_status shows how far it is. With dry_run true nothing is ever submitted. Refused while a run is running or stopped, and when a required preflight check fails. Portals that are not logged in are left out of the run.",
     givenBy: "both",
     input: z.strictObject({ dry_run: z.boolean().default(false), reason }),
     output: z.strictObject({ run: runShape, preflight: preflightShape }),
@@ -53,6 +54,7 @@ export const COMMANDS: readonly Command[] = [
       // The run is started first, so that an open run is what a refusal names; a failed check rolls it back.
       const run = startRun(change, input.dry_run, preflight.leftOut);
       if (!preflight.ok) throw new Refusal(refusalOf(preflight));
+      carryOver(change, run.id);
       return { run, preflight };
     },
   }),

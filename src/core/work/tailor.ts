@@ -67,7 +67,7 @@ const numbers = (t: Task): [run: number, job: number] => [Number(t.runId.slice(4
 
 /** The job's application folder in this run, made at the first claim. */
 function folderOf(c: Change, task: Task, dataDir: string, company: string, title: string): string {
-  const row = c.db.prepare("SELECT folder FROM core_applications WHERE run = ? AND job = ?").get(...numbers(task)) as { folder: string } | undefined;
+  const row = c.db.prepare("SELECT folder FROM core_applications WHERE job = ?").get(numbers(task)[1]) as { folder: string } | undefined;
   if (row) return row.folder;
   const applications = join(dataDir, "applications");
   const taken = new Set((c.db.prepare("SELECT folder FROM core_applications").all() as { folder: string }[]).map((r) => r.folder));
@@ -77,7 +77,7 @@ function folderOf(c: Change, task: Task, dataDir: string, company: string, title
   return folder;
 }
 
-/** What tailoring recorded for a job in a run; it outlives a task, so a later attempt goes on from it. */
+/** What tailoring recorded for a job; it outlives a task and a run, so a later attempt goes on from it. */
 export interface Application {
   folder: string;
   frontMatter: Record<string, unknown> | null;
@@ -87,15 +87,15 @@ export interface Application {
   proposals: ({ id: string; kind: string } & Classification)[];
 }
 
-/** What tailoring recorded for a job, from the newest run that tailored it; null when none did. */
+/** What tailoring recorded for a job; one record per job, whichever runs worked on it. Null before the first claim. */
 export function applicationFor(db: DatabaseSync, jobId: string): Application | null {
-  const row = db.prepare("SELECT * FROM core_applications WHERE job = ? ORDER BY run DESC LIMIT 1").get(Number(jobId.slice(4))) as Record<string, string | null> | undefined;
+  const row = db.prepare("SELECT * FROM core_applications WHERE job = ?").get(Number(jobId.slice(4))) as Record<string, string | null> | undefined;
   return row ? applicationFrom(row) : null;
 }
 
 /** The application of a claimed task. */
 function applicationOf(c: Change, task: Task): Application {
-  return applicationFrom(c.db.prepare("SELECT * FROM core_applications WHERE run = ? AND job = ?").get(...numbers(task)) as Record<string, string | null>);
+  return applicationFrom(c.db.prepare("SELECT * FROM core_applications WHERE job = ?").get(numbers(task)[1]) as Record<string, string | null>);
 }
 
 function applicationFrom(row: Record<string, string | null>): Application {
@@ -110,7 +110,7 @@ function applicationFrom(row: Record<string, string | null>): Application {
 }
 
 function keep(c: Change, task: Task, column: "front_matter" | "intake" | "fit" | "commands" | "proposals", value: unknown): void {
-  c.db.prepare(`UPDATE core_applications SET ${column} = ? WHERE run = ? AND job = ?`).run(JSON.stringify(value), ...numbers(task));
+  c.db.prepare(`UPDATE core_applications SET ${column} = ? WHERE job = ?`).run(JSON.stringify(value), numbers(task)[1]);
 }
 
 /** A leaf module's complaint about the user's files or the agent's input is a refusal with its words, not a failure of the service. */
@@ -193,11 +193,11 @@ function handOut(c: Change, task: Task, applying: Applying): z.infer<typeof hand
 }
 
 /** What tailoring produced; refused until the posting, the fit and every CV command are there. */
-function finish(c: Change, task: Task): Record<string, unknown> {
+function finish(c: Change, task: Task): { produced: Record<string, unknown> } {
   const { folder, frontMatter, fit, commands, proposals } = applicationOf(c, task);
   const problems = [...(frontMatter ? [] : ["the job posting is not recorded"]), ...(fit ? [] : ["the fit rows and verdict are not recorded"]), ...unfinished(commands)];
   if (problems.length > 0 || !fit) throw new Refusal(`Job ${task.jobId} is not tailored yet: ${problems.join("; ")}.`);
-  return { folder: join("applications", folder), verdict: fit.verdict, reason: fit.reason, missing: fit.missing, proposals };
+  return { produced: { folder: join("applications", folder), verdict: fit.verdict, reason: fit.reason, missing: fit.missing, proposals } };
 }
 
 const contactShape = z
@@ -307,8 +307,9 @@ const chainOutput = z.strictObject({
 
 export const tailor: AgentStage<Applying> = {
   kind: "tailor",
-  takes: ["selected", "checked_open"],
+  takes: ["checked_open"],
   reaches: "tailored",
+  needsOpen: true,
   how: "Tailor it with record_job_posting, run_cv fit, record_fit, build_application and, where the library lacks a sentence, propose_provisional.",
   handed,
   read: applyingPlaces,

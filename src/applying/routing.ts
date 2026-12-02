@@ -5,8 +5,8 @@
 import { isLinkedInUrl, siteOfUrl, withOrigin } from "../boards/sites.ts";
 import { loadPipelineConfig, SITES, type Site } from "../pacing/config.ts";
 import type { Application, Job, Landing, Route } from "../pipeline/store.ts";
-import type { ApplyingConfig, ApplyingDeps } from "./apply.ts";
-import { coversHost, findRunbook, type Runbook } from "./runbook.ts";
+import type { ApplyingDeps } from "./apply.ts";
+import { findRunbook, rewrite } from "./runbook.ts";
 
 /** What routing needs of the applying deps. */
 export type RoutingDeps = Pick<ApplyingDeps, "applying" | "sites">;
@@ -31,7 +31,7 @@ export function target(deps: RoutingDeps, job: Job, route?: Route): Target {
   // buttons led. Its landing is still classified on screen when no runbook covers it.
   if (route?.status === "found" && route.url) {
     const runbook = findRunbook(config.runbooksDir, "", route.url);
-    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, route.url) };
+    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config.origins, runbook, route.url) };
     const site = siteOfUrl(route.url, deps.sites?.origins);
     return { system: site ?? "unknown", applyUrl: route.url };
   }
@@ -46,7 +46,7 @@ export function target(deps: RoutingDeps, job: Job, route?: Route): Target {
   for (const s of live) {
     if (onLinkedIn(s.applyUrl) || onBoard(s)) continue;
     const runbook = findRunbook(config.runbooksDir, s.source, s.applyUrl);
-    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config, runbook, s.applyUrl) };
+    if (runbook && runbook.system !== "linkedin") return { system: runbook.system, applyUrl: rewrite(config.origins, runbook, s.applyUrl) };
   }
   const pick = live.find((s) => !onLinkedIn(s.applyUrl));
   if (pick) {
@@ -140,15 +140,4 @@ function boardUnavailable(
   return null;
 }
 
-/** Puts the configured origin in place of one of the runbook's hosts. */
-export function rewrite(config: ApplyingConfig, runbook: Runbook, url: string): string {
-  const origin = config.origins[runbook.system];
-  if (!origin) return url;
-  try {
-    const u = new URL(url);
-    if (!coversHost(runbook, u.host)) return url;
-    return `${origin.replace(/\/+$/, "")}${u.pathname}${u.search}`;
-  } catch {
-    return url;
-  }
-}
+export { rewrite };

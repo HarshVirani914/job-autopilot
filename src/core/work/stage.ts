@@ -3,6 +3,7 @@
 // own, listed in list.ts and held to test/core-work.test.ts. Tasks, leases and job moves are not
 // an implementation's business.
 
+import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 
 import type { Command, Places } from "../command.ts";
@@ -41,6 +42,12 @@ export interface AgentStage<U = unknown> {
   takes: readonly Stage[];
   /** Where a job goes when the work is reported done. */
   reaches: Stage;
+  /** The state a job is in while a task of it is held, when claiming moves it. */
+  claimedAs?: Stage;
+  /** True when only one task of the stage may be held at a time, such as work in the one browser. */
+  exclusive?: boolean;
+  /** True when a task is handed out only for a posting recently known to be open. */
+  needsOpen?: boolean;
   /** How to do the work, as the agent asking for a task is told. */
   how: string;
   /** What a task hands the agent beyond its id, job and lease. */
@@ -48,7 +55,11 @@ export interface AgentStage<U = unknown> {
   /** The user's data the work reads; refused when it cannot be read. */
   read(places: Places): U;
   handOut(change: Change, task: Task, user: U): Record<string, unknown>;
-  /** What the finished work produced; refused until the work is done. */
-  finish(change: Change, task: Task): Record<string, unknown>;
+  /** What the finished work produced; refused until the work is done. `back` says why the job returns to where it waited instead of moving on. */
+  finish(change: Change, task: Task): { produced: Record<string, unknown>; back?: string };
+  /** True when this run has nothing more to do on a job that is in one of the stage's states. */
+  idle?(db: DatabaseSync, runId: string, jobId: string): boolean;
+  /** Why a job whose work failed must go to the user rather than be tried again, if it must. */
+  mustAsk?(db: DatabaseSync, jobId: string): string | null;
   commands(kit: Toolkit<U>): Command[];
 }
