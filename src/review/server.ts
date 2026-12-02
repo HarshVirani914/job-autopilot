@@ -144,7 +144,7 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     }
     if (opts.core && method === "GET" && path === "/api/core/commands") return send(res, 200, { commands: opts.core.commands("dashboard") });
     const command = /^\/api\/core\/commands\/([^/]+)$/.exec(path);
-    if (opts.core && method === "POST" && command) return send(res, 200, opts.core.give(decodeURIComponent(command[1] ?? ""), body, "dashboard"));
+    if (opts.core && method === "POST" && command) return send(res, 200, await opts.core.give(decodeURIComponent(command[1] ?? ""), body, "dashboard"));
     const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done|remove)$/.exec(path);
     if (method === "GET" && path === "/api/queue") return send(res, 200, { ...queue(opts.store), novncUrl: opts.novncUrl });
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);

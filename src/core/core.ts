@@ -4,11 +4,13 @@
 
 import { z } from "zod";
 
-import { COMMANDS, type Command } from "./commands.ts";
+import type { Command } from "./command.ts";
+import { COMMANDS } from "./commands.ts";
 import { openCoreDatabase, transaction } from "./db.ts";
 import { orchestrate } from "./orchestrator.ts";
 import type { Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
+import type { Change } from "./runs.ts";
 
 export { Refusal } from "./refusal.ts";
 export type { Who } from "./events.ts";
@@ -25,8 +27,8 @@ export interface Described {
 export interface Core {
   /** The commands `who` may give, as every surface publishes them. */
   commands(who: Who): Described[];
-  /** Carries out a command; throws Refusal when it is unknown, not theirs to give, wrongly asked or not possible now. */
-  give(name: string, input: unknown, who: Who): Record<string, unknown>;
+  /** Carries out a command; rejects with Refusal when it is unknown, not theirs to give, wrongly asked or not possible now. */
+  give(name: string, input: unknown, who: Who): Promise<Record<string, unknown>>;
   /** Starts the orchestrator, which does the open run's work; the function returned halts it. One process only. */
   orchestrate(everyMs: number): () => Promise<void>;
   close(): void;
@@ -67,7 +69,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
         input: schema(c.input, "input"),
         output: schema(c.output, "output"),
       })),
-    give(name, input, who) {
+    async give(name, input, who) {
       const command = COMMANDS.find((c) => c.name === name);
       if (!command) throw new Refusal(`There is no command ${name}.`);
       if (!may(command, who)) throw new Refusal(`${name} is not yours to give.`);
@@ -77,8 +79,14 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       if (!command.changes) return command.output.parse(command.handle(db, value, places, now()));
       const why = (parsed.data as { reason?: string }).reason ?? "no reason given";
       const at = now();
+      const change = (when: Date): Change => ({ db, who, reason: why, at: when.toISOString() });
+      if ("work" in command) {
+        const started = transaction(db, () => command.start(change(at), value, places)) as never;
+        const result = (await command.work(started, places)) as never;
+        return transaction(db, () => command.output.parse(command.finish(change(now()), value, started, result)));
+      }
       const before = command.before?.(places, at) as never;
-      return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: at.toISOString() }, value, before)));
+      return transaction(db, () => command.output.parse(command.handle(change(at), value, before)));
     },
     orchestrate: (everyMs) => orchestrate(db, places, now, everyMs),
     close: () => db.close(),

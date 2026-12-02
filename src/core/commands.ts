@@ -3,9 +3,9 @@
 // them with the same inputs and refusals. Owns names, schemas and who may give each; the
 // work is in the module a handler calls.
 
-import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
+import { changing, reading, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
 import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
@@ -13,54 +13,13 @@ import { readRunHistory, readTracker, withTracker, type Reading } from "./old-st
 import { Refusal } from "./refusal.ts";
 import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
-import type { SourcingPlaces } from "./sourcing.ts";
 import { OUTCOMES, postingEntries, postingEntryShape, retryFailedSourcing, sourcingOf, sourcingShape } from "./sourcing-store.ts";
-
-/** Where the files a command reads outside the core's tables are. */
-export type Places = SourcingPlaces;
-
-/** The user's surfaces (dashboard, CLI), agents, or both. */
-export type GivenBy = "user" | "agent" | "both";
-
-interface Definition {
-  name: string;
-  title: string;
-  description: string;
-  givenBy: GivenBy;
-  input: z.ZodObject;
-  output: z.ZodObject;
-}
-
-export type Command = Definition &
-  (
-    | { changes: true; before?(places: Places, now: Date): unknown; handle(change: Change, input: never, before: never): object }
-    | { changes: false; handle(db: DatabaseSync, input: never, places: Places, now: Date): object }
-  );
 
 const reason = z.string().trim().min(1).max(500).optional().describe("Why, kept in the event log.");
 const runId = z.string().optional().describe("The run, for example run-3; without it, the open one.");
 const oneRun = z.strictObject({ run: runShape });
 const jobId = z.string().describe("The job, for example job-3.");
 const oneJob = z.strictObject({ job_id: jobId, reason });
-
-/** A command that changes state: its handler runs in one transaction and appends the event. */
-function changing<I extends z.ZodObject, B = void>(
-  c: Omit<Definition, "input"> & {
-    input: I;
-    /** Work done before the transaction opens, for what must not run inside it; its result reaches the handler. */
-    before?(places: Places, now: Date): B;
-    handle(change: Change, input: z.output<I>, before: B): object;
-  },
-): Command {
-  return { ...c, changes: true };
-}
-
-/** A command that only reads. */
-function reading<I extends z.ZodObject>(
-  c: Omit<Definition, "input"> & { input: I; handle(db: DatabaseSync, input: z.output<I>, places: Places, now: Date): object },
-): Command {
-  return { ...c, changes: false };
-}
 
 /** A command that moves one job and answers with its record. */
 function onJob(name: string, title: string, description: string, act: (change: Change, id: string) => void): Command {

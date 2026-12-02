@@ -5,7 +5,7 @@
 import { Refusal, type Core, type Described } from "./core.ts";
 
 /** Runs `otium core ...`; returns the exit code. */
-export function runCoreCli(args: string[], core: Core, out: (line: string) => void, err: (line: string) => void): number {
+export async function runCoreCli(args: string[], core: Core, out: (line: string) => void, err: (line: string) => void): Promise<number> {
   const [name, ...rest] = args;
   const commands = core.commands("cli");
   if (name === "commands") {
@@ -18,7 +18,7 @@ export function runCoreCli(args: string[], core: Core, out: (line: string) => vo
     return 2;
   }
   try {
-    out(JSON.stringify(core.give(name, input, "cli")));
+    out(JSON.stringify(await core.give(name, input, "cli")));
     return 0;
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;

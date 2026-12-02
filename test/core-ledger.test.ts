@@ -76,70 +76,70 @@ function open(t: TestContext, at: { data: string; stateDb: string }): Core {
   return core;
 }
 
-const give = (core: Core, name: string, input: Record<string, unknown> = {}): Record<string, any> => core.give(name, input, "cli");
+const give = (core: Core, name: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> => core.give(name, input, "cli");
 
-const roles = (core: Core) => give(core, "list_ledger")["jobs"].map((j: any) => [j.company, j.role, j.status, j.origins.map((o: any) => o.source)]);
+const roles = async (core: Core) => (await give(core, "list_ledger"))["jobs"].map((j: any) => [j.company, j.role, j.status, j.origins.map((o: any) => o.source)]);
 
-const history = (core: Core, jobId: string) => give(core, "list_ledger", { job_id: jobId })["events"].map((e: any) => [e.kind, e.who, e.reason, e.change.from, e.change.to]);
+const history = async (core: Core, jobId: string) => (await give(core, "list_ledger", { job_id: jobId }))["events"].map((e: any) => [e.kind, e.who, e.reason, e.change.from, e.change.to]);
 
-test("the import takes in the tracker and the earlier runs, one entry per role, and reports the counts", (t) => {
+test("the import takes in the tracker and the earlier runs, one entry per role, and reports the counts", async (t) => {
   const at = folders(t);
   seedHistory(at.stateDb);
   const core = open(t, at);
 
-  const report = give(core, "import_ledger", { reason: "moving over" });
+  const report = await give(core, "import_ledger", { reason: "moving over" });
   assert.deepEqual(report["sources"], [
     { source: "tracker", found: true, read: 2, stored: 2, unstored: [], replaced: true },
     { source: "run_history", found: true, read: 3, stored: 3, unstored: [], replaced: true },
   ]);
-  assert.deepEqual(roles(core), [
+  assert.deepEqual(await roles(core), [
     ["Acme GmbH", "Machine Learning Intern", "Applied", ["tracker", "run_history"]],
     ["Beta AG", "Data Student", "Rejected", ["tracker"]],
     ["Delta", "Backend Student", "NeedsYou", ["run_history"]],
     ["Gamma SE", "AI Engineer", "NeedsYou", ["run_history"]],
   ]);
-  assert.deepEqual(history(core, "job-1"), [
+  assert.deepEqual(await history(core, "job-1"), [
     ["job_added", "cli", "moving over", null, "Applied"],
     ["job_matched", "cli", "moving over", null, "run_history run-live/acme-other-board"],
   ]);
 });
 
-test("rows sharing a source value that is no web address stay separate roles", (t) => {
+test("rows sharing a source value that is no web address stay separate roles", async (t) => {
   const at = folders(t);
   writeFileSync(
     join(at.data, "applications", "tracker.yml"),
     '- { company: Acme, role: AI Intern, source_url: "true" }\n- { company: Beta, role: Data Student, source_url: "true" }\n',
   );
   const core = open(t, at);
-  give(core, "import_ledger");
-  assert.deepEqual(give(core, "list_ledger")["jobs"].map((j: any) => j.company), ["Acme", "Beta"]);
+  await give(core, "import_ledger");
+  assert.deepEqual((await give(core, "list_ledger"))["jobs"].map((j: any) => j.company), ["Acme", "Beta"]);
 });
 
-test("running the import twice changes nothing", (t) => {
+test("running the import twice changes nothing", async (t) => {
   const at = folders(t);
   seedHistory(at.stateDb);
   const core = open(t, at);
-  const first = give(core, "import_ledger");
-  const snapshot = () => [give(core, "list_ledger"), ...["job-1", "job-2", "job-3", "job-4"].map((id) => history(core, id))];
-  const before = snapshot();
+  const first = await give(core, "import_ledger");
+  const snapshot = async () => [await give(core, "list_ledger"), ...(await Promise.all(["job-1", "job-2", "job-3", "job-4"].map((id) => history(core, id))))];
+  const before = await snapshot();
 
-  assert.deepEqual(give(core, "import_ledger"), first);
-  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(await give(core, "import_ledger"), first);
+  assert.deepEqual(await snapshot(), before);
 });
 
-test("a store whose counts differ is not marked replaced, until every row is stored", (t) => {
+test("a store whose counts differ is not marked replaced, until every row is stored", async (t) => {
   const at = folders(t);
   seedHistory(at.stateDb);
   const db = new DatabaseSync(at.stateDb);
   db.prepare("DELETE FROM postings WHERE id = 'gamma'").run();
   const core = open(t, at);
 
-  const [tracker, runs] = give(core, "import_ledger")["sources"];
+  const [tracker, runs] = (await give(core, "import_ledger"))["sources"];
   assert.equal(tracker.replaced, true);
   assert.deepEqual([runs.read, runs.stored, runs.replaced], [3, 2, false]);
   assert.deepEqual(runs.unstored, [{ ref: "run-live/gamma", why: "its posting is no longer kept" }]);
   assert.deepEqual(
-    give(core, "list_ledger")["imports"].map((i: any) => [i.source, i.replaced]),
+    (await give(core, "list_ledger"))["imports"].map((i: any) => [i.source, i.replaced]),
     [["run_history", false], ["tracker", true]],
   );
 
@@ -147,38 +147,38 @@ test("a store whose counts differ is not marked replaced, until every row is sto
     "INSERT INTO postings (id, source, source_id, company, title, location, description, apply_url, content_hash, first_seen, last_seen) VALUES ('gamma', 'greenhouse', 'gamma', 'Gamma SE', 'AI Engineer', 'Berlin', 'x', '', 'gamma', ?, ?)",
   ).run(NOW, NOW);
   db.close();
-  assert.equal(give(core, "import_ledger")["sources"][1].replaced, true);
+  assert.equal((await give(core, "import_ledger"))["sources"][1].replaced, true);
 });
 
-test("without a run history file nothing is marked replaced for it", (t) => {
+test("without a run history file nothing is marked replaced for it", async (t) => {
   const core = open(t, folders(t));
-  assert.deepEqual(give(core, "import_ledger")["sources"][1], { source: "run_history", found: false, read: 0, stored: 0, unstored: [], replaced: false });
+  assert.deepEqual((await give(core, "import_ledger"))["sources"][1], { source: "run_history", found: false, read: 0, stored: 0, unstored: [], replaced: false });
 });
 
-test("a status the tracker changed since the last import reaches the ledger as an event", (t) => {
+test("a status the tracker changed since the last import reaches the ledger as an event", async (t) => {
   const at = folders(t);
   const core = open(t, at);
-  give(core, "import_ledger");
+  await give(core, "import_ledger");
   const db = new DatabaseSync(join(at.data, "otium.db"));
   db.prepare("UPDATE applications SET status = 'Interviewing', date_status_changed = '2026-11-10' WHERE company = 'Acme GmbH'").run();
   db.close();
 
-  give(core, "import_ledger", { reason: "they replied" });
-  assert.equal(give(core, "list_ledger")["jobs"][0].status, "Interviewing");
-  assert.deepEqual(history(core, "job-1").at(-1), ["job_status_changed", "cli", "they replied", "Applied", "Interviewing"]);
+  await give(core, "import_ledger", { reason: "they replied" });
+  assert.equal((await give(core, "list_ledger"))["jobs"][0].status, "Interviewing");
+  assert.deepEqual((await history(core, "job-1")).at(-1), ["job_status_changed", "cli", "they replied", "Applied", "Interviewing"]);
 });
 
-test("an application added by hand is in the ledger once, and importing afterwards adds no duplicate", (t) => {
+test("an application added by hand is in the ledger once, and importing afterwards adds no duplicate", async (t) => {
   const core = open(t, folders(t));
-  const added = give(core, "add_application", { company: "Omega GmbH", role: "Working Student AI", reason: "applied on their site" })["job"];
+  const added = (await give(core, "add_application", { company: "Omega GmbH", role: "Working Student AI", reason: "applied on their site" }))["job"];
   assert.deepEqual([added.id, added.status], ["job-1", "Applied"]);
-  assert.deepEqual(history(core, "job-1"), [["job_added", "cli", "applied on their site", null, "Applied"]]);
-  assert.throws(() => give(core, "add_application", { company: "Omega", role: "Werkstudent AI (m/w/d)" }), {
+  assert.deepEqual(await history(core, "job-1"), [["job_added", "cli", "applied on their site", null, "Applied"]]);
+  await assert.rejects(() => give(core, "add_application", { company: "Omega", role: "Werkstudent AI (m/w/d)" }), {
     message: "The ledger already has this role as job-1: Working Student AI at Omega GmbH (Applied).",
   });
 
-  give(core, "import_ledger");
-  assert.deepEqual(roles(core).filter((r: any) => String(r[0]).startsWith("Omega")), [["Omega GmbH", "Working Student AI", "Applied", ["manual", "tracker"]]]);
+  await give(core, "import_ledger");
+  assert.deepEqual((await roles(core)).filter((r: any) => String(r[0]).startsWith("Omega")), [["Omega GmbH", "Working Student AI", "Applied", ["manual", "tracker"]]]);
 });
 
 test("the import reads the run history the surfaces are set up with", async (t) => {
@@ -201,7 +201,7 @@ test("a later run skips a role the user added by hand", async () => {
   await kit.finishRun();
 
   const core = openCore(kit.dataDir);
-  core.give("add_application", { company: job.company ?? "", role: job.title ?? "" }, "cli");
+  await core.give("add_application", { company: job.company ?? "", role: job.title ?? "" }, "cli");
   core.close();
 
   await kit.startInDiscovery();
