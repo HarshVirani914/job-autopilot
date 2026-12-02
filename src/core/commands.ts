@@ -13,7 +13,7 @@ import { readRunHistory, readTracker, withTracker, type Reading } from "./old-st
 import { Refusal } from "./refusal.ts";
 import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
 import { TASK_COMMANDS } from "./task-commands.ts";
-import { cancelTasks } from "./tasks.ts";
+import { cancelTasks, renewTasks } from "./tasks.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
 import { OUTCOMES, postingEntries, postingEntryShape, retryFailedSourcing, sourcingOf, sourcingShape } from "./sourcing-store.ts";
 
@@ -84,6 +84,7 @@ export const COMMANDS: readonly Command[] = [
     handle: (change, input) => {
       const run = resumeRun(change, input.run_id);
       retryFailedSourcing(change.db, run.id);
+      renewTasks(change, run.id);
       return { run };
     },
   }),

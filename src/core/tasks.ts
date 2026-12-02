@@ -69,7 +69,14 @@ export function cancelTasks(c: Change, runId: string): void {
   for (const r of openTasks(c.db, "run = ?", Number(runId.slice(4)))) close(c, r, "cancelled", "task_cancelled", `${idOf(r.number)}: ${runId} is closed`);
 }
 
-const overdue = (db: DatabaseSync, at: string): Row[] => db.prepare("SELECT * FROM core_tasks WHERE state = 'held' AND expires_at <= ?").all(at) as Row[];
+// A stopped run's tasks cannot be renewed, so their leases do not run out until it is resumed.
+const overdue = (db: DatabaseSync, at: string): Row[] =>
+  db.prepare("SELECT t.* FROM core_tasks t JOIN core_runs r ON r.number = t.run WHERE r.status = 'running' AND t.state = 'held' AND t.expires_at <= ?").all(at) as Row[];
+
+/** Starts the leases of a resumed run's held tasks afresh. */
+export function renewTasks(c: Change, runId: string): void {
+  for (const r of openTasks(c.db, "run = ?", Number(runId.slice(4)))) if (r.state === "held") renew(c, r);
+}
 
 /** Whether any lease has run out, so that a caller need not lock the database to find none. */
 export const anyOverdue = (db: DatabaseSync, at: string): boolean => overdue(db, at).length > 0;
@@ -114,13 +121,23 @@ export function heldTask(c: Change, taskId: string, holder: string): Task {
   const number = /^task-(\d+)$/.exec(taskId)?.[1];
   const r = number ? (c.db.prepare("SELECT * FROM core_tasks WHERE number = ?").get(Number(number)) as Row | undefined) : undefined;
   if (!r) throw new Refusal(`There is no task ${taskId}.`);
-  const state: TaskState = r.state === "held" && (r.expires_at as string) <= c.at ? "expired" : r.state;
-  if (state === "held" && r.holder !== holder) throw new Refusal(`Task ${taskId} is held by ${r.holder}, not ${holder}.`);
-  if (state !== "held") throw new Refusal(`Task ${taskId} is ${state} and no longer current. Ask next_task for one.`);
   const run = latestRun(c.db);
   const own = `run-${r.run}`;
+  const stopped = run?.id === own && run.status === "stopped";
+  const state: TaskState = !stopped && r.state === "held" && (r.expires_at as string) <= c.at ? "expired" : r.state;
+  if (state === "held" && r.holder !== holder) throw new Refusal(`Task ${taskId} is held by ${r.holder}, not ${holder}.`);
+  if (state !== "held") throw new Refusal(`Task ${taskId} is ${state} and no longer current. Ask next_task for one.`);
   if (run?.id !== own || run.status !== "running") throw new Refusal(`Run ${own} is ${run?.id === own ? run.status : "closed"}, not running.`);
   return renew(c, r);
+}
+
+/** Refuses to send a job back to wait for tailoring when the run that selected it is not the open one, since no task would be queued. */
+export function refuseWithoutTask(db: DatabaseSync, jobId: string, stage: string): void {
+  if (stage !== "selected" && stage !== "checked_open") return;
+  const selected = db.prepare("SELECT run FROM core_postings WHERE job = ? AND outcome = 'selected'").get(Number(jobId.slice(4))) as { run: number } | undefined;
+  const run = latestRun(db);
+  if (!selected || (run && run.status !== "closed" && run.id === `run-${selected.run}`)) return;
+  throw new Refusal(`Job ${jobId} was selected by run-${selected.run}, which is not the open run, so nothing would tailor it. Skip or drop it.`);
 }
 
 /** Closes a held task with what its holder reported. */

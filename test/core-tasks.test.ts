@@ -2,7 +2,7 @@
 // out, and when a task is refused. The test plays agents by giving commands.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -103,4 +103,59 @@ test("a job skipped while its CV command runs records nothing", async (t) => {
   await sleep(100);
   await give("skip_job", { job_id: task.jobId });
   await running;
+});
+
+test("a lease does not run out while the run is stopped, however long", async (t) => {
+  const { give, pass } = await tailoringCore(t, { batch: 1 });
+  const task = (await give("next_task"))["task"];
+  await give("stop_run");
+  pass(600);
+  await assert.rejects(give("renew_task", { task_id: task.id }), { message: "Run run-1 is stopped, not running." });
+  await give("resume_run");
+  assert.equal((await give("renew_task", { task_id: task.id }))["task_id"], task.id);
+  assert.equal((await give("next_task"))["task"].id, task.id);
+});
+
+test("a job of a run that is no longer open is not retried into a state without a task", async (t) => {
+  const { give } = await tailoringCore(t, { batch: 1 });
+  const task = (await give("next_task"))["task"];
+  await give("report_task", { task_id: task.id, outcome: "failed", reason: "no photo" });
+  await give("stop_run");
+  await give("close_run");
+  await assert.rejects(give("retry_job", { job_id: task.jobId }), { message: `Job ${task.jobId} was selected by run-1, which is not the open run, so nothing would tailor it. Skip or drop it.` });
+  assert.equal((await give("get_job", { job_id: task.jobId }))["progress"].state, "retrying");
+});
+
+test("a library or profile that cannot be read is a refusal naming it", async (t) => {
+  const { give, data, env } = await tailoringCore(t, { batch: 1 });
+  const task = (await give("next_task"))["task"];
+  const item = { id: "p-new", kind: "bullet", story: "techstaunch", en: "Built services.", sources: ["stories/techstaunch.yml"] };
+  mkdirSync(join(data, "library"), { recursive: true });
+  writeFileSync(join(data, "library", "summaries.yml"), "headlines: [unclosed\n");
+  await assert.rejects(give("propose_provisional", { task_id: task.id, item }), (error: Error) => error.name === "Refusal");
+  rmSync(join(data, "library"), { recursive: true });
+  cpSync(new URL("./fixtures/resumes/library", import.meta.url).pathname, join(data, "library"), { recursive: true });
+  const profile = join(data, "broken-profile.yml");
+  writeFileSync(profile, readFileSync(env["AUTOPILOT_PROFILE"] as string, "utf8").replace(/^skills:/m, "unused:"));
+  env["AUTOPILOT_PROFILE"] = profile;
+  await assert.rejects(give("propose_provisional", { task_id: task.id, item }), (error: Error) => error.name === "Refusal" && /skills/.test(error.message));
+});
+
+test("a task takes one command at a time while a CV command runs", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "otium-slow-cv-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const slow = join(dir, "cv.mjs");
+  writeFileSync(slow, "setTimeout(() => {}, 500);\n");
+  const { give } = await tailoringCore(t, { batch: 1, env: { AUTOPILOT_CV_SCRIPT: slow } });
+  const task = (await give("next_task"))["task"];
+  await give("record_job_posting", { task_id: task.id, front_matter: FRONT_MATTER });
+  const running = give("run_cv", { task_id: task.id, command: "fit" });
+  await sleep(100);
+  const busy = { message: `Task ${task.id} is busy with run_cv. Wait for it to finish.` };
+  await assert.rejects(give("build_application", { task_id: task.id }), busy);
+  await assert.rejects(give("record_job_posting", { task_id: task.id, front_matter: FRONT_MATTER }), busy);
+  await assert.rejects(give("report_task", { task_id: task.id, outcome: "failed", reason: "x" }), busy);
+  await give("renew_task", { task_id: task.id });
+  await running;
+  await give("run_cv", { task_id: task.id, command: "fit" });
 });

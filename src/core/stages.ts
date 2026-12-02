@@ -11,7 +11,7 @@ import { eventShape, eventsOf, appendEvent } from "./events.ts";
 import { addFromSource, jobShape, ledgerJob, setStatus, type Name } from "./ledger.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
-import { syncTask } from "./tasks.ts";
+import { refuseWithoutTask, syncTask } from "./tasks.ts";
 
 /** The stages in order; a job's state is the last one it reached. */
 export const STAGES = ["sourced", "scored", "selected", "checked_open", "tailored", "gated", "staged", "applying", "applied"] as const;
@@ -176,6 +176,7 @@ export function dropJob(c: Change, id: string, cause: DropCause): void {
 function resume(c: Change, id: string, from: SideState, kind: string, refused: string): void {
   const { state, stoppedAt } = standing(c.db, id);
   if (state !== from) throw new Refusal(`Job ${id} is ${state}, ${refused}`);
+  refuseWithoutTask(c.db, id, stoppedAt as Stage);
   move(c, id, stoppedAt as Stage, { kind });
 }
 

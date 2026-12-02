@@ -4,11 +4,12 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { YAMLParseError } from "yaml";
 import { z } from "zod";
 
 import { dataPaths, type DataPaths } from "../config/data-dir.ts";
 import { loadLogistics, type Logistics } from "../discovery/logistics.ts";
-import { loadSkills } from "../discovery/scoring.ts";
+import { loadSkills, ProfileSkillsError } from "../discovery/scoring.ts";
 import { Settings } from "../settings/store.ts";
 import { folderName, frontMatterFor, writeJobPosting, type ParsedPosting } from "../tailoring/application.ts";
 import { CV_SCRIPT, runCv, unfinished, type CvCommand, type CvResult, type CvRunner } from "../tailoring/cv.ts";
@@ -141,7 +142,7 @@ function refusing<T>(work: () => T): T {
   try {
     return work();
   } catch (error) {
-    if (error instanceof FitError || error instanceof ProvisionalError || (error as NodeJS.ErrnoException).code === "ENOENT") throw new Refusal(errorMessage(error));
+    if (error instanceof FitError || error instanceof ProvisionalError || error instanceof ProfileSkillsError || error instanceof YAMLParseError || (error as NodeJS.ErrnoException).code === "ENOENT") throw new Refusal(errorMessage(error));
     throw error;
   }
 }

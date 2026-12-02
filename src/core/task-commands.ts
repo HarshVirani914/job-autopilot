@@ -8,6 +8,7 @@ import { CV_COMMANDS, runChain, type CvCommand, type CvResult } from "../tailori
 import { FIT_STATUSES, VERDICTS } from "../tailoring/fit.ts";
 import { ITEM_KINDS } from "../tailoring/provisional.ts";
 import { changing, working, type Command, type Places } from "./command.ts";
+import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { sourcingState } from "./sourcing-store.ts";
 import { recordShape } from "./stages.ts";
@@ -131,6 +132,19 @@ type OnTask = { task_id: string; worker?: string | undefined };
 
 const held = (change: Change, input: OnTask): Task => heldTask(change, input.task_id, holderOf(change.who, input.worker));
 
+// The tasks with a CV command running, by data directory. Only the one service process takes
+// agents' commands, so its memory is enough, and a restart leaves nothing busy.
+const busy = new Map<string, string>();
+const busyKey = (dataDir: string, task: Task): string => `${dataDir} ${task.id}`;
+
+/** The held task of a command that works on its folder; refused while a CV command runs there. */
+function free(change: Change, input: OnTask, dataDir: string): Task {
+  const task = held(change, input);
+  const running = busy.get(busyKey(dataDir, task));
+  if (running) throw new Refusal(`Task ${task.id} is busy with ${running}. Wait for it to finish.`);
+  return task;
+}
+
 /** A command on a task that reads the user's data; refused when the task is not the caller's and current. */
 function onHeld<I extends z.ZodRawShape>(
   c: { name: string; title: string; description: string; input: I; output: z.ZodObject },
@@ -141,7 +155,7 @@ function onHeld<I extends z.ZodRawShape>(
     givenBy: "agent",
     input: z.strictObject({ ...c.input, ...onTask }),
     before: applyingPlaces,
-    handle: (change, input, applying) => act(change, held(change, input as OnTask), input as never, applying),
+    handle: (change, input, applying) => act(change, free(change, input as OnTask, applying.paths.dataDir), input as never, applying),
   });
 }
 
@@ -158,9 +172,14 @@ function onFolder<I extends z.ZodRawShape, R extends object>(
     // The lease renewed here outlasts the longest chain of commands, each stopped at its timeout.
     start: (change, input, places: Places) => {
       const applying = applyingPlaces(places);
-      return { applying, folder: folderForCv(change, held(change, input as OnTask)), input: input as z.output<z.ZodObject<I>> };
+      const task = free(change, input as OnTask, applying.paths.dataDir);
+      const folder = folderForCv(change, task);
+      const key = busyKey(applying.paths.dataDir, task);
+      busy.set(key, c.name);
+      return { applying, folder, key, input: input as z.output<z.ZodObject<I>> };
     },
-    work: ({ applying, folder, input }) => work(applying, folder, input),
+    // Freed here, so that a command that fails leaves the task usable; `finish` follows at once.
+    work: ({ applying, folder, key, input }) => work(applying, folder, input).finally(() => busy.delete(key)),
     finish: (change, input, _started, result: R) => {
       addCvRuns(change, held(change, input as OnTask), runs(result));
       return result;
@@ -276,6 +295,7 @@ export const TASK_COMMANDS: readonly Command[] = [
     givenBy: "agent",
     input: z.strictObject({ ...onTask, outcome: z.enum(["done", "failed"]), reason: z.string().trim().min(1).max(500).optional().describe("Required with failed: why.") }),
     output: recordShape,
-    handle: (change, input) => report(change, held(change, input), input.outcome, input.reason),
+    before: (places: Places) => places.dataDir,
+    handle: (change, input, dataDir) => report(change, free(change, input, dataDir), input.outcome, input.reason),
   }),
 ];

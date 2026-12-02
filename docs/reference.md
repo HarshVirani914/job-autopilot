@@ -1433,7 +1433,9 @@ task renews. A holder is the agent, plus `worker` where one agent runs several. 
 closes the task and queues a new one for the job, which goes on in the same application folder
 with what was recorded. A task command is refused when the task is another holder's, expired,
 cancelled or finished, or its run is not running. Skipping, dropping or parking a job cancels its
-task, and so does closing the run. The CV commands run `src/cv` (`AUTOPILOT_CV_SCRIPT` names
+task, and so does closing the run. Leases do not run out while the run is stopped. While a CV
+command runs, other commands on its task are refused, except `renew_task`. A job whose run is no
+longer open cannot be retried or handed back to be tailored; skip or drop it. The CV commands run `src/cv` (`AUTOPILOT_CV_SCRIPT` names
 another script), each stopped after 5 minutes.
 
 ### The ledger
