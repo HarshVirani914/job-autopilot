@@ -1361,6 +1361,9 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_postings` | `run_id`, `outcome` | Every posting a run sourced and what became of it, with the reason and the score |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
+| `list_needs_you` | none | Every job that waits for you, where it stopped and why |
+| `list_applications` | none | The tracker: every application with its status, contacts, notes and follow-up date |
+| `update_application` | `job_id`, `status`, `contacts`, `notes`, `follow_up`, `reason` | Records what happened after applying; only what is given changes |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 | `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
@@ -1382,7 +1385,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `record_submission` | `task_id`, `worker` | Agents only: takes the proof from the confirmation page |
 | `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying, see Failures), `needs_you` or `closed` (the posting is gone) |
 
-Every input is optional, except `company` and `role` of `add_application`, `job_id` of the job
+Every input is optional, except `company` and `role` of `add_application`, `job_id` of `update_application`, `job_id` of the job
 commands, `reason` of `drop_job` and what a task command works on. A command that changes
 something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
@@ -1479,6 +1482,18 @@ using them.
 
 `add_application` also writes the application to the tracker, so that runs of the current
 pipeline skip the role.
+
+### Needs you and Applications
+
+The dashboard's **Needs you** page lists the jobs of the new core that wait for you above the
+current pipeline's, each with Approve or Hand back (with a note) and Skip: the commands
+`approve_job`, `hand_back_job` and `skip_job`.
+
+**Applications** is the tracker view of the ledger: every entry that is `Submitted`, `Applied`,
+`Replied`, `Interviewing`, `Offer`, `Rejected`, `Ghosted` or `Withdrawn`, yours and Otium's.
+`update_application` sets a status (all of these but `Submitted`), contacts, notes and a follow-up
+date; each thing that changes is an event, and the status and note are written to the tracker too.
+Read the tracker (`import_ledger`) takes in what the current pipeline wrote since.
 
 ### Export
 

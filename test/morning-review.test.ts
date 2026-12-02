@@ -210,7 +210,7 @@ describe("queued jobs", () => {
     assert.equal(set.status, 200, JSON.stringify(set.data));
     assert.equal(trackerStatus(skip.folder), "Applied");
     assert.ok((set.data["statuses"] as string[]).includes("Rejected"), "the page is told which statuses it can set");
-    assert.equal((await n.review.post("/api/history/status", { folder: skip.folder, status: "Ghosted" })).status, 400);
+    assert.equal((await n.review.post("/api/history/status", { folder: skip.folder, status: "Dreaming" })).status, 400);
     assert.equal((await n.review.post("/api/history/status", { folder: "applications/Nobody_Role", status: "Applied" })).status, 404);
     assert.equal(trackerStatus(skip.folder), "Applied", "a refused change leaves the row as it was");
     assert.equal((await n.review.post(`/api/queued/${encodeURIComponent(approve.id)}/skip`)).status, 409, "a job is decided once");

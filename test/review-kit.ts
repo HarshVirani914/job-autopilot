@@ -28,6 +28,8 @@ export async function startReviewUi(t: TestContext, env: Record<string, string>)
       AUTOPILOT_REVIEW_STATIC: STATIC,
       // Never the real runs/services: a Hermes running there must not change what a test sees.
       AUTOPILOT_SERVICES_DIR: mkdtempSync(join(tmpdir(), "autopilot-services-")),
+      // The first start imports autopilot.env from the checkout; a test must not import this Mac's own.
+      AUTOPILOT_ENV_FILE: join(mkdtempSync(join(tmpdir(), "autopilot-env-")), "autopilot.env"),
       // The settings live in the data directory: never the checkout's user/.
       AUTOPILOT_DATA: mkdtempSync(join(tmpdir(), "autopilot-data-")),
       ...env,

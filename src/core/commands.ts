@@ -11,11 +11,11 @@ import { carryOver } from "./carry.ts";
 import { changing, reading, working, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
-import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
+import { addByHand, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
-import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
+import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, jobsWaiting, recordShape, retryJob, skipJob, waitingShape } from "./stages.ts";
 import { TASK_COMMANDS } from "./task-commands.ts";
 import { cancelTasks, renewTasks } from "./tasks.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
@@ -153,6 +153,44 @@ export const COMMANDS: readonly Command[] = [
       return { jobs, imports: imports(db), events: input.job_id === undefined ? [] : eventsOf(db, { kind: "job", id: input.job_id }) };
     },
   }),
+  reading({
+    name: "list_needs_you",
+    title: "What needs you",
+    description: "Every job that waits for the user: where it stopped, why, and whether it asks for their approval.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ jobs: z.array(waitingShape) }),
+    handle: (db) => ({ jobs: jobsWaiting(db) }),
+  }),
+  reading({
+    name: "list_applications",
+    title: "Applications",
+    description: "The tracker: every application, made by the user or by Otium, with its status, contacts, notes and follow-up date.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ applications: z.array(jobShape) }),
+    handle: (db) => ({ applications: applications(db) }),
+  }),
+  changing({
+    name: "update_application",
+    title: "Update an application",
+    description: "Set what happened to an application after applying, and keep contacts, notes and a follow-up date on it. Only what you give changes. Refused for a role that was never applied to.",
+    givenBy: "both",
+    input: z.strictObject({
+      job_id: jobId,
+      status: z.enum(APPLICATION_STATUSES.filter((s) => s !== "Submitted")).optional(),
+      contacts: z.string().trim().max(2000).optional(),
+      notes: z.string().trim().max(5000).optional(),
+      follow_up: z.union([z.iso.date(), z.literal("")]).optional().describe("The day to follow up, as 2026-12-24; empty takes it away."),
+      reason,
+    }),
+    output: z.strictObject({ job: jobShape }),
+    // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
+    before: (places) => withTracker(places.dataDir, () => undefined),
+    handle: (change, input) => ({
+      job: updateApplication(change, input.job_id, { status: input.status, contacts: input.contacts, notes: input.notes, followUp: input.follow_up === undefined ? undefined : input.follow_up || null }),
+    }),
+  }),
   changing({
     name: "add_application",
     title: "Add an application",
@@ -162,7 +200,7 @@ export const COMMANDS: readonly Command[] = [
       company: z.string().trim().min(1).max(200),
       role: z.string().trim().min(1).max(200),
       url: z.string().trim().max(2000).default("").describe("The posting, when there is one."),
-      status: z.enum(["Applied", "Interviewing", "Offer", "Rejected", "Withdrawn"]).default("Applied"),
+      status: z.enum(APPLICATION_STATUSES.filter((s) => s !== "Submitted")).default("Applied"),
       reason,
     }),
     output: z.strictObject({ job: jobShape }),

@@ -3,6 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { InboxIcon, MonitorIcon, OctagonXIcon } from "lucide-react"
 import { api, type LiveStatus, type Queue, type QueueItem } from "@/api"
+import { core } from "@/core/api"
+import { CoreNeedsYou } from "@/core/needs-you"
+import { usePoll } from "@/lib/use-poll"
+import { ApplicationsPage } from "@/pages/applications"
 import { HistoryNightsPage } from "@/pages/history"
 import { LibraryPage } from "@/pages/library"
 import { PipelinePage } from "@/pages/pipeline"
@@ -146,7 +150,9 @@ export function App() {
       return { tone: "info", title: "Run stopped", text: `Stopped while ${(PHASE_WORDS[run.phase] ?? run.phase).toLowerCase()}. Resume it here when you are ready.` }
     })
 
-  const count = queue?.items.length ?? 0
+  const waiting = usePoll(core.needsYou, POLL_MS)
+  const decisions = waiting.data?.jobs ?? []
+  const count = (queue?.items.length ?? 0) + decisions.length
 
   return (
     <SidebarProvider>
@@ -168,6 +174,7 @@ export function App() {
       <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
         {route.view === "run" ? <TonightPage /> : null}
         {route.view === "pipeline" ? <PipelinePage /> : null}
+        {route.view === "applications" ? <ApplicationsPage /> : null}
         {route.view === "library" ? <LibraryPage tab={route.tab} /> : null}
         {route.view === "history" ? <HistoryNightsPage tab={route.tab} /> : null}
         {route.view === "settings" ? <SettingsPage tab={route.tab} /> : null}
@@ -214,7 +221,9 @@ export function App() {
                 </EmptyHeader>
               </Empty>
             ) : null}
-            {queue && count > 0 ? (
+            <CoreNeedsYou jobs={decisions} onDecided={waiting.refresh} />
+            {waiting.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the jobs waiting for a decision", text: waiting.error }} /> : null}
+            {queue && queue.items.length > 0 ? (
               <ul className="flex max-w-4xl flex-col gap-4">
                 {queue.items.map((item) => (
                   <li key={item.id}>

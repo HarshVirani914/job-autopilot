@@ -2,11 +2,12 @@
 // link or a reload keeps the page; the review UI's older hashes still lead to the page that
 // now holds them. One route is one screen: no page splits itself into tabs.
 
-export type Route = { id: string; view: "run" | "needs-you" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
+export type Route = { id: string; view: "run" | "needs-you" | "applications" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
 
 export const ROUTES: Route[] = [
   { id: "run", view: "run", label: "Run", group: "Run" },
   { id: "needs-you", view: "needs-you", label: "Needs you", group: "Run" },
+  { id: "applications", view: "applications", label: "Applications", group: "Jobs" },
   { id: "pipeline", view: "pipeline", label: "Pipeline", group: "Jobs" },
   { id: "approve", view: "library", tab: "queued", label: "Held for approval", group: "Jobs" },
   { id: "history", view: "history", tab: "nights", label: "Runs", group: "Past runs" },

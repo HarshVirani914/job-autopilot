@@ -52,7 +52,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body
 }
 
-const post = <T>(path: string, body: unknown = {}) =>
+export const post = <T>(path: string, body: unknown = {}) =>
   call<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
 
 // ---- the morning review ----

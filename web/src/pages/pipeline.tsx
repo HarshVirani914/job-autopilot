@@ -27,9 +27,11 @@ const STAGES: { status: string; label: string; also?: string[]; ink: string }[] 
   { status: "Queued", label: "Held for you", ink: "var(--chart-5)" },
   { status: "NeedsYou", label: "Needs you", ink: "var(--warning)" },
   { status: "Submitted", label: "Submitted", also: ["Applied"], ink: "var(--success)" },
+  { status: "Replied", label: "Replied", ink: "color-mix(in oklch, var(--info) 60%, var(--success))" },
   { status: "Interviewing", label: "Interviewing", ink: "var(--info)" },
   { status: "Offer", label: "Offer", ink: "color-mix(in oklch, var(--info) 55%, white)" },
   { status: "Rejected", label: "Rejected", ink: "var(--destructive)" },
+  { status: "Ghosted", label: "Ghosted", ink: "color-mix(in oklch, var(--destructive) 45%, var(--border))" },
   { status: "Withdrawn", label: "Withdrawn", also: ["Skipped"], ink: "var(--border)" },
 ]
 

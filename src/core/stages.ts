@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { recordByHand, type TrackerStatus } from "../tracker/tracker.ts";
 import { eventShape, eventsOf, appendEvent } from "./events.ts";
-import { addFromSource, jobShape, ledgerJob, setStatus, type Name } from "./ledger.ts";
+import { addFromSource, jobShape, ledgerJob, setChannel, setStatus, type Name } from "./ledger.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
 import { syncTask } from "./tasks.ts";
@@ -214,6 +214,7 @@ export function dropJob(c: Change, id: string, cause: DropCause): void {
   const applied = cause === "already_applied";
   move(c, id, cause === "posting_closed" ? "closed" : "skipped", { kind: "job_dropped", cause, ...(applied ? { status: "Applied" as const } : {}) });
   if (!applied) return;
+  setChannel(c.db, id, "manual");
   const { company, role, url } = ledgerJob(c.db, id);
   recordByHand(c.db, { company, role, url, status: "Applied" });
 }
@@ -240,4 +241,12 @@ export function handBackJob(c: Change, id: string): void {
   const { state, approval } = standing(c.db, id);
   if (state === "needs_you" && approval === "asked") throw new Refusal(`Job ${id} waits for your approval. Approve or skip it.`);
   resume(c, id, "needs_you", "job_handed_back", "not waiting for you. Only a job that needs you is handed back.");
+}
+
+export const waitingShape = z.strictObject({ job: jobShape, stoppedAt: z.enum(STAGES), why: z.string(), approval: progressShape.shape.approval });
+
+/** The jobs that wait for the user, the oldest first. */
+export function jobsWaiting(db: DatabaseSync): z.infer<typeof waitingShape>[] {
+  const rows = db.prepare("SELECT number, stopped_at, why, approval FROM core_jobs WHERE state = 'needs_you' ORDER BY number").all() as (Row & { number: number })[];
+  return rows.map((r) => waitingShape.parse({ job: ledgerJob(db, `job-${r.number}`), stoppedAt: r.stopped_at, why: r.why, approval: r.approval }));
 }
