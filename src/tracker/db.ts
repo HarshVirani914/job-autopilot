@@ -89,6 +89,20 @@ export function writeRow(db: DatabaseSync, e: TrackerEntry, keep = false): void 
   ).run(...values, key);
 }
 
+/** Statuses that say nothing was sent yet, so the user's own word replaces them. */
+const UNSENT = ["Evaluated", "Skipped", "Drafting", "Queued", "NeedsYou"];
+
+/**
+ * Writes an application the user made themselves, on the caller's connection and in its
+ * transaction. A row that already records something sent is left as it is.
+ */
+export function recordByHand(db: DatabaseSync, application: { company: string; role: string; url: string; status: string }): void {
+  const { company, role, url, status } = application;
+  const prior = selectOne(db, company, role);
+  if (prior && !UNSENT.includes(prior.status)) return;
+  writeRow(db, normalize({ ...(prior ?? { company, role }), status, source_url: url || (prior?.source_url ?? ""), channel: "manual", date_status_changed: today() }));
+}
+
 export function markArchived(db: DatabaseSync, e: TrackerEntry, folder: string): void {
   db.prepare("UPDATE applications SET folder = ?, archived = 1 WHERE key = ?").run(folder, keyOf(e.company, e.role));
 }

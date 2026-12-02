@@ -36,7 +36,7 @@ export interface Surface {
 export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: Surface; cli: Surface; all: Surface[] }> {
   const pipeline = new PipelineHarness({}, { transport: "http" });
   const data = join(pipeline.dir, "data");
-  const env = { AUTOPILOT_DATA: data, AUTOPILOT_ENV_FILE: join(pipeline.dir, "autopilot.env") };
+  const env = { AUTOPILOT_DATA: data, AUTOPILOT_ENV_FILE: join(pipeline.dir, "autopilot.env"), AUTOPILOT_STATE_DB: pipeline.dbPath };
   pipeline.env = env;
   t.after(() => pipeline.dispose());
   await pipeline.start();
@@ -48,7 +48,7 @@ export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: S
     }),
   );
   t.after(() => client.close());
-  const review = await startReviewUi(t, { ...env, AUTOPILOT_STATE_DB: join(pipeline.dir, "review-state.db") });
+  const review = await startReviewUi(t, env);
 
   const mcp: Surface = {
     name: "mcp",

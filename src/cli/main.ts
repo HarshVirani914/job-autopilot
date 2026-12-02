@@ -224,7 +224,7 @@ async function main(argv: string[]): Promise<number> {
       }
     }
     case "core": {
-      const core = openCore(ctx().paths.dataDir);
+      const core = openCore(ctx().paths.dataDir, undefined, { stateDb: ctx().env["AUTOPILOT_STATE_DB"] ?? join(ROOT, "runs", "state.db") });
       try {
         return runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
       } finally {
