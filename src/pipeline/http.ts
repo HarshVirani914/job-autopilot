@@ -19,6 +19,7 @@ import { pageRequestRefusal } from "./loopback.ts";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { MIN_TOKEN_LENGTH } from "../config/pipeline-token.ts";
 import { errorMessage } from "../util/error.ts";
 import { BodyTooLargeError, readBody } from "../util/http.ts";
 
@@ -26,8 +27,7 @@ import { BodyTooLargeError, readBody } from "../util/http.ts";
 export const MCP_PATH = "/mcp";
 /** The URL path of the core's MCP endpoint, whose tools carry the same names as some pipeline tools and so cannot share one. */
 export const CORE_MCP_PATH = "/core/mcp";
-/** A shorter token is refused: the launcher makes 64 hex characters. */
-export const MIN_TOKEN_LENGTH = 32;
+export { MIN_TOKEN_LENGTH };
 const MAX_SESSIONS = 64;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 

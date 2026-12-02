@@ -15,6 +15,8 @@ export const runShape = z.strictObject({
   id: z.string(),
   status: z.enum(RUN_STATUSES),
   dryRun: z.boolean(),
+  /** The portals preflight left out of the run. */
+  leftOut: z.array(z.string()),
   startedAt: z.string(),
   updatedAt: z.string(),
 });
@@ -28,9 +30,9 @@ export interface Change {
   at: string;
 }
 
-type Row = { number: number; status: RunStatus; dry_run: number; started_at: string; updated_at: string };
+type Row = { number: number; status: RunStatus; dry_run: number; left_out: string; started_at: string; updated_at: string };
 
-const fromRow = (r: Row): Run => ({ id: `run-${r.number}`, status: r.status, dryRun: r.dry_run === 1, startedAt: r.started_at, updatedAt: r.updated_at });
+const fromRow = (r: Row): Run => ({ id: `run-${r.number}`, status: r.status, dryRun: r.dry_run === 1, leftOut: JSON.parse(r.left_out) as string[], startedAt: r.started_at, updatedAt: r.updated_at });
 
 /** The newest run, or null before the first. */
 export function latestRun(db: DatabaseSync): Run | null {
@@ -64,14 +66,14 @@ function move(c: Change, run: Run, to: RunStatus, kind: string): Run {
 }
 
 /** Starts a new run; refused while one is running or stopped. */
-export function startRun(c: Change, dryRun: boolean): Run {
+export function startRun(c: Change, dryRun: boolean, leftOut: string[]): Run {
   const open = latestRun(c.db);
   if (open?.status === "running") throw new Refusal(`Run ${open.id} is running. Stop it, then close it, before you start a new one.`);
   if (open?.status === "stopped") throw new Refusal(`Run ${open.id} is stopped. Resume it or close it before you start a new one.`);
   const { lastInsertRowid } = c.db
-    .prepare("INSERT INTO core_runs (status, dry_run, started_at, updated_at) VALUES ('running', ?, ?, ?)")
-    .run(dryRun ? 1 : 0, c.at, c.at);
-  return record(c, { id: `run-${lastInsertRowid}`, status: "running", dryRun, startedAt: c.at, updatedAt: c.at }, "run_started", null);
+    .prepare("INSERT INTO core_runs (status, dry_run, left_out, started_at, updated_at) VALUES ('running', ?, ?, ?, ?)")
+    .run(dryRun ? 1 : 0, JSON.stringify(leftOut), c.at, c.at);
+  return record(c, { id: `run-${lastInsertRowid}`, status: "running", dryRun, leftOut, startedAt: c.at, updatedAt: c.at }, "run_started", null);
 }
 
 /** Stops the running run; refused when it is not running. */

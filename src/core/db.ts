@@ -80,6 +80,9 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX core_job_passes_job ON core_job_passes (number);
   `,
+  `
+  ALTER TABLE core_runs ADD COLUMN left_out TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
