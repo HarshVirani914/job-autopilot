@@ -13,8 +13,7 @@
 # wall (HTTP 429). Its boards are listed as skipped, so the set does not hold them as
 # read, and the launcher reads them on the Mac (npm run collect -- complete).
 #
-# The adapter tests run here before each collection and, with the rest of the suite,
-# on every push in ci.yml.
+# The adapter tests run here before each collection.
 
 name: Collect
 

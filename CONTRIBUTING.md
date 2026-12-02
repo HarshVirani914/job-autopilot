@@ -58,7 +58,7 @@ npm test                                   # the whole suite, two files at a tim
 Each test file starts its own pipeline server, so **run the files you touched** while you work and the whole
 suite before a pull request that reaches many places. `npm run test:ci` runs every file in parallel and is heavy.
 
-CI runs on pull requests and on `main` only, skips docs-only changes, and cancels a run when a newer push arrives.
+There is no CI on GitHub: run the typecheck and the test files your change touches before a pull request.
 
 ### Trying a whole night safely
 
