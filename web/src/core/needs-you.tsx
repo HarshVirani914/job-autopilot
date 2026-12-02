@@ -2,9 +2,10 @@
 // one that asks for it, or hand one back after doing your part, or skip it for good.
 
 import { useState } from "react"
-import { CheckIcon, ExternalLinkIcon, Undo2Icon, XIcon } from "lucide-react"
+import { CheckIcon, Undo2Icon, XIcon } from "lucide-react"
 
 import { core, type Waiting } from "@/core/api"
+import { PostingLink } from "@/core/posting-link"
 import { NoticeAlert, errorText, type Notice } from "@/components/frame"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -60,12 +61,7 @@ function WaitingCard({ item, busy, onDecide }: { item: Waiting; busy: string | n
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         <p>{item.why}</p>
-        {item.job.url ? (
-          <a href={item.job.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 self-start underline">
-            <ExternalLinkIcon aria-hidden className="size-3.5" />
-            Open the posting
-          </a>
-        ) : null}
+        <PostingLink url={item.job.url} />
         {asks ? null : <Textarea aria-label={`Note on ${item.job.company}`} placeholder="Note for the record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />}
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">

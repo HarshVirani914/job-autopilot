@@ -2,9 +2,10 @@
 // Otium; open a row to record what happened since, the contacts, notes and when to follow up.
 
 import { useState } from "react"
-import { ExternalLinkIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
+import { PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { core, type Application } from "@/core/api"
+import { PostingLink } from "@/core/posting-link"
 import { NoticeAlert, PageHeader, errorText, type Notice } from "@/components/frame"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -139,12 +140,7 @@ function EditForm({ application, busy, onSave, notice }: { application: Applicat
         onSave(changes)
       }}
     >
-      {application.url ? (
-        <a href={application.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1.5 self-start text-sm underline">
-          <ExternalLinkIcon aria-hidden className="size-3.5" />
-          Open the posting
-        </a>
-      ) : null}
+      <PostingLink url={application.url} className="text-sm" />
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="status">Status</FieldLabel>

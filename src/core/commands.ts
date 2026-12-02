@@ -199,7 +199,13 @@ export const COMMANDS: readonly Command[] = [
     input: z.strictObject({
       company: z.string().trim().min(1).max(200),
       role: z.string().trim().min(1).max(200),
-      url: z.string().trim().max(2000).default("").describe("The posting, when there is one."),
+      url: z
+        .string()
+        .trim()
+        .max(2000)
+        .refine((u) => u === "" || /^https?:\/\//i.test(u), "a web address starting with http:// or https://")
+        .default("")
+        .describe("The posting, when there is one."),
       status: z.enum(APPLICATION_STATUSES.filter((s) => s !== "Submitted")).default("Applied"),
       reason,
     }),
