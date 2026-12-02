@@ -67,6 +67,9 @@ export function selectAll(db: DatabaseSync, options: { all?: boolean } = {}): Tr
   return (db.prepare(`SELECT * FROM applications ${where} ORDER BY date_added, id`).all() as Row[]).map(fromRow);
 }
 
+/** Every row, archived ones too, read on the caller's connection; the tracker's table must exist. */
+export const trackerEntries = (db: DatabaseSync): TrackerEntry[] => selectAll(db, { all: true });
+
 export function selectOne(db: DatabaseSync, company: string, role: string): TrackerEntry | undefined {
   const row = db.prepare("SELECT * FROM applications WHERE key = ?").get(keyOf(company, role)) as Row | undefined;
   return row ? fromRow(row) : undefined;

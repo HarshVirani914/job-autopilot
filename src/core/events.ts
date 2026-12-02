@@ -30,8 +30,16 @@ export function appendEvent(db: DatabaseSync, e: Event): void {
   );
 }
 
+const fromRow = (r: Record<string, string>): Event =>
+  eventShape.parse({ subject: { kind: r["subject_kind"], id: r["subject_id"] }, kind: r["kind"], who: r["who"], reason: r["reason"], change: JSON.parse(r["change"] as string), at: r["at"] });
+
+/** Every event, oldest first. */
+export function allEvents(db: DatabaseSync): Event[] {
+  return (db.prepare("SELECT * FROM core_events ORDER BY id").all() as Record<string, string>[]).map(fromRow);
+}
+
 /** A subject's events, oldest first. */
 export function eventsOf(db: DatabaseSync, subject: Event["subject"]): Event[] {
   const rows = db.prepare("SELECT * FROM core_events WHERE subject_kind = ? AND subject_id = ? ORDER BY id").all(subject.kind, subject.id) as Record<string, string>[];
-  return rows.map((r) => eventShape.parse({ subject, kind: r["kind"], who: r["who"], reason: r["reason"], change: JSON.parse(r["change"] as string), at: r["at"] }));
+  return rows.map(fromRow);
 }

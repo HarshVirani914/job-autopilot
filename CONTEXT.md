@@ -104,6 +104,9 @@ Ending a job for a stated reason, such as a closed posting or an application alr
 **Retry**:
 Sending a retrying job on from the stage where it stopped.
 
+**Export**:
+The ledger, the events and the tracker written to a folder of the user's as plain files.
+
 **Cause**:
 Something outside a job that its stage failed for, such as a missing documents config; every job
 waiting for it goes on once it is fixed.

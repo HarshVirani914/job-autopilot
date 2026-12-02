@@ -1362,6 +1362,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
+| `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
@@ -1478,6 +1479,14 @@ using them.
 
 `add_application` also writes the application to the tracker, so that runs of the current
 pipeline skip the role.
+
+### Export
+
+`export_data` writes `ledger`, `events` and `tracker`, each as `.json` and `.csv`, with every entry,
+event and tracker row, archived ones too. `folder` is an absolute path to a new or empty folder, so
+that nothing is overwritten; without it a new folder under `exports/` in the user data directory is
+used. The files are readable by you only, and hold nothing of the settings or the Keychain. In the
+CSV a value that a spreadsheet would run as a formula starts with `'`; the JSON has it as it is.
 
 ### Job stages
 

@@ -89,6 +89,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       const at = now();
       const change = (when: Date): Change => ({ db, who, reason: why, at: when.toISOString() });
       if ("work" in command) {
+        command.ready?.(places);
         const started = transaction(db, () => command.start(change(at), value, places)) as never;
         const result = (await command.work(started, places)) as never;
         return transaction(db, () => command.output.parse(command.finish(change(now()), value, started, result)));
