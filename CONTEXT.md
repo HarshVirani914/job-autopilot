@@ -46,10 +46,21 @@ _Avoid_: snippets, content bank
 A library sentence proposed for one application only, used for it at once and approved or
 rejected by the user later.
 
+**Ledger**:
+The one record of every job the user has been in touch with, from any run, any source or by
+hand, with its stage or status. Every step asks it before spending effort, so no role is worked
+on twice.
+_Avoid_: history, run history (as a separate store)
+
 **Tracker**:
-The user's list of every application and its status, kept in the user data directory
-(`otium.db`) and changed only through the tracker module and its commands.
+The user's view of the ledger: every application, its status after applying (replied,
+interview, offer, rejected, ghosted), contacts, notes and follow-ups.
 _Avoid_: spreadsheet, log
+
+**Event**:
+An appended, never edited record of one change to a job, a run or a setting: who made it (the
+dashboard, the CLI or which agent), what changed and why.
+_Avoid_: log line, audit entry
 
 ## A run
 
@@ -63,6 +74,47 @@ A job advertisement as a board publishes it.
 A posting taken into a run, with its state in that run.
 _Avoid_: vacancy, listing
 
+**Source**:
+Where postings come from: a portal, the Agentur für Arbeit job search, a company board or a
+board the user added.
+_Avoid_: feed, provider
+
+**Portal**:
+A job site read in the user's logged-in browser at human pace: LinkedIn, XING, StepStone, Indeed.
+_Avoid_: job board (for these four)
+
+**Source share**:
+The part of a run's batch one source may fill with its best fresh jobs; unfilled slots go to the
+best jobs overall.
+
+**Country preset**:
+The default sources and source shares for one country, which the user may change.
+
+**Stage**:
+One step a job passes through: sourced, scored, selected, checked open, tailored, gated, staged,
+applying, applied. A job resumes at the stage where it stopped.
+_Avoid_: phase (for a job), step
+
+**Open check**:
+Confirming that a posting still takes applications before the run spends effort on it.
+
+**Dealbreaker**:
+A condition the user sets (work permit, place, language level, enrolment, hours) that rejects a
+job outright. Nothing else may reject a job on its own.
+
+**Match score**:
+How well a job fits the user, from 0 to 100%, with must-haves weighted most.
+_Avoid_: fit score, rating
+
+**Band**:
+A range of match scores with one outcome: apply without asking, ask the user, or skip.
+
+**Gap tolerance**:
+How many must-haves a job may miss and still count as a match.
+
+**Preflight**:
+The checks a run passes before it tailors anything: everything later stages need must exist.
+
 **Board**:
 A source of postings: an applicant tracking system tenant or a job search.
 
@@ -73,6 +125,23 @@ the built CV and letter.
 **Tailoring**:
 Writing a job's application folder: fit check, selection, truth check, build, ATS check.
 _Avoid_: drafting (the job state is `drafting`; the activity is tailoring)
+
+**Command**:
+One action on a run, a job, a source or a setting, the same whether the dashboard, the CLI or an
+agent gives it.
+
+**Worker**:
+An agent doing one task the pipeline hands it: follow a job to its form, tailor a job, fill a form.
+_Avoid_: controller, orchestrator (the pipeline orchestrates)
+
+**Harness**:
+The agent program a worker runs in: Claude Code, Codex, OpenCode, Hermes.
+
+**Plugin**:
+What connects a harness to Otium: the skills and the settings that reach the Otium service.
+
+**Otium service**:
+The always-on processes on the Mac: the pipeline, the dashboard and the browser.
 
 **Gate**:
 The overnight rule that releases a drafted job for unattended applying or queues it for

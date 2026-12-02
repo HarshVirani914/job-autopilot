@@ -1,0 +1,3 @@
+# Every run sources fresh postings
+
+Sourcing could have been a standing pool kept fresh on its own schedule, with runs drawing from it. We decided that every run reads its sources itself (portals, the Agentur für Arbeit search, company boards, the user's own boards) under its source shares and budgets, because a pool hands a run postings that were removed since they were read, and the portals' newest postings are what make a batch worth applying to. Good jobs start tailoring as soon as they are scored above a bar, so the run does not wait for slow portal reading to finish, and an open check before tailoring (for postings read more than 6 hours earlier) and at the application page catches a posting removed during the run.
