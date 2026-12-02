@@ -1,5 +1,5 @@
 // `otium core`: the commands from the terminal, generated from the command list. Inputs are
-// flags (--dry-run, --reason "why"), results are JSON, a refusal goes to stderr with exit 1.
+// flags (--dry-run, --reason "why", a list as JSON), results are JSON, a refusal goes to stderr with exit 1.
 // Owns turning words into a command's input; the core checks it.
 
 import { Refusal, type Core, type Described } from "./core.ts";
@@ -27,6 +27,15 @@ export async function runCoreCli(args: string[], core: Core, out: (line: string)
   }
 }
 
+/** A list or object given as JSON; anything else is passed on, for the core to refuse. */
+function fromJson(value: string): unknown {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
 /** The flags as an input object, or null for a word that is no flag. A value the input does not expect is passed on, for the core to refuse. */
 function inputFrom(words: string[], command: Described | undefined): Record<string, unknown> | null {
   const properties = (command?.input["properties"] ?? {}) as Record<string, { type?: string }>;
@@ -39,7 +48,9 @@ function inputFrom(words: string[], command: Described | undefined): Record<stri
     const next = words[i + 1];
     const value = flag[2] ?? (!isSwitch && next !== undefined && !next.startsWith("--") ? words[++i] : "true");
     // Only a switch, or a flag the command does not have, reads true and false as booleans.
-    input[key] = (isSwitch || !properties[key]) && (value === "true" || value === "false") ? value === "true" : value;
+    const type = properties[key]?.type;
+    if (type === "array" || type === "object") input[key] = fromJson(value as string);
+    else input[key] = (isSwitch || !properties[key]) && (value === "true" || value === "false") ? value === "true" : value;
   }
   return input;
 }

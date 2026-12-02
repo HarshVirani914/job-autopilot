@@ -1369,6 +1369,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `read_replies` | `reason` | Asks the service to read the mailbox for replies now |
 | `list_replies` | none | The replies read, the application each answers, those to place, and when the mailbox was last read |
 | `settle_reply` | `reply_id`, `job_id`, `reason` | Yours only: places a reply on an application, or on none without `job_id` |
+| `get_letter` | `job_id` | The paragraphs of a job's cover letter, and whether it may be edited |
+| `edit_letter` | `job_id`, `paragraphs`, `approve`, `reason` | Yours only: rewrites the letter of a job that waits for approval, rebuilds and checks it |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 | `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
@@ -1551,6 +1553,16 @@ to `Replied`; a confirmation changes nothing, and so does a mail that would move
 backwards or that is older than one already applied. An offer is not read from mail: set it
 yourself. A mail that reads two ways or fits several applications is listed on the Applications
 page until you place it. The event of a change names the mail; its text is not stored.
+
+### Editing a letter
+
+While a job waits for your approval, `edit_letter` rewrites paragraphs of its cover letter
+(`paragraphs`: the `index` from `get_letter` and the new `text`; an empty text takes the paragraph
+out) and runs `check-truth`, `build` and `ats-check` again. The facts rule holds your wording too:
+words may be cut and listed synonyms swapped, a new claim is refused with what the check said, and
+the application folder is left as it was. The job cannot be approved while an edit runs. With
+`approve` the job is approved once the edit passes. Screening answers are chosen while the form is
+filled in, after the approval, so there is nothing of them to edit here.
 
 ### Export
 

@@ -182,6 +182,9 @@ const MIGRATIONS: string[] = [
     error TEXT
   );
   `,
+  `
+  CREATE TABLE core_edits (job INTEGER PRIMARY KEY, started_at TEXT NOT NULL);
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
