@@ -126,7 +126,7 @@ function move(c: Change, id: string, to: State, m: Move): void {
   const left = (SIDE_STATES as readonly State[]).includes(to);
   const stoppedAt = left ? (from.stoppedAt ?? (from.state as Stage)) : null;
   c.db
-    .prepare("UPDATE core_jobs SET state = ?, stopped_at = ?, why = ?, cause = ? WHERE number = ?")
+    .prepare("UPDATE core_jobs SET state = ?, stopped_at = ?, why = ?, cause = ?, retry_at = NULL WHERE number = ?")
     .run(to, stoppedAt, left ? (m.why ?? c.reason) : null, m.cause ?? null, numberOf(id));
   record(c, id, m.kind, from.state, to);
   setStatus(c, id, m.status ?? ledgerStatus(to, stoppedAt));
@@ -169,6 +169,21 @@ export function park(c: Change, id: string, as: "needs_you" | "retrying", why: s
   move(c, id, as, { kind: "job_parked", why });
 }
 
+/**
+ * Parks a job whose work at a stage failed, counting the failure against that stage.
+ * `retryAt` gives, for the count so far, when the pipeline tries again by itself, or null
+ * when it no longer does.
+ */
+export function parkFailed(c: Change, id: string, why: (failures: number) => string, retryAt: (failures: number) => string | null): void {
+  const { state, stoppedAt } = standing(c.db, id);
+  const stage = stoppedAt ?? (state as Stage);
+  const row = c.db.prepare("SELECT failures, failed_at FROM core_jobs WHERE number = ?").get(numberOf(id)) as { failures: number; failed_at: string | null };
+  const failures = (row.failed_at === stage ? row.failures : 0) + 1;
+  const reason = why(failures);
+  park({ ...c, reason }, id, "retrying", reason);
+  c.db.prepare("UPDATE core_jobs SET failures = ?, failed_at = ?, retry_at = ? WHERE number = ?").run(failures, stage, retryAt(failures), numberOf(id));
+}
+
 /** Sets a job aside until the user says yes to it; `why` says what they are asked to approve. */
 export function askApproval(c: Change, id: string, why: string): void {
   move(c, id, "needs_you", { kind: "approval_asked", why });
@@ -209,9 +224,15 @@ function resume(c: Change, id: string, from: SideState, kind: string, refused: s
   move(c, id, stoppedAt as Stage, { kind });
 }
 
-/** Sends a retrying job on from the stage where it stopped. */
-export function retryJob(c: Change, id: string): void {
+/** Sends a retrying job on from the stage where it stopped, keeping count of its failures there. */
+export function retryAgain(c: Change, id: string): void {
   resume(c, id, "retrying", "job_retried", "not retrying. Only a retrying job is retried.");
+}
+
+/** Sends a retrying job on as if it had never failed: the user asked, or what it waited for is fixed. */
+export function retryJob(c: Change, id: string): void {
+  retryAgain(c, id);
+  c.db.prepare("UPDATE core_jobs SET failures = 0 WHERE number = ?").run(numberOf(id));
 }
 
 /** Gives a job that needed the user back to the pipeline, at the stage where it stopped. A job waiting for approval is approved instead. */

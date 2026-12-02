@@ -10,8 +10,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { parse, stringify } from "yaml";
 
-import { openCore, type Core, type Who } from "../src/core/core.ts";
+import { openCore, type Core, type ModelWatch, type Who } from "../src/core/core.ts";
 import type { PageBrowser } from "../src/applying/page.ts";
+import { openCoreDatabase } from "../src/core/db.ts";
 import { openSettings } from "../src/settings/open.ts";
 import { makeReady, MODEL_ENV } from "./core-kit.ts";
 import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
@@ -37,6 +38,10 @@ export const FRONT_MATTER = {
 
 export interface TaskKit {
   give(command: string, input?: Record<string, unknown>, who?: Who): Promise<Record<string, any>>;
+  /** Starts the pipeline's own work; the function returned halts it. */
+  orchestrate(): () => Promise<void>;
+  /** Spoils the stored posting of a job, so that its task cannot be handed out; no command can. */
+  breakPosting(jobId: string): void;
   /** Lets the pipeline work until the open run has sourced. */
   sourced(): Promise<void>;
   /** Moves the clock on by this many minutes. */
@@ -50,7 +55,7 @@ export interface TaskKit {
   reopen(): void;
 }
 
-export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser } = {}): Promise<TaskKit> {
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch } = {}): Promise<TaskKit> {
   const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
   const data = join(dir, "data");
   makeReady(data);
@@ -73,7 +78,7 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
   };
   openSettings(env, dir).close();
   let clock = Date.parse(NOW);
-  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), browser: options.browser });
+  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), browser: options.browser, model: options.model });
   let core = open();
   t.after(async () => {
     core.close();
@@ -94,6 +99,12 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
   return {
     give,
     sourced,
+    orchestrate: () => core.orchestrate(20),
+    breakPosting(jobId) {
+      const db = openCoreDatabase(data);
+      db.prepare("UPDATE core_postings SET posting = '{' WHERE job = ?").run(Number(jobId.slice(4)));
+      db.close();
+    },
     env,
     data,
     pass: (minutes) => void (clock += minutes * 60_000),

@@ -6,6 +6,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { errorMessage } from "../util/error.ts";
+
 /** Applied in order, each once; a released one is never edited, a change is a new one. */
 const MIGRATIONS: string[] = [
   `
@@ -147,6 +149,12 @@ const MIGRATIONS: string[] = [
   ALTER TABLE core_jobs ADD COLUMN open_at TEXT;
   ALTER TABLE core_applications ADD COLUMN attempt TEXT;
   `,
+  `
+  ALTER TABLE core_jobs ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE core_jobs ADD COLUMN failed_at TEXT;
+  ALTER TABLE core_jobs ADD COLUMN retry_at TEXT;
+  ALTER TABLE core_runs ADD COLUMN paused TEXT;
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
@@ -159,6 +167,19 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
+  }
+}
+
+/** Runs one job's work inside a transaction: when it throws, what it wrote is undone and `failed` records why. */
+export function isolated<T>(db: DatabaseSync, work: () => T, failed: (failure: string) => T): T {
+  db.exec("SAVEPOINT job");
+  try {
+    const result = work();
+    db.exec("RELEASE job");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK TO job; RELEASE job");
+    return failed(errorMessage(error));
   }
 }
 

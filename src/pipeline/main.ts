@@ -15,7 +15,8 @@ import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { dataPaths } from "../config/data-dir.ts";
-import { openCore, type Core } from "../core/core.ts";
+import { openCore, type Core, type ModelWatch } from "../core/core.ts";
+import type { ModelController } from "../model-proxy/controller.ts";
 import { coreMcpServer } from "../core/mcp.ts";
 import { fillEnv, openSettings } from "../settings/open.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
@@ -203,10 +204,15 @@ if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
   });
 }
 
+/** The model controller as the core watches it. */
+function watched(controller: ModelController): ModelWatch {
+  return { state: () => controller.state, error: () => controller.snapshot().outage?.lastError ?? null, check: () => controller.warmUp() };
+}
+
 let http: PipelineHttp | null = null;
 // The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
 const core = listen
-  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined })
+  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined, model: modelProxy ? watched(modelProxy.controller) : undefined })
   : null;
 // This server is the process that stays up, so the core's runs are worked on here.
 const stopOrchestrating = core?.orchestrate(Number(env["AUTOPILOT_CORE_TICK_MS"]) || 1000);

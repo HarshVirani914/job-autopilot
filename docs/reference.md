@@ -1365,7 +1365,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
-| `retry_job` | `job_id`, `reason` | Sends a retrying job on from the stage where it stopped |
+| `retry_job` | `job_id`, `reason` | Sends a retrying job on from the stage where it stopped, as if it had never failed |
 | `hand_back_job` | `job_id`, `reason` | Gives a job that needed you back, at the stage where it stopped; the reason is your note |
 | `drop_job` | `job_id`, `reason`, `cause` | Ends a job for a reason |
 | `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
@@ -1379,7 +1379,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `resolve_questions` | `task_id`, `questions`, `worker` | Agents only: answers screening questions from the answer bank |
 | `ready_to_submit` | `task_id`, `worker` | Agents only: the one clearance to click Submit |
 | `record_submission` | `task_id`, `worker` | Agents only: takes the proof from the confirmation page |
-| `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying), `needs_you` or `closed` (the posting is gone) |
+| `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying, see Failures), `needs_you` or `closed` (the posting is gone) |
 
 Every input is optional, except `company` and `role` of `add_application`, `job_id` of the job
 commands, `reason` of `drop_job` and what a task command works on. A command that changes
@@ -1444,6 +1444,24 @@ command runs, other commands on its task are refused, except `renew_task`. A job
 back while no run is open gets its task when the next run carries it over. The CV commands run `src/cv` (`AUTOPILOT_CV_SCRIPT` names
 another script), each stopped after 5 minutes.
 
+### Failures and model outages
+
+A stage that fails (a task reported `failed`, a task that cannot be handed out, the open check,
+the gate or staging) parks the job as `retrying` with the cause, and the pipeline server tries it
+again after 1, 5 and 15 minutes. The fourth failure at the same stage leaves it parked until you
+give `retry_job`. When a preflight check on the documents config, the curated documents or the
+profile no longer passes, the job waits for that instead (`waiting for: documents config`), and
+every job waiting for it goes on once the check passes. No failure of one job stops the run or
+another job. Every park and retry is an event on the job with its cause.
+
+Only an unreachable model pauses a run. The pipeline server asks the model when a run starts or
+is resumed, and its model proxy sees every call made through it. While the model is down the run
+stays `running` with `paused` saying why, `next_task` hands out nothing, no lease runs out and
+a task reported `failed` counts against nothing: its job waits for the model. Sourcing and staging,
+which use no model, go on. The run goes on when the model answers again. `run_paused` and
+`run_unpaused` are events on the run. A model reached without the proxy is only checked when a run
+starts or is resumed.
+
 ### The ledger
 
 The ledger keeps one entry per role you have been in touch with, in `otium.db`. A role is the
@@ -1477,11 +1495,8 @@ The pipeline server gates every tailored job of the running run itself. A job is
 fit verdict is `apply` with no must-have missing, its truth and ATS checks passed and it needed no
 critical new text; any other is `gated` and then `needs_you`, with the reasons. A released job is
 staged: the CV, the letter and the curated documents are copied into
-`{AUTOPILOT_STAGING}/{job id}/` as `documents.yml` says, and the job is `staged`. When staging
-fails the job is `retrying`: `waiting for: documents config`, `waiting for: curated documents` or
-`waiting for: profile` when one of those preflight checks no longer passes, else the error. A job
-waiting for such a cause goes on from staging by itself once the check passes; it is not tailored
-again.
+`{AUTOPILOT_STAGING}/{job id}/` as `documents.yml` says, and the job is `staged`. A job whose
+staging fails goes on from staging when it is retried (see Failures); it is not tailored again.
 
 Before a submit you are asked in the cases the `pipeline.approval.*` settings switch on: by
 default only the first application through an application system Otium has not used before (the

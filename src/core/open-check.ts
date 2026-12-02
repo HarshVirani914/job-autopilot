@@ -8,7 +8,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { checkOpen } from "../applying/open-check.ts";
 import { applyOrigins, findRunbook, GENERIC, loadRunbook, rewrite } from "../applying/runbook.ts";
 import type { Posting } from "../discovery/posting.ts";
+import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
+import { failJob } from "./failure.ts";
+import type { CheckContext } from "./preflight/check.ts";
 import type { Change } from "./runs.ts";
 import { postingOfJob } from "./sourcing-store.ts";
 import { advance, dropJob, jobRecord, markOpen } from "./stages.ts";
@@ -39,28 +42,36 @@ function stale(db: DatabaseSync, runId: string, at: Date): string[] {
   return rows.map((r) => `job-${r.number}`);
 }
 
-export interface OpenCheckPlaces {
-  env: Record<string, string | undefined>;
-  runbooksDir: string;
+export type OpenCheckPlaces = CheckContext & { runbooksDir: string };
+
+/** Asks whether one job's posting is open: a closed one is dropped, any other answer lets the job go on. */
+async function checkOne(db: DatabaseSync, places: OpenCheckPlaces, runId: string, jobId: string, change: (reason: string) => Change): Promise<void> {
+  const { posting } = postingOfJob(db, runId, jobId);
+  if (jobRecord(db, jobId).progress?.state === "selected" && transaction(db, () => passAsFresh(change("read recently"), jobId, posting))) return;
+  const runbook = findRunbook(places.runbooksDir, posting.source, posting.applyUrl) ?? loadRunbook(places.runbooksDir, GENERIC);
+  if (!runbook) throw new Error(`there is no runbook for ${posting.source}, and no generic one`);
+  const check = await checkOpen(rewrite(applyOrigins(places.env), runbook, posting.applyUrl), runbook);
+  transaction(db, () => {
+    if (!waits(db, jobId)) return;
+    if (check.status === "closed") return dropJob(change(`posting closed: ${check.detail}`), jobId, "posting_closed");
+    const c = change(check.detail);
+    if (jobRecord(db, jobId).progress?.state === "selected") advance(c, jobId, "checked_open", { tookIn: { lastSeen: posting.lastSeen }, produced: { checked: true, status: check.status, detail: check.detail } });
+    markOpen(c, jobId, c.at);
+  });
 }
 
-/** Checks every stale job of the run's batch: a closed posting is dropped, any other answer lets the job go on. */
+const waits = (db: DatabaseSync, jobId: string): boolean => ["selected", "checked_open"].includes(jobRecord(db, jobId).progress?.state ?? "");
+
+/** Checks every stale job of the run's batch; one whose check fails is parked and the others go on. */
 export async function checkStale(db: DatabaseSync, places: OpenCheckPlaces, runId: string, now: () => Date, signal: AbortSignal): Promise<void> {
   for (const jobId of stale(db, runId, now())) {
     if (signal.aborted) return;
     const change = (reason: string): Change => ({ db, who: "pipeline", reason, at: now().toISOString() });
-    const { posting } = postingOfJob(db, runId, jobId);
-    if (jobRecord(db, jobId).progress?.state === "selected" && transaction(db, () => passAsFresh(change("read recently"), jobId, posting))) continue;
-    const runbook = findRunbook(places.runbooksDir, posting.source, posting.applyUrl) ?? loadRunbook(places.runbooksDir, GENERIC);
-    if (!runbook) throw new Error(`there is no runbook for ${posting.source}, and no generic one`);
-    const check = await checkOpen(rewrite(applyOrigins(places.env), runbook, posting.applyUrl), runbook);
-    transaction(db, () => {
-      const state = jobRecord(db, jobId).progress?.state;
-      if (state !== "selected" && state !== "checked_open") return;
-      if (check.status === "closed") return dropJob(change(`posting closed: ${check.detail}`), jobId, "posting_closed");
-      const c = change(check.detail);
-      if (state === "selected") advance(c, jobId, "checked_open", { tookIn: { lastSeen: posting.lastSeen }, produced: { checked: true, status: check.status, detail: check.detail } });
-      markOpen(c, jobId, c.at);
+    await checkOne(db, places, runId, jobId, change).catch((error: unknown) => {
+      const failure = errorMessage(error);
+      transaction(db, () => {
+        if (waits(db, jobId)) failJob(change(failure), jobId, `the open check failed: ${failure}`, places);
+      });
     });
   }
 }
