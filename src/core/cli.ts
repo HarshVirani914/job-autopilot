@@ -1,0 +1,45 @@
+// `otium core`: the commands from the terminal, generated from the command list. Inputs are
+// flags (--dry-run, --reason "why"), results are JSON, a refusal goes to stderr with exit 1.
+// Owns turning words into a command's input; the core checks it.
+
+import { Refusal, type Core, type Described } from "./core.ts";
+
+/** Runs `otium core ...`; returns the exit code. */
+export function runCoreCli(args: string[], core: Core, out: (line: string) => void, err: (line: string) => void): number {
+  const [name, ...rest] = args;
+  const commands = core.commands("cli");
+  if (name === "commands") {
+    out(JSON.stringify({ commands }));
+    return 0;
+  }
+  const input = name === undefined ? null : inputFrom(rest, commands.find((c) => c.name === name));
+  if (name === undefined || input === null) {
+    err(`otium core commands | COMMAND [--input value ...]\nCommands: ${commands.map((c) => c.name).join(", ")}`);
+    return 2;
+  }
+  try {
+    out(JSON.stringify(core.give(name, input, "cli")));
+    return 0;
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    err(error.message);
+    return 1;
+  }
+}
+
+/** The flags as an input object, or null for a word that is no flag. A value the input does not expect is passed on, for the core to refuse. */
+function inputFrom(words: string[], command: Described | undefined): Record<string, unknown> | null {
+  const properties = (command?.input["properties"] ?? {}) as Record<string, { type?: string }>;
+  const input: Record<string, unknown> = {};
+  for (let i = 0; i < words.length; i++) {
+    const flag = /^--([^=]+)(?:=(.*))?$/s.exec(words[i] as string);
+    if (!flag) return null;
+    const key = (flag[1] as string).replaceAll("-", "_");
+    const isSwitch = properties[key]?.type === "boolean";
+    const next = words[i + 1];
+    const value = flag[2] ?? (!isSwitch && next !== undefined && !next.startsWith("--") ? words[++i] : "true");
+    // Only a switch, or a flag the command does not have, reads true and false as booleans.
+    input[key] = (isSwitch || !properties[key]) && (value === "true" || value === "false") ? value === "true" : value;
+  }
+  return input;
+}

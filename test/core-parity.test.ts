@@ -1,0 +1,54 @@
+// The three surfaces expose the same commands, inputs and refusals. A command or input added
+// to one surface only, or a refusal worded differently on one, fails here.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { startCore, type Surface } from "./core-kit.ts";
+
+/** One refusal each: what to do first, then the command that must be refused. */
+const REFUSALS: [setup: string[], command: string, input: Record<string, unknown>][] = [
+  [[], "stop_run", {}],
+  [[], "resume_run", {}],
+  [[], "close_run", {}],
+  [[], "stop_run", { run_id: "run-9" }],
+  [[], "get_status", { verbose: true }],
+  [[], "start_run", { dry_run: "maybe" }],
+  [[], "frobnicate", {}],
+  [["start_run"], "start_run", {}],
+  [[], "resume_run", {}],
+  [[], "close_run", {}],
+  [["stop_run"], "start_run", {}],
+  [[], "stop_run", { run_id: "run-1" }],
+  [["close_run"], "resume_run", { run_id: "run-1" }],
+  [[], "close_run", { run_id: "run-1" }],
+];
+
+test("MCP, HTTP and the CLI list the same commands with the same inputs", async (t) => {
+  const { mcp, http, cli } = await startCore(t);
+  const listed = async (s: Surface) => (await s.commands()).map((c) => ({ name: c.name, input: c.input })).sort((a, b) => a.name.localeCompare(b.name));
+  const tools = await listed(mcp);
+  assert.deepEqual(tools.map((c) => c.name), ["close_run", "get_status", "resume_run", "start_run", "stop_run"]);
+  assert.deepEqual(await listed(http), tools);
+  assert.deepEqual(await listed(cli), tools);
+  const covered = new Set(REFUSALS.map(([, command]) => command));
+  assert.deepEqual(tools.filter((c) => !covered.has(c.name)), [], "every command needs a refusal below");
+});
+
+test("MCP, HTTP and the CLI refuse with the same messages", async (t) => {
+  const said: Record<string, (string | null)[]> = {};
+  for (const name of ["mcp", "http", "cli"] as const) {
+    await t.test(name, async (t) => {
+      const surface = (await startCore(t))[name];
+      said[name] = [];
+      for (const [setup, command, input] of REFUSALS) {
+        for (const first of setup) assert.equal((await surface.give(first)).refused, null, first);
+        const answer = await surface.give(command, input);
+        assert.notEqual(answer.refused, null, `${command} ${JSON.stringify(input)} was carried out`);
+        said[name]?.push(answer.refused);
+      }
+    });
+  }
+  assert.deepEqual(said["http"], said["mcp"]);
+  assert.deepEqual(said["cli"], said["mcp"]);
+});

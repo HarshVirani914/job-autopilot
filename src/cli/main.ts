@@ -11,6 +11,8 @@ import { formatChecks, runChecks } from "./checks.ts";
 import { loadBoards } from "../boards/config.ts";
 import { SITES, type Site } from "../boards/sites.ts";
 import { installCvSkills, removeCvSkills, SKILLS_HOMES, skillsFolder, type SkillsHome } from "../agents/cv-skills.ts";
+import { runCoreCli } from "../core/cli.ts";
+import { openCore } from "../core/core.ts";
 import { runCvCommand } from "../cv/main.ts";
 import { loadContext, type Context } from "./context.ts";
 import { runLogin } from "./login.ts";
@@ -54,6 +56,9 @@ Every day
                        silent mode: no notification while it is on, or between the hours you set
   settings list|get|set|reset|history|import|export
                        every setting Otium keeps, as the dashboard's Settings page shows them
+  core commands | COMMAND [--input value]
+                       the new core, beside the current pipeline: start_run, stop_run,
+                       resume_run, close_run, get_status
   secrets status|set|delete|rotate
                        the keys and passwords in your Keychain (stored or missing, never shown)
   status               which services run
@@ -216,6 +221,14 @@ async function main(argv: string[]): Promise<number> {
         return code;
       } finally {
         settings.close();
+      }
+    }
+    case "core": {
+      const core = openCore(ctx().paths.dataDir);
+      try {
+        return runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
+      } finally {
+        core.close();
       }
     }
     case "secrets":

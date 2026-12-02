@@ -1,0 +1,67 @@
+// The new core behind one seam: open it over a user data directory, list its commands and
+// give one. Owns checking who may give a command, checking its input and running it; every
+// surface goes through here, so none can check differently.
+
+import { z } from "zod";
+
+import { COMMANDS, type Command } from "./commands.ts";
+import { openCoreDatabase, transaction } from "./db.ts";
+import type { Who } from "./events.ts";
+import { Refusal } from "./refusal.ts";
+
+export { Refusal } from "./refusal.ts";
+export type { Who } from "./events.ts";
+
+export interface Described {
+  name: string;
+  title: string;
+  description: string;
+  changes: boolean;
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
+}
+
+export interface Core {
+  /** The commands `who` may give, as every surface publishes them. */
+  commands(who: Who): Described[];
+  /** Carries out a command; throws Refusal when it is unknown, not theirs to give, wrongly asked or not possible now. */
+  give(name: string, input: unknown, who: Who): Record<string, unknown>;
+  close(): void;
+}
+
+const may = (c: Command, who: Who): boolean => c.givenBy === "both" || c.givenBy === (who.startsWith("agent:") ? "agent" : "user");
+
+const schema = (s: z.ZodType, io: "input" | "output"): Record<string, unknown> => z.toJSONSchema(s, { io });
+
+/** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
+export function openCore(dataDir: string, now: () => Date = () => new Date()): Core {
+  const db = openCoreDatabase(dataDir);
+  return {
+    commands: (who) =>
+      COMMANDS.filter((c) => may(c, who)).map((c) => ({
+        name: c.name,
+        title: c.title,
+        description: c.description,
+        changes: c.changes,
+        input: schema(c.input, "input"),
+        output: schema(c.output, "output"),
+      })),
+    give(name, input, who) {
+      const command = COMMANDS.find((c) => c.name === name);
+      if (!command) throw new Refusal(`There is no command ${name}.`);
+      if (!may(command, who)) throw new Refusal(`${name} is not yours to give.`);
+      const parsed = command.input.safeParse(input ?? {});
+      if (!parsed.success) throw new Refusal(`${name}: ${parsed.error.issues.map(problem).join("; ")}`);
+      const value = parsed.data as never;
+      if (!command.changes) return command.output.parse(command.handle(db, value));
+      const why = (parsed.data as { reason?: string }).reason ?? "no reason given";
+      return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: now().toISOString() }, value)));
+    },
+    close: () => db.close(),
+  };
+}
+
+function problem(issue: z.core.$ZodIssue): string {
+  if (issue.code === "unrecognized_keys") return `unknown input: ${issue.keys.join(", ")}`;
+  return issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message;
+}

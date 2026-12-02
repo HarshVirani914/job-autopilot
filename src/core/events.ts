@@ -1,0 +1,37 @@
+// The event log: one appended record per change, saying who made it, what changed and why.
+// Owns writing and reading events. There is no way to edit one, here or in the database.
+
+import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+
+/** Who gives a command. An agent is prefixed, so no client name can pass for the user's own surfaces. */
+export type Who = "dashboard" | "cli" | `agent:${string}`;
+
+export const eventShape = z.strictObject({
+  subject: z.strictObject({ kind: z.literal("run"), id: z.string() }),
+  kind: z.string(),
+  who: z.string(),
+  reason: z.string(),
+  change: z.strictObject({ from: z.string().nullable(), to: z.string() }),
+  at: z.string(),
+});
+export type Event = z.infer<typeof eventShape>;
+
+/** Appends one event; call it inside the transaction that makes the change. */
+export function appendEvent(db: DatabaseSync, e: Event): void {
+  db.prepare("INSERT INTO core_events (subject_kind, subject_id, kind, who, reason, change, at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    e.subject.kind,
+    e.subject.id,
+    e.kind,
+    e.who,
+    e.reason,
+    JSON.stringify(e.change),
+    e.at,
+  );
+}
+
+/** A subject's events, oldest first. */
+export function eventsOf(db: DatabaseSync, subject: Event["subject"]): Event[] {
+  const rows = db.prepare("SELECT * FROM core_events WHERE subject_kind = ? AND subject_id = ? ORDER BY id").all(subject.kind, subject.id) as Record<string, string>[];
+  return rows.map((r) => eventShape.parse({ subject, kind: r["kind"], who: r["who"], reason: r["reason"], change: JSON.parse(r["change"] as string), at: r["at"] }));
+}
