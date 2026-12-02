@@ -28,7 +28,7 @@ export function exportTables(db: DatabaseSync): Table[] {
   const events = allEvents(db);
   const tracker = trackerEntries(db).map((e) => ({ ...e }));
   return [
-    { name: "ledger", rows: jobs, flat: jobs.map((j) => ({ ...j, origins: JSON.stringify(j.origins) })), columns: ["id", "company", "role", "url", "status", "channel", "followUp", "contacts", "notes", "addedAt", "updatedAt", "origins"] },
+    { name: "ledger", rows: jobs, flat: jobs.map((j) => ({ ...j, origins: JSON.stringify(j.origins) })), columns: ["id", "company", "role", "url", "status", "channel", "followUp", "deadline", "contacts", "notes", "addedAt", "updatedAt", "origins"] },
     {
       name: "events",
       rows: events,

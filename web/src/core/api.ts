@@ -13,6 +13,9 @@ export interface Application {
   contacts: string
   notes: string
   followUp: string | null
+  deadline: string | null
+  /** Why it asks for attention now; only the list of applications says. */
+  due?: ("follow_up" | "deadline" | "no_reply")[]
   addedAt: string
   updatedAt: string
 }
@@ -114,7 +117,7 @@ export const core = {
   decide: (command: JobCommand, jobId: string, note: string) => give(command, { job_id: jobId, ...noted(note) }),
   drop: (jobId: string, cause: string, note: string) => give("drop_job", { job_id: jobId, cause, ...noted(note) }),
   applications: () => give<{ applications: Application[] }>("list_applications"),
-  update: (jobId: string, changes: { status?: string; contacts?: string; notes?: string; follow_up?: string }) => give<{ job: Application }>("update_application", { job_id: jobId, ...changes }),
+  update: (jobId: string, changes: { status?: string; contacts?: string; notes?: string; follow_up?: string; deadline?: string }) => give<{ job: Application }>("update_application", { job_id: jobId, ...changes }),
   add: (application: { company: string; role: string; url: string }) => give<{ job: Application }>("add_application", application),
   importLedger: () => give("import_ledger"),
   exportData: (folder: string) => give("export_data", { folder }),

@@ -1,6 +1,6 @@
 // Applications: the tracker view of the ledger. Every application, made by the user or by
-// Otium, searched and filtered, with those due a follow-up marked; open a row to record what
-// happened since, the contacts, notes and when to follow up. Everything can be exported.
+// Otium, searched and filtered, with those that are due marked; open a row to record what
+// happened since, the contacts, notes, follow-up date and deadline. Everything can be exported.
 
 import { useState } from "react"
 import { DownloadIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
@@ -23,13 +23,19 @@ import { usePoll } from "@/lib/use-poll"
 
 const STATUSES = ["Applied", "Replied", "Interviewing", "Offer", "Rejected", "Ghosted", "Withdrawn"]
 const label = (status: string) => (status === "Interviewing" ? "Interview" : status)
-const today = () => new Date().toLocaleDateString("sv")
 const ALL = "all"
-/** How long an application may go unanswered before the page says so. */
-const QUIET_DAYS = 14
 
-const due = (a: Application) => a.followUp !== null && a.followUp <= today()
-const quiet = (a: Application) => a.status === "Applied" && !a.followUp && Date.now() - Date.parse(a.addedAt) > QUIET_DAYS * 86_400_000
+const isDue = (a: Application) => (a.due?.length ?? 0) > 0
+
+/** The dates kept on an application, and why it is due; the service decides what is due. */
+function dates(a: Application): string {
+  const due = new Set(a.due)
+  return [
+    a.deadline ? `Deadline ${a.deadline}${due.has("deadline") ? " (due)" : ""}` : "",
+    a.followUp ? `Follow up ${a.followUp}${due.has("follow_up") ? " (due)" : ""}` : "",
+    due.has("no_reply") ? "No reply, follow up" : "",
+  ].filter(Boolean).join("\n")
+}
 
 export function ApplicationsPage() {
   const list = usePoll(core.applications, 10000)
@@ -47,7 +53,7 @@ export function ApplicationsPage() {
   const shown = rows.filter(
     (a) =>
       (words === "" || `${a.company} ${a.role} ${a.notes} ${a.contacts}`.toLowerCase().includes(words)) &&
-      (status === ALL || (status === "due" ? due(a) || quiet(a) : a.status === status)) &&
+      (status === ALL || (status === "due" ? isDue(a) : a.status === status)) &&
       (by === ALL || a.channel === by),
   )
 
@@ -102,11 +108,11 @@ export function ApplicationsPage() {
           <Input type="search" aria-label="Search the applications" placeholder="Search company, role, notes" className="max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
           <Select value={status} onValueChange={(v) => v && setStatus(v)}>
             <SelectTrigger aria-label="Filter by status">
-              <SelectValue>{status === ALL ? "Every status" : status === "due" ? "Follow up now" : label(status)}</SelectValue>
+              <SelectValue>{status === ALL ? "Every status" : status === "due" ? "Due now" : label(status)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>Every status</SelectItem>
-              <SelectItem value="due">Follow up now ({rows.filter((a) => due(a) || quiet(a)).length})</SelectItem>
+              <SelectItem value="due">Due now ({rows.filter(isDue).length})</SelectItem>
               {[...new Set([...STATUSES, ...rows.map((a) => a.status)])].map((s) => (
                 <SelectItem key={s} value={s}>{label(s)} ({rows.filter((a) => a.status === s).length})</SelectItem>
               ))}
@@ -130,7 +136,7 @@ export function ApplicationsPage() {
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Applied by</TableHead>
-                <TableHead className="pr-4 text-right">Follow up</TableHead>
+                <TableHead className="pr-4 text-right">Dates</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -142,8 +148,8 @@ export function ApplicationsPage() {
                   <TableCell className="max-w-72 truncate text-muted-foreground">{a.role}</TableCell>
                   <TableCell>{label(a.status)}</TableCell>
                   <TableCell className="text-muted-foreground">{a.channel === "autopilot" ? "Otium" : "You"}</TableCell>
-                  <TableCell className={`pr-4 text-right font-mono text-xs ${due(a) || quiet(a) ? "font-semibold text-warning" : "text-muted-foreground"}`}>
-                    {a.followUp ? `${a.followUp}${due(a) ? " (due)" : ""}` : quiet(a) ? `No reply in ${QUIET_DAYS} days` : ""}
+                  <TableCell className={`whitespace-pre-line pr-4 text-right font-mono text-xs ${isDue(a) ? "font-semibold text-warning" : "text-muted-foreground"}`}>
+                    {dates(a)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -173,12 +179,14 @@ function EditForm({ application, busy, onSave, notice }: { application: Applicat
   const [contacts, setContacts] = useState(application.contacts)
   const [notes, setNotes] = useState(application.notes)
   const [followUp, setFollowUp] = useState(application.followUp ?? "")
+  const [deadline, setDeadline] = useState(application.deadline ?? "")
   // Only what was changed here is sent, so a change made meanwhile elsewhere is not undone.
   const changes = {
     ...(status !== application.status ? { status } : {}),
     ...(contacts !== application.contacts ? { contacts } : {}),
     ...(notes !== application.notes ? { notes } : {}),
     ...(followUp !== (application.followUp ?? "") ? { follow_up: followUp } : {}),
+    ...(deadline !== (application.deadline ?? "") ? { deadline } : {}),
   }
   return (
     <form
@@ -206,6 +214,10 @@ function EditForm({ application, busy, onSave, notice }: { application: Applicat
         <Field>
           <FieldLabel htmlFor="follow-up">Follow up on</FieldLabel>
           <Input id="follow-up" type="date" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="deadline">Deadline</FieldLabel>
+          <Input id="deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
         </Field>
         <Field>
           <FieldLabel htmlFor="contacts">Contacts</FieldLabel>
