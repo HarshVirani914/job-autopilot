@@ -91,7 +91,11 @@ if (env["AUTOPILOT_LOOP"] !== "0") {
   setInterval(look, Number(env["AUTOPILOT_LOOP_MS"] ?? 60_000)).unref();
 }
 
-const core = openCore(dataDir, now, { stateDb: env["AUTOPILOT_STATE_DB"] ?? "runs/state.db" });
+const core = openCore(dataDir, now, {
+  stateDb: env["AUTOPILOT_STATE_DB"] ?? "runs/state.db",
+  env: { ...env, AUTOPILOT_PIPELINE_TOKEN: directToken },
+  boardSessions: env["AUTOPILOT_BOARD_SESSIONS"],
+});
 const server = createReviewServer({
   store,
   core,

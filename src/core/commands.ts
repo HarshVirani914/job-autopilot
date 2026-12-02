@@ -8,13 +8,14 @@ import { z } from "zod";
 
 import { eventShape, eventsOf } from "./events.ts";
 import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
+import { preflightShape, refusalOf, runPreflight, type PreflightPlaces } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
+import { Refusal } from "./refusal.ts";
 import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
 import { closeRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
 
 /** Where the files a command reads outside the core's tables are. */
-export interface Places {
-  dataDir: string;
+export interface Places extends PreflightPlaces {
   /** The current pipeline's state database, whose run history the ledger imports. */
   stateDb: string;
 }
@@ -33,8 +34,8 @@ interface Definition {
 
 export type Command = Definition &
   (
-    | { changes: true; before?(places: Places): unknown; handle(change: Change, input: never, before: never): object }
-    | { changes: false; handle(db: DatabaseSync, input: never): object }
+    | { changes: true; before?(places: Places, now: Date): unknown; handle(change: Change, input: never, before: never): object }
+    | { changes: false; handle(db: DatabaseSync, input: never, places: Places, now: Date): object }
   );
 
 const reason = z.string().trim().min(1).max(500).optional().describe("Why, kept in the event log.");
@@ -48,7 +49,7 @@ function changing<I extends z.ZodObject, B = void>(
   c: Omit<Definition, "input"> & {
     input: I;
     /** Work done before the transaction opens, for what must not run inside it; its result reaches the handler. */
-    before?(places: Places): B;
+    before?(places: Places, now: Date): B;
     handle(change: Change, input: z.output<I>, before: B): object;
   },
 ): Command {
@@ -56,7 +57,9 @@ function changing<I extends z.ZodObject, B = void>(
 }
 
 /** A command that only reads. */
-function reading<I extends z.ZodObject>(c: Omit<Definition, "input"> & { input: I; handle(db: DatabaseSync, input: z.output<I>): object }): Command {
+function reading<I extends z.ZodObject>(
+  c: Omit<Definition, "input"> & { input: I; handle(db: DatabaseSync, input: z.output<I>, places: Places, now: Date): object },
+): Command {
   return { ...c, changes: false };
 }
 
@@ -80,11 +83,27 @@ export const COMMANDS: readonly Command[] = [
   changing({
     name: "start_run",
     title: "Start run",
-    description: "Start a new run. With dry_run true nothing is ever submitted. Refused while a run is running or stopped.",
+    description:
+      "Start a new run. With dry_run true nothing is ever submitted. Refused while a run is running or stopped, and when a required preflight check fails. Portals that are not logged in are left out of the run.",
     givenBy: "both",
     input: z.strictObject({ dry_run: z.boolean().default(false), reason }),
-    output: oneRun,
-    handle: (change, input) => ({ run: startRun(change, input.dry_run) }),
+    output: z.strictObject({ run: runShape, preflight: preflightShape }),
+    before: runPreflight,
+    handle: (change, input, preflight) => {
+      // The run is started first, so that an open run is what a refusal names; a failed check rolls it back.
+      const run = startRun(change, input.dry_run, preflight.leftOut);
+      if (!preflight.ok) throw new Refusal(refusalOf(preflight));
+      return { run, preflight };
+    },
+  }),
+  reading({
+    name: "preflight",
+    title: "Preflight",
+    description: "The checklist a run must pass before it starts: what is missing, what to do about it, and which portals would be left out.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ preflight: preflightShape }),
+    handle: (_db, _input, places, now) => ({ preflight: runPreflight(places, now) }),
   }),
   changing({
     name: "stop_run",

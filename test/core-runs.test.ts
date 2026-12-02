@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { openCore } from "../src/core/core.ts";
-import { AGENT, startCore, type Surface } from "./core-kit.ts";
+import { AGENT, makeReady, MODEL_ENV, startCore, type Surface } from "./core-kit.ts";
 
 async function done(surface: Surface, command: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> {
   const answer = await surface.give(command, input);
@@ -63,7 +63,8 @@ test("a refused command changes nothing and appends no event", async (t) => {
 // Reaches into the database: no command edits an event, which is the point.
 test("the database itself refuses to edit or delete an event, or to reopen a closed run", () => {
   const dir = mkdtempSync(join(tmpdir(), "otium-core-"));
-  const core = openCore(dir);
+  makeReady(dir);
+  const core = openCore(dir, undefined, { env: { ...MODEL_ENV, AUTOPILOT_PIPELINE_TOKEN: "t".repeat(64) } });
   core.give("start_run", {}, "cli");
   core.give("stop_run", {}, "cli");
   core.give("close_run", {}, "cli");

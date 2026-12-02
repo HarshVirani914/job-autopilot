@@ -1350,7 +1350,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 
 | Command | Input | Effect |
 |---|---|---|
-| `start_run` | `dry_run`, `reason` | Starts a run; refused while one is running or stopped |
+| `start_run` | `dry_run`, `reason` | Starts a run; refused while one is running or stopped, or when preflight fails |
+| `preflight` | none | The checklist a run must pass before it starts |
 | `stop_run` | `run_id`, `reason` | Stops the running run |
 | `resume_run` | `run_id`, `reason` | Resumes a stopped run; a closed run is never resumed |
 | `close_run` | `run_id`, `reason` | Closes a stopped run for good |
@@ -1369,6 +1370,27 @@ commands and `reason` of `drop_job`. A command that changes
 something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
+
+### Preflight
+
+`start_run` first runs preflight, and `preflight` runs the same checks without starting anything.
+Each check answers with its name, whether it is required, whether it passed and, when it did not,
+what is wrong and what to do.
+
+| Check | Passes when |
+|---|---|
+| `documents config` | `documents.yml` (`AUTOPILOT_DOCUMENTS_CONFIG`) is read and valid |
+| `curated documents` | every file its `from: documents` rules name, in every language, is in the documents folder |
+| `profile` | the profile has its logistics and skills |
+| `tracker` | the tracker opens |
+| `model` | `model.api` and `model.models` are set; the endpoint is not called |
+| `pipeline token` | the token is in the Keychain (`otium.pipeline-token`) or handed over in the environment |
+| `portal <name>` | for each job board in the settings: `otium login` saw it signed in within the last 48 hours |
+
+A failed required check refuses the run start, with each failure and its fix in the refusal. A
+failed portal check refuses nothing: the run starts and lists that portal in `leftOut`. Portal
+sessions are read from `AUTOPILOT_BOARD_SESSIONS` (default `runs/board-sessions.json`). Resuming a
+run does not run preflight again.
 
 ### The ledger
 

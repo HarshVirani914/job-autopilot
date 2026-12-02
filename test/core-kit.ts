@@ -3,6 +3,7 @@
 // `otium core` on the real CLI, all over one user data directory.
 
 import { execFile } from "node:child_process";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 
@@ -33,10 +34,45 @@ export interface Surface {
   give(command: string, input?: Record<string, unknown>): Promise<Answer>;
 }
 
-export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: Surface; cli: Surface; all: Surface[]; data: string }> {
+const EXAMPLE = new URL("../examples/user-data/", import.meta.url).pathname;
+
+/** The model settings preflight looks for; no test reaches the endpoint. */
+export const MODEL_ENV = { AUTOPILOT_MODEL_PROXY: "127.0.0.1:0", AUTOPILOT_MODEL_API: "http://127.0.0.1:9/v1", AUTOPILOT_MODEL_MODELS: "test-model" };
+
+/** Puts into a user data directory the files a run needs to pass preflight. */
+export function makeReady(data: string): void {
+  mkdirSync(join(data, "documents"), { recursive: true });
+  cpSync(join(EXAMPLE, "documents.yml"), join(data, "documents.yml"));
+  cpSync(join(EXAMPLE, "profile"), join(data, "profile"), { recursive: true });
+  for (const file of ["transcript.pdf", "enrollment-certificate.pdf"]) writeFileSync(join(data, "documents", file), "%PDF-1.4\n");
+}
+
+export interface Kit {
+  mcp: Surface;
+  http: Surface;
+  cli: Surface;
+  all: Surface[];
+  data: string;
+  /** Where `otium login` would store the portals' sessions. */
+  sessions: string;
+}
+
+export async function startCore(t: TestContext): Promise<Kit> {
   const pipeline = new PipelineHarness({}, { transport: "http" });
   const data = join(pipeline.dir, "data");
-  const env = { AUTOPILOT_DATA: data, AUTOPILOT_ENV_FILE: join(pipeline.dir, "autopilot.env"), AUTOPILOT_STATE_DB: pipeline.dbPath };
+  makeReady(data);
+  const sessions = join(pipeline.dir, "board-sessions.json");
+  const search = join(pipeline.dir, "search.yml");
+  writeFileSync(search, "job_boards:\n  sites: [linkedin, xing]\n  keywords: [AI Engineer]\n");
+  const env = {
+    AUTOPILOT_DATA: data,
+    AUTOPILOT_ENV_FILE: join(pipeline.dir, "autopilot.env"),
+    AUTOPILOT_SEARCH: search,
+    AUTOPILOT_STATE_DB: pipeline.dbPath,
+    AUTOPILOT_BOARD_SESSIONS: sessions,
+    AUTOPILOT_PIPELINE_TOKEN: pipeline.token,
+    ...MODEL_ENV,
+  };
   pipeline.env = env;
   t.after(() => pipeline.dispose());
   await pipeline.start();
@@ -90,5 +126,5 @@ export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: S
       return res.code === 0 ? { refused: null, data: JSON.parse(res.stdout) } : { refused: res.stderr.trim(), data: {} };
     },
   };
-  return { mcp, http, cli, all: [mcp, http, cli], data };
+  return { mcp, http, cli, all: [mcp, http, cli], data, sessions };
 }

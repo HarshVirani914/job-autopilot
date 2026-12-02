@@ -36,11 +36,20 @@ const schema = (s: z.ZodType, io: "input" | "output"): Record<string, unknown> =
 export interface CoreOptions {
   /** The current pipeline's state database; the ledger imports its run history. */
   stateDb?: string;
+  /** What preflight reads settings the store does not hold from; the process's own unless given. */
+  env?: Record<string, string | undefined>;
+  /** Where `otium login` stores the portals' sessions. */
+  boardSessions?: string;
 }
 
 /** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
 export function openCore(dataDir: string, now: () => Date = () => new Date(), options: CoreOptions = {}): Core {
-  const places = { dataDir, stateDb: options.stateDb ?? "runs/state.db" };
+  const places = {
+    dataDir,
+    stateDb: options.stateDb ?? "runs/state.db",
+    env: options.env ?? process.env,
+    sessionsPath: options.boardSessions ?? "runs/board-sessions.json",
+  };
   const db = openCoreDatabase(dataDir);
   return {
     commands: (who) =>
@@ -59,10 +68,11 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       const parsed = command.input.safeParse(input ?? {});
       if (!parsed.success) throw new Refusal(`${name}: ${parsed.error.issues.map(problem).join("; ")}`);
       const value = parsed.data as never;
-      if (!command.changes) return command.output.parse(command.handle(db, value));
+      if (!command.changes) return command.output.parse(command.handle(db, value, places, now()));
       const why = (parsed.data as { reason?: string }).reason ?? "no reason given";
-      const before = command.before?.(places) as never;
-      return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: now().toISOString() }, value, before)));
+      const at = now();
+      const before = command.before?.(places, at) as never;
+      return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: at.toISOString() }, value, before)));
     },
     close: () => db.close(),
   };

@@ -224,7 +224,12 @@ async function main(argv: string[]): Promise<number> {
       }
     }
     case "core": {
-      const core = openCore(ctx().paths.dataDir, undefined, { stateDb: ctx().env["AUTOPILOT_STATE_DB"] ?? join(ROOT, "runs", "state.db") });
+      const { env, paths } = ctx();
+      const core = openCore(paths.dataDir, undefined, {
+        stateDb: env["AUTOPILOT_STATE_DB"] ?? join(ROOT, "runs", "state.db"),
+        env: { ...env, AUTOPILOT_DOCUMENTS_CONFIG: paths.documentsConfigPath, AUTOPILOT_DOCUMENTS: paths.documentsDir, AUTOPILOT_PROFILE: paths.profilePath },
+        boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ROOT, "runs", "board-sessions.json"),
+      });
       try {
         return runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
       } finally {

@@ -205,7 +205,9 @@ if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
 
 let http: PipelineHttp | null = null;
 // The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
-const core = listen ? openCore(data.dataDir, now, { stateDb: statePath }) : null;
+const core = listen
+  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] })
+  : null;
 const stdio = listen ? null : makeServer();
 
 let shuttingDown = false;
