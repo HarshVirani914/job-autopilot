@@ -248,3 +248,53 @@ test("sourcing that fails says why, and resuming the run tries again", async (t)
   await core.give("resume_run", {}, "cli");
   assert.equal((await ended()).state, "done");
 });
+
+/** One dry run that reads the sources, then stopped and closed so that the next can start. */
+async function oneRun(surface: Surface): Promise<Record<string, any>> {
+  await done(surface, "start_run", { dry_run: true });
+  const report = await sourced(surface);
+  await done(surface, "stop_run");
+  await done(surface, "close_run");
+  return report;
+}
+
+const listed = async (surface: Surface, key: string): Promise<any> => (await done(surface, "list_sources"))["sources"].find((s: any) => s.key === key);
+
+test("the sources are listed with what they last gave, and one the user switched off is not read", async (t) => {
+  const { mcp, http } = await core(t, { sources: GREENHOUSE("scored", "acme"), batch_size: 2 });
+  assert.deepEqual((await done(mcp, "list_sources"))["sources"].map((s: any) => [s.key, s.kind, s.state, s.lastReadAt]), [
+    ["greenhouse:scored", "company_board", "on", null],
+    ["greenhouse:acme", "company_board", "on", null],
+  ]);
+
+  const switched = await done(http, "set_source", { source: "greenhouse:acme", on: false });
+  assert.equal(switched["source"].state, "off");
+  const report = await oneRun(mcp);
+  assert.deepEqual([report.sources, report.read], [1, 1]);
+  assert.deepEqual([...new Set((await postings(mcp)).map((p) => p.board))], ["scored"]);
+
+  const read = await listed(mcp, "greenhouse:scored");
+  assert.deepEqual([read.state, read.postings, read.failures, read.error], ["on", 8, 0, null]);
+  assert.notEqual(read.lastReadAt, null);
+  assert.equal((await listed(mcp, "greenhouse:acme")).lastReadAt, null);
+
+  assert.equal((await http.give("set_source", { source: "greenhouse:nobody", on: false })).refused, "There is no source greenhouse:nobody.");
+});
+
+test("a source that fails three runs in a row is paused and says why; switching it on clears the count", async (t) => {
+  const { mcp, http } = await core(t, { sources: GREENHOUSE("scored", "no-such-board") });
+  for (const failures of [1, 2]) {
+    await oneRun(mcp);
+    const source = await listed(mcp, "greenhouse:no-such-board");
+    assert.deepEqual([source.state, source.failures, source.error], ["on", failures, "board not found (HTTP 404)"]);
+  }
+  await oneRun(mcp);
+  const paused = await listed(mcp, "greenhouse:no-such-board");
+  assert.deepEqual([paused.state, paused.failures, paused.why], ["paused", 3, "failed 3 runs in a row: board not found (HTTP 404)"]);
+  assert.equal((await oneRun(mcp)).sources, 1, "a paused source is not read");
+  assert.equal((await listed(mcp, "greenhouse:scored")).failures, 0);
+
+  const again = (await done(http, "set_source", { source: "greenhouse:no-such-board", on: true }))["source"];
+  assert.deepEqual([again.state, again.failures, again.why], ["on", 0, null]);
+  assert.equal((await oneRun(mcp)).sources, 2);
+});

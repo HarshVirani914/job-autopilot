@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **Switching sources and their health.** The Sources page lists every source with when it was last read, what it gave and a switch. A source that cannot be read in three runs in a row pauses itself and says why (`list_sources`; `set_source`, yours only).
 - **Editing the letter before approving.** A job that waits for approval shows its cover letter on Needs you: reword, cut or take out paragraphs, then save, or save and approve. The documents are rebuilt and truth-checked; a wording that adds to your facts is refused and nothing changes (`get_letter`, `edit_letter`, yours only).
 - **Employer replies in the new core.** The Otium service reads the mailbox every 30 minutes, or when `read_replies` asks, and moves applications to `Replied`, `Interviewing` or `Rejected`, never backwards. A mail that fits several applications, or reads two ways, waits until you place it (`settle_reply`, yours only). No mail text is stored.
 - **Deadlines and follow-up reminders.** An application carries a deadline. `list_applications` says why each one is due: its follow-up date has come, its deadline is within 3 days or past, or nothing came back for `pipeline.tracker.follow_up_days` days (14) after it went out.

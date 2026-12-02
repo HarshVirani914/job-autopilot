@@ -9,6 +9,19 @@ export interface Paragraph {
   text: string
 }
 
+export interface SourceState {
+  key: string
+  system: string
+  board: string
+  kind: "company_board" | "agency_search" | "collected"
+  state: "on" | "off" | "paused"
+  why: string | null
+  lastReadAt: string | null
+  postings: number | null
+  failures: number
+  error: string | null
+}
+
 export interface Reply {
   id: string
   receivedAt: string
@@ -134,6 +147,8 @@ export const core = {
   drop: (jobId: string, cause: string, note: string) => give("drop_job", { job_id: jobId, cause, ...noted(note) }),
   letter: (jobId: string) => give<{ paragraphs: Paragraph[]; editable: boolean }>("get_letter", { job_id: jobId }),
   editLetter: (jobId: string, paragraphs: { index: number; text: string }[], approve: boolean) => give("edit_letter", { job_id: jobId, paragraphs, approve }),
+  sources: () => give<{ sources: SourceState[] }>("list_sources"),
+  setSource: (source: string, on: boolean) => give("set_source", { source, on }),
   replies: () => give<{ replies: Reply[]; mail: { requestedAt: string | null; readAt: string | null; error: string | null } }>("list_replies"),
   readReplies: () => give("read_replies"),
   settleReply: (replyId: string, jobId?: string) => give("settle_reply", { reply_id: replyId, ...(jobId ? { job_id: jobId } : {}) }),

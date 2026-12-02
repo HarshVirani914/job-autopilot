@@ -20,6 +20,9 @@ import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.t
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, jobsWaiting, recordShape, retryJob, skipJob, waitingShape } from "./stages.ts";
+import { sourceState, sourceStateShape, switchSource } from "./source-state.ts";
+import { sourceKey } from "./sources/list.ts";
+import { configuredSources } from "./sourcing.ts";
 import { TASK_COMMANDS } from "./task-commands.ts";
 import { cancelTasks, renewTasks } from "./tasks.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
@@ -130,6 +133,30 @@ export const COMMANDS: readonly Command[] = [
     input: z.strictObject({}),
     output: boardShape,
     handle: (db) => boardOf(db),
+  }),
+  reading({
+    name: "list_sources",
+    title: "Sources",
+    description: "Every source a run may read: whether it is on, switched off or paused after failing, when it was last read, how many postings it gave and what failed.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ sources: z.array(sourceStateShape) }),
+    handle: (db, _input, places, now) => ({ sources: configuredSources(places, now).map((s) => sourceState(db, s)) }),
+  }),
+  changing({
+    name: "set_source",
+    title: "Switch a source",
+    description: "Switch a source on or off. A source that is off is not read; switching on also ends a pause and forgets the failures.",
+    givenBy: "user",
+    input: z.strictObject({ source: z.string().describe("The source, as list_sources names it."), on: z.boolean(), reason }),
+    output: z.strictObject({ source: sourceStateShape }),
+    before: configuredSources,
+    handle: (change, input, sources) => {
+      const source = sources.find((s) => sourceKey(s) === input.source);
+      if (!source) throw new Refusal(`There is no source ${input.source}.`);
+      switchSource(change, input.source, input.on);
+      return { source: sourceState(change.db, source) };
+    },
   }),
   reading({
     name: "list_postings",
