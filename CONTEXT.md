@@ -108,6 +108,18 @@ Sending a retrying job on from the stage where it stopped.
 Giving a job that needs you back to the pipeline after the user did their part, to go on from the
 stage where it stopped.
 
+**Gate**:
+The rules a tailored job passes before it may be applied to without asking; a job that fails
+them waits for the user.
+
+**Staging**:
+Putting one application's uploads into the job's upload folder, the only files the browser
+receives.
+
+**Approval**:
+The user's yes to a job the pipeline may not take further without it: one the gate held, or one
+about to be submitted in a case they chose to be asked about.
+
 **Open check**:
 Confirming that a posting still takes applications before the run spends effort on it.
 

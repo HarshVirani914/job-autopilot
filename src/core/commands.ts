@@ -11,7 +11,7 @@ import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, 
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
-import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
+import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
 import { TASK_COMMANDS } from "./task-commands.ts";
 import { cancelTasks, renewTasks } from "./tasks.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
@@ -174,6 +174,7 @@ export const COMMANDS: readonly Command[] = [
     output: recordShape,
     handle: (db, input) => jobRecord(db, input.job_id),
   }),
+  onJob("approve_job", "Approve a job", "Say yes to a job that waits for your approval: held by the gate, or about to be submitted. It goes on from the stage where it stopped.", approveJob),
   onJob("skip_job", "Skip a job", "Pass on a job. It is not worked on again.", skipJob),
   onJob("retry_job", "Retry a job", "Send a retrying job on from the stage where it stopped.", retryJob),
   onJob("hand_back_job", "Hand a job back", "Give a job that needed the user back, to go on from the stage where it stopped. The reason is the note.", handBackJob),

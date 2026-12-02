@@ -52,6 +52,8 @@ const progressShape = z.strictObject({
   /** Why it left them, or what it waits for. */
   why: z.string().nullable(),
   cause: z.enum(DROP_CAUSES).nullable(),
+  /** asked: the job waits for the user's yes; given: they said it, and are not asked again. */
+  approval: z.enum(["asked", "given"]).nullable(),
 });
 type Progress = z.infer<typeof progressShape>;
 
@@ -71,13 +73,13 @@ export interface Pass {
   produced?: Record<string, unknown>;
 }
 
-type Row = { state: State; stopped_at: Stage | null; why: string | null; cause: DropCause | null };
+type Row = { state: State; stopped_at: Stage | null; why: string | null; cause: DropCause | null; approval: Progress["approval"] };
 
 const numberOf = (id: string): number => Number(id.slice(4));
 
 function progressOf(db: DatabaseSync, id: string): Progress | null {
-  const row = db.prepare("SELECT state, stopped_at, why, cause FROM core_jobs WHERE number = ?").get(numberOf(id)) as Row | undefined;
-  return row ? { state: row.state, stoppedAt: row.stopped_at, why: row.why, cause: row.cause } : null;
+  const row = db.prepare("SELECT state, stopped_at, why, cause, approval FROM core_jobs WHERE number = ?").get(numberOf(id)) as Row | undefined;
+  return row ? { state: row.state, stoppedAt: row.stopped_at, why: row.why, cause: row.cause, approval: row.approval } : null;
 }
 
 /** A job's ledger entry, where it stands, every stage it passed and every event on it; refused for an unknown id. */
@@ -157,6 +159,24 @@ export function park(c: Change, id: string, as: "needs_you" | "retrying", why: s
   move(c, id, as, { kind: "job_parked", why });
 }
 
+/** Sets a job aside until the user says yes to it; `why` says what they are asked to approve. */
+export function askApproval(c: Change, id: string, why: string): void {
+  move(c, id, "needs_you", { kind: "approval_asked", why });
+  setApproval(c, id, "asked");
+}
+
+function setApproval(c: Change, id: string, approval: Progress["approval"]): void {
+  c.db.prepare("UPDATE core_jobs SET approval = ? WHERE number = ?").run(approval, numberOf(id));
+}
+
+/** The user's yes to a job that waits for it: it goes on from the stage where it stopped, and is not asked about again. */
+export function approveJob(c: Change, id: string): void {
+  const { state, stoppedAt, approval } = standing(c.db, id);
+  if (state !== "needs_you" || approval !== "asked") throw new Refusal(`Job ${id} is ${state} and does not wait for your approval.`);
+  setApproval(c, id, "given");
+  move(c, id, stoppedAt as Stage, { kind: "job_approved" });
+}
+
 export function skipJob(c: Change, id: string): void {
   move(c, id, "skipped", { kind: "job_skipped" });
 }
@@ -185,7 +205,9 @@ export function retryJob(c: Change, id: string): void {
   resume(c, id, "retrying", "job_retried", "not retrying. Only a retrying job is retried.");
 }
 
-/** Gives a job that needed the user back to the pipeline, at the stage where it stopped. */
+/** Gives a job that needed the user back to the pipeline, at the stage where it stopped. A job waiting for approval is approved instead. */
 export function handBackJob(c: Change, id: string): void {
+  const { state, approval } = standing(c.db, id);
+  if (state === "needs_you" && approval === "asked") throw new Refusal(`Job ${id} waits for your approval. Approve or skip it.`);
   resume(c, id, "needs_you", "job_handed_back", "not waiting for you. Only a job that needs you is handed back.");
 }

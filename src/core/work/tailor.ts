@@ -4,6 +4,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { YAMLParseError } from "yaml";
 import { z } from "zod";
 
@@ -77,18 +78,27 @@ function folderOf(c: Change, task: Task, dataDir: string, company: string, title
 }
 
 /** What tailoring recorded for a job in a run; it outlives a task, so a later attempt goes on from it. */
-interface Application {
+export interface Application {
   folder: string;
   frontMatter: Record<string, unknown> | null;
   fit: FitRecord | null;
   /** The CV command runs, oldest first. */
-  commands: { command: CvCommand; exitCode: number }[];
+  commands: { command: CvCommand; exitCode: number; truth?: CvResult["truth"] }[];
   proposals: ({ id: string; kind: string } & Classification)[];
+}
+
+/** What tailoring recorded for a job, from the newest run that tailored it; null when none did. */
+export function applicationFor(db: DatabaseSync, jobId: string): Application | null {
+  const row = db.prepare("SELECT * FROM core_applications WHERE job = ? ORDER BY run DESC LIMIT 1").get(Number(jobId.slice(4))) as Record<string, string | null> | undefined;
+  return row ? applicationFrom(row) : null;
 }
 
 /** The application of a claimed task. */
 function applicationOf(c: Change, task: Task): Application {
-  const row = c.db.prepare("SELECT * FROM core_applications WHERE run = ? AND job = ?").get(...numbers(task)) as Record<string, string | null>;
+  return applicationFrom(c.db.prepare("SELECT * FROM core_applications WHERE run = ? AND job = ?").get(...numbers(task)) as Record<string, string | null>);
+}
+
+function applicationFrom(row: Record<string, string | null>): Application {
   const parsed = <T>(value: string | null | undefined): T | null => (value ? (JSON.parse(value) as T) : null);
   return {
     folder: row["folder"] as string,
@@ -134,9 +144,9 @@ function folderForCv(c: Change, task: Task): string {
 
 const runIn = (applying: Applying, folder: string, command: CvCommand): Promise<CvResult> => runCv(applying.runner, command, folder);
 
-function addCvRuns(c: Change, task: Task, runs: { command: CvCommand; exitCode: number }[]): void {
+function addCvRuns(c: Change, task: Task, runs: { command: CvCommand; exitCode: number }[], truth: CvResult["truth"]): void {
   const { commands } = applicationOf(c, task);
-  keep(c, task, "commands", [...commands, ...runs.map(({ command, exitCode }) => ({ command, exitCode }))]);
+  keep(c, task, "commands", [...commands, ...runs.map(({ command, exitCode }) => ({ command, exitCode, ...(command === "check-truth" ? { truth } : {}) }))]);
 }
 
 /** Writes the agent's fit rows and verdict into fit.md; refused until fit has passed. */
@@ -328,7 +338,7 @@ export const tailor: AgentStage<Applying> = {
     {
       start: (change, task, applying, input) => ({ applying, folder: folderForCv(change, task), command: input.command }),
       work: ({ applying, folder, command }) => runIn(applying, folder, command),
-      record: (change, task, result: CvResult) => addCvRuns(change, task, [result]),
+      record: (change, task, result: CvResult) => addCvRuns(change, task, [result], result.truth),
     },
   ),
   kit.quick(
@@ -369,7 +379,7 @@ export const tailor: AgentStage<Applying> = {
       start: (change, task, applying) => ({ applying, folder: folderForCv(change, task) }),
       // The lease renewed at the start outlasts the whole chain, each command stopped at its timeout.
       work: ({ applying, folder }) => runChain((command) => runIn(applying, folder, command)),
-      record: (change, task, result: ChainResult) => addCvRuns(change, task, result.steps),
+      record: (change, task, result: ChainResult) => addCvRuns(change, task, result.steps, result.truth),
     },
   ),
   kit.quick(
