@@ -26,13 +26,19 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "list_ledger", { job_id: "job-9" }],
   [[], "add_application", { company: "Acme" }],
   [[], "add_application", { company: "Acme", role: "Intern", status: "Dreaming" }],
+  [[], "get_job", { job_id: "job-9" }],
+  [[], "skip_job", { job_id: "job-9" }],
+  [[], "retry_job", { job_id: "job-9" }],
+  [[], "hand_back_job", {}],
+  [[], "drop_job", { job_id: "job-9" }],
+  [[], "drop_job", { job_id: "job-9", reason: "gone", cause: "boredom" }],
 ];
 
 test("MCP, HTTP and the CLI list the same commands with the same inputs", async (t) => {
   const { mcp, http, cli } = await startCore(t);
   const listed = async (s: Surface) => (await s.commands()).map((c) => ({ name: c.name, input: c.input })).sort((a, b) => a.name.localeCompare(b.name));
   const tools = await listed(mcp);
-  assert.deepEqual(tools.map((c) => c.name), ["add_application", "close_run", "get_status", "import_ledger", "list_ledger", "resume_run", "start_run", "stop_run"]);
+  assert.deepEqual(tools.map((c) => c.name), ["add_application", "close_run", "drop_job", "get_job", "get_status", "hand_back_job", "import_ledger", "list_ledger", "resume_run", "retry_job", "skip_job", "start_run", "stop_run"]);
   assert.deepEqual(await listed(http), tools);
   assert.deepEqual(await listed(cli), tools);
   const covered = new Set(REFUSALS.map(([, command]) => command));
