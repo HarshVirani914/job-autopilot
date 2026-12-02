@@ -1358,8 +1358,15 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
+| `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
+| `skip_job` | `job_id`, `reason` | Passes on a job for good |
+| `retry_job` | `job_id`, `reason` | Sends a retrying job on from the stage where it stopped |
+| `hand_back_job` | `job_id`, `reason` | Gives a job that needed you back, at the stage where it stopped; the reason is your note |
+| `drop_job` | `job_id`, `reason`, `cause` | Ends a job for a reason |
 
-Every input is optional, except `company` and `role` of `add_application`. A command that changes\nsomething appends an event for each change to `otium.db`:
+Every input is optional, except `company` and `role` of `add_application`, `job_id` of the job
+commands and `reason` of `drop_job`. A command that changes
+something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
 
@@ -1379,6 +1386,19 @@ using them.
 
 `add_application` also writes the application to the tracker, so that runs of the current
 pipeline skip the role.
+
+### Job stages
+
+A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_open`,
+`tailored`, `gated`, `staged`, `applying` and `applied`; its state is the last stage it reached.
+It may leave them as `needs_you`, `retrying` (with what it waits for), `closed` (the posting is
+gone) or `skipped`. A job that waits goes back only to the stage where it stopped. `applied`,
+`closed` and `skipped` are final. Any other move is refused, with the same message on every
+surface. No command sources or advances a job yet.
+
+The causes of `drop_job` are `other` (the default), `already_applied` (the ledger and the
+tracker then have the role as Applied), `posting_closed` (the job is closed), `no_way_to_apply`
+and `duplicate`.
 
 ## Mock application site
 

@@ -13,7 +13,7 @@ import { OLD_STORES, type OldRow, type OldStore, type Reading } from "./old-stor
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
 
-const SOURCES = [...OLD_STORES, "manual"] as const;
+const SOURCES = [...OLD_STORES, "manual", "sourcing"] as const;
 type Source = (typeof SOURCES)[number];
 
 const nameShape = z.strictObject({ source: z.enum(SOURCES), ref: z.string(), company: z.string(), role: z.string(), url: z.string() });
@@ -40,7 +40,7 @@ const SIMILARITY = 0.75;
 
 type Row = { number: number; company: string; role: string; url: string; status: TrackerStatus; added_at: string; updated_at: string };
 type NameRow = { number: number; source: Source; ref: string; company: string; role: string; url: string };
-type Name = { company: string; role: string; url: string };
+export type Name = { company: string; role: string; url: string };
 
 const idOf = (number: number): string => `job-${number}`;
 
@@ -125,12 +125,32 @@ export interface ByHand {
  * written to the tracker as well, which is what runs of the current pipeline skip by.
  */
 export function addByHand(c: Change, application: ByHand): LedgerJob {
-  const known = findInLedger(c.db, application);
-  if (known) throw new Refusal(`The ledger already has this role as ${known.id}: ${known.role} at ${known.company} (${known.status}).`);
-  const number = addEntry(c, application, application.status);
+  const number = addNew(c, application, application.status);
   addName(c, number, "manual", keyOf(application.company, application.role), application);
   recordByHand(c.db, application);
   return ledgerJob(c.db, idOf(number));
+}
+
+/** Adds the entry of a posting a run sourced and returns its id; refused when the ledger has the role. */
+export function addFromSource(c: Change, role: Name, status: TrackerStatus): string {
+  const number = addNew(c, role, status);
+  addName(c, number, "sourcing", idOf(number), role);
+  return idOf(number);
+}
+
+function addNew(c: Change, role: Name, status: TrackerStatus): number {
+  const known = findInLedger(c.db, role);
+  if (known) throw new Refusal(`The ledger already has this role as ${known.id}: ${known.role} at ${known.company} (${known.status}).`);
+  return addEntry(c, role, status);
+}
+
+/** Sets an entry's status, with an event when it changes. */
+export function setStatus(c: Change, id: string, status: TrackerStatus): void {
+  const job = ledgerJob(c.db, id);
+  if (job.status === status) return;
+  const number = Number(id.slice(4));
+  c.db.prepare("UPDATE core_ledger SET status = ?, updated_at = ? WHERE number = ?").run(status, c.at, number);
+  event(c, number, "job_status_changed", job.status, status);
 }
 
 const RANK = (status: TrackerStatus): number => ["Queued", "NeedsYou", "Submitted"].indexOf(status);
@@ -196,10 +216,7 @@ export function importOldStores(c: Change, readings: Reading[]): z.infer<typeof 
   for (const job of ledgerJobs(c.db)) {
     const number = Number(job.id.slice(4));
     if (!touched.has(number)) continue;
-    const status = statusFrom(job, rows);
-    if (status === job.status) continue;
-    c.db.prepare("UPDATE core_ledger SET status = ?, updated_at = ? WHERE number = ?").run(status, c.at, number);
-    event(c, number, "job_status_changed", job.status, status);
+    setStatus(c, job.id, statusFrom(job, rows));
   }
   const taken = new Set(namesOf(c.db).map((n) => `${n.source} ${n.ref}`));
   return readings.map(({ source, found, rows: read, unstored }) => {

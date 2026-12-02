@@ -95,6 +95,19 @@ One step a job passes through: sourced, scored, selected, checked open, tailored
 applying, applied. A job resumes at the stage where it stopped.
 _Avoid_: phase (for a job), step
 
+**Skip**:
+The user passing on a job, for good.
+
+**Drop**:
+Ending a job for a stated reason, such as a closed posting or an application already made.
+
+**Retry**:
+Sending a retrying job on from the stage where it stopped.
+
+**Hand back**:
+Giving a job that needs you back to the pipeline after the user did their part, to go on from the
+stage where it stopped.
+
 **Open check**:
 Confirming that a posting still takes applications before the run spends effort on it.
 

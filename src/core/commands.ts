@@ -9,6 +9,7 @@ import { z } from "zod";
 import { eventShape, eventsOf } from "./events.ts";
 import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
+import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
 import { closeRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
 
 /** Where the files a command reads outside the core's tables are. */
@@ -39,6 +40,8 @@ export type Command = Definition &
 const reason = z.string().trim().min(1).max(500).optional().describe("Why, kept in the event log.");
 const runId = z.string().optional().describe("The run, for example run-3; without it, the open one.");
 const oneRun = z.strictObject({ run: runShape });
+const jobId = z.string().describe("The job, for example job-3.");
+const oneJob = z.strictObject({ job_id: jobId, reason });
 
 /** A command that changes state: its handler runs in one transaction and appends the event. */
 function changing<I extends z.ZodObject, B = void>(
@@ -55,6 +58,22 @@ function changing<I extends z.ZodObject, B = void>(
 /** A command that only reads. */
 function reading<I extends z.ZodObject>(c: Omit<Definition, "input"> & { input: I; handle(db: DatabaseSync, input: z.output<I>): object }): Command {
   return { ...c, changes: false };
+}
+
+/** A command that moves one job and answers with its record. */
+function onJob(name: string, title: string, description: string, act: (change: Change, id: string) => void): Command {
+  return changing({
+    name,
+    title,
+    description,
+    givenBy: "both",
+    input: oneJob,
+    output: recordShape,
+    handle: (change, input) => {
+      act(change, input.job_id);
+      return jobRecord(change.db, input.job_id);
+    },
+  });
 }
 
 export const COMMANDS: readonly Command[] = [
@@ -145,5 +164,32 @@ export const COMMANDS: readonly Command[] = [
     // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
     before: (places) => withTracker(places.dataDir, () => undefined),
     handle: (change, input) => ({ job: addByHand(change, input) }),
+  }),
+  reading({
+    name: "get_job",
+    title: "A job's record",
+    description: "One job: its ledger entry, where it stands, every stage it passed with what that took in and produced, and its events.",
+    givenBy: "both",
+    input: z.strictObject({ job_id: jobId }),
+    output: recordShape,
+    handle: (db, input) => jobRecord(db, input.job_id),
+  }),
+  onJob("skip_job", "Skip a job", "Pass on a job. It is not worked on again.", skipJob),
+  onJob("retry_job", "Retry a job", "Send a retrying job on from the stage where it stopped.", retryJob),
+  onJob("hand_back_job", "Hand a job back", "Give a job that needed the user back, to go on from the stage where it stopped. The reason is the note.", handBackJob),
+  changing({
+    name: "drop_job",
+    title: "Drop a job",
+    description:
+      "End a job for a reason, which is required. With cause posting_closed the job is closed; with already_applied the ledger and the tracker have the role as Applied.",
+    givenBy: "both",
+    input: z.strictObject({ job_id: jobId, reason: reason.unwrap().describe("Why, kept on the job and in the event log."), cause: z.enum(DROP_CAUSES).default("other") }),
+    output: recordShape,
+    // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
+    before: (places) => withTracker(places.dataDir, () => undefined),
+    handle: (change, input) => {
+      dropJob(change, input.job_id, input.cause);
+      return jobRecord(change.db, input.job_id);
+    },
   }),
 ];

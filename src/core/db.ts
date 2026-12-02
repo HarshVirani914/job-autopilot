@@ -62,6 +62,24 @@ const MIGRATIONS: string[] = [
     replaced_at TEXT
   );
   `,
+  `
+  CREATE TABLE core_jobs (
+    number INTEGER PRIMARY KEY REFERENCES core_ledger(number),
+    state TEXT NOT NULL,
+    stopped_at TEXT,
+    why TEXT,
+    cause TEXT
+  );
+  CREATE TABLE core_job_passes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number INTEGER NOT NULL REFERENCES core_jobs(number),
+    stage TEXT NOT NULL,
+    took_in TEXT NOT NULL,
+    produced TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX core_job_passes_job ON core_job_passes (number);
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

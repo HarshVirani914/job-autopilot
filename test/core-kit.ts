@@ -33,7 +33,7 @@ export interface Surface {
   give(command: string, input?: Record<string, unknown>): Promise<Answer>;
 }
 
-export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: Surface; cli: Surface; all: Surface[] }> {
+export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: Surface; cli: Surface; all: Surface[]; data: string }> {
   const pipeline = new PipelineHarness({}, { transport: "http" });
   const data = join(pipeline.dir, "data");
   const env = { AUTOPILOT_DATA: data, AUTOPILOT_ENV_FILE: join(pipeline.dir, "autopilot.env"), AUTOPILOT_STATE_DB: pipeline.dbPath };
@@ -90,5 +90,5 @@ export async function startCore(t: TestContext): Promise<{ mcp: Surface; http: S
       return res.code === 0 ? { refused: null, data: JSON.parse(res.stdout) } : { refused: res.stderr.trim(), data: {} };
     },
   };
-  return { mcp, http, cli, all: [mcp, http, cli] };
+  return { mcp, http, cli, all: [mcp, http, cli], data };
 }
