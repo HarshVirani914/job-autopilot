@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { appendEvent, type Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
+import { stageFor } from "./work/list.ts";
 
 export const LEASE_MS = 30 * 60_000;
 
@@ -17,14 +18,16 @@ export interface Task {
   id: string;
   runId: string;
   jobId: string;
+  /** The stage whose work it is. */
+  kind: string;
   /** When the lease runs out unless it is renewed. */
   expiresAt: string;
 }
 
-type Row = { number: number; run: number; job: number; state: TaskState; holder: string | null; expires_at: string | null };
+type Row = { number: number; run: number; job: number; kind: string; state: TaskState; holder: string | null; expires_at: string | null };
 
 const idOf = (number: number): string => `task-${number}`;
-const toTask = (r: Row, expiresAt: string): Task => ({ id: idOf(r.number), runId: `run-${r.run}`, jobId: `job-${r.job}`, expiresAt });
+const toTask = (r: Row, expiresAt: string): Task => ({ id: idOf(r.number), runId: `run-${r.run}`, jobId: `job-${r.job}`, kind: r.kind, expiresAt });
 const leaseFrom = (at: string): string => new Date(Date.parse(at) + LEASE_MS).toISOString();
 
 /** The name a task is held under: the agent, and its worker where one harness runs several. */
@@ -45,23 +48,21 @@ const openTasks = (db: DatabaseSync, where: string, ...values: number[]): Row[] 
   db.prepare(`SELECT * FROM core_tasks WHERE state IN ('queued', 'held') AND ${where} ORDER BY number`).all(...values) as Row[];
 
 /**
- * Brings a job's task in step with the job: one is queued while the job is selected or checked
- * open in the open run's batch, and an open one is cancelled once it is neither.
+ * Brings a job's task in step with the job: one is queued while the job waits for a stage an
+ * agent works and is in the open run's batch, and an open one is cancelled once it does not.
  */
 export function syncTask(c: Change, jobId: string): void {
   const job = Number(jobId.slice(4));
-  const state = (c.db.prepare("SELECT state FROM core_jobs WHERE number = ?").get(job) as { state: string } | undefined)?.state;
-  const wanted = state === "selected" || state === "checked_open";
+  const state = (c.db.prepare("SELECT state FROM core_jobs WHERE number = ?").get(job) as { state: string } | undefined)?.state ?? "unknown";
+  const kind = stageFor(state)?.kind;
   const [open] = openTasks(c.db, "job = ?", job);
-  if (!wanted) {
-    if (open) close(c, open, "cancelled", "task_cancelled", `${idOf(open.number)}: the job is ${state}`);
-    return;
-  }
+  if (open && open.kind === kind) return;
+  if (open) close(c, open, "cancelled", "task_cancelled", `${idOf(open.number)}: the job is ${state}`);
   const run = latestRun(c.db);
-  if (open || !run || run.status === "closed") return;
+  if (kind === undefined || !run || run.status === "closed") return;
   const number = Number(run.id.slice(4));
   if (c.db.prepare("SELECT 1 FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(number, job) === undefined) return;
-  c.db.prepare("INSERT INTO core_tasks (run, job, kind, state) VALUES (?, ?, 'tailor', 'queued')").run(number, job);
+  c.db.prepare("INSERT INTO core_tasks (run, job, kind, state) VALUES (?, ?, ?, 'queued')").run(number, job, kind);
 }
 
 /** Cancels every open task of a run that is closed for good. */
@@ -133,11 +134,12 @@ export function heldTask(c: Change, taskId: string, holder: string): Task {
 
 /** Refuses to send a job back to wait for tailoring when the run that selected it is not the open one, since no task would be queued. */
 export function refuseWithoutTask(db: DatabaseSync, jobId: string, stage: string): void {
-  if (stage !== "selected" && stage !== "checked_open") return;
+  const kind = stageFor(stage)?.kind;
+  if (kind === undefined) return;
   const selected = db.prepare("SELECT run FROM core_postings WHERE job = ? AND outcome = 'selected'").get(Number(jobId.slice(4))) as { run: number } | undefined;
   const run = latestRun(db);
   if (!selected || (run && run.status !== "closed" && run.id === `run-${selected.run}`)) return;
-  throw new Refusal(`Job ${jobId} was selected by run-${selected.run}, which is not the open run, so nothing would tailor it. Skip or drop it.`);
+  throw new Refusal(`Job ${jobId} was selected by run-${selected.run}, which is not the open run, so nothing would ${kind} it. Skip or drop it.`);
 }
 
 /** Closes a held task with what its holder reported. */
