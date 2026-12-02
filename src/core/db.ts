@@ -165,6 +165,23 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE core_ledger ADD COLUMN deadline TEXT;
   `,
+  `
+  CREATE TABLE core_replies (
+    id TEXT PRIMARY KEY,
+    received_at TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    class TEXT NOT NULL,
+    job INTEGER REFERENCES core_ledger(number),
+    candidates TEXT NOT NULL,
+    outcome TEXT NOT NULL CHECK (outcome IN ('applied', 'noted', 'to_confirm', 'confirmed', 'dismissed'))
+  );
+  CREATE TABLE core_mail (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    requested_at TEXT,
+    read_at TEXT,
+    error TEXT
+  );
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

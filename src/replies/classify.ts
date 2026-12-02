@@ -5,7 +5,9 @@
 // and flagged; a sentence that only promises an invite ("if we think you fit, we will
 // invite you") is not an invite.
 
-import type { ReplyClass } from "../pipeline/store.ts";
+/** What a reply can be read as. */
+export const REPLY_CLASSES = ["confirmation", "rejection", "interview-invite", "other"] as const;
+export type ReplyClass = (typeof REPLY_CLASSES)[number];
 
 export interface Classified {
   class: ReplyClass;

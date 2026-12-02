@@ -1366,6 +1366,9 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_needs_you` | none | Every job that waits for you, where it stopped and why |
 | `list_applications` | none | The tracker: every application with its status, contacts, notes, follow-up date, deadline and why it is due |
 | `update_application` | `job_id`, `status`, `contacts`, `notes`, `follow_up`, `deadline`, `reason` | Records what happened after applying; only what is given changes |
+| `read_replies` | `reason` | Asks the service to read the mailbox for replies now |
+| `list_replies` | none | The replies read, the application each answers, those to place, and when the mailbox was last read |
+| `settle_reply` | `reply_id`, `job_id`, `reason` | Yours only: places a reply on an application, or on none without `job_id` |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 | `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
@@ -1536,6 +1539,18 @@ searched and filtered by status and by who applied. An application is due, and l
 past (`deadline`), or when it is still `Submitted` or `Applied`, has no follow-up date and
 `pipeline.tracker.follow_up_days` days have passed since it went out (`no_reply`). A rejected,
 ghosted or withdrawn application is never due. **Export** writes everything to a folder (`export_data`).
+
+### Employer replies
+
+The service that has the mailbox (the pipeline server, with the settings of
+[mail](setup/mail.md)) reads it every 30 minutes, and at once after `read_replies`. It opens only
+mail to the account address, the reserve or your profile's email, from a sender that can be an
+employer of an application of the last 90 days, and each mail once. A rejection moves the
+application to `Rejected`, an interview invite to `Interviewing`, another reply from the employer
+to `Replied`; a confirmation changes nothing, and so does a mail that would move an application
+backwards or that is older than one already applied. An offer is not read from mail: set it
+yourself. A mail that reads two ways or fits several applications is listed on the Applications
+page until you place it. The event of a change names the mail; its text is not stored.
 
 ### Export
 

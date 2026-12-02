@@ -37,6 +37,8 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "list_applications", { verbose: true }],
   [[], "update_application", { job_id: "job-9", status: "Replied" }],
   [[], "update_application", { job_id: "job-9", follow_up: "soon" }],
+  [[], "read_replies", { verbose: true }],
+  [[], "list_replies", { verbose: true }],
   [[], "approve_job", { job_id: "job-9" }],
   [[], "skip_job", { job_id: "job-9" }],
   [[], "retry_job", { job_id: "job-9" }],
@@ -44,6 +46,10 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "drop_job", { job_id: "job-9" }],
   [[], "drop_job", { job_id: "job-9", reason: "gone", cause: "boredom" }],
 ];
+
+/** Refusals of the commands only the user may give, so the agent tools do not have them. */
+const USER_REFUSALS: [command: string, input: Record<string, unknown>][] = [["settle_reply", { reply_id: "mail-9" }]];
+const FOR_USERS = new Set(USER_REFUSALS.map(([command]) => command));
 
 /** Refusals of the commands only an agent may give, so only the agent tools have them. */
 const AGENT_REFUSALS: [command: string, input: Record<string, unknown>][] = [
@@ -68,12 +74,14 @@ test("MCP, HTTP and the CLI list the same commands with the same inputs", async 
   const listed = async (s: Surface) => (await s.commands()).map((c) => ({ name: c.name, input: c.input })).sort((a, b) => a.name.localeCompare(b.name));
   const all = await listed(mcp);
   const tools = all.filter((c) => !FOR_AGENTS.has(c.name));
-  assert.deepEqual(tools.map((c) => c.name), ["add_application", "approve_job", "close_run", "drop_job", "export_data", "get_board", "get_job", "get_status", "hand_back_job", "import_ledger", "list_applications", "list_ledger", "list_needs_you", "list_postings", "preflight", "resume_run", "retry_job", "skip_job", "start_run", "stop_run", "update_application"]);
+  assert.deepEqual(tools.map((c) => c.name), ["add_application", "approve_job", "close_run", "drop_job", "export_data", "get_board", "get_job", "get_status", "hand_back_job", "import_ledger", "list_applications", "list_ledger", "list_needs_you", "list_postings", "list_replies", "preflight", "read_replies", "resume_run", "retry_job", "skip_job", "start_run", "stop_run", "update_application"]);
   assert.deepEqual(all.filter((c) => FOR_AGENTS.has(c.name)).map((c) => c.name), [...FOR_AGENTS].sort());
-  assert.deepEqual(await listed(http), tools);
-  assert.deepEqual(await listed(cli), tools);
-  const covered = new Set(REFUSALS.map(([, command]) => command));
-  assert.deepEqual(tools.filter((c) => !covered.has(c.name)), [], "every command needs a refusal below");
+  const users = await listed(http);
+  assert.deepEqual(users.filter((c) => !FOR_USERS.has(c.name)), tools);
+  assert.deepEqual(users.filter((c) => FOR_USERS.has(c.name)).map((c) => c.name), [...FOR_USERS].sort());
+  assert.deepEqual(await listed(cli), users);
+  const covered = new Set([...REFUSALS.map(([, command]) => command), ...FOR_USERS]);
+  assert.deepEqual(users.filter((c) => !covered.has(c.name)), [], "every command needs a refusal below");
 });
 
 test("a command only an agent may give is refused on the user's surfaces, and wrong input on the agent tools", async (t) => {
@@ -82,6 +90,16 @@ test("a command only an agent may give is refused on the user's surfaces, and wr
     assert.notEqual((await mcp.give(command, input)).refused, null, command);
     assert.equal((await http.give(command, input)).refused, `${command} is not yours to give.`);
     assert.notEqual((await cli.give(command, input)).refused, null, command);
+  }
+});
+
+test("a command only the user may give is refused on the agent tools, and the same way on the user's surfaces", async (t) => {
+  const { mcp, http, cli } = await startCore(t);
+  for (const [command, input] of USER_REFUSALS) {
+    assert.equal((await mcp.give(command, input)).refused, `${command} is not yours to give.`);
+    const said = (await http.give(command, input)).refused;
+    assert.notEqual(said, null, command);
+    assert.equal((await cli.give(command, input)).refused, said, command);
   }
 });
 

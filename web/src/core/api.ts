@@ -3,6 +3,16 @@
 
 import { post } from "@/api"
 
+export interface Reply {
+  id: string
+  receivedAt: string
+  from: string
+  class: "confirmation" | "rejection" | "interview-invite" | "other"
+  job: string | null
+  candidates: { id: string; company: string; role: string }[]
+  outcome: "applied" | "noted" | "to_confirm" | "confirmed" | "dismissed"
+}
+
 export interface Application {
   id: string
   company: string
@@ -116,6 +126,9 @@ export const core = {
   needsYou: () => give<{ jobs: Waiting[] }>("list_needs_you"),
   decide: (command: JobCommand, jobId: string, note: string) => give(command, { job_id: jobId, ...noted(note) }),
   drop: (jobId: string, cause: string, note: string) => give("drop_job", { job_id: jobId, cause, ...noted(note) }),
+  replies: () => give<{ replies: Reply[]; mail: { requestedAt: string | null; readAt: string | null; error: string | null } }>("list_replies"),
+  readReplies: () => give("read_replies"),
+  settleReply: (replyId: string, jobId?: string) => give("settle_reply", { reply_id: replyId, ...(jobId ? { job_id: jobId } : {}) }),
   applications: () => give<{ applications: Application[] }>("list_applications"),
   update: (jobId: string, changes: { status?: string; contacts?: string; notes?: string; follow_up?: string; deadline?: string }) => give<{ job: Application }>("update_application", { job_id: jobId, ...changes }),
   add: (application: { company: string; role: string; url: string }) => give<{ job: Application }>("add_application", application),

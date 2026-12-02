@@ -7,6 +7,7 @@ import { DownloadIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { core, type Application } from "@/core/api"
 import { PostingLink } from "@/core/posting-link"
+import { Replies } from "@/core/replies"
 import { NoticeAlert, PageHeader, errorText, type Notice } from "@/components/frame"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -94,6 +95,7 @@ export function ApplicationsPage() {
       <NoticeAlert notice={notice ?? (list.error ? { tone: "error", title: "Could not load the applications", text: list.error } : null)} />
       {exporting ? <ExportForm busy={busy} onExport={async (folder) => { if (await run(() => core.exportData(folder), `Exported to ${folder}`)) setExporting(false) }} /> : null}
       {adding ? <AddForm busy={busy} onAdd={async (a) => { if (await run(() => core.add(a), "Added")) setAdding(false) }} /> : null}
+      <Replies onChanged={list.refresh} />
       {!list.data && !list.error ? <Skeleton className="h-48" /> : null}
       {list.data && rows.length === 0 ? (
         <Empty className="flex-none border">
