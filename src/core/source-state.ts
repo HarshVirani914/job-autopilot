@@ -29,6 +29,8 @@ export const sourceStateShape = z.strictObject({
   failures: z.number(),
   /** What went wrong in the last read. */
   error: z.string().nullable(),
+  /** Whether the settings list it, so that remove_board can take it out. */
+  removable: z.boolean(),
 });
 export type SourceState = z.infer<typeof sourceStateShape>;
 
@@ -45,15 +47,18 @@ function save(db: DatabaseSync, key: string, r: Row): void {
 }
 
 /** The state of one source, as the list of sources shows it. */
-export function sourceState(db: DatabaseSync, source: Source): SourceState {
+export function sourceState(db: DatabaseSync, source: Source, listed: ReadonlySet<string>): SourceState {
   const key = sourceKey(source);
   const row = rowOf(db, key);
   const kind = source.system === "bundesagentur" ? "agency_search" : source.origin === "collected" ? "collected" : "company_board";
-  return { key, system: source.system, board: source.board, kind, state: stateOf(row), why: row.paused, lastReadAt: row.last_read_at, postings: row.postings, failures: row.failures, error: row.error };
+  return { key, system: source.system, board: source.board, kind, state: stateOf(row), why: row.paused, lastReadAt: row.last_read_at, postings: row.postings, failures: row.failures, error: row.error, removable: source.system !== "bundesagentur" && listed.has(key) };
 }
 
 /** Whether a run reads the source: not when the user switched it off or its failures paused it. */
 export const isRead = (db: DatabaseSync, source: Source): boolean => stateOf(rowOf(db, sourceKey(source))) === "on";
+
+/** Forgets a source's switch and health, for one that is no longer listed. */
+export const forgetSource = (db: DatabaseSync, key: string): void => void db.prepare("DELETE FROM core_sources WHERE key = ?").run(key);
 
 /** Records what a read gave, and pauses a source that has now failed too many runs in a row. A read that gave postings is no failure, even with an error. */
 export function recordRead(c: Change, key: string, postings: number, error: string | null): void {

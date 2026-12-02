@@ -24,7 +24,8 @@ import { readRunHistory, readTracker, withTracker, type Reading } from "./old-st
 import { Refusal } from "./refusal.ts";
 import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, jobsWaiting, recordShape, retryJob, skipJob, waitingShape } from "./stages.ts";
 import { shareShape, sharesEdit, sharesInput, sharesOf } from "./shares.ts";
-import { sourceState, sourceStateShape, switchSource } from "./source-state.ts";
+import { addBoard, findBoard, listedBoards, previewBoard, previewShape, removeBoard } from "./own-boards.ts";
+import { forgetSource, sourceState, sourceStateShape, switchSource } from "./source-state.ts";
 import { sourceKey } from "./sources/list.ts";
 import { configuredSources } from "./sourcing.ts";
 import { TASK_COMMANDS } from "./task-commands.ts";
@@ -33,6 +34,7 @@ import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, t
 import { OUTCOMES, postingEntries, postingEntryShape, retryFailedSourcing, sourcingOf, sourcingShape } from "./sourcing-store.ts";
 
 const reason = z.string().trim().min(1).max(500).optional().describe("Why, kept in the event log.");
+const boardAddress = z.string().trim().min(1).max(2000).describe("The address of a career page or of a board on an applicant tracking system.");
 const runId = z.string().optional().describe("The run, for example run-3; without it, the open one.");
 const oneRun = z.strictObject({ run: runShape });
 const jobId = z.string().describe("The job, for example job-3.");
@@ -147,7 +149,8 @@ export const COMMANDS: readonly Command[] = [
     output: z.strictObject({ sources: z.array(sourceStateShape), shares: z.array(shareShape) }),
     handle: (db, _input, places, now) => {
       const { search, sources } = configuredSources(places, now);
-      return { sources: sources.map((s) => sourceState(db, s)), shares: sharesOf(search) };
+      const listed = listedBoards(places);
+      return { sources: sources.map((s) => sourceState(db, s, listed)), shares: sharesOf(search) };
     },
   }),
   changing({
@@ -157,12 +160,57 @@ export const COMMANDS: readonly Command[] = [
     givenBy: "user",
     input: z.strictObject({ source: z.string().describe("The source, as list_sources names it."), on: z.boolean(), reason }),
     output: z.strictObject({ source: sourceStateShape }),
-    before: configuredSources,
-    handle: (change, input, sources) => {
-      const source = sources.sources.find((s) => sourceKey(s) === input.source);
+    before: (places, now) => ({ sources: configuredSources(places, now).sources, listed: listedBoards(places) }),
+    handle: (change, input, { sources, listed }) => {
+      const source = sources.find((s) => sourceKey(s) === input.source);
       if (!source) throw new Refusal(`There is no source ${input.source}.`);
       switchSource(change, input.source, input.on);
-      return { source: sourceState(change.db, source) };
+      return { source: sourceState(change.db, source, listed) };
+    },
+  }),
+  working({
+    name: "preview_board",
+    title: "Preview a company board",
+    description: "Recognise the application system behind a career page or board address and read the board once. Nothing is saved.",
+    givenBy: "user",
+    input: z.strictObject({ url: boardAddress }),
+    output: previewShape,
+    start: (_change, input) => input.url,
+    work: async (url, places) => previewBoard(places, await findBoard(url), new Date()),
+    finish: (_change, _input, _started, preview) => preview,
+  }),
+  working({
+    name: "add_board",
+    title: "Add a company board",
+    description: "List a company board, given by its address or its career page, so that runs read it. A board already listed is refused.",
+    givenBy: "user",
+    input: z.strictObject({ url: boardAddress, company: z.string().trim().min(1).max(200).optional().describe("The company's name, where the board gives only its own."), reason }),
+    output: z.strictObject({ source: sourceStateShape }),
+    start: (change, input) => ({ url: input.url, company: input.company, who: change.who }),
+    work: async ({ url, company, who }, places) => {
+      const key = addBoard(places, await findBoard(url), company, who);
+      const source = configuredSources(places, new Date()).sources.find((s) => sourceKey(s) === key);
+      return { source: source as NonNullable<typeof source>, listed: listedBoards(places) };
+    },
+    finish: (change, input, _started, { source, listed }) => {
+      const key = sourceKey(source);
+      appendEvent(change.db, { subject: { kind: "source", id: key }, kind: "board_added", who: change.who, reason: input.reason ?? "", change: { from: null, to: "listed" }, at: change.at });
+      return { source: sourceState(change.db, source, listed) };
+    },
+  }),
+  working({
+    name: "remove_board",
+    title: "Remove a company board",
+    description: "Take a company board out of the settings. A board only the collected set has cannot be removed; switch it off instead.",
+    givenBy: "user",
+    input: z.strictObject({ source: z.string().describe("The source, as list_sources names it."), reason }),
+    output: z.strictObject({ removed: z.string() }),
+    start: (change, input) => ({ source: input.source, who: change.who }),
+    work: async ({ source, who }, places) => removeBoard(places, source, who),
+    finish: (change, input) => {
+      forgetSource(change.db, input.source);
+      appendEvent(change.db, { subject: { kind: "source", id: input.source }, kind: "board_removed", who: change.who, reason: input.reason ?? "", change: { from: "listed", to: "removed" }, at: change.at });
+      return { removed: input.source };
     },
   }),
   working({
