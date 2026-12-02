@@ -15,6 +15,8 @@ import { boardGuard, noLocalFiles, notTheReviewUi } from "../boards/guard.ts";
 import { apisFromEnv, clockFromEnv } from "../discovery/adapters.ts";
 import { defaultDiscoveryConfig } from "../discovery/discover.ts";
 import { dataPaths } from "../config/data-dir.ts";
+import { openCore, type Core } from "../core/core.ts";
+import { coreMcpServer } from "../core/mcp.ts";
 import { fillEnv, openSettings } from "../settings/open.ts";
 import { applyOrigins, defaultApplyingConfig } from "../applying/apply.ts";
 import { easyApplyHold } from "../applying/landing.ts";
@@ -202,6 +204,8 @@ if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
 }
 
 let http: PipelineHttp | null = null;
+// The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
+const core = listen ? openCore(data.dataDir, now) : null;
 const stdio = listen ? null : makeServer();
 
 let shuttingDown = false;
@@ -210,6 +214,7 @@ const shutdown = async (): Promise<void> => {
   shuttingDown = true;
   await stdio?.close();
   await http?.close();
+  core?.close();
   await modelProxy?.proxy.close();
   await browser?.close();
   store.close();
@@ -221,7 +226,7 @@ process.on("SIGTERM", () => void shutdown());
 
 if (listen) {
   const [host, port] = splitHostPort(listen, "AUTOPILOT_PIPELINE_LISTEN");
-  http = await servePipelineHttp({ host, port, token: pipelineToken, makeServer });
+  http = await servePipelineHttp({ host, port, token: pipelineToken, makeServer, makeCoreServer: () => coreMcpServer(core as Core) });
   console.error(`pipeline MCP listening on ${http.url}`);
 } else {
   await stdio?.connect(new StdioServerTransport());

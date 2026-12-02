@@ -2,7 +2,8 @@
 // reaches the pipeline. Every request must carry `Authorization: Bearer <token>`, the token
 // the launcher generates for each `up`, so nothing else on the network can call a pipeline
 // tool. The token is compared in constant time.
-// Each MCP session gets its own server from `makeServer`; sessions share the state database,
+// The new core's tools are served beside the pipeline's, at a path of their own.
+// Each MCP session gets its own server from its endpoint's factory; sessions share the state database,
 // the model controller, the browser proxy and the process state (main.ts). Past MAX_SESSIONS
 // the least recently used idle sessions are closed, so a harness that reconnects without
 // deleting cannot pile them up. A session with a call in flight is never closed: that
@@ -23,17 +24,22 @@ import { BodyTooLargeError, readBody } from "../util/http.ts";
 
 /** The URL path the MCP endpoint is served at. */
 export const MCP_PATH = "/mcp";
+/** The URL path of the core's MCP endpoint, whose tools carry the same names as some pipeline tools and so cannot share one. */
+export const CORE_MCP_PATH = "/core/mcp";
 /** A shorter token is refused: the launcher makes 64 hex characters. */
 export const MIN_TOKEN_LENGTH = 32;
 const MAX_SESSIONS = 64;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
-/** What servePipelineHttp needs: the bearer token, a server factory per MCP session and the bind address. */
+type SessionServer = Pick<McpServer, "connect" | "close">;
+
+/** What servePipelineHttp needs: the bearer token, a server factory per MCP session for each endpoint and the bind address. */
 export interface PipelineHttpOptions {
   host: string;
   port: number;
   token: string;
-  makeServer: () => McpServer;
+  makeServer: () => SessionServer;
+  makeCoreServer: () => SessionServer;
 }
 
 /** A running endpoint: its URL and a way to stop it. */
@@ -45,7 +51,9 @@ export interface PipelineHttp {
 
 interface Session {
   transport: StreamableHTTPServerTransport;
-  server: McpServer;
+  server: SessionServer;
+  /** The endpoint the session was opened at; it is not served at the other. */
+  path: string;
   /** Calls (POSTs) of this session whose response is not finished yet. */
   inFlight: number;
 }
@@ -99,7 +107,7 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const path = new URL(req.url ?? "/", "http://pipeline").pathname;
-    if (path !== MCP_PATH) return reply(res, 404, "not found");
+    if (path !== MCP_PATH && path !== CORE_MCP_PATH) return reply(res, 404, "not found");
     if (!authorized(req.headers.authorization, expected)) {
       res.setHeader("WWW-Authenticate", 'Bearer realm="otium-pipeline"');
       return reply(res, 401, "a valid bearer token is required");
@@ -109,7 +117,7 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     const sessionId = Array.isArray(header) ? header[0] : header;
     if (sessionId) {
       const s = sessions.get(sessionId);
-      if (!s) return reply(res, 404, "unknown or expired session; initialize a new one");
+      if (!s || s.path !== path) return reply(res, 404, "unknown or expired session; initialize a new one");
       const body = req.method === "POST" ? await readJson(req) : undefined;
       if (body instanceof Error) return reply(res, 400, body.message);
       sessions.delete(sessionId);
@@ -124,7 +132,7 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     if (body instanceof Error) return reply(res, 400, body.message);
     if (!isInitializeRequest(body)) return reply(res, 400, "no session: send an initialize request first");
 
-    const server = o.makeServer();
+    const server = path === CORE_MCP_PATH ? o.makeCoreServer() : o.makeServer();
     const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (id) => {
@@ -135,7 +143,7 @@ export async function servePipelineHttp(o: PipelineHttpOptions): Promise<Pipelin
     transport.onclose = () => {
       if (transport.sessionId) sessions.delete(transport.sessionId);
     };
-    const session: Session = { transport, server, inFlight: 0 };
+    const session: Session = { transport, server, path, inFlight: 0 };
     await server.connect(transport);
     await dispatch(session, req, res, body);
   };

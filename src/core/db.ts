@@ -1,0 +1,68 @@
+// The core's tables in the user data directory's otium.db: opening it and bringing it to the
+// newest numbered migration. Owns the schema only. The database is shared with the settings
+// and the tracker, so the core's tables carry a prefix and it counts its own migrations.
+
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/** Applied in order, each once; a released one is never edited, a change is a new one. */
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE core_runs (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    status TEXT NOT NULL CHECK (status IN ('running', 'stopped', 'closed')),
+    dry_run INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX core_runs_one_open ON core_runs (status <> 'closed') WHERE status <> 'closed';
+  CREATE TRIGGER core_runs_closed BEFORE UPDATE ON core_runs WHEN OLD.status = 'closed'
+    BEGIN SELECT RAISE(ABORT, 'a closed run is never reopened'); END;
+
+  CREATE TABLE core_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_kind TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    who TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    change TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX core_events_subject ON core_events (subject_kind, subject_id);
+  CREATE TRIGGER core_events_no_edit BEFORE UPDATE ON core_events
+    BEGIN SELECT RAISE(ABORT, 'an event is never edited'); END;
+  CREATE TRIGGER core_events_no_delete BEFORE DELETE ON core_events
+    BEGIN SELECT RAISE(ABORT, 'an event is never deleted'); END;
+  `,
+];
+
+/** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** Opens (creating if needed) otium.db of a user data directory and applies the migrations it lacks. */
+export function openCoreDatabase(dataDir: string): DatabaseSync {
+  mkdirSync(dataDir, { recursive: true });
+  const db = new DatabaseSync(join(dataDir, "otium.db"));
+  db.exec("PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+  transaction(db, () => {
+    db.exec("CREATE TABLE IF NOT EXISTS core_migrations (number INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+    const done = Number((db.prepare("SELECT COALESCE(MAX(number), 0) AS n FROM core_migrations").get() as { n: number }).n);
+    MIGRATIONS.slice(done).forEach((sql, i) => {
+      db.exec(sql);
+      db.prepare("INSERT INTO core_migrations (number, applied_at) VALUES (?, ?)").run(done + i + 1, new Date().toISOString());
+    });
+  });
+  return db;
+}

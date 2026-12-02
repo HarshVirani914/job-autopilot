@@ -1335,6 +1335,31 @@ same way:
   The token is kept in the Keychain (`otium.pipeline-token`); a plain
   `up` makes a new one each time.
 
+## The core's commands
+
+The new core stands beside the current pipeline and does not change it. It has one command
+list, and each surface is generated from it, with the same inputs, results and refusal messages.
+The separate names (`otium core`, `/core/mcp`, `/api/core`) are temporary: at the end of the
+rework, when the current pipeline is removed, these commands become the main CLI commands.
+
+| Surface | Commands | Giving one |
+|---|---|---|
+| Agent tools | `tools/list` on `http://127.0.0.1:8930/core/mcp` (the pipeline's bearer token; HTTP only) | `tools/call` |
+| Dashboard API | `GET /api/core/commands` | `POST /api/core/commands/<name>` with the input as a JSON body; a refusal answers 409 |
+| Terminal | `otium core commands` | `otium core <name> --dry-run --reason "..."`; JSON out, a refusal on stderr with exit 1 |
+
+| Command | Input | Effect |
+|---|---|---|
+| `start_run` | `dry_run`, `reason` | Starts a run; refused while one is running or stopped |
+| `stop_run` | `run_id`, `reason` | Stops the running run |
+| `resume_run` | `run_id`, `reason` | Resumes a stopped run; a closed run is never resumed |
+| `close_run` | `run_id`, `reason` | Closes a stopped run for good |
+| `get_status` | none | The newest run and its events |
+
+Every input is optional. A command that changes something appends one event to `otium.db`:
+who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
+database refuses to edit or delete an event.
+
 ## Mock application site
 
 `npm run mock-site` serves Greenhouse-, Workday- and Personio-style application flows

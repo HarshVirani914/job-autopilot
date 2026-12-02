@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { clockFromEnv } from "../discovery/adapters.ts";
 import { RunStore } from "../pipeline/store.ts";
 import { dataPaths } from "../config/data-dir.ts";
+import { openCore } from "../core/core.ts";
 import { fillEnv, openSettings } from "../settings/open.ts";
 import { watchContinue } from "./handoff.ts";
 import { defaultChatLinks } from "./notify.ts";
@@ -90,8 +91,10 @@ if (env["AUTOPILOT_LOOP"] !== "0") {
   setInterval(look, Number(env["AUTOPILOT_LOOP_MS"] ?? 60_000)).unref();
 }
 
+const core = openCore(dataDir, now);
 const server = createReviewServer({
   store,
+  core,
   tabs,
   applyNow: applyNowConfig,
   idleMs,
@@ -140,6 +143,7 @@ const shutdown = async (): Promise<void> => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await tabs?.close();
   store.close();
+  core.close();
   process.exit(0);
 };
 process.on("SIGINT", () => void shutdown());

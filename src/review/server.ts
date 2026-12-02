@@ -11,6 +11,8 @@
 //   POST /api/jobs/:id/done            hand it back; the agent finishes from the current page
 //   GET|POST /api/loop                 keep going: run after run, with pauses, until stopped
 //   POST /api/stop                     stop the run
+//   GET  /api/core/commands            the core's command list
+//   POST /api/core/commands/:name      give one; the body is its input
 //
 // The morning review:
 //   GET  /api/summary[?run=id]         a run's summary (the latest by default) and the runs
@@ -24,6 +26,7 @@
 //   POST /api/history/status           {folder, status}: set a tracker row's status
 //   GET  /api/vault                    how to open the vault on the Mac (no secret ever)
 
+import { Refusal, type Core } from "../core/core.ts";
 import type { ControlConfig } from "./control-config.ts";
 import { readSchedule, setSchedule } from "./schedule.ts";
 import { listEndpointModels, saveMail, saveModel, secretsView, testMail, testModel } from "./connections.ts";
@@ -63,6 +66,8 @@ import { BodyTooLargeError, readBody } from "../util/http.ts";
 
 export interface ReviewOptions {
   store: RunStore;
+  /** The new core, whose commands are served under /api/core; without it those routes are not found. */
+  core?: Core;
   tabs: TabControl | null;
   /** A remote view of the browser (noVNC), when there is one; empty when Chrome runs on the Mac. */
   novncUrl: string;
@@ -109,6 +114,7 @@ export function createReviewServer(opts: ReviewOptions): Server {
   const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.hosts ?? [])]);
   return createServer((req, res) => {
     handle(opts, hosts, req, res).catch((error: unknown) => {
+      if (error instanceof Refusal) return send(res, 409, { error: error.message });
       if (error instanceof StateError) return send(res, 409, { error: error.message });
       if (error instanceof AgentSetupError) return send(res, 409, { error: error.message });
       if (error instanceof ReviewError) return send(res, error.status, { error: error.message });
@@ -136,6 +142,9 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     } else if (method !== "GET") {
       return send(res, 405, { error: "Method not allowed." });
     }
+    if (opts.core && method === "GET" && path === "/api/core/commands") return send(res, 200, { commands: opts.core.commands("dashboard") });
+    const command = /^\/api\/core\/commands\/([^/]+)$/.exec(path);
+    if (opts.core && method === "POST" && command) return send(res, 200, opts.core.give(decodeURIComponent(command[1] ?? ""), body, "dashboard"));
     const job = /^\/api\/jobs\/([^/]+)\/(screenshot|resolve|done|remove)$/.exec(path);
     if (method === "GET" && path === "/api/queue") return send(res, 200, { ...queue(opts.store), novncUrl: opts.novncUrl });
     if (method === "GET" && job?.[2] === "screenshot") return screenshot(opts, decodeURIComponent(job[1] ?? ""), res);

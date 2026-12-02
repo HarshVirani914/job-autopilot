@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+### Added
+
+- **The first piece of the new core, beside the current pipeline.** It keeps its own runs in `otium.db`, with the commands `start_run`, `stop_run`, `resume_run`, `close_run` and `get_status` given the same way by an agent (`/core/mcp` on the pipeline server), the dashboard (`/api/core`) and `otium core`. A stopped run is resumed or closed for good, and every change is an event saying who made it, what changed, why and when. It runs no work yet: `otium run` and the dashboard still drive the current pipeline. At the end of the rework, `otium core` is merged into the main CLI commands.
+
 ### Removed
 
 - **The CI workflow.** It ran the whole suite on every pull request and used up the Actions quota. Run `npm run typecheck` and the test files a change touches before a pull request. Collect, Release and Publish create-otium stay.
