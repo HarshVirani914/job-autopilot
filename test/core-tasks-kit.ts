@@ -1,0 +1,94 @@
+// A core opened in process over a sourced run, with a clock the test moves: for what a fixed
+// server clock cannot show, such as a lease running out. Sourcing reads a fixture board.
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { parse, stringify } from "yaml";
+
+import { openCore, type Core, type Who } from "../src/core/core.ts";
+import { openSettings } from "../src/settings/open.ts";
+import { makeReady, MODEL_ENV } from "./core-kit.ts";
+import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
+import { FixtureServer } from "./fixture-server.ts";
+
+/** A posting as an agent reads it, for the fake CV commands. */
+export const FRONT_MATTER = {
+  city: "Nuremberg",
+  work_mode: "hybrid",
+  role_type: "werkstudent",
+  hours_per_week: 20,
+  start: "asap",
+  duration_months: null,
+  german_required: "B2",
+  english_required: "C1",
+  posting_language: "en",
+  must_haves: ["Python experience", "Works well in a team", "Kubernetes in production"],
+  nice_to_haves: ["PyTorch"],
+  responsibilities: ["Build ML pipelines"],
+  screener: { who: "Tech lead", worries: ["Can they ship Python on day one?"] },
+  contact: null,
+};
+
+export interface TaskKit {
+  give(command: string, input?: Record<string, unknown>, who?: Who): Promise<Record<string, any>>;
+  /** Moves the clock on by this many minutes. */
+  pass(minutes: number): void;
+  /** The environment the core reads, which a test may change. */
+  env: Record<string, string>;
+  data: string;
+  /** Closes the core and opens another over the same directory. */
+  reopen(): void;
+}
+
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string> } = {}): Promise<TaskKit> {
+  const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
+  const data = join(dir, "data");
+  makeReady(data);
+  const greenhouse = new FixtureServer();
+  const search = join(dir, "search.yml");
+  writeFileSync(search, stringify({ ...(parse(readFileSync(SEARCH, "utf8")) as Record<string, unknown>), sources: [{ system: "greenhouse", board: "scored" }], batch_size: options.batch ?? 2 }));
+  const env: Record<string, string> = {
+    ...MODEL_ENV,
+    AUTOPILOT_PIPELINE_TOKEN: "t".repeat(64),
+    AUTOPILOT_DATA: data,
+    AUTOPILOT_SEARCH: search,
+    AUTOPILOT_PIPELINE: new URL("./fixtures/pipeline.yml", import.meta.url).pathname,
+    AUTOPILOT_COMPANIES: join(dir, "companies.yml"),
+    AUTOPILOT_ENV_FILE: join(dir, "autopilot.env"),
+    AUTOPILOT_GREENHOUSE_API: `${await greenhouse.start()}/v1`,
+    AUTOPILOT_PROFILE: PROFILE,
+    ...options.env,
+  };
+  openSettings(env, dir).close();
+  let clock = Date.parse(NOW);
+  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz") });
+  let core = open();
+  t.after(async () => {
+    core.close();
+    greenhouse.reset();
+    await greenhouse.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const give: TaskKit["give"] = (command, input = {}, who = "agent:a") => core.give(command, input, who) as Promise<Record<string, any>>;
+  await give("start_run");
+  const halt = core.orchestrate(20);
+  let state: string | undefined;
+  for (const end = Date.now() + 20_000; Date.now() < end && (state === undefined || state === "sourcing"); await sleep(20)) state = (await give("get_status"))["sourcing"]?.state;
+  await halt();
+  assert.equal(state, "done");
+  return {
+    give,
+    env,
+    data,
+    pass: (minutes) => void (clock += minutes * 60_000),
+    reopen() {
+      core.close();
+      core = open();
+    },
+  };
+}

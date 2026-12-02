@@ -20,9 +20,9 @@ export function coreMcpServer(core: Core): Server {
       outputSchema: c.output as Tool["outputSchema"],
     })),
   }));
-  server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     try {
-      const data = core.give(params.name, params.arguments, who());
+      const data = await core.give(params.name, params.arguments, who());
       return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;

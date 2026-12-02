@@ -118,3 +118,63 @@ function truthReport(stdout: string): CvResult["truth"] {
 function cut(text: string): string {
   return text.length <= MAX_OUTPUT ? text : `${text.slice(0, MAX_OUTPUT)}\n… (${text.length - MAX_OUTPUT} more characters)`;
 }
+
+/** The commands that build an application once its fit is recorded, in order. */
+export const BUILD_CHAIN = ["select", "check-truth", "build", "ats-check"] as const satisfies readonly CvCommand[];
+
+/** One command of the chain: its output only when it failed, so a passing chain stays short. */
+export interface ChainStep {
+  command: CvCommand;
+  exitCode: number;
+  ok: boolean;
+  /** What the command printed; empty when it passed. */
+  output: string;
+}
+
+export interface ChainResult {
+  ok: boolean;
+  /** The command that failed, or null when all passed. */
+  failed: CvCommand | null;
+  steps: ChainStep[];
+  /** check-truth's report, when it ran. */
+  truth: CvResult["truth"];
+  /** The files this chain wrote in the application folder. */
+  written: string[];
+}
+
+/** Runs the build chain with `run`, stopping at the first command that fails; throws only when `run` does. */
+export async function runChain(run: (command: CvCommand) => Promise<CvResult>): Promise<ChainResult> {
+  const steps: ChainStep[] = [];
+  const written = new Set<string>();
+  let truth: CvResult["truth"] = null;
+  for (const command of BUILD_CHAIN) {
+    const r = await run(command);
+    for (const f of r.files) if (f.written) written.add(f.path);
+    if (command === "check-truth") truth = r.truth;
+    steps.push({ command, exitCode: r.exitCode, ok: r.ok, output: r.ok ? "" : [r.stdout, r.stderr].filter((s) => s.trim()).join("\n").trim() });
+    if (!r.ok) return { ok: false, failed: command, steps, truth, written: [...written].sort() };
+  }
+  return { ok: true, failed: null, steps, truth, written: [...written].sort() };
+}
+
+/** The commands a finished application must have passed, each after the ones it depends on. */
+const AFTER: Record<CvCommand, CvCommand[]> = {
+  fit: [],
+  select: [],
+  "check-truth": ["select"],
+  build: ["select"],
+  "ats-check": ["build"],
+};
+
+/** What keeps an application from being finished, given its command runs oldest first; empty when nothing does. */
+export function unfinished(runs: { command: CvCommand; exitCode: number }[]): string[] {
+  const latest = new Map(runs.map((r, at) => [r.command, { ...r, at }]));
+  const problems: string[] = [];
+  for (const [command, deps] of Object.entries(AFTER) as [CvCommand, CvCommand[]][]) {
+    const run = latest.get(command);
+    if (!run) problems.push(`${command} has not run`);
+    else if (run.exitCode !== 0) problems.push(`${command} failed (exit ${run.exitCode})`);
+    else for (const dep of deps) if ((latest.get(dep)?.at ?? -1) > run.at) problems.push(`${command} has not run since the last ${dep}`);
+  }
+  return problems;
+}

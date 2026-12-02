@@ -31,6 +31,7 @@ import { runSources, sourceKey } from "./sources/list.ts";
 import type { Source, SourcedPosting } from "./sources/source.ts";
 import * as store from "./sourcing-store.ts";
 import { addSourced, advance } from "./stages.ts";
+import { syncTask } from "./tasks.ts";
 
 export interface SourcingPlaces {
   dataDir: string;
@@ -220,6 +221,7 @@ function takeIn(pass: Pass, postings: SourcedPosting[]): void {
     if (bar !== null && breakdown.total >= bar && store.selectedCount(db, runId) < search.batchSize) {
       const jobId = enter(pass, posting, breakdown, `selected early: score ${breakdown.total} is at or above the early-select bar ${bar}`);
       store.keepPosting(db, runId, { posting, outcome: "selected", breakdown, jobId });
+      syncTask(change(pass, "selected early"), jobId);
       known = ledgerMatcher(db);
     } else store.keepPosting(db, runId, { posting, outcome: "scored", breakdown });
   }
@@ -252,6 +254,7 @@ function selectRest(pass: Pass): void {
       taken++;
       const jobId = enter(pass, w.posting, w.breakdown, `selected: ranked ${rank} (score ${w.score}) in the batch of ${search.batchSize}`);
       store.decidePosting(db, runId, w.id, "selected", null, jobId);
+      syncTask(change(pass, "selected"), jobId);
     } else store.decidePosting(db, runId, w.id, "left_out", `selection: ranked ${rank} (score ${w.score}), below the batch of ${search.batchSize}`, null);
   }
 }

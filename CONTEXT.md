@@ -143,6 +143,12 @@ _Avoid_: drafting (the job state is `drafting`; the activity is tailoring)
 One action on a run, a job, a source or a setting, the same whether the dashboard, the CLI or an
 agent gives it.
 
+**Task**:
+Work on one job that needs an agent, created by the pipeline and held by one worker at a time.
+
+**Lease**:
+The time a worker holds a task without a word before the task goes back to the queue.
+
 **Worker**:
 An agent doing one task the pipeline hands it: follow a job to its form, tailor a job, fill a form.
 _Avoid_: controller, orchestrator (the pipeline orchestrates)

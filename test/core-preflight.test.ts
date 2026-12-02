@@ -25,34 +25,34 @@ function ready(t: TestContext, env: Record<string, string> = {}) {
     env: { ...MODEL_ENV, AUTOPILOT_PIPELINE_TOKEN: "t".repeat(64), ...env },
   });
   t.after(() => core.close());
-  const give = (name: string, input: Record<string, unknown> = {}): Record<string, any> => core.give(name, input, "cli");
+  const give = (name: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> => core.give(name, input, "cli");
   return { data, sessions, give };
 }
 
 const failed = (report: Record<string, any>): string[] => report["checks"].filter((c: any) => !c.ok).map((c: any) => c.name);
 
-test("a run with no documents config is refused, naming the file and how to fix it", (t) => {
+test("a run with no documents config is refused, naming the file and how to fix it", async (t) => {
   const { data, give } = ready(t);
   unlinkSync(join(data, "documents.yml"));
-  assert.throws(() => give("start_run"), (error: Error) => {
+  await assert.rejects(() => give("start_run"), (error: Error) => {
     assert.equal(error.name, "Refusal");
     assert.match(error.message, /^Preflight failed, so no run was started\./);
     assert.ok(error.message.includes(join(data, "documents.yml")), error.message);
     assert.match(error.message, /Fix: .*documents\.yml/);
     return true;
   });
-  assert.equal(give("get_status")["run"], null);
+  assert.equal((await give("get_status"))["run"], null);
 });
 
-test("a ready directory passes every required check and the run starts", (t) => {
+test("a ready directory passes every required check and the run starts", async (t) => {
   const { give } = ready(t);
-  const report = give("preflight")["preflight"];
+  const report = (await give("preflight"))["preflight"];
   assert.equal(report.ok, true);
   assert.deepEqual(
     report.checks.filter((c: any) => c.required).map((c: any) => [c.name, c.ok, c.fix]),
     ["documents config", "curated documents", "profile", "tracker", "model", "pipeline token"].map((name) => [name, true, null]),
   );
-  assert.equal(give("start_run")["run"].id, "run-1");
+  assert.equal((await give("start_run"))["run"].id, "run-1");
 });
 
 const BROKEN: [what: string, check: string, breaks: (data: string) => void, env: Record<string, string>, says: RegExp][] = [
@@ -64,20 +64,20 @@ const BROKEN: [what: string, check: string, breaks: (data: string) => void, env:
 ];
 
 for (const [what, check, breaks, env, says] of BROKEN) {
-  test(`a run is refused when ${what}`, (t) => {
+  test(`a run is refused when ${what}`, async (t) => {
     const { data, give } = ready(t, env);
     breaks(data);
-    const report = give("preflight")["preflight"];
+    const report = (await give("preflight"))["preflight"];
     assert.equal(report.ok, false);
     assert.deepEqual(failed(report).filter((n) => !n.startsWith("portal ")), [check]);
     const found = report.checks.find((c: any) => c.name === check);
     assert.match(`${found.detail} ${found.fix}`, says);
-    assert.throws(() => give("start_run"), (error: Error) => error.message.includes(`- ${check}: `));
-    assert.equal(give("get_status")["run"], null);
+    await assert.rejects(() => give("start_run"), (error: Error) => error.message.includes(`- ${check}: `));
+    assert.equal((await give("get_status"))["run"], null);
   });
 }
 
-test("a portal without a logged-in session is reported and left out, and the run still starts", (t) => {
+test("a portal without a logged-in session is reported and left out, and the run still starts", async (t) => {
   // The stored settings name no job board until the user asks for one, so this one is seeded.
   const { data, sessions, give } = ready(t);
   const settings = Settings.open(data);
@@ -91,12 +91,12 @@ test("a portal without a logged-in session is reported and left out, and the run
       stepstone: { status: "logged-in", checkedAt: "2026-11-01T08:00:00.000Z" },
     }),
   );
-  const started = give("start_run");
+  const started = await give("start_run");
   assert.deepEqual(started["run"].leftOut, ["xing", "stepstone", "indeed"]);
   assert.equal(started["preflight"].ok, true);
   assert.deepEqual(failed(started["preflight"]), ["portal xing", "portal stepstone", "portal indeed"]);
   assert.match(started["preflight"].checks.find((c: any) => c.name === "portal xing").fix, /otium login xing/);
-  assert.deepEqual(give("get_status")["run"].leftOut, ["xing", "stepstone", "indeed"]);
+  assert.deepEqual((await give("get_status"))["run"].leftOut, ["xing", "stepstone", "indeed"]);
 });
 
 test("MCP, HTTP and the CLI return the same checklist and the same refusal", async (t) => {

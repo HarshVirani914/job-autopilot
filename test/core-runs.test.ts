@@ -61,13 +61,13 @@ test("a refused command changes nothing and appends no event", async (t) => {
 });
 
 // Reaches into the database: no command edits an event, which is the point.
-test("the database itself refuses to edit or delete an event, or to reopen a closed run", () => {
+test("the database itself refuses to edit or delete an event, or to reopen a closed run", async () => {
   const dir = mkdtempSync(join(tmpdir(), "otium-core-"));
   makeReady(dir);
   const core = openCore(dir, undefined, { env: { ...MODEL_ENV, AUTOPILOT_PIPELINE_TOKEN: "t".repeat(64) } });
-  core.give("start_run", {}, "cli");
-  core.give("stop_run", {}, "cli");
-  core.give("close_run", {}, "cli");
+  await core.give("start_run", {}, "cli");
+  await core.give("stop_run", {}, "cli");
+  await core.give("close_run", {}, "cli");
   core.close();
   const db = new DatabaseSync(join(dir, "otium.db"));
   assert.throws(() => db.exec("UPDATE core_events SET reason = 'x'"), /never edited/);

@@ -231,7 +231,7 @@ async function main(argv: string[]): Promise<number> {
         boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ROOT, "runs", "board-sessions.json"),
       });
       try {
-        return runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
+        return await runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
       } finally {
         core.close();
       }

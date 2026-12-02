@@ -39,13 +39,13 @@ function setUp(t: TestContext, work: (c: Change) => void): { core: Core; data: s
   return { core, data };
 }
 
-const give = (core: Core, name: string, input: Record<string, unknown>): Record<string, any> => core.give(name, input, "cli");
+const give = (core: Core, name: string, input: Record<string, unknown>): Promise<Record<string, any>> => core.give(name, input, "cli");
 const record = (core: Core, id: string) => give(core, "get_job", { job_id: id });
 const events = (r: Record<string, any>) => r["events"].map((e: any) => [e.kind, e.change.from, e.change.to]);
 
-test("a job's record lists every stage it passed, what each took in and produced, and every event, in order", (t) => {
+test("a job's record lists every stage it passed, what each took in and produced, and every event, in order", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
-  const r = record(core, "job-1");
+  const r = await record(core, "job-1");
   assert.deepEqual(r["progress"], { state: "selected", stoppedAt: null, why: null, cause: null });
   assert.deepEqual(r["stages"], [
     { stage: "sourced", tookIn: { source: "greenhouse" }, produced: { title: "AI Engineer" }, at: NOW },
@@ -61,67 +61,67 @@ test("a job's record lists every stage it passed, what each took in and produced
   assert.equal(r["job"].status, "Evaluated");
 });
 
-test("a move the table does not allow is refused", (t) => {
+test("a move the table does not allow is refused", async (t) => {
   const { data } = setUp(t, (c) => jobAt(c, "Acme", "scored"));
   assert.throws(() => seed(data, (c) => advance(c, "job-1", "tailored", {})), { message: "Job job-1 is scored; it cannot become tailored." });
 });
 
-test("retry resumes a retrying job at the stage where it stopped", (t) => {
+test("retry resumes a retrying job at the stage where it stopped", async (t) => {
   const { core } = setUp(t, (c) => park(c, jobAt(c, "Acme", "gated"), "retrying", "documents config"));
-  assert.deepEqual(record(core, "job-1")["progress"], { state: "retrying", stoppedAt: "gated", why: "documents config", cause: null });
+  assert.deepEqual((await record(core, "job-1"))["progress"], { state: "retrying", stoppedAt: "gated", why: "documents config", cause: null });
 
-  const r = give(core, "retry_job", { job_id: "job-1", reason: "config added" });
+  const r = await give(core, "retry_job", { job_id: "job-1", reason: "config added" });
   assert.deepEqual(r["progress"], { state: "gated", stoppedAt: null, why: null, cause: null });
   assert.equal(r["stages"].length, 6);
   assert.deepEqual(events(r).at(-1), ["job_retried", "retrying", "gated"]);
 });
 
-test("hand back resumes a job that needs the user, keeping the note", (t) => {
+test("hand back resumes a job that needs the user, keeping the note", async (t) => {
   const { core } = setUp(t, (c) => park(c, jobAt(c, "Acme", "applying"), "needs_you", "captcha"));
-  assert.equal(record(core, "job-1")["job"].status, "NeedsYou");
-  assert.throws(() => give(core, "retry_job", { job_id: "job-1" }), { message: "Job job-1 is needs_you, not retrying. Only a retrying job is retried." });
+  assert.equal((await record(core, "job-1"))["job"].status, "NeedsYou");
+  await assert.rejects(() => give(core, "retry_job", { job_id: "job-1" }), { message: "Job job-1 is needs_you, not retrying. Only a retrying job is retried." });
 
-  const r = give(core, "hand_back_job", { job_id: "job-1", reason: "solved it" });
+  const r = await give(core, "hand_back_job", { job_id: "job-1", reason: "solved it" });
   assert.equal(r["progress"].state, "applying");
   assert.equal(r["job"].status, "Drafting");
   assert.equal(r["events"].findLast((e: any) => e.kind === "job_handed_back").reason, "solved it");
-  assert.throws(() => give(core, "hand_back_job", { job_id: "job-1" }), { message: "Job job-1 is applying, not waiting for you. Only a job that needs you is handed back." });
+  await assert.rejects(() => give(core, "hand_back_job", { job_id: "job-1" }), { message: "Job job-1 is applying, not waiting for you. Only a job that needs you is handed back." });
 });
 
-test("skip ends a job, and nothing brings it back", (t) => {
+test("skip ends a job, and nothing brings it back", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
-  const r = give(core, "skip_job", { job_id: "job-1" });
+  const r = await give(core, "skip_job", { job_id: "job-1" });
   assert.deepEqual(r["progress"], { state: "skipped", stoppedAt: "selected", why: "no reason given", cause: null });
   assert.equal(r["job"].status, "Skipped");
-  assert.throws(() => give(core, "skip_job", { job_id: "job-1" }), { message: "Job job-1 is skipped; it cannot become skipped." });
+  await assert.rejects(() => give(core, "skip_job", { job_id: "job-1" }), { message: "Job job-1 is skipped; it cannot become skipped." });
 });
 
-test("drop needs a reason and records it", (t) => {
+test("drop needs a reason and records it", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
-  assert.throws(() => give(core, "drop_job", { job_id: "job-1" }), /drop_job: reason/);
-  const r = give(core, "drop_job", { job_id: "job-1", reason: "the form is gone", cause: "no_way_to_apply" });
+  await assert.rejects(() => give(core, "drop_job", { job_id: "job-1" }), /drop_job: reason/);
+  const r = await give(core, "drop_job", { job_id: "job-1", reason: "the form is gone", cause: "no_way_to_apply" });
   assert.deepEqual(r["progress"], { state: "skipped", stoppedAt: "selected", why: "the form is gone", cause: "no_way_to_apply" });
   assert.equal(r["events"].findLast((e: any) => e.kind === "job_dropped").reason, "the form is gone");
 });
 
-test("a job dropped because its posting closed is closed", (t) => {
+test("a job dropped because its posting closed is closed", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
-  assert.equal(give(core, "drop_job", { job_id: "job-1", reason: "404", cause: "posting_closed" })["progress"].state, "closed");
+  assert.equal((await give(core, "drop_job", { job_id: "job-1", reason: "404", cause: "posting_closed" }))["progress"].state, "closed");
 });
 
-test("a job dropped as already applied is in the ledger as applied, and in the tracker", (t) => {
+test("a job dropped as already applied is in the ledger as applied, and in the tracker", async (t) => {
   const { core, data } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
-  const r = give(core, "drop_job", { job_id: "job-1", reason: "confirmation mail of 3 November", cause: "already_applied" });
+  const r = await give(core, "drop_job", { job_id: "job-1", reason: "confirmation mail of 3 November", cause: "already_applied" });
   assert.equal(r["job"].status, "Applied");
   assert.equal(r["progress"].state, "skipped");
   assert.deepEqual(Tracker.use(data, (x) => x.list().map((e) => [e.company, e.status])), [["Acme", "Applied"]]);
 });
 
-test("a ledger entry that never entered the stages cannot be moved", (t) => {
+test("a ledger entry that never entered the stages cannot be moved", async (t) => {
   const { core } = setUp(t, () => undefined);
-  give(core, "add_application", { company: "Omega", role: "Intern" });
-  assert.deepEqual([record(core, "job-1")["progress"], record(core, "job-1")["stages"]], [null, []]);
-  assert.throws(() => give(core, "skip_job", { job_id: "job-1" }), { message: "Job job-1 is not in the pipeline: the ledger has it as Applied." });
+  await give(core, "add_application", { company: "Omega", role: "Intern" });
+  assert.deepEqual([(await record(core, "job-1"))["progress"], (await record(core, "job-1"))["stages"]], [null, []]);
+  await assert.rejects(() => give(core, "skip_job", { job_id: "job-1" }), { message: "Job job-1 is not in the pipeline: the ledger has it as Applied." });
 });
 
 test("MCP, HTTP and the CLI give the job commands and refuse a move with the same message", async (t) => {

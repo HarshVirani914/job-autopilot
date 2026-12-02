@@ -231,17 +231,17 @@ test("sourcing that fails says why, and resuming the run tries again", async (t)
   });
   const ended = () =>
     until("sourcing to end", async () => {
-      const sourcing = (core.give("get_status", {}, "cli") as Record<string, any>)["sourcing"];
+      const sourcing = (await core.give("get_status", {}, "cli") as Record<string, any>)["sourcing"];
       return sourcing && sourcing.state !== "sourcing" ? sourcing : undefined;
     });
 
-  core.give("start_run", {}, "cli");
+  await core.give("start_run", {}, "cli");
   const failed = await ended();
   assert.equal(failed.state, "failed");
   assert.match(failed.error, /Cannot read the run history/);
 
   rmSync(stateDb);
-  core.give("stop_run", {}, "cli");
-  core.give("resume_run", {}, "cli");
+  await core.give("stop_run", {}, "cli");
+  await core.give("resume_run", {}, "cli");
   assert.equal((await ended()).state, "done");
 });
