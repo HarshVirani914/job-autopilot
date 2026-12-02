@@ -2,11 +2,12 @@
 // folder, parking for a cause until it is fixed, and asking before a submit.
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, renameSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { PDFDocument } from "pdf-lib";
+import { parse } from "yaml";
 
 import { openCoreDatabase, transaction } from "../src/core/db.ts";
 import { addSourced, advance, STAGES } from "../src/core/stages.ts";
@@ -110,4 +111,38 @@ test("the switches decide when a submit is asked about", async (t) => {
   appliedBefore(every.data, "greenhouse");
   set(every.data, "pipeline.approval.always", true);
   assert.match((await every.settle(every.jobId, "needs_you"))["progress"].why, /every application/);
+});
+
+const LETTER = "meta: { company: Acme, role: Data Engineer, lang: en }\nbody:\n  blocks:\n    - lib: letter-techstaunch\n    - lib: closing-en\n";
+
+/** A tailored job that waits for approval before its submit, with the letter the fake select does not write. */
+async function waiting(t: TestContext) {
+  const kit = await tailored(t);
+  const record = await kit.settle(kit.jobId, "needs_you");
+  const folder = join(kit.data, record["stages"].find((s: any) => s.stage === "tailored").produced.folder);
+  writeFileSync(join(folder, "cover-letter.content.yml"), LETTER);
+  return { ...kit, folder };
+}
+
+test("the user edits a waiting job's letter, and approves it in the same step", async (t) => {
+  const { give, jobId, settle, folder } = await waiting(t);
+  const shown = await give("get_letter", { job_id: jobId });
+  assert.deepEqual([shown["editable"], shown["paragraphs"].map((p: any) => p.text)], [true, ["At TechStaunch I built services in Python for 9 months.", "I look forward to hearing from you."]]);
+  await assert.rejects(give("edit_letter", { job_id: jobId, paragraphs: [{ index: 1, text: "" }] }, "agent:a"), /not yours to give/);
+  await give("edit_letter", { job_id: jobId, paragraphs: [{ index: 0, text: "At TechStaunch I built services in Python." }, { index: 1, text: "" }], approve: true }, "dashboard");
+  assert.deepEqual(parse(readFileSync(join(folder, "cover-letter.content.yml"), "utf8")).body.blocks, [{ lib: "letter-techstaunch", text: "At TechStaunch I built services in Python." }]);
+  const record = await settle(jobId, "staged");
+  assert.equal(record["progress"].approval, "given");
+  await assert.rejects(give("edit_letter", { job_id: jobId, paragraphs: [{ index: 0, text: "x" }] }, "dashboard"), /does not wait for your approval/);
+});
+
+test("an edit that fails a check is refused with the reason, and the letter and the job stay as they were", async (t) => {
+  const { give, jobId, folder } = await waiting(t);
+  process.env["FAKE_CV_FAIL"] = "check-truth";
+  t.after(() => void delete process.env["FAKE_CV_FAIL"]);
+  await assert.rejects(give("edit_letter", { job_id: jobId, paragraphs: [{ index: 0, text: "I led a team of 99." }], approve: true }, "dashboard"), /unchanged: check-truth failed: .*99/);
+  assert.equal(readFileSync(join(folder, "cover-letter.content.yml"), "utf8"), LETTER);
+  assert.equal((await give("get_job", { job_id: jobId }))["progress"].state, "needs_you");
+  delete process.env["FAKE_CV_FAIL"];
+  await give("approve_job", { job_id: jobId }, "dashboard");
 });

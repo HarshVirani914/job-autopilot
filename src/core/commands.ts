@@ -13,6 +13,7 @@ import { changing, reading, working, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
+import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
 import { remindersFor } from "./reminders.ts";
 import { askForMail, mailShape, mailState, replies, replyShape, settleReply } from "./replies.ts";
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
@@ -267,6 +268,34 @@ export const COMMANDS: readonly Command[] = [
     input: z.strictObject({ job_id: jobId }),
     output: recordShape,
     handle: (db, input) => jobRecord(db, input.job_id),
+  }),
+  reading({
+    name: "get_letter",
+    title: "A job's cover letter",
+    description: "The paragraphs of a job's cover letter, and whether it may be edited now.",
+    givenBy: "both",
+    input: z.strictObject({ job_id: jobId }),
+    output: z.strictObject({ jobId: z.string(), paragraphs: z.array(paragraphShape), editable: z.boolean() }),
+    handle: (db, input, places) => letterOf(db, places, input.job_id),
+  }),
+  working({
+    name: "edit_letter",
+    title: "Edit a cover letter",
+    description: "Rewrite paragraphs of the letter of a job that waits for your approval. The documents are rebuilt and checked against your facts; a wording that adds to them is refused and nothing changes. An empty text takes the paragraph out.",
+    givenBy: "user",
+    input: z.strictObject({
+      job_id: jobId,
+      paragraphs: z.array(z.strictObject({ index: z.number().int().min(0), text: z.string().max(5000) })).min(1),
+      approve: z.boolean().default(false).describe("Approve the job once the edit passes."),
+      reason,
+    }),
+    output: recordShape,
+    start: (change, input, places) => ({ ...startEdit(change, places, input.job_id), jobId: input.job_id, paragraphs: input.paragraphs }),
+    work: (editing, places) => makeEdit(editing, places, editing.jobId, editing.paragraphs),
+    finish: (change, input, _editing, edited: Edited) => {
+      finishEdit(change, input.job_id, edited, input.approve);
+      return jobRecord(change.db, input.job_id);
+    },
   }),
   onJob("approve_job", "Approve a job", "Say yes to a job that waits for your approval: held by the gate, or about to be submitted. It goes on from the stage where it stopped.", approveJob),
   onJob("skip_job", "Skip a job", "Pass on a job. It is not worked on again.", skipJob),

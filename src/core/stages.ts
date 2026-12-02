@@ -194,10 +194,23 @@ function setApproval(c: Change, id: string, approval: Progress["approval"]): voi
   c.db.prepare("UPDATE core_jobs SET approval = ? WHERE number = ?").run(approval, numberOf(id));
 }
 
+/** How long an edit of a job's letter holds the job; a build that takes longer is dead. */
+const EDIT_MS = 15 * 60_000;
+
+const editing = (c: Change, id: string): boolean =>
+  c.db.prepare("SELECT 1 FROM core_edits WHERE job = ? AND started_at > ?").get(numberOf(id), new Date(Date.parse(c.at) - EDIT_MS).toISOString()) !== undefined;
+
+/** Holds a job while its letter is rewritten, so that it is not approved half written; refused while it is held. */
+export function editStarted(c: Change, id: string): void {
+  if (editing(c, id)) throw new Refusal(`The letter of ${id} is being edited. Wait for it to finish.`);
+  c.db.prepare("INSERT OR REPLACE INTO core_edits (job, started_at) VALUES (?, ?)").run(numberOf(id), c.at);
+}
+
 /** The user's yes to a job that waits for it: it goes on from the stage where it stopped, and is not asked about again. */
 export function approveJob(c: Change, id: string): void {
   const { state, stoppedAt, approval } = standing(c.db, id);
   if (state !== "needs_you" || approval !== "asked") throw new Refusal(`Job ${id} is ${state} and does not wait for your approval.`);
+  if (editing(c, id)) throw new Refusal(`The letter of ${id} is being edited. Wait for it to finish.`);
   setApproval(c, id, "given");
   move(c, id, stoppedAt as Stage, { kind: "job_approved" });
 }

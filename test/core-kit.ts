@@ -154,7 +154,7 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
       return (JSON.parse((await run(["commands"])).stdout) as { commands: Described[] }).commands;
     },
     async give(command, input = {}) {
-      const flags = Object.entries(input).map(([k, v]) => `--${k.replaceAll("_", "-")}=${String(v)}`);
+      const flags = Object.entries(input).map(([k, v]) => `--${k.replaceAll("_", "-")}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
       const res = await run([command, ...flags]);
       return res.code === 0 ? { refused: null, data: JSON.parse(res.stdout) } : { refused: res.stderr.trim(), data: {} };
     },

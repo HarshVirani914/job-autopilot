@@ -3,6 +3,12 @@
 
 import { post } from "@/api"
 
+export interface Paragraph {
+  index: number
+  heading: string
+  text: string
+}
+
 export interface Reply {
   id: string
   receivedAt: string
@@ -126,6 +132,8 @@ export const core = {
   needsYou: () => give<{ jobs: Waiting[] }>("list_needs_you"),
   decide: (command: JobCommand, jobId: string, note: string) => give(command, { job_id: jobId, ...noted(note) }),
   drop: (jobId: string, cause: string, note: string) => give("drop_job", { job_id: jobId, cause, ...noted(note) }),
+  letter: (jobId: string) => give<{ paragraphs: Paragraph[]; editable: boolean }>("get_letter", { job_id: jobId }),
+  editLetter: (jobId: string, paragraphs: { index: number; text: string }[], approve: boolean) => give("edit_letter", { job_id: jobId, paragraphs, approve }),
   replies: () => give<{ replies: Reply[]; mail: { requestedAt: string | null; readAt: string | null; error: string | null } }>("list_replies"),
   readReplies: () => give("read_replies"),
   settleReply: (replyId: string, jobId?: string) => give("settle_reply", { reply_id: replyId, ...(jobId ? { job_id: jobId } : {}) }),

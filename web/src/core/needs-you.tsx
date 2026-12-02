@@ -5,6 +5,7 @@ import { useState } from "react"
 import { CheckIcon, Undo2Icon, XIcon } from "lucide-react"
 
 import { core, type Waiting } from "@/core/api"
+import { Letter } from "@/core/letter"
 import { PostingLink } from "@/core/posting-link"
 import { NoticeAlert, errorText, type Notice } from "@/components/frame"
 import { Badge } from "@/components/ui/badge"
@@ -37,7 +38,7 @@ export function CoreNeedsYou({ jobs, onDecided }: { jobs: Waiting[]; onDecided: 
         <ul className="flex flex-col gap-4" aria-label="Jobs waiting for your decision">
           {jobs.map((item) => (
             <li key={item.job.id}>
-              <WaitingCard item={item} busy={busy} onDecide={(command, note, said) => void decide(item, command, note, said)} />
+              <WaitingCard item={item} busy={busy} onDecided={onDecided} onDecide={(command, note, said) => void decide(item, command, note, said)} />
             </li>
           ))}
         </ul>
@@ -46,7 +47,7 @@ export function CoreNeedsYou({ jobs, onDecided }: { jobs: Waiting[]; onDecided: 
   )
 }
 
-function WaitingCard({ item, busy, onDecide }: { item: Waiting; busy: string | null; onDecide: (command: Parameters<typeof core.decide>[0], note: string, said: string) => void }) {
+function WaitingCard({ item, busy, onDecide, onDecided }: { item: Waiting; busy: string | null; onDecided: () => Promise<void>; onDecide: (command: Parameters<typeof core.decide>[0], note: string, said: string) => void }) {
   const [note, setNote] = useState("")
   const asks = item.approval === "asked"
   const spinning = (command: string) => busy === `${command}:${item.job.id}`
@@ -62,6 +63,7 @@ function WaitingCard({ item, busy, onDecide }: { item: Waiting; busy: string | n
       <CardContent className="flex flex-col gap-3 text-sm">
         <p>{item.why}</p>
         <PostingLink url={item.job.url} />
+        {asks ? <Letter jobId={item.job.id} onDecided={onDecided} /> : null}
         {asks ? null : <Textarea aria-label={`Note on ${item.job.company}`} placeholder="Note for the record (optional)" value={note} onChange={(e) => setNote(e.target.value)} />}
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">

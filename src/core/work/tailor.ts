@@ -16,6 +16,7 @@ import { folderName, frontMatterFor, JD_ENUMS, writeJobPosting, type ParsedPosti
 import { CV_COMMANDS, CV_SCRIPT, runChain, runCv, unfinished, type ChainResult, type CvCommand, type CvResult, type CvRunner } from "../../tailoring/cv.ts";
 import { FIT_STATUSES, FitError, recordFit, VERDICTS, type FitRecord, type Judgement, type Verdict } from "../../tailoring/fit.ts";
 import { intakeFor, type Intake } from "../../tailoring/intake.ts";
+import { readLetter, writeLetter, type Paragraph } from "../../tailoring/letter.ts";
 import { appendItem, classify, ITEM_KINDS, loadLibrary, ProvisionalError, validate, type Classification, type ProposedItem } from "../../tailoring/provisional.ts";
 import { errorMessage } from "../../util/error.ts";
 import type { Places } from "../command.ts";
@@ -29,20 +30,22 @@ import type { AgentStage } from "./stage.ts";
 /** A build starts a browser, so one CV command may take this long. */
 const CV_TIMEOUT_MS = 300_000;
 
-interface Applying {
+export interface Applying {
+  /** Where a job's staged uploads are made. */
+  stagingDir: string;
   paths: DataPaths;
   logistics: Logistics;
   runner: CvRunner;
 }
 
 /** The user data a tailoring command reads, as a run sees it; refused when the profile cannot be read. */
-function applyingPlaces(places: Places): Applying {
+export function applyingPlaces(places: Places): Applying {
   const settings = Settings.open(places.dataDir);
   try {
     const env = environmentOf(places, settings);
     const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
     const runner: CvRunner = { dataDir: paths.dataDir, node: process.execPath, cvScript: env["AUTOPILOT_CV_SCRIPT"] || CV_SCRIPT, timeoutMs: CV_TIMEOUT_MS };
-    return { paths, logistics: loadLogistics(paths.profilePath), runner };
+    return { paths, logistics: loadLogistics(paths.profilePath), runner, stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging" };
   } catch (error) {
     throw new Refusal(errorMessage(error));
   } finally {
@@ -144,9 +147,23 @@ function folderForCv(c: Change, task: Task): string {
 
 const runIn = (applying: Applying, folder: string, command: CvCommand): Promise<CvResult> => runCv(applying.runner, command, folder);
 
-function addCvRuns(c: Change, task: Task, runs: { command: CvCommand; exitCode: number }[], truth: CvResult["truth"]): void {
-  const { commands } = applicationOf(c, task);
-  keep(c, task, "commands", [...commands, ...runs.map(({ command, exitCode }) => ({ command, exitCode, ...(command === "check-truth" ? { truth } : {}) }))]);
+const addCvRuns = (c: Change, task: Task, runs: { command: CvCommand; exitCode: number }[], truth: CvResult["truth"]): void => recordCvRuns(c.db, task.jobId, runs, truth);
+
+export type { CvCommand, CvResult };
+
+/** The letter's paragraphs of an application folder, or null without a letter; throws when it cannot be read. */
+export const letterIn = (applying: Applying, folder: string): Paragraph[] | null => readLetter(applying.paths.dataDir, folder);
+
+/** Rewrites paragraphs of an application folder's letter; throws when it cannot be. */
+export const rewriteLetter = (applying: Applying, folder: string, changes: { index: number; text: string }[]): void => writeLetter(applying.paths.dataDir, folder, changes);
+
+/** Runs one CV command on an application folder, outside any task. */
+export const checkFolderWith = (applying: Applying, folder: string, command: CvCommand): Promise<CvResult> => runIn(applying, folder, command);
+
+/** Adds CV command runs to what a job's tailoring recorded, which the gate reads. */
+export function recordCvRuns(db: DatabaseSync, jobId: string, runs: { command: CvCommand; exitCode: number }[], truth: CvResult["truth"]): void {
+  const commands = [...(applicationFor(db, jobId)?.commands ?? []), ...runs.map(({ command, exitCode }) => ({ command, exitCode, ...(command === "check-truth" ? { truth } : {}) }))];
+  db.prepare("UPDATE core_applications SET commands = ? WHERE job = ?").run(JSON.stringify(commands), Number(jobId.slice(4)));
 }
 
 /** Writes the agent's fit rows and verdict into fit.md; refused until fit has passed. */
