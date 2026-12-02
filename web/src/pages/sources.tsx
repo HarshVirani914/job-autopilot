@@ -1,5 +1,5 @@
-// Sources: where the newest run of the new core read postings, what each source gave and which
-// boards failed. It only reads; which sources are read is set under Settings.
+// Sources: what the newest run of the new core read, gave and failed on, and every source with
+// its switch. Which boards and searches exist is set under Settings.
 
 import { NoticeAlert, PageHeader } from "@/components/frame"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { core } from "@/core/api"
+import { SourceList } from "@/core/source-list"
 import { stageWords } from "@/core/words"
 import { usePoll } from "@/lib/use-poll"
 
@@ -20,8 +21,8 @@ export function SourcesPage() {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader title="Sources">Where the newest run read its postings, what each source gave and what failed.</PageHeader>
-        <Button variant="outline" render={<a href="#settings/boards" />}>Choose the sources</Button>
+        <PageHeader title="Sources">Where runs read their postings, what each source gave and what failed.</PageHeader>
+        <Button variant="outline" render={<a href="#settings/boards" />}>Edit boards and searches</Button>
       </div>
       {error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the sources", text: error }} /> : null}
       {!status.data && !error ? <Skeleton className="h-48" /> : null}
@@ -104,6 +105,7 @@ export function SourcesPage() {
           </ul>
         </section>
       ) : null}
+      <SourceList />
     </div>
   )
 }

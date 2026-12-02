@@ -1360,6 +1360,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `close_run` | `run_id`, `reason` | Closes a stopped run for good |
 | `get_status` | none | The newest run, how far its sourcing is, and its events |
 | `list_postings` | `run_id`, `outcome` | Every posting a run sourced and what became of it, with the reason and the score |
+| `list_sources` | | Every source a run may read: its state, when it was last read, what it gave and what failed |
+| `set_source` (yours only) | `source`, `on` | Switches a source on or off; switching on also ends a pause |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `get_board` | none | The newest run as one picture: what each source gave, the jobs at each stage and who is working on which |
@@ -1541,6 +1543,15 @@ searched and filtered by status and by who applied. An application is due, and l
 past (`deadline`), or when it is still `Submitted` or `Applied`, has no follow-up date and
 `pipeline.tracker.follow_up_days` days have passed since it went out (`no_reply`). A rejected,
 ghosted or withdrawn application is never due. **Export** writes everything to a folder (`export_data`).
+
+### Source switches and health
+
+A run reads every source that is `on`. The sources are the company boards of the settings, the
+Agentur für Arbeit searches and the boards of the collected set; `list_sources` names each as
+`system:board`. You switch one off or on with `set_source` or on the **Sources** page. A source
+that gives nothing but an error in three runs in a row is `paused` with the reason, and stays so
+until you switch it on, which also forgets the failures. A read that gave some postings counts as
+no failure. A resumed run does not read a source again, so a run counts once.
 
 ### Employer replies
 

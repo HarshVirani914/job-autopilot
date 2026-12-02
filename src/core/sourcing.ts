@@ -28,6 +28,7 @@ import { passAsFresh } from "./open-check.ts";
 import { readRunHistory, readTracker } from "./old-stores.ts";
 import { environmentOf } from "./preflight/preflight.ts";
 import { latestRun, type Change } from "./runs.ts";
+import { isRead, recordRead } from "./source-state.ts";
 import { runSources, sourceKey } from "./sources/list.ts";
 import type { Source, SourcedPosting } from "./sources/source.ts";
 import * as store from "./sourcing-store.ts";
@@ -69,6 +70,21 @@ function finish(db: DatabaseSync, runId: string, state: store.SourcingState, err
   appendEvent(db, { subject: { kind: "run", id: runId }, kind: "sourcing_finished", who: "pipeline", reason, change: { from: "sourcing", to: state }, at });
 }
 
+const sourcesOf = (places: SourcingPlaces, settings: Settings, search: SearchConfig, now: Date) => {
+  const { set, status } = loadCollection(places.collectedPath, now);
+  return { status, sources: runSources(search, loadManual(settings).entries, set) };
+};
+
+/** Every source there is to read, switched off and paused ones included. Throws when a setting cannot be read. */
+export function configuredSources(places: SourcingPlaces, now: Date): Source[] {
+  const settings = Settings.open(places.dataDir);
+  try {
+    return sourcesOf(places, settings, loadSearch(settings), now).sources;
+  } finally {
+    settings.close();
+  }
+}
+
 /** Everything a pass needs, read before anything is fetched. Throws when a setting, the profile or an old store cannot be read. */
 function prepare(db: DatabaseSync, places: SourcingPlaces, runId: string, now: () => Date) {
   // The current pipeline still writes the tracker and its history, so the ledger takes in what is new.
@@ -79,14 +95,14 @@ function prepare(db: DatabaseSync, places: SourcingPlaces, runId: string, now: (
     const env = environmentOf(places, settings);
     const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
     const search = loadSearch(settings);
-    const { set, status } = loadCollection(places.collectedPath, now());
+    const { sources, status } = sourcesOf(places, settings, search, now());
     return {
       search,
       logistics: loadLogistics(paths.profilePath),
       skills: loadSkills(paths.profilePath),
       apis: apisFromEnv(env),
       collection: status,
-      sources: runSources(search, loadManual(settings).entries, set),
+      sources,
     };
   } finally {
     settings.close();
@@ -102,9 +118,9 @@ export async function sourceRun(db: DatabaseSync, places: SourcingPlaces, runId:
   try {
     const ready = prepare(db, places, runId, now);
     const pass: Pass = { db, runId, now, search: ready.search, logistics: ready.logistics, skills: ready.skills };
-    transaction(db, () => store.beginSourcing(db, runId, ready.sources.length, ready.collection, now().toISOString()));
     const read = store.sourcesRead(db, runId);
-    const unread = ready.sources.filter((s) => !read.has(sourceKey(s)));
+    const unread = ready.sources.filter((s) => !read.has(sourceKey(s)) && isRead(db, s));
+    transaction(db, () => store.beginSourcing(db, runId, read.size + unread.length, ready.collection, now().toISOString()));
     const context: AdapterContext = {
       limiter: new HostLimiter(ready.search.limits),
       apis: ready.apis,
@@ -162,6 +178,7 @@ async function readSources(pass: Pass, sources: Source[], context: AdapterContex
           if (!running(db, runId)) return false;
           takeIn(pass, read.postings);
           store.markSourceRead(db, runId, { key: sourceKey(source), system: source.system, board: source.board, error: read.error });
+          recordRead(change(pass, "read for the run"), sourceKey(source), read.postings.length, read.error);
           return true;
         });
         if (!stored) end("halted");
