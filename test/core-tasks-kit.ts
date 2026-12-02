@@ -16,6 +16,24 @@ import { makeReady, MODEL_ENV } from "./core-kit.ts";
 import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
+/** A posting as an agent reads it, for the fake CV commands. */
+export const FRONT_MATTER = {
+  city: "Nuremberg",
+  work_mode: "hybrid",
+  role_type: "werkstudent",
+  hours_per_week: 20,
+  start: "asap",
+  duration_months: null,
+  german_required: "B2",
+  english_required: "C1",
+  posting_language: "en",
+  must_haves: ["Python experience", "Works well in a team", "Kubernetes in production"],
+  nice_to_haves: ["PyTorch"],
+  responsibilities: ["Build ML pipelines"],
+  screener: { who: "Tech lead", worries: ["Can they ship Python on day one?"] },
+  contact: null,
+};
+
 export interface TaskKit {
   give(command: string, input?: Record<string, unknown>, who?: Who): Promise<Record<string, any>>;
   /** Moves the clock on by this many minutes. */

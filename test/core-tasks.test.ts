@@ -2,8 +2,13 @@
 // out, and when a task is refused. The test plays agents by giving commands.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
+import { FRONT_MATTER } from "./core-tasks-kit.ts";
 import { tailoringCore } from "./core-tasks-kit.ts";
 
 test("two agents never hold the same job's task", async (t) => {
@@ -84,4 +89,18 @@ test("an unreadable profile refuses the claim and leaves the task queued", async
   await assert.rejects(give("next_task"), (error: Error) => error.name === "Refusal" && error.message.includes("/nonexistent/profile.yml"));
   env["AUTOPILOT_PROFILE"] = profile;
   assert.notEqual((await give("next_task"))["task"], null);
+});
+
+test("a job skipped while its CV command runs records nothing", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "otium-slow-cv-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const slow = join(dir, "cv.mjs");
+  writeFileSync(slow, "setTimeout(() => {}, 500);\n");
+  const { give } = await tailoringCore(t, { batch: 1, env: { AUTOPILOT_CV_SCRIPT: slow } });
+  const task = (await give("next_task"))["task"];
+  await give("record_job_posting", { task_id: task.id, front_matter: FRONT_MATTER });
+  const running = assert.rejects(give("run_cv", { task_id: task.id, command: "fit" }), { message: `Task ${task.id} is cancelled and no longer current. Ask next_task for one.` });
+  await sleep(100);
+  await give("skip_job", { job_id: task.jobId });
+  await running;
 });

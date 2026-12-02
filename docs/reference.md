@@ -1365,9 +1365,17 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `retry_job` | `job_id`, `reason` | Sends a retrying job on from the stage where it stopped |
 | `hand_back_job` | `job_id`, `reason` | Gives a job that needed you back, at the stage where it stopped; the reason is your note |
 | `drop_job` | `job_id`, `reason`, `cause` | Ends a job for a reason |
+| `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
+| `renew_task` | `task_id`, `worker` | Agents only: renews the lease |
+| `record_job_posting` | `task_id`, `front_matter`, `cover_letter`, `worker` | Agents only: writes `job_posting.md` |
+| `run_cv` | `task_id`, `command`, `worker` | Agents only: runs one CV command on the application folder |
+| `record_fit` | `task_id`, `judgements`, `verdict`, `reason`, `fix_first`, `worker` | Agents only: writes the fit rows and verdict |
+| `build_application` | `task_id`, `worker` | Agents only: `select`, `check-truth`, `build` and `ats-check`, stopping at the first failure |
+| `propose_provisional` | `task_id`, `item`, `critical`, `worker` | Agents only: adds a sentence for this application to the library |
+| `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task; the job becomes tailored, or retrying with the reason |
 
 Every input is optional, except `company` and `role` of `add_application`, `job_id` of the job
-commands and `reason` of `drop_job`. A command that changes
+commands, `reason` of `drop_job` and what a task command works on. A command that changes
 something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
@@ -1416,6 +1424,18 @@ others are `left_out`. Only a selected posting enters the ledger, as a job at th
 `failed` with the error), the sources read, those that failed and the postings by outcome.
 Stopping the run halts it; resuming goes on with the sources not read yet.
 
+### Tasks and leases
+
+Every selected job gets a tailoring task, also one selected early. `next_task` hands the best-scored
+waiting task to an agent, which holds it under a lease of 30 minutes that every command on the
+task renews. A holder is the agent, plus `worker` where one agent runs several. The job moves to
+`checked_open`; whether the posting is still open is not checked yet. A lease that runs out
+closes the task and queues a new one for the job, which goes on in the same application folder
+with what was recorded. A task command is refused when the task is another holder's, expired,
+cancelled or finished, or its run is not running. Skipping, dropping or parking a job cancels its
+task, and so does closing the run. The CV commands run `src/cv` (`AUTOPILOT_CV_SCRIPT` names
+another script), each stopped after 5 minutes.
+
 ### The ledger
 
 The ledger keeps one entry per role you have been in touch with, in `otium.db`. A role is the
@@ -1440,7 +1460,8 @@ A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_op
 It may leave them as `needs_you`, `retrying` (with what it waits for), `closed` (the posting is
 gone) or `skipped`. A job that waits goes back only to the stage where it stopped. `applied`,
 `closed` and `skipped` are final. Any other move is refused, with the same message on every
-surface. Sourcing takes a job as far as `selected`; nothing moves it further yet.
+surface. Sourcing takes a job as far as `selected` and a tailoring task as far as `tailored`; nothing moves
+it further yet.
 
 The causes of `drop_job` are `other` (the default), `already_applied` (the ledger and the
 tracker then have the role as Applied), `posting_closed` (the job is closed), `no_way_to_apply`
