@@ -20,5 +20,7 @@ test("the board counts each source and stage, follows a job as it moves and name
   await kit.give("report_task", { task_id: task.id, outcome: "needs_you", reason: "a CAPTCHA" });
   const after = await kit.give("get_board", {}, "dashboard");
   assert.deepEqual([column(after, "checked_open").count, column(after, "needs_you").count, after["agents"]], [1, 1, []]);
+  // How many jobs of the batch have come through a stage, wherever they stand now.
+  assert.deepEqual(["sourced", "selected", "checked_open", "tailored", "needs_you"].map((s) => column(after, s).reached), [8, 2, 2, 0, 1]);
   assert.deepEqual(column(after, "needs_you").jobs.map((j: any) => [j.id, j.why]), [[task.jobId, "a CAPTCHA"]]);
 });

@@ -1500,14 +1500,24 @@ using them.
 `add_application` also writes the application to the tracker, so that runs of the current
 pipeline skip the role.
 
-### Workflow
+### Live run
 
-The dashboard's home, **Workflow**, draws the newest run of the new core as a graph: the sources on
+The dashboard's home, **Live run**, draws the newest run of the new core as a graph: the sources on
 the left, then each stage with the number of postings (sourced, scored) or jobs standing there, and
-the side states under them. A stage an agent is working for shows the agent's name. It reads the
-board again every 2 seconds. Open a stage for its jobs or postings, and a job for its path and
-history; **Columns** shows the same jobs as one column per stage. The page only reads, through
-`get_board`, `get_job` and `list_postings`. The current pipeline's run stays on **Run**.
+the side states under them. Each line between stages shows how many jobs of the batch have come
+along it. While an agent works for a stage, a light runs round it, a dot travels the line into it
+and the agent's name stands on it; above the graph each agent is named with the job it holds. It
+reads the board again every 2 seconds. Open a stage for its jobs or postings, and a job for its
+path (with what each stage took in and produced), its history, and the decisions on it: approve,
+hand back or retry, skip, and drop with a cause. **Columns** shows the same jobs as one column per
+stage.
+
+The page starts a dry or a live run (a live one asks first), stops, resumes and closes it, and,
+while no run is open, shows the preflight checklist. All of it goes through the core's commands.
+The current pipeline's run is under **Current pipeline** in the sidebar.
+
+**Sources** shows, for the newest run, how many sources were read, what each gave and took of the
+batch, and the boards that could not be read. Which sources are read is set under Settings.
 
 ### Needs you and Applications
 
@@ -1519,7 +1529,10 @@ current pipeline's, each with Approve or Hand back (with a note) and Skip: the c
 `Replied`, `Interviewing`, `Offer`, `Rejected`, `Ghosted` or `Withdrawn`, yours and Otium's.
 `update_application` sets a status (all of these but `Submitted`), contacts, notes and a follow-up
 date; each thing that changes is an event, and the status and note are written to the tracker too.
-Read the tracker (`import_ledger`) takes in what the current pipeline wrote since.
+Read the tracker (`import_ledger`) takes in what the current pipeline wrote since. The list is
+searched and filtered by status and by who applied. An application with a follow-up date that has
+come, or still `Applied` 14 days after it was added with none set, is marked and listed under
+**Follow up now**. **Export** writes everything to a folder (`export_data`).
 
 ### Export
 

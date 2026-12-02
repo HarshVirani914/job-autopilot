@@ -1,6 +1,6 @@
-// Workflow, the dashboard's home: the newest run of the new core as a live graph of sources
-// and stages, or as columns of jobs. Open a stage for its jobs and a job for its path and
-// history. It only reads; decisions are made on Needs you.
+// Live run, the dashboard's home: the newest run of the new core as a live graph of sources
+// and stages, or as columns of jobs, with what each agent is doing now and the run's controls.
+// Open a stage for its jobs and a job for its path, history and decisions.
 
 import { useCallback, useState } from "react"
 import { ArrowLeftIcon, ColumnsIcon, WorkflowIcon } from "lucide-react"
@@ -9,6 +9,7 @@ import { core, type Board, type BoardJob } from "@/core/api"
 import { RunGraph } from "@/core/graph"
 import { JobDetail, stageWords } from "@/core/job-sheet"
 import { PostingLink } from "@/core/posting-link"
+import { RunControls } from "@/core/run-controls"
 import { NoticeAlert, PageHeader } from "@/components/frame"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -23,9 +24,16 @@ type View = "graph" | "columns"
 type Open = { stage: string | null; jobId: string | null }
 const CLOSED: Open = { stage: null, jobId: null }
 
+/** The view last chosen, else columns on a phone, where the whole graph is too small to read. */
+function firstView(): View {
+  const chosen = localStorage.getItem(VIEW_KEY)
+  if (chosen === "graph" || chosen === "columns") return chosen
+  return window.innerWidth < 768 ? "columns" : "graph"
+}
+
 export function WorkflowPage() {
   const board = usePoll(core.board, 2000)
-  const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === "columns" ? "columns" : "graph"))
+  const [view, setView] = useState<View>(firstView)
   const [open, setOpen] = useState<Open>(CLOSED)
   const openStage = useCallback((stage: string) => setOpen({ stage, jobId: null }), [])
   const data = board.data
@@ -39,7 +47,7 @@ export function WorkflowPage() {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader title="Workflow">{data ? runLine(data) : "Loading the run"}</PageHeader>
+        <PageHeader title="Live run">{data ? runLine(data) : "Loading the run"}</PageHeader>
         <ToggleGroup variant="outline" value={[view]} onValueChange={(v: string[]) => v[0] && choose(v[0])} aria-label="How to show the run">
           <ToggleGroupItem value="graph">
             <WorkflowIcon data-icon="inline-start" />
@@ -53,12 +61,14 @@ export function WorkflowPage() {
       </div>
       {board.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the run", text: board.error }} /> : null}
       {!data && !board.error ? <Skeleton className="h-96" /> : null}
+      {data ? <RunControls run={data.run} onChanged={board.refresh} /> : null}
+      {data && data.agents.length > 0 ? <AgentsNow board={data} onJob={(jobId) => setOpen({ stage: null, jobId })} /> : null}
       {data && !data.run ? (
         <Empty className="flex-none border">
           <EmptyHeader>
             <EmptyTitle>The new core has not run yet</EmptyTitle>
             <EmptyDescription>
-              Start a run with <span className="font-mono">otium core start_run</span> or from your agent. The current pipeline's run is on <a href="#run">Run</a>.
+              Start a run here or from your agent. The current pipeline's run is on <a href="#run">Run</a>.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -97,6 +107,26 @@ function runLine(board: Board): string {
   if (run.paused) return `${kind} ${run.id.slice(4)} paused: ${run.paused}.`
   const sourcing = run.status === "running" && board.sourcing === "sourcing" ? ", reading the sources" : ""
   return `${kind} ${run.id.slice(4)} ${run.status}${sourcing}.`
+}
+
+function AgentsNow({ board, onJob }: { board: Board; onJob: (id: string) => void }) {
+  const jobs = new Map(board.stages.flatMap((s) => s.jobs.map((j) => [j.id, j] as const)))
+  return (
+    <ul aria-label="What the agents are doing now" className="flex flex-wrap gap-2">
+      {board.agents.map((a) => {
+        const job = jobs.get(a.jobId)
+        return (
+          <li key={`${a.agent}:${a.jobId}`}>
+            <button type="button" onClick={() => onJob(a.jobId)} className="flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs hover:border-ring focus-visible:outline-2 focus-visible:outline-ring">
+              <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-info motion-reduce:animate-none" />
+              <span className="font-medium">{a.agent}</span>
+              <span className="text-muted-foreground">{stageWords(a.stage).toLowerCase()}: {job ? `${job.company}, ${job.role}` : a.jobId}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
 }
 
 function Columns({ board, onJob, onPostings }: { board: Board; onJob: (id: string) => void; onPostings: (stage: string) => void }) {

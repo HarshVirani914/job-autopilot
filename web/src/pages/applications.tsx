@@ -1,8 +1,9 @@
 // Applications: the tracker view of the ledger. Every application, made by the user or by
-// Otium; open a row to record what happened since, the contacts, notes and when to follow up.
+// Otium, searched and filtered, with those due a follow-up marked; open a row to record what
+// happened since, the contacts, notes and when to follow up. Everything can be exported.
 
 import { useState } from "react"
-import { PlusIcon, RefreshCwIcon } from "lucide-react"
+import { DownloadIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
 import { core, type Application } from "@/core/api"
 import { PostingLink } from "@/core/posting-link"
@@ -15,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { usePoll } from "@/lib/use-poll"
@@ -22,15 +24,32 @@ import { usePoll } from "@/lib/use-poll"
 const STATUSES = ["Applied", "Replied", "Interviewing", "Offer", "Rejected", "Ghosted", "Withdrawn"]
 const label = (status: string) => (status === "Interviewing" ? "Interview" : status)
 const today = () => new Date().toLocaleDateString("sv")
+const ALL = "all"
+/** How long an application may go unanswered before the page says so. */
+const QUIET_DAYS = 14
+
+const due = (a: Application) => a.followUp !== null && a.followUp <= today()
+const quiet = (a: Application) => a.status === "Applied" && !a.followUp && Date.now() - Date.parse(a.addedAt) > QUIET_DAYS * 86_400_000
 
 export function ApplicationsPage() {
   const list = usePoll(core.applications, 10000)
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [search, setSearch] = useState("")
+  const [status, setStatus] = useState(ALL)
+  const [by, setBy] = useState(ALL)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
   const rows = list.data?.applications ?? []
   const open = rows.find((a) => a.id === openId) ?? null
+  const words = search.trim().toLowerCase()
+  const shown = rows.filter(
+    (a) =>
+      (words === "" || `${a.company} ${a.role} ${a.notes} ${a.contacts}`.toLowerCase().includes(words)) &&
+      (status === ALL || (status === "due" ? due(a) || quiet(a) : a.status === status)) &&
+      (by === ALL || a.channel === by),
+  )
 
   const run = async (work: () => Promise<unknown>, said: string): Promise<boolean> => {
     setBusy(true)
@@ -56,6 +75,10 @@ export function ApplicationsPage() {
             <RefreshCwIcon data-icon="inline-start" />
             Read the tracker
           </Button>
+          <Button variant="outline" disabled={busy} aria-expanded={exporting} onClick={() => setExporting((e) => !e)}>
+            <DownloadIcon data-icon="inline-start" />
+            Export
+          </Button>
           <Button disabled={busy} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
             <PlusIcon data-icon="inline-start" />
             Add application
@@ -63,6 +86,7 @@ export function ApplicationsPage() {
         </div>
       </div>
       <NoticeAlert notice={notice ?? (list.error ? { tone: "error", title: "Could not load the applications", text: list.error } : null)} />
+      {exporting ? <ExportForm busy={busy} onExport={async (folder) => { if (await run(() => core.exportData(folder), `Exported to ${folder}`)) setExporting(false) }} /> : null}
       {adding ? <AddForm busy={busy} onAdd={async (a) => { if (await run(() => core.add(a), "Added")) setAdding(false) }} /> : null}
       {!list.data && !list.error ? <Skeleton className="h-48" /> : null}
       {list.data && rows.length === 0 ? (
@@ -74,6 +98,30 @@ export function ApplicationsPage() {
         </Empty>
       ) : null}
       {rows.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Input type="search" aria-label="Search the applications" placeholder="Search company, role, notes" className="max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Select value={status} onValueChange={(v) => v && setStatus(v)}>
+            <SelectTrigger aria-label="Filter by status">
+              <SelectValue>{status === ALL ? "Every status" : status === "due" ? "Follow up now" : label(status)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Every status</SelectItem>
+              <SelectItem value="due">Follow up now ({rows.filter((a) => due(a) || quiet(a)).length})</SelectItem>
+              {[...new Set([...STATUSES, ...rows.map((a) => a.status)])].map((s) => (
+                <SelectItem key={s} value={s}>{label(s)} ({rows.filter((a) => a.status === s).length})</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <ToggleGroup variant="outline" value={[by]} onValueChange={(v: string[]) => v[0] && setBy(v[0])} aria-label="Who applied">
+            <ToggleGroupItem value={ALL}>Everyone</ToggleGroupItem>
+            <ToggleGroupItem value="autopilot">Otium</ToggleGroupItem>
+            <ToggleGroupItem value="manual">You</ToggleGroupItem>
+          </ToggleGroup>
+          <span className="text-sm text-muted-foreground" role="status">{shown.length} of {rows.length}</span>
+        </div>
+      ) : null}
+      {rows.length > 0 && shown.length === 0 ? <p className="text-sm text-muted-foreground">No application matches these filters.</p> : null}
+      {shown.length > 0 ? (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
             <TableHeader>
@@ -86,7 +134,7 @@ export function ApplicationsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((a) => (
+              {shown.map((a) => (
                 <TableRow key={a.id} className="cursor-pointer" onClick={() => setOpenId(a.id)}>
                   <TableCell className="pl-4 font-medium">
                     <button type="button" className="text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setOpenId(a.id)}>{a.company}</button>
@@ -94,8 +142,8 @@ export function ApplicationsPage() {
                   <TableCell className="max-w-72 truncate text-muted-foreground">{a.role}</TableCell>
                   <TableCell>{label(a.status)}</TableCell>
                   <TableCell className="text-muted-foreground">{a.channel === "autopilot" ? "Otium" : "You"}</TableCell>
-                  <TableCell className={`pr-4 text-right font-mono text-xs ${a.followUp && a.followUp <= today() ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-                    {a.followUp ? `${a.followUp}${a.followUp <= today() ? " (due)" : ""}` : ""}
+                  <TableCell className={`pr-4 text-right font-mono text-xs ${due(a) || quiet(a) ? "font-semibold text-warning" : "text-muted-foreground"}`}>
+                    {a.followUp ? `${a.followUp}${due(a) ? " (due)" : ""}` : quiet(a) ? `No reply in ${QUIET_DAYS} days` : ""}
                   </TableCell>
                 </TableRow>
               ))}
@@ -173,6 +221,25 @@ function EditForm({ application, busy, onSave, notice }: { application: Applicat
         {busy ? <Spinner data-icon="inline-start" /> : null}
         Save
       </Button>
+    </form>
+  )
+}
+
+function ExportForm({ busy, onExport }: { busy: boolean; onExport: (folder: string) => Promise<void> }) {
+  const [folder, setFolder] = useState("")
+  return (
+    <form
+      className="flex max-w-xl flex-col gap-3 rounded-lg border p-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void onExport(folder.trim())
+      }}
+    >
+      <Field>
+        <FieldLabel htmlFor="folder">Folder to export into (a new or empty one, given from the root)</FieldLabel>
+        <Input id="folder" required placeholder="/Users/you/otium-export" value={folder} onChange={(e) => setFolder(e.target.value)} />
+      </Field>
+      <Button type="submit" className="self-start" disabled={busy || !folder.trim()}>Write the files</Button>
     </form>
   )
 }

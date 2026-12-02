@@ -11,6 +11,7 @@ import { HistoryNightsPage } from "@/pages/history"
 import { LibraryPage } from "@/pages/library"
 import { PipelinePage } from "@/pages/pipeline"
 import { SettingsPage } from "@/pages/settings"
+import { SourcesPage } from "@/pages/sources"
 import { PHASE_WORDS, StopNight, TonightPage } from "@/pages/tonight"
 import { NoticeAlert } from "@/components/frame"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -183,6 +184,7 @@ export function App() {
         ) : null}
         {route.view === "run" ? <TonightPage /> : null}
         {route.view === "pipeline" ? <PipelinePage /> : null}
+        {route.view === "sources" ? <SourcesPage /> : null}
         {route.view === "applications" ? <ApplicationsPage /> : null}
         {route.view === "library" ? <LibraryPage tab={route.tab} /> : null}
         {route.view === "history" ? <HistoryNightsPage tab={route.tab} /> : null}
@@ -192,7 +194,7 @@ export function App() {
             <header className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-1">
                 <h1 className="text-2xl font-semibold">Needs you</h1>
-                <p className="max-w-2xl text-sm text-muted-foreground">{runLine(queue)}</p>
+                <p className="max-w-2xl text-sm text-muted-foreground">{queue && !queue.run ? "Jobs that wait for your decision." : runLine(queue)}</p>
               </div>
               <div className="flex items-center gap-2">
                 {queue?.novncUrl ? (
