@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { InboxIcon, MonitorIcon, OctagonXIcon } from "lucide-react"
 import { api, type LiveStatus, type Queue, type QueueItem } from "@/api"
@@ -24,6 +24,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { JobCard, LoadingList, jobName } from "@/needs-you/job-card"
 import { ApplyNowButton, LiveLine } from "@/needs-you/live"
 
+import { Skeleton } from "@/components/ui/skeleton"
+
+// The graph library is large and only the home draws with it.
+const WorkflowPage = lazy(() => import("@/pages/workflow").then((m) => ({ default: m.WorkflowPage })))
 
 const POLL_MS = 5000
 
@@ -172,6 +176,11 @@ export function App() {
           </Breadcrumb>
         </header>
       <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 md:p-8" style={{ viewTransitionName: "main" }}>
+        {route.view === "workflow" ? (
+          <Suspense fallback={<Skeleton className="h-96" />}>
+            <WorkflowPage />
+          </Suspense>
+        ) : null}
         {route.view === "run" ? <TonightPage /> : null}
         {route.view === "pipeline" ? <PipelinePage /> : null}
         {route.view === "applications" ? <ApplicationsPage /> : null}

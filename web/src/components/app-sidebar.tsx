@@ -2,7 +2,7 @@
 // (with sub-menus) for what is past, what the agent knows and the settings, and a status line
 // at the foot that says whether the services answer and what the run is doing.
 
-import { BookOpenTextIcon, BriefcaseIcon, ChevronRightIcon, HistoryIcon, InboxIcon, KanbanSquareIcon, MoonStarIcon, SlidersHorizontalIcon, ThumbsUpIcon, type LucideIcon } from "lucide-react"
+import { BookOpenTextIcon, BriefcaseIcon, ChevronRightIcon, HistoryIcon, InboxIcon, KanbanSquareIcon, MoonStarIcon, SlidersHorizontalIcon, ThumbsUpIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
 
 import type { LiveStatus } from "@/api"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -26,6 +26,7 @@ import { GROUPS, ROUTES, type Route } from "@/routes"
 import { PHASE_WORDS } from "@/pages/tonight"
 
 const ICONS: Record<string, LucideIcon> = {
+  workflow: WorkflowIcon,
   run: MoonStarIcon,
   "needs-you": InboxIcon,
   applications: BriefcaseIcon,
@@ -40,7 +41,7 @@ export function AppSidebar({ route, needsYou, status, unreachable }: { route: Ro
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <a href="#run" className="flex items-center gap-2.5 px-2 py-1.5">
+        <a href="#workflow" className="flex items-center gap-2.5 px-2 py-1.5">
           <svg aria-hidden viewBox="0 0 256 256" className="size-5 shrink-0">
             <path fill="#ff4d1f" d="M12.02 145.77A116 116 0 1 1 243.98 145.77ZM12.54 159.15H243.46A116 116 0 0 1 236.83 188.15H19.17A116 116 0 0 1 12.54 159.15ZM25.09 201.54H230.91A116 116 0 0 1 215.77 223.85H40.23A116 116 0 0 1 25.09 201.54Z" />
           </svg>

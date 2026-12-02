@@ -2,9 +2,10 @@
 // link or a reload keeps the page; the review UI's older hashes still lead to the page that
 // now holds them. One route is one screen: no page splits itself into tabs.
 
-export type Route = { id: string; view: "run" | "needs-you" | "applications" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
+export type Route = { id: string; view: "workflow" | "run" | "needs-you" | "applications" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
 
 export const ROUTES: Route[] = [
+  { id: "workflow", view: "workflow", label: "Workflow", group: "Run" },
   { id: "run", view: "run", label: "Run", group: "Run" },
   { id: "needs-you", view: "needs-you", label: "Needs you", group: "Run" },
   { id: "applications", view: "applications", label: "Applications", group: "Jobs" },
@@ -44,10 +45,10 @@ export const SETTINGS_SECTIONS: { id: string; label: string; about: string; topi
 // The earlier page-per-topic hashes lead to their section of the one settings page.
 const SECTION_ALIASES: Record<string, string> = { limits: "boards", settings: "search" }
 
-/** The route a hash names; an unknown or empty hash opens Run. */
+/** The route a hash names; an unknown or empty hash opens the workflow, the home. */
 export function routeFromHash(hash: string): Route {
   const id = hash.replace(/^#\/?/, "")
-  if (id.startsWith("job=")) return ROUTES[1]!
+  if (id.startsWith("job=")) return ROUTES.find((r) => r.id === "needs-you")!
   const settings = ROUTES.find((r) => r.id === "settings")!
   const section = id.startsWith("settings/") ? id.slice("settings/".length) : (SECTION_ALIASES[id] ?? id)
   if (id === "settings" || id.startsWith("settings/") || SECTION_ALIASES[id] !== undefined || SETTINGS_SECTIONS.some((x) => x.id === id)) {

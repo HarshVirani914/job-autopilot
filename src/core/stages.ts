@@ -16,7 +16,7 @@ import { syncTask } from "./tasks.ts";
 /** The stages in order; a job's state is the last one it reached. */
 export const STAGES = ["sourced", "scored", "selected", "checked_open", "tailored", "gated", "staged", "applying", "applied"] as const;
 export type Stage = (typeof STAGES)[number];
-const SIDE_STATES = ["needs_you", "retrying", "closed", "skipped"] as const;
+export const SIDE_STATES = ["needs_you", "retrying", "closed", "skipped"] as const;
 type SideState = (typeof SIDE_STATES)[number];
 const STATES = [...STAGES, ...SIDE_STATES] as const;
 export type State = (typeof STATES)[number];

@@ -1361,6 +1361,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_postings` | `run_id`, `outcome` | Every posting a run sourced and what became of it, with the reason and the score |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
+| `get_board` | none | The newest run as one picture: what each source gave, the jobs at each stage and who is working on which |
 | `list_needs_you` | none | Every job that waits for you, where it stopped and why |
 | `list_applications` | none | The tracker: every application with its status, contacts, notes and follow-up date |
 | `update_application` | `job_id`, `status`, `contacts`, `notes`, `follow_up`, `reason` | Records what happened after applying; only what is given changes |
@@ -1482,6 +1483,15 @@ using them.
 
 `add_application` also writes the application to the tracker, so that runs of the current
 pipeline skip the role.
+
+### Workflow
+
+The dashboard's home, **Workflow**, draws the newest run of the new core as a graph: the sources on
+the left, then each stage with the number of postings (sourced, scored) or jobs standing there, and
+the side states under them. A stage an agent is working for shows the agent's name. It reads the
+board again every 2 seconds. Open a stage for its jobs or postings, and a job for its path and
+history; **Columns** shows the same jobs as one column per stage. The page only reads, through
+`get_board`, `get_job` and `list_postings`. The current pipeline's run stays on **Run**.
 
 ### Needs you and Applications
 

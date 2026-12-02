@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **The workflow graph.** The dashboard's home draws the new core's run live (React Flow): sources, stages with counts, the agent at work, and each job's path and history, with a stage-column view beside it (`get_board`). The current pipeline's run is on Run.
 - **Needs you and Applications for the new core in the dashboard.** Waiting jobs are approved, handed back with a note or skipped in one click. Applications is the tracker view of the ledger, with the new statuses Replied and Ghosted, contacts, notes and a follow-up date (`list_needs_you`, `list_applications`, `update_application`).
 - **Export in the new core.** `export_data` writes every ledger entry, event and tracker row to a folder of yours as JSON and CSV, from an agent, the dashboard API or `otium core`.
 - **Retries and model outages in the new core.** A failed stage is tried again after 1, 5 and 15 minutes and then waits with its cause; a fixed cause sends every job waiting for it on. Only an unreachable model pauses a run, and it goes on when the model answers again. One job that cannot be worked on no longer holds up the others.
