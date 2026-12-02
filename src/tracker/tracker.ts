@@ -13,9 +13,10 @@ export {
   CHANNELS, CLOSED_STATUSES, TRACKER_STATUSES,
   type Channel, type EntryUpdate, type TrackerEntry, type TrackerStatus,
 } from "./entry.ts";
-export { TrackerError, trackerDb } from "./db.ts";
+export { keyOf } from "./entry.ts";
+export { recordByHand, TrackerError, trackerDb } from "./db.ts";
 export { resolveApplicationFolder, type FolderFailure } from "./folders.ts";
-export { matchEntries } from "./match.ts";
+export { matchEntries, sameCompany } from "./match.ts";
 export { Tracker } from "./store.ts";
 export {
   setStatus, writeApplication, writeQueued,

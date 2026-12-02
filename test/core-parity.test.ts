@@ -22,13 +22,17 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "stop_run", { run_id: "run-1" }],
   [["close_run"], "resume_run", { run_id: "run-1" }],
   [[], "close_run", { run_id: "run-1" }],
+  [[], "import_ledger", { verbose: true }],
+  [[], "list_ledger", { job_id: "job-9" }],
+  [[], "add_application", { company: "Acme" }],
+  [[], "add_application", { company: "Acme", role: "Intern", status: "Dreaming" }],
 ];
 
 test("MCP, HTTP and the CLI list the same commands with the same inputs", async (t) => {
   const { mcp, http, cli } = await startCore(t);
   const listed = async (s: Surface) => (await s.commands()).map((c) => ({ name: c.name, input: c.input })).sort((a, b) => a.name.localeCompare(b.name));
   const tools = await listed(mcp);
-  assert.deepEqual(tools.map((c) => c.name), ["close_run", "get_status", "resume_run", "start_run", "stop_run"]);
+  assert.deepEqual(tools.map((c) => c.name), ["add_application", "close_run", "get_status", "import_ledger", "list_ledger", "resume_run", "start_run", "stop_run"]);
   assert.deepEqual(await listed(http), tools);
   assert.deepEqual(await listed(cli), tools);
   const covered = new Set(REFUSALS.map(([, command]) => command));

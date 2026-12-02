@@ -36,6 +36,32 @@ const MIGRATIONS: string[] = [
   CREATE TRIGGER core_events_no_delete BEFORE DELETE ON core_events
     BEGIN SELECT RAISE(ABORT, 'an event is never deleted'); END;
   `,
+  `
+  CREATE TABLE core_ledger (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    company TEXT NOT NULL,
+    role TEXT NOT NULL,
+    url TEXT NOT NULL,
+    status TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE core_ledger_names (
+    source TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    number INTEGER NOT NULL REFERENCES core_ledger(number),
+    company TEXT NOT NULL,
+    role TEXT NOT NULL,
+    url TEXT NOT NULL,
+    PRIMARY KEY (source, ref)
+  );
+  CREATE TABLE core_imports (
+    source TEXT PRIMARY KEY,
+    read INTEGER NOT NULL,
+    stored INTEGER NOT NULL,
+    replaced_at TEXT
+  );
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

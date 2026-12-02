@@ -1355,10 +1355,30 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `resume_run` | `run_id`, `reason` | Resumes a stopped run; a closed run is never resumed |
 | `close_run` | `run_id`, `reason` | Closes a stopped run for good |
 | `get_status` | none | The newest run and its events |
+| `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
+| `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
+| `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 
-Every input is optional. A command that changes something appends one event to `otium.db`:
+Every input is optional, except `company` and `role` of `add_application`. A command that changes\nsomething appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
+
+### The ledger
+
+The ledger keeps one entry per role you have been in touch with, in `otium.db`. A role is the
+same by its posting's web address, or by company and role as discovery matches them, so a board
+that spells a company differently does not make a second entry.
+
+`import_ledger` reads the tracker (every row, archived ones too) and, from the current pipeline's
+state database (`AUTOPILOT_STATE_DB`), the jobs a live run submitted, handed to you or released,
+and every job whose Submit was clicked. It reports the rows read and stored per store. A store is
+marked as replaced only when it was found and every row read is in the ledger; otherwise the
+report names the rows left out and why. Repeating the import adds no duplicates, and takes over
+statuses the tracker changed since. Neither old store is changed, and the current pipeline goes on
+using them.
+
+`add_application` also writes the application to the tracker, so that runs of the current
+pipeline skip the role.
 
 ## Mock application site
 

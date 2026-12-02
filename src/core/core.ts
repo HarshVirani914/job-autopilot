@@ -33,8 +33,14 @@ const may = (c: Command, who: Who): boolean => c.givenBy === "both" || c.givenBy
 
 const schema = (s: z.ZodType, io: "input" | "output"): Record<string, unknown> => z.toJSONSchema(s, { io });
 
+export interface CoreOptions {
+  /** The current pipeline's state database; the ledger imports its run history. */
+  stateDb?: string;
+}
+
 /** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
-export function openCore(dataDir: string, now: () => Date = () => new Date()): Core {
+export function openCore(dataDir: string, now: () => Date = () => new Date(), options: CoreOptions = {}): Core {
+  const places = { dataDir, stateDb: options.stateDb ?? "runs/state.db" };
   const db = openCoreDatabase(dataDir);
   return {
     commands: (who) =>
@@ -55,7 +61,8 @@ export function openCore(dataDir: string, now: () => Date = () => new Date()): C
       const value = parsed.data as never;
       if (!command.changes) return command.output.parse(command.handle(db, value));
       const why = (parsed.data as { reason?: string }).reason ?? "no reason given";
-      return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: now().toISOString() }, value)));
+      const before = command.before?.(places) as never;
+      return transaction(db, () => command.output.parse(command.handle({ db, who, reason: why, at: now().toISOString() }, value, before)));
     },
     close: () => db.close(),
   };

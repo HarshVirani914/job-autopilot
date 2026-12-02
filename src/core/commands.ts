@@ -7,7 +7,16 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
 import { eventShape, eventsOf } from "./events.ts";
+import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
+import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { closeRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
+
+/** Where the files a command reads outside the core's tables are. */
+export interface Places {
+  dataDir: string;
+  /** The current pipeline's state database, whose run history the ledger imports. */
+  stateDb: string;
+}
 
 /** The user's surfaces (dashboard, CLI), agents, or both. */
 export type GivenBy = "user" | "agent" | "both";
@@ -22,14 +31,24 @@ interface Definition {
 }
 
 export type Command = Definition &
-  ({ changes: true; handle(change: Change, input: never): object } | { changes: false; handle(db: DatabaseSync, input: never): object });
+  (
+    | { changes: true; before?(places: Places): unknown; handle(change: Change, input: never, before: never): object }
+    | { changes: false; handle(db: DatabaseSync, input: never): object }
+  );
 
 const reason = z.string().trim().min(1).max(500).optional().describe("Why, kept in the event log.");
 const runId = z.string().optional().describe("The run, for example run-3; without it, the open one.");
 const oneRun = z.strictObject({ run: runShape });
 
 /** A command that changes state: its handler runs in one transaction and appends the event. */
-function changing<I extends z.ZodObject>(c: Omit<Definition, "input"> & { input: I; handle(change: Change, input: z.output<I>): object }): Command {
+function changing<I extends z.ZodObject, B = void>(
+  c: Omit<Definition, "input"> & {
+    input: I;
+    /** Work done before the transaction opens, for what must not run inside it; its result reaches the handler. */
+    before?(places: Places): B;
+    handle(change: Change, input: z.output<I>, before: B): object;
+  },
+): Command {
   return { ...c, changes: true };
 }
 
@@ -86,5 +105,45 @@ export const COMMANDS: readonly Command[] = [
       const run = latestRun(db);
       return { run, events: run ? eventsOf(db, { kind: "run", id: run.id }) : [] };
     },
+  }),
+  changing({
+    name: "import_ledger",
+    title: "Import into the ledger",
+    description:
+      "Take the tracker's rows and the history of earlier runs into the ledger, one entry per role. Safe to repeat. Reports the rows read and stored per store, and marks a store as replaced only when every row is stored.",
+    givenBy: "both",
+    input: z.strictObject({ reason }),
+    output: z.strictObject({ sources: z.array(reportShape) }),
+    before: (places): Reading[] => [readTracker(places.dataDir), readRunHistory(places.stateDb)],
+    handle: (change, _input, readings) => ({ sources: importOldStores(change, readings) }),
+  }),
+  reading({
+    name: "list_ledger",
+    title: "List the ledger",
+    description: "Every role the user has been in touch with, and where the import stands. With job_id, that entry and its events.",
+    givenBy: "both",
+    input: z.strictObject({ job_id: z.string().optional().describe("One entry, for example job-3.") }),
+    output: z.strictObject({ jobs: z.array(jobShape), imports: z.array(importShape), events: z.array(eventShape) }),
+    handle: (db, input) => {
+      const jobs = input.job_id === undefined ? ledgerJobs(db) : [ledgerJob(db, input.job_id)];
+      return { jobs, imports: imports(db), events: input.job_id === undefined ? [] : eventsOf(db, { kind: "job", id: input.job_id }) };
+    },
+  }),
+  changing({
+    name: "add_application",
+    title: "Add an application",
+    description: "Add an application the user made themselves, so that no run works on the role. Refused when the ledger already has it.",
+    givenBy: "both",
+    input: z.strictObject({
+      company: z.string().trim().min(1).max(200),
+      role: z.string().trim().min(1).max(200),
+      url: z.string().trim().max(2000).default("").describe("The posting, when there is one."),
+      status: z.enum(["Applied", "Interviewing", "Offer", "Rejected", "Withdrawn"]).default("Applied"),
+      reason,
+    }),
+    output: z.strictObject({ job: jobShape }),
+    // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
+    before: (places) => withTracker(places.dataDir, () => undefined),
+    handle: (change, input) => ({ job: addByHand(change, input) }),
   }),
 ];
