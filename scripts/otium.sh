@@ -20,9 +20,10 @@
 #       --no-fetch skips both. Then start the pipeline, the browser and the review UI,
 #       write the Hermes profile. The Mac is kept awake for as long as a run runs, at any
 #       hour; --until HH:MM keeps it awake until then as well.
-#   scripts/otium.sh run live|dry
+#   scripts/otium.sh run live|dry [--core]
 #       Start tonight's run through Hermes in the background (after `up`); its output goes
 #       to runs/services/hermes.log. Or start it from Hermes.app in the otium profile.
+#       --core starts it on the new core instead, in a profile of its own (otium-core).
 #   scripts/otium.sh nightly live|dry
 #       `up` when the stack is not running, then `run`: what the daily schedule starts.
 #   scripts/otium.sh schedule HH:MM live|dry [daily|mon,wed,fri|weekdays|weekends] | off | status
@@ -133,7 +134,7 @@ mail_provider() {
 
 die() { echo "autopilot: $*" >&2; exit 1; }
 
-usage() { sed -n '15,71p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '15,72p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # Keychain service → shell variable. They are never exported here: only the pipeline
 # process gets them (start_pipeline exports them in its own subshell).
@@ -510,12 +511,14 @@ copy_skills() {
   chmod -R a-w "$dir/run"
 }
 
-# The Hermes profile for this stack, with the token in its .env (0600).
+# The Hermes profile for this stack, with the token in its .env (0600). Arguments, both
+# optional: the profile's name and the path of the pipeline server's tools it reaches.
 install_profile() {
+  local name="${1:-$profile}" path="${2:-/mcp}"
   copy_skills
   (
     export AUTOPILOT_PIPELINE_TOKEN
-    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
+    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline$path" \
       PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$f_proxy" \
       AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
@@ -523,8 +526,8 @@ install_profile() {
       AUTOPILOT_MODEL_MODELS="$MODEL_MODELS" \
       AUTOPILOT_MODEL_VISION_MODELS="$MODEL_VISION_MODELS" \
       AUTOPILOT_RUN_SKILLS="$runs/hermes-skills/run"
-    cd "$root" && node src/hermes/main.ts install --home "$hermes_home" --profile "$profile" >/dev/null
-  ) || die "could not write the Hermes profile $profile"
+    cd "$root" && node src/hermes/main.ts install --home "$hermes_home" --profile "$name" >/dev/null
+  ) || die "could not write the Hermes profile $name"
 }
 
 stop_stack() {
@@ -767,7 +770,8 @@ cmd_schedule() {
 }
 
 cmd_run() {
-  local mode="${1:-}" message
+  local mode="${1:-}" message core="${2:-}"
+  [ $# -le 2 ] && { [ -z "$core" ] || [ "$core" = --core ]; } || usage
   case "$mode" in
     live) message="Start a live run now." ;;
     dry) message="Start a dry run now." ;;
@@ -775,7 +779,15 @@ cmd_run() {
   esac
   set_stack
   svc_pid pipeline >/dev/null || die "the pipeline is not running: otium start first"
-  start_svc hermes "$root" hermes -p otium chat -Q -s otium-run -q "$message"
+  local name=otium skill=otium-run
+  if [ -n "$core" ]; then
+    # A profile of its own, so the current pipeline's profile and chats stay as they are.
+    name=otium-core skill=otium-core
+    read_secrets
+    install_profile "$name" /core/mcp
+    forget_secrets
+  fi
+  start_svc hermes "$root" hermes -p "$name" chat -Q -s "$skill" -q "$message"
   echo "Started a $mode run through Hermes; follow it in runs/services/hermes.log or the review UI."
 }
 

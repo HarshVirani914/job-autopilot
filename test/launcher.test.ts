@@ -257,6 +257,29 @@ test("run starts tonight's run through Hermes in the otium profile, live or dry"
   }
 });
 
+test("run --core starts the run on the new core, in a Hermes profile of its own that reaches the core's tools", () => {
+  const s = setup();
+  try {
+    assert.equal(launch(s, ["up", "--no-fetch"]).status, 0);
+    const run = launch(s, ["run", "dry", "--core"]);
+    assert.equal(run.status, 0, run.output);
+    const profile = started(run.node, "src/hermes/main.ts");
+    assert.deepEqual(profile.argv.slice(1), ["install", "--home", join(s.tmp, ".hermes"), "--profile", "otium-core"]);
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8930/core/mcp");
+    assert.equal(profile.env["PLAYWRIGHT_MCP_URL"], "http://127.0.0.1:8932/mcp");
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_TOKEN"], KEYCHAIN_TOKEN);
+    assert.ok(!run.output.includes(KEYCHAIN_TOKEN), "a secret was printed");
+    assert.ok(existsSync(join(s.repo, "runs/hermes-skills/run/otium-core/SKILL.md")));
+    const logged = (): boolean => existsSync(join(s.tmp, "hermes.log")) && readFileSync(join(s.tmp, "hermes.log"), "utf8").endsWith("\n");
+    for (let i = 0; i < 80 && !logged(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const hermes = readFileSync(join(s.tmp, "hermes.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv as string[]);
+    assert.deepEqual(hermes.at(-1), ["-p", "otium-core", "chat", "-Q", "-s", "otium-core", "-q", "Start a dry run now."]);
+    assert.equal(launch(s, ["run", "dry", "--kern"]).status, 2);
+  } finally {
+    cleanup(s);
+  }
+});
+
 test("schedule installs a daily launchd job that starts a night with nightly; nightly starts the stack first when it is down", () => {
   const s = setup();
   const agents = join(s.tmp, "LaunchAgents");

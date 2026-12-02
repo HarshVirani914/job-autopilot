@@ -49,6 +49,24 @@ tool outside its phase.
 The **morning**: you read what was sent and what needs you, answer, approve or hand a job back, and the
 same agent resumes it in a short apply-only run.
 
+## The new core
+
+A rework of the pipeline lives beside it in [`src/core/`](../src/core) and runs in the same
+pipeline process, until it replaces what is described above. It imports nothing of the current
+pipeline's run store, phases or tools.
+
+| Part | What it does |
+| --- | --- |
+| **Commands** | One list, served to agents (`/core/mcp`), the dashboard (`/api/core`) and `otium core`. |
+| **Ledger and events** | One entry per job ever taken on, and an append-only log of every change, in `otium.db`. |
+| **Job stages** | Sourced, scored, selected, checked open, tailored, gated, staged, applying, applied, with needs you, retrying, closed and skipped beside them. One table says which moves are allowed. |
+| **Orchestrator** | The service's own loop: it sources and selects, checks postings are open, gates and stages, retries failures and pauses a run while the model is unreachable. |
+| **Tasks** | The work only an agent can do (tailoring, applying), handed out under a lease. |
+
+There are no phases: each job moves on as soon as it can, and the agent just asks for the next
+task. `scripts/otium.sh run live|dry --core` starts such a run (see the
+[reference](reference.md#running-it) for what it cannot do yet).
+
 ## Where things live
 
 | What | Where |
