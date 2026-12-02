@@ -48,3 +48,9 @@ accounts:
 # (sources left unread first) for new postings only. Rounds end when one selects nothing,
 # the boards' application caps are used up, or after this many rounds.
 max_rounds: 4
+
+# When the new core asks before submitting an application: the first one through an
+# application system not used before, or every one.
+approval:
+  new_system: true
+  always: false

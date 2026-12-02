@@ -158,6 +158,9 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("pipeline", "max_rounds", { type: "int", min: 1, max: 1000 }, "A run", "Search rounds", "Discovery rounds a run may have: once applying drains a round, the next reads the boards again.", DEFAULT_PIPELINE_CONFIG.maxRounds),
   doc("pipeline", "timezone", { type: "text", placeholder: "Europe/Berlin" }, "A run", "Time zone", "The time zone clock times (a daily start, quiet hours) are read in.", DEFAULT_PIPELINE_CONFIG.timezone),
 
+  doc("pipeline", "approval.new_system", { type: "bool" }, "A run", "Ask before a new application system", "Ask before submitting the first application through an application system Otium has not used before.", DEFAULT_PIPELINE_CONFIG.approval.newSystem),
+  doc("pipeline", "approval.always", { type: "bool" }, "A run", "Ask before every application", "Ask before submitting any application.", DEFAULT_PIPELINE_CONFIG.approval.always),
+
   ...caps,
   doc("pipeline", "pacing.min_gap_seconds", { type: "int", min: 0, max: 3600 }, "Caps and pacing", "Shortest pause (seconds)", "After an action on a site the next waits a random gap between the shortest and the longest.", DEFAULT_PIPELINE_CONFIG.minGapSeconds),
   doc("pipeline", "pacing.max_gap_seconds", { type: "int", min: 0, max: 3600 }, "Caps and pacing", "Longest pause (seconds)", "Not less than the shortest.", DEFAULT_PIPELINE_CONFIG.maxGapSeconds),

@@ -57,6 +57,13 @@ export interface PipelineConfig {
   accounts: { address: string; reserve: string | null };
   /** Discovery rounds a run may have : after applying drains a round, start_round reads again. */
   maxRounds: number;
+  /** The cases in which the user is asked before an application is submitted. */
+  approval: {
+    /** The first application through an application system not used before. */
+    newSystem: boolean;
+    /** Every application. */
+    always: boolean;
+  };
 }
 
 /** The default values: Germany's time zone, LinkedIn 40 job-page views, 16 search pages and 5 Easy Apply applications, XING 5, StepStone and Indeed 10 each. */
@@ -73,6 +80,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
   maxGapSeconds: 60,
   accounts: { address: "", reserve: null },
   maxRounds: 4,
+  approval: { newSystem: true, always: false },
 };
 
 export class PipelineConfigError extends Error {}
@@ -106,6 +114,7 @@ const schema = z.object({
     .optional(),
   accounts: z.object({ address: z.union([z.literal(""), z.email()]).optional(), reserve: z.email().nullable().optional() }).optional(),
   max_rounds: z.number().int().min(1).optional(),
+  approval: z.object({ new_system: z.boolean().optional(), always: z.boolean().optional() }).optional(),
 });
 
 /** Reads the pipeline settings, or the pipeline.yml at a path (a file that does not exist gives the defaults). */
@@ -173,6 +182,7 @@ export function parsePipeline(doc: unknown, where: string): PipelineConfig {
     maxGapSeconds,
     accounts,
     maxRounds: raw.max_rounds ?? d.maxRounds,
+    approval: { newSystem: raw.approval?.new_system ?? d.approval.newSystem, always: raw.approval?.always ?? d.approval.always },
   };
 }
 

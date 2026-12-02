@@ -46,7 +46,7 @@ const events = (r: Record<string, any>) => r["events"].map((e: any) => [e.kind, 
 test("a job's record lists every stage it passed, what each took in and produced, and every event, in order", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
   const r = await record(core, "job-1");
-  assert.deepEqual(r["progress"], { state: "selected", stoppedAt: null, why: null, cause: null });
+  assert.deepEqual(r["progress"], { state: "selected", stoppedAt: null, why: null, cause: null, approval: null });
   assert.deepEqual(r["stages"], [
     { stage: "sourced", tookIn: { source: "greenhouse" }, produced: { title: "AI Engineer" }, at: NOW },
     { stage: "scored", tookIn: { for: "scored" }, produced: { done: "scored" }, at: NOW },
@@ -68,10 +68,10 @@ test("a move the table does not allow is refused", async (t) => {
 
 test("retry resumes a retrying job at the stage where it stopped", async (t) => {
   const { core } = setUp(t, (c) => park(c, jobAt(c, "Acme", "gated"), "retrying", "documents config"));
-  assert.deepEqual((await record(core, "job-1"))["progress"], { state: "retrying", stoppedAt: "gated", why: "documents config", cause: null });
+  assert.deepEqual((await record(core, "job-1"))["progress"], { state: "retrying", stoppedAt: "gated", why: "documents config", cause: null, approval: null });
 
   const r = await give(core, "retry_job", { job_id: "job-1", reason: "config added" });
-  assert.deepEqual(r["progress"], { state: "gated", stoppedAt: null, why: null, cause: null });
+  assert.deepEqual(r["progress"], { state: "gated", stoppedAt: null, why: null, cause: null, approval: null });
   assert.equal(r["stages"].length, 6);
   assert.deepEqual(events(r).at(-1), ["job_retried", "retrying", "gated"]);
 });
@@ -91,7 +91,7 @@ test("hand back resumes a job that needs the user, keeping the note", async (t) 
 test("skip ends a job, and nothing brings it back", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
   const r = await give(core, "skip_job", { job_id: "job-1" });
-  assert.deepEqual(r["progress"], { state: "skipped", stoppedAt: "selected", why: "no reason given", cause: null });
+  assert.deepEqual(r["progress"], { state: "skipped", stoppedAt: "selected", why: "no reason given", cause: null, approval: null });
   assert.equal(r["job"].status, "Skipped");
   await assert.rejects(() => give(core, "skip_job", { job_id: "job-1" }), { message: "Job job-1 is skipped; it cannot become skipped." });
 });
@@ -100,7 +100,7 @@ test("drop needs a reason and records it", async (t) => {
   const { core } = setUp(t, (c) => jobAt(c, "Acme", "selected"));
   await assert.rejects(() => give(core, "drop_job", { job_id: "job-1" }), /drop_job: reason/);
   const r = await give(core, "drop_job", { job_id: "job-1", reason: "the form is gone", cause: "no_way_to_apply" });
-  assert.deepEqual(r["progress"], { state: "skipped", stoppedAt: "selected", why: "the form is gone", cause: "no_way_to_apply" });
+  assert.deepEqual(r["progress"], { state: "skipped", stoppedAt: "selected", why: "the form is gone", cause: "no_way_to_apply", approval: null });
   assert.equal(r["events"].findLast((e: any) => e.kind === "job_dropped").reason, "the form is gone");
 });
 

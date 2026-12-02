@@ -140,6 +140,9 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (run, job)
   );
   `,
+  `
+  ALTER TABLE core_jobs ADD COLUMN approval TEXT CHECK (approval IN ('asked', 'given'));
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

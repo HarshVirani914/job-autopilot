@@ -7,33 +7,37 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
+import { releaseJobs } from "./release.ts";
 import { latestRun } from "./runs.ts";
 import { sourceRun, type SourcingPlaces } from "./sourcing.ts";
 import { sourcingState } from "./sourcing-store.ts";
 import { anyOverdue, expireTasks } from "./tasks.ts";
 
-/** Starts the loop; the function returned halts it and waits for the work in hand. Run it in one process only. */
+/** Starts the loops; the function returned halts them and waits for the work in hand. Run it in one process only. */
 export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () => Date, everyMs: number): () => Promise<void> {
   const halt = new AbortController();
-  const loop = async (): Promise<void> => {
+  const loop = async (work: () => Promise<void>): Promise<void> => {
     while (!halt.signal.aborted) {
       try {
-        const at = now().toISOString();
-        if (anyOverdue(db, at)) transaction(db, () => expireTasks({ db, who: "pipeline", reason: "", at }));
-        const run = latestRun(db);
-        if (run?.status === "running") {
-          const state = sourcingState(db, run.id);
-          if (state === null || state === "sourcing") await sourceRun(db, places, run.id, now, halt.signal);
-        }
+        await work();
       } catch (error) {
         console.error(`orchestrator: ${errorMessage(error)}`);
       }
       await sleep(everyMs, undefined, { signal: halt.signal }).catch(() => undefined);
     }
   };
-  const ended = loop();
-  return () => {
+  const source = async (): Promise<void> => {
+    const at = now().toISOString();
+    if (anyOverdue(db, at)) transaction(db, () => expireTasks({ db, who: "pipeline", reason: "", at }));
+    const run = latestRun(db);
+    if (run?.status !== "running") return;
+    const state = sourcingState(db, run.id);
+    if (state === null || state === "sourcing") await sourceRun(db, places, run.id, now, halt.signal);
+  };
+  // Sourcing runs for as long as its budget, and a job tailored meanwhile does not wait for it.
+  const ended = Promise.all([loop(source), loop(() => releaseJobs(db, places, now, halt.signal))]);
+  return async () => {
     halt.abort();
-    return ended;
+    await ended;
   };
 }

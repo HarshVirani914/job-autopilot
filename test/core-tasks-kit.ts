@@ -38,6 +38,8 @@ export interface TaskKit {
   give(command: string, input?: Record<string, unknown>, who?: Who): Promise<Record<string, any>>;
   /** Moves the clock on by this many minutes. */
   pass(minutes: number): void;
+  /** Lets the pipeline work by itself until the job is in this state, and returns its record. */
+  settle(jobId: string, state: string): Promise<Record<string, any>>;
   /** The environment the core reads, which a test may change. */
   env: Record<string, string>;
   data: string;
@@ -62,6 +64,7 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
     AUTOPILOT_ENV_FILE: join(dir, "autopilot.env"),
     AUTOPILOT_GREENHOUSE_API: `${await greenhouse.start()}/v1`,
     AUTOPILOT_PROFILE: PROFILE,
+    AUTOPILOT_STAGING: join(dir, "staging"),
     ...options.env,
   };
   openSettings(env, dir).close();
@@ -86,6 +89,17 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
     env,
     data,
     pass: (minutes) => void (clock += minutes * 60_000),
+    async settle(jobId, want) {
+      const stop = core.orchestrate(20);
+      try {
+        let record = await give("get_job", { job_id: jobId });
+        for (const end = Date.now() + 20_000; Date.now() < end && record["progress"].state !== want; record = await give("get_job", { job_id: jobId })) await sleep(20);
+        assert.equal(record["progress"].state, want, JSON.stringify(record["progress"]));
+        return record;
+      } finally {
+        await stop();
+      }
+    },
     reopen() {
       core.close();
       core = open();

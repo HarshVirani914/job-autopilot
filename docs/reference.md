@@ -193,6 +193,8 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 
 | Key | Default | What it does |
 | --- | --- | --- |
+| `pipeline.approval.new_system` | on | Ask before a new application system. The new core asks before submitting the first application through a system Otium has not used before. |
+| `pipeline.approval.always` | off | Ask before every application. The new core asks before submitting any application. |
 | `pipeline.max_rounds` | 4 | Search rounds. Discovery rounds a run may have: once applying drains a round, the next reads the boards again. |
 | `pipeline.timezone` | Europe/Berlin | Time zone. The time zone clock times (a daily start, quiet hours) are read in. |
 
@@ -1361,6 +1363,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
+| `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
 | `retry_job` | `job_id`, `reason` | Sends a retrying job on from the stage where it stopped |
 | `hand_back_job` | `job_id`, `reason` | Gives a job that needed you back, at the stage where it stopped; the reason is your note |
@@ -1462,8 +1465,26 @@ A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_op
 It may leave them as `needs_you`, `retrying` (with what it waits for), `closed` (the posting is
 gone) or `skipped`. A job that waits goes back only to the stage where it stopped. `applied`,
 `closed` and `skipped` are final. Any other move is refused, with the same message on every
-surface. Sourcing takes a job as far as `selected` and a tailoring task as far as `tailored`; nothing moves
-it further yet.
+surface. Sourcing takes a job as far as `selected`, a tailoring task as far as `tailored`, and the
+gate and staging as far as `staged`; nothing moves it further yet.
+
+### Gate, staging and approval
+
+The pipeline server gates every tailored job of the running run itself. A job is released when its
+fit verdict is `apply` with no must-have missing, its truth and ATS checks passed and it needed no
+critical new text; any other is `gated` and then `needs_you`, with the reasons. A released job is
+staged: the CV, the letter and the curated documents are copied into
+`{AUTOPILOT_STAGING}/{job id}/` as `documents.yml` says, and the job is `staged`. When staging
+fails the job is `retrying`: `waiting for: documents config`, `waiting for: curated documents` or
+`waiting for: profile` when one of those preflight checks no longer passes, else the error. A job
+waiting for such a cause goes on from staging by itself once the check passes; it is not tailored
+again.
+
+Before a submit you are asked in the cases the `pipeline.approval.*` settings switch on: by
+default only the first application through an application system Otium has not used before (the
+runbook that covers the posting, else its job board or host). A job that waits for your approval,
+held by the gate or before its submit, goes on with `approve_job` or ends with `skip_job`;
+`hand_back_job` is refused for it. An approved job is not asked about again.
 
 The causes of `drop_job` are `other` (the default), `already_applied` (the ledger and the
 tracker then have the role as Applied), `posting_closed` (the job is closed), `no_way_to_apply`

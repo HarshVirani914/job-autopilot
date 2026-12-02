@@ -92,6 +92,7 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
     AUTOPILOT_COMPANIES: join(pipeline.dir, "companies.yml"),
     AUTOPILOT_COLLECTED: join(pipeline.dir, "collected.json.gz"),
     AUTOPILOT_CORE_TICK_MS: "50",
+    AUTOPILOT_STAGING: join(pipeline.dir, "staging"),
     ...NO_BOARDS,
     AUTOPILOT_STATE_DB: pipeline.dbPath,
     AUTOPILOT_BOARD_SESSIONS: sessions,

@@ -1,14 +1,13 @@
-// The overnight submit gate: a drafted job is released for
-// applying unattended only when its fit verdict is apply with no must-have missing, its
-// truth and ATS checks passed, and it needed no critical new text. Every other job is
-// queued for the user with the reasons and written to their tracker as Queued (channel
-// autopilot). Whether each screening question has an approved answer is checked later,
-// while applying.
+// The overnight submit gate of the current pipeline: a drafted job that passes the rules is
+// released for applying. Every other job is queued for the user with the reasons and written
+// to their tracker as Queued (channel autopilot). Whether each screening question has an
+// approved answer is checked later, while applying.
 
 import type { Draft, RunStore } from "../pipeline/store.ts";
 import type { CvResult } from "../tailoring/cv.ts";
 import type { FitRecord } from "../tailoring/fit.ts";
 import { writeQueued } from "../tracker/tracker.ts";
+import { ruleReasons, type Gated } from "./rules.ts";
 
 export interface GateOutcome {
   id: string;
@@ -21,36 +20,14 @@ export interface GateOutcome {
   error: string | null;
 }
 
+const gated = (draft: Draft): Gated => ({
+  fit: draft.fit as FitRecord | null,
+  commands: draft.commands.map((c) => ({ command: c.command, exitCode: c.exitCode, truth: (c.result["truth"] ?? null) as CvResult["truth"] })),
+  proposals: draft.proposals,
+});
+
 /** The overnight rule for one draft: the reasons it fails, none when it passes. */
-export function gateReasons(draft: Draft): string[] {
-  const reasons: string[] = [];
-  const fit = draft.fit as FitRecord | null;
-  if (!fit) {
-    reasons.push("no fit verdict recorded");
-  } else {
-    if (fit.verdict !== "apply") {
-      reasons.push(`fit verdict ${fit.verdict}: ${fit.reason}${fit.fixFirst ? ` (fix first: ${fit.fixFirst})` : ""}`);
-    }
-    if (fit.missing.length > 0) reasons.push(`missing must-haves: ${fit.missing.join("; ")}`);
-  }
-
-  // finish_draft already demands both checks passed; the gate does not trust that alone.
-  const latest = new Map(draft.commands.map((c) => [c.command, c]));
-  const truth = latest.get("check-truth");
-  const report = (truth?.result["truth"] ?? null) as CvResult["truth"];
-  if (!truth || truth.exitCode !== 0 || report?.ok === false) reasons.push("truth check did not pass");
-  const ats = latest.get("ats-check");
-  if (!ats || ats.exitCode !== 0) reasons.push("ATS check did not pass");
-
-  // Critical text proposed for the job, and any critical provisional item the CV uses.
-  const critical = new Map<string, string>();
-  for (const p of draft.proposals) if (p.critical) critical.set(p.id, p.reasons.join(", "));
-  for (const p of report?.provisional ?? []) if (p.critical && !critical.has(p.id)) critical.set(p.id, "");
-  if (critical.size > 0) {
-    reasons.push(`critical new text: ${[...critical].map(([id, why]) => (why ? `${id} (${why})` : id)).join("; ")}`);
-  }
-  return reasons;
-}
+export const gateReasons = (draft: Draft): string[] => ruleReasons(gated(draft));
 
 /**
  * Gates every drafted job of the running run. Each job is decided in its own
