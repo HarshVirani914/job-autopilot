@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-import { keyOf, Tracker, TrackerError, type TrackerStatus } from "../tracker/tracker.ts";
+import { keyOf, Tracker, TrackerError, type Channel, type TrackerStatus } from "../tracker/tracker.ts";
 import { Refusal } from "./refusal.ts";
 
 export const OLD_STORES = ["tracker", "run_history"] as const;
@@ -21,6 +21,8 @@ export interface OldRow {
   status: TrackerStatus;
   /** When the status last changed. */
   changed: string;
+  channel: Channel;
+  notes: string;
 }
 
 export interface Reading {
@@ -50,7 +52,7 @@ export function readTracker(dataDir: string): Reading {
   for (const e of withTracker(dataDir, (t) => t.list({ all: true }))) {
     const ref = keyOf(e.company, e.role);
     if (e.company.trim() === "" || e.role.trim() === "") reading.unstored.push({ ref, why: NAMELESS });
-    else reading.rows.push({ ref, company: e.company, role: e.role, url: e.source_url, status: e.status, changed: e.date_status_changed });
+    else reading.rows.push({ ref, company: e.company, role: e.role, url: e.source_url, status: e.status, changed: e.date_status_changed, channel: e.channel, notes: e.notes });
   }
   return reading;
 }
@@ -89,7 +91,7 @@ export function readRunHistory(stateDb: string): Reading {
     const ref = `${r.run_id}/${r.job_id}`;
     if (r.company === null || r.title === null) reading.unstored.push({ ref, why: "its posting is no longer kept" });
     else if (r.company.trim() === "" || r.title.trim() === "") reading.unstored.push({ ref, why: NAMELESS });
-    else reading.rows.push({ ref, company: r.company, role: r.title, url: r.apply_url ?? "", status: HISTORY_STATUS[r.state] ?? "NeedsYou", changed: r.updated_at });
+    else reading.rows.push({ ref, company: r.company, role: r.title, url: r.apply_url ?? "", status: HISTORY_STATUS[r.state] ?? "NeedsYou", changed: r.updated_at, channel: "autopilot", notes: "" });
   }
   return reading;
 }

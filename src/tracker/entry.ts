@@ -7,10 +7,10 @@
  * blocker (CAPTCHA, login, unknown question); Submitted = sent overnight.
  */
 export const TRACKER_STATUSES = [
-  "Evaluated", "Skipped", "Drafting", "Queued", "NeedsYou", "Submitted", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn",
+  "Evaluated", "Skipped", "Drafting", "Queued", "NeedsYou", "Submitted", "Applied", "Replied", "Interviewing", "Offer", "Rejected", "Ghosted", "Withdrawn",
 ] as const;
 export type TrackerStatus = (typeof TRACKER_STATUSES)[number];
-export const CLOSED_STATUSES: readonly TrackerStatus[] = ["Skipped", "Rejected", "Withdrawn"];
+export const CLOSED_STATUSES: readonly TrackerStatus[] = ["Skipped", "Rejected", "Ghosted", "Withdrawn"];
 
 /** How an application was made. Rows imported from before the field existed read as manual. */
 export const CHANNELS = ["manual", "autopilot"] as const;

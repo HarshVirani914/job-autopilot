@@ -113,6 +113,14 @@ export function recordByHand(db: DatabaseSync, application: { company: string; r
   writeRow(db, normalize({ ...(prior ?? { company, role }), status, source_url: url || (prior?.source_url ?? ""), channel: "manual", date_status_changed: today() }));
 }
 
+/** Writes the status and note the user set on an application they follow, on the caller's connection and in its transaction. */
+export function recordFollowed(db: DatabaseSync, application: { company: string; role: string; url: string; status: string; notes: string; channel: string }): void {
+  const { company, role, url, status, notes, channel } = application;
+  const prior = selectOne(db, company, role);
+  const changed = prior?.status === status ? prior.date_status_changed : today();
+  writeRow(db, normalize({ ...(prior ?? { company, role, source_url: url, channel }), status, notes, date_status_changed: changed }));
+}
+
 export function markArchived(db: DatabaseSync, e: TrackerEntry, folder: string): void {
   db.prepare("UPDATE applications SET folder = ?, archived = 1 WHERE key = ?").run(folder, keyOf(e.company, e.role));
 }

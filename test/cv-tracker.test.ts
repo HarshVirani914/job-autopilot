@@ -41,9 +41,9 @@ test("add inserts once, set and note find the row by folder or name, and a bad s
   const [row] = rows(dir);
   assert.deepEqual([row?.status, row?.notes], ["Applied", "phone screen"]);
 
-  const bad = run(dir, "set", "Acme_AI", "Ghosted");
+  const bad = run(dir, "set", "Acme_AI", "Dreaming");
   assert.equal(bad.code, 1);
-  assert.match(bad.err, /✗ invalid status "Ghosted"/);
+  assert.match(bad.err, /✗ invalid status "Dreaming"/);
   assert.match(run(dir, "set", "nothing", "Applied").err, /no application matches "nothing"/);
 });
 

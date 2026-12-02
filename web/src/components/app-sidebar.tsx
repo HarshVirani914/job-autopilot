@@ -2,7 +2,7 @@
 // (with sub-menus) for what is past, what the agent knows and the settings, and a status line
 // at the foot that says whether the services answer and what the run is doing.
 
-import { BookOpenTextIcon, ChevronRightIcon, HistoryIcon, InboxIcon, KanbanSquareIcon, MoonStarIcon, SlidersHorizontalIcon, ThumbsUpIcon, type LucideIcon } from "lucide-react"
+import { BookOpenTextIcon, BriefcaseIcon, ChevronRightIcon, HistoryIcon, InboxIcon, KanbanSquareIcon, MoonStarIcon, SlidersHorizontalIcon, ThumbsUpIcon, type LucideIcon } from "lucide-react"
 
 import type { LiveStatus } from "@/api"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -28,6 +28,7 @@ import { PHASE_WORDS } from "@/pages/tonight"
 const ICONS: Record<string, LucideIcon> = {
   run: MoonStarIcon,
   "needs-you": InboxIcon,
+  applications: BriefcaseIcon,
   pipeline: KanbanSquareIcon,
   approve: ThumbsUpIcon,
   "Past runs": HistoryIcon,

@@ -155,6 +155,13 @@ const MIGRATIONS: string[] = [
   ALTER TABLE core_jobs ADD COLUMN retry_at TEXT;
   ALTER TABLE core_runs ADD COLUMN paused TEXT;
   `,
+  `
+  ALTER TABLE core_ledger ADD COLUMN channel TEXT NOT NULL DEFAULT 'manual' CHECK (channel IN ('manual', 'autopilot'));
+  ALTER TABLE core_ledger ADD COLUMN contacts TEXT NOT NULL DEFAULT '';
+  ALTER TABLE core_ledger ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+  ALTER TABLE core_ledger ADD COLUMN follow_up TEXT;
+  UPDATE core_ledger SET channel = 'autopilot' WHERE number IN (SELECT number FROM core_ledger_names WHERE source IN ('sourcing', 'run_history'));
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
