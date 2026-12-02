@@ -18,8 +18,11 @@ export const boardShape = z.strictObject({
   run: runShape.nullable(),
   sourcing: sourcingShape.shape.state.nullable(),
   sources: z.array(z.strictObject({ source: z.string(), found: z.number(), selected: z.number() })),
-  /** Every stage and side state in order. sourced and scored count postings; the rest list the batch's jobs standing there. */
-  stages: z.array(z.strictObject({ stage: z.enum(COLUMNS), count: z.number(), jobs: z.array(jobShape) })),
+  /**
+   * Every stage and side state in order. sourced and scored count postings; the rest list the
+   * batch's jobs standing there. reached counts those that have come through, still there or not.
+   */
+  stages: z.array(z.strictObject({ stage: z.enum(COLUMNS), count: z.number(), reached: z.number(), jobs: z.array(jobShape) })),
   /** Who holds a task, shown at the stage its work is for. */
   agents: z.array(z.strictObject({ stage: z.enum(STAGES), agent: z.string(), jobId: z.string() })),
 });
@@ -45,9 +48,17 @@ export function boardOf(db: DatabaseSync): Board {
     )
     .all(number) as { number: number; state: string; why: string | null; company: string; role: string }[];
   const postings: Partial<Record<(typeof COLUMNS)[number], number>> = { sourced: sourcing?.found ?? 0, scored: sourcing?.scored ?? 0 };
+  const passed = db
+    .prepare(
+      `SELECT s.stage, COUNT(DISTINCT s.number) AS n FROM core_job_passes s
+       JOIN core_postings p ON p.job = s.number AND p.run = ? AND p.outcome = 'selected'
+       GROUP BY s.stage`,
+    )
+    .all(number) as { stage: string; n: number }[];
+  const reached = new Map(passed.map((r) => [r.stage, Number(r.n)]));
   const stages = COLUMNS.map((stage) => {
     const here = jobs.filter((j) => j.state === stage).map((j) => ({ id: `job-${j.number}`, company: j.company, role: j.role, why: j.why }));
-    return { stage, count: postings[stage] ?? here.length, jobs: here };
+    return { stage, count: postings[stage] ?? here.length, reached: postings[stage] ?? reached.get(stage) ?? here.length, jobs: here };
   });
   const held = db.prepare("SELECT job, kind, holder FROM core_tasks WHERE run = ? AND state = 'held' ORDER BY number").all(number) as { job: number; kind: string; holder: string }[];
   const agents = held.map((t) => {

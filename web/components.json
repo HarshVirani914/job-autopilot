@@ -23,6 +23,7 @@
   "menuAccent": "subtle",
   "registries": {
     "@reui": "https://reui.io/r/{style}/{name}.json",
-    "@dashboardcn": "https://dashboardcn.com/r/{name}.json"
+    "@dashboardcn": "https://dashboardcn.com/r/{name}.json",
+    "@react-flow": "https://ui.reactflow.dev/{name}"
   }
 }

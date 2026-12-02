@@ -244,6 +244,11 @@ Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) says.
   Meta Platforms, Inc. and affiliates), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)
   and `@tailwindcss/vite` (MIT License, Copyright (c) Tailwind Labs, Inc.),
   [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) (MIT License),
+  the graph's node and line pieces in `web/src/components/flow/`, adapted from
+  [React Flow UI](https://reactflow.dev/ui) (MIT License, Copyright (c) webkid GmbH),
+  with [React Flow](https://github.com/xyflow/xyflow) (MIT License) drawing the graph, the
+  timeline in `web/src/components/reui/` from [ReUI](https://github.com/keenthemes/reui)
+  (MIT License, Copyright (c) 2025 Keenthemes Inc),
   [class-variance-authority](https://github.com/joe-bell/cva) (Apache License 2.0),
   [cn](https://www.npmjs.com/package/cn) (MIT License),
   [Lucide](https://github.com/lucide-icons/lucide) icons (ISC License), the agent logos

@@ -2,20 +2,21 @@
 // link or a reload keeps the page; the review UI's older hashes still lead to the page that
 // now holds them. One route is one screen: no page splits itself into tabs.
 
-export type Route = { id: string; view: "workflow" | "run" | "needs-you" | "applications" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
+export type Route = { id: string; view: "workflow" | "run" | "needs-you" | "sources" | "applications" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
 
 export const ROUTES: Route[] = [
-  { id: "workflow", view: "workflow", label: "Workflow", group: "Run" },
-  { id: "run", view: "run", label: "Run", group: "Run" },
+  { id: "workflow", view: "workflow", label: "Live run", group: "Run" },
   { id: "needs-you", view: "needs-you", label: "Needs you", group: "Run" },
+  { id: "sources", view: "sources", label: "Sources", group: "Jobs" },
   { id: "applications", view: "applications", label: "Applications", group: "Jobs" },
-  { id: "pipeline", view: "pipeline", label: "Pipeline", group: "Jobs" },
-  { id: "approve", view: "library", tab: "queued", label: "Held for approval", group: "Jobs" },
-  { id: "history", view: "history", tab: "nights", label: "Runs", group: "Past runs" },
-  { id: "documents", view: "history", tab: "documents", label: "Documents", group: "Past runs" },
-  { id: "replies", view: "history", tab: "replies", label: "Employer replies", group: "Past runs" },
-  { id: "answers", view: "library", tab: "answers", label: "Answers", group: "Your facts" },
-  { id: "library-text", view: "library", tab: "provisional", label: "New library text", group: "Your facts" },
+  { id: "answers", view: "library", tab: "answers", label: "Answers", group: "Profile and documents" },
+  { id: "library-text", view: "library", tab: "provisional", label: "New library text", group: "Profile and documents" },
+  { id: "documents", view: "history", tab: "documents", label: "Documents", group: "Profile and documents" },
+  { id: "run", view: "run", label: "Run", group: "Current pipeline" },
+  { id: "pipeline", view: "pipeline", label: "Pipeline", group: "Current pipeline" },
+  { id: "approve", view: "library", tab: "queued", label: "Held for approval", group: "Current pipeline" },
+  { id: "history", view: "history", tab: "nights", label: "Runs", group: "Current pipeline" },
+  { id: "replies", view: "history", tab: "replies", label: "Employer replies", group: "Current pipeline" },
   { id: "settings", view: "settings", label: "Settings", group: "Settings" },
 ]
 
@@ -57,11 +58,11 @@ export function routeFromHash(hash: string): Route {
   return ROUTES.find((r) => r.id === (OLD_IDS[id] ?? id)) ?? ROUTES[0]!
 }
 
-/** The sidebar's sections, in order; Past runs and Your facts fold into More; the rest are open lists. */
+/** The sidebar's sections, in order; the folded ones sit under More; the rest are open lists. */
 export const GROUPS: { label: string; fold: boolean }[] = [
   { label: "Run", fold: false },
   { label: "Jobs", fold: false },
-  { label: "Past runs", fold: true },
-  { label: "Your facts", fold: true },
+  { label: "Profile and documents", fold: true },
+  { label: "Current pipeline", fold: true },
   { label: "Settings", fold: false },
 ]

@@ -2,7 +2,7 @@
 // (with sub-menus) for what is past, what the agent knows and the settings, and a status line
 // at the foot that says whether the services answer and what the run is doing.
 
-import { BookOpenTextIcon, BriefcaseIcon, ChevronRightIcon, HistoryIcon, InboxIcon, KanbanSquareIcon, MoonStarIcon, SlidersHorizontalIcon, ThumbsUpIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
+import { BookOpenTextIcon, BotIcon, BriefcaseIcon, ChevronRightIcon, HistoryIcon, InboxIcon, MoonStarIcon, RadarIcon, SlidersHorizontalIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
 
 import type { LiveStatus } from "@/api"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -27,13 +27,11 @@ import { PHASE_WORDS } from "@/pages/tonight"
 
 const ICONS: Record<string, LucideIcon> = {
   workflow: WorkflowIcon,
-  run: MoonStarIcon,
   "needs-you": InboxIcon,
+  sources: RadarIcon,
   applications: BriefcaseIcon,
-  pipeline: KanbanSquareIcon,
-  approve: ThumbsUpIcon,
-  "Past runs": HistoryIcon,
-  "Your facts": BookOpenTextIcon,
+  "Current pipeline": HistoryIcon,
+  "Profile and documents": BookOpenTextIcon,
   Settings: SlidersHorizontalIcon,
 }
 
@@ -101,7 +99,13 @@ export function AppSidebar({ route, needsYou, status, unreachable }: { route: Ro
         <SidebarGroup className="mt-auto">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={route.view === "settings"} tooltip="Settings" render={<a href="#settings" aria-current={route.view === "settings" ? "page" : undefined} />}>
+              <SidebarMenuButton isActive={route.view === "settings" && route.tab === "agent"} tooltip="Agent" render={<a href="#settings/agent" />}>
+                <BotIcon />
+                <span>Agent</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={route.view === "settings" && route.tab !== "agent"} tooltip="Settings" render={<a href="#settings" aria-current={route.view === "settings" ? "page" : undefined} />}>
                 <SlidersHorizontalIcon />
                 <span>Settings</span>
               </SidebarMenuButton>

@@ -31,12 +31,42 @@ export interface BoardJob {
   why: string | null
 }
 
+export interface Run {
+  id: string
+  status: "running" | "stopped" | "closed"
+  dryRun: boolean
+  paused: string | null
+  leftOut: string[]
+}
+
 export interface Board {
-  run: { id: string; status: "running" | "stopped" | "closed"; dryRun: boolean; paused: string | null } | null
+  run: Run | null
   sourcing: string | null
   sources: { source: string; found: number; selected: number }[]
-  stages: { stage: string; count: number; jobs: BoardJob[] }[]
+  stages: { stage: string; count: number; reached: number; jobs: BoardJob[] }[]
   agents: { stage: string; agent: string; jobId: string }[]
+}
+
+export interface Sourcing {
+  state: string
+  collection: string | null
+  sources: number
+  read: number
+  errors: { system: string; board: string; error: string }[]
+  found: number
+  filtered: number
+  known: number
+  merged: number
+  scored: number
+  selected: number
+  leftOut: number
+  error: string | null
+}
+
+export interface Preflight {
+  ok: boolean
+  checks: { name: string; required: boolean; ok: boolean; detail: string | null; fix: string | null }[]
+  leftOut: string[]
 }
 
 export interface Posting {
@@ -60,21 +90,32 @@ export interface Event {
 
 export interface JobRecord {
   job: Application
-  progress: { state: string; why: string | null } | null
-  stages: { stage: string; at: string }[]
+  progress: { state: string; why: string | null; approval: "asked" | "given" | null } | null
+  stages: { stage: string; tookIn: Record<string, unknown>; produced: Record<string, unknown>; at: string }[]
   events: Event[]
 }
 
+export type RunCommand = "stop_run" | "resume_run" | "close_run"
+export type JobCommand = "approve_job" | "skip_job" | "hand_back_job" | "retry_job"
+export const DROP_CAUSES = ["other", "already_applied", "posting_closed", "no_way_to_apply", "duplicate"] as const
+
 const give = <T>(command: string, input: object = {}) => post<T>(`/api/core/commands/${command}`, input)
+const noted = (note: string) => (note.trim() ? { reason: note.trim() } : {})
 
 export const core = {
   board: () => give<Board>("get_board"),
+  status: () => give<{ run: Run | null; sourcing: Sourcing | null }>("get_status"),
+  preflight: () => give<{ preflight: Preflight }>("preflight"),
+  start: (dryRun: boolean) => give("start_run", { dry_run: dryRun }),
+  run: (command: RunCommand) => give(command),
   job: (jobId: string) => give<JobRecord>("get_job", { job_id: jobId }),
   postings: () => give<{ postings: Posting[] }>("list_postings"),
   needsYou: () => give<{ jobs: Waiting[] }>("list_needs_you"),
-  decide: (command: "approve_job" | "skip_job" | "hand_back_job", jobId: string, note: string) => give(command, { job_id: jobId, ...(note.trim() ? { reason: note.trim() } : {}) }),
+  decide: (command: JobCommand, jobId: string, note: string) => give(command, { job_id: jobId, ...noted(note) }),
+  drop: (jobId: string, cause: string, note: string) => give("drop_job", { job_id: jobId, cause, ...noted(note) }),
   applications: () => give<{ applications: Application[] }>("list_applications"),
   update: (jobId: string, changes: { status?: string; contacts?: string; notes?: string; follow_up?: string }) => give<{ job: Application }>("update_application", { job_id: jobId, ...changes }),
   add: (application: { company: string; role: string; url: string }) => give<{ job: Application }>("add_application", application),
   importLedger: () => give("import_ledger"),
+  exportData: (folder: string) => give("export_data", { folder }),
 }
