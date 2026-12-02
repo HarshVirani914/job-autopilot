@@ -18,7 +18,7 @@ import type { AdapterContext, Posting } from "../discovery/posting.ts";
 import { rankJobs } from "../discovery/rank.ts";
 import { loadManual } from "../discovery/registry.ts";
 import { loadSkills, scorePosting, type ScoreBreakdown } from "../discovery/scoring.ts";
-import { loadSearch, type SearchConfig } from "../discovery/search.ts";
+import { loadSearch, type SearchConfig, type ShareKind } from "../discovery/search.ts";
 import { Settings } from "../settings/store.ts";
 import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
@@ -28,6 +28,7 @@ import { passAsFresh } from "./open-check.ts";
 import { readRunHistory, readTracker } from "./old-stores.ts";
 import { environmentOf } from "./preflight/preflight.ts";
 import { latestRun, type Change } from "./runs.ts";
+import { kindOf, quotas } from "./shares.ts";
 import { isRead, recordRead } from "./source-state.ts";
 import { runSources, sourceKey } from "./sources/list.ts";
 import type { Source, SourcedPosting } from "./sources/source.ts";
@@ -54,6 +55,20 @@ interface Pass {
   search: SearchConfig;
   logistics: Logistics;
   skills: string[];
+  /** The slots each kind of source has in the batch. */
+  quota: Map<ShareKind, number>;
+}
+
+/** How many of a run's postings with these outcomes are of one kind of source. */
+const ofKind = (db: DatabaseSync, runId: string, kind: ShareKind, outcomes: store.Outcome[]): number =>
+  store.countBySource(db, runId, outcomes).reduce((n, c) => n + (kindOf(c.source) === kind ? c.n : 0), 0);
+
+const hasRoom = (p: Pass, kind: ShareKind): boolean => ofKind(p.db, p.runId, kind, ["selected"]) < (p.quota.get(kind) ?? 0);
+
+/** Whether a run has taken all the fresh postings a kind's budget allows. */
+function spent(p: Pass, kind: ShareKind): boolean {
+  const budget = p.search.budgets[kind];
+  return budget !== null && ofKind(p.db, p.runId, kind, ["scored", "selected", "left_out"]) >= budget;
 }
 
 const change = (p: Pass, reason: string): Change => ({ db: p.db, who: "pipeline", reason, at: p.now().toISOString() });
@@ -75,11 +90,12 @@ const sourcesOf = (places: SourcingPlaces, settings: Settings, search: SearchCon
   return { status, sources: runSources(search, loadManual(settings).entries, set) };
 };
 
-/** Every source there is to read, switched off and paused ones included. Throws when a setting cannot be read. */
-export function configuredSources(places: SourcingPlaces, now: Date): Source[] {
+/** The search settings and every source there is to read, switched off and paused ones included. Throws when a setting cannot be read. */
+export function configuredSources(places: SourcingPlaces, now: Date): { search: SearchConfig; sources: Source[] } {
   const settings = Settings.open(places.dataDir);
   try {
-    return sourcesOf(places, settings, loadSearch(settings), now).sources;
+    const search = loadSearch(settings);
+    return { search, sources: sourcesOf(places, settings, search, now).sources };
   } finally {
     settings.close();
   }
@@ -117,9 +133,10 @@ function prepare(db: DatabaseSync, places: SourcingPlaces, runId: string, now: (
 export async function sourceRun(db: DatabaseSync, places: SourcingPlaces, runId: string, now: () => Date, signal: AbortSignal): Promise<void> {
   try {
     const ready = prepare(db, places, runId, now);
-    const pass: Pass = { db, runId, now, search: ready.search, logistics: ready.logistics, skills: ready.skills };
     const read = store.sourcesRead(db, runId);
     const unread = ready.sources.filter((s) => !read.has(sourceKey(s)) && isRead(db, s));
+    const kinds = new Set(ready.sources.filter((s) => read.has(sourceKey(s)) || isRead(db, s)).map((s) => kindOf(s.system)));
+    const pass: Pass = { db, runId, now, search: ready.search, logistics: ready.logistics, skills: ready.skills, quota: quotas(ready.search.batchSize, ready.search.shares, kinds) };
     transaction(db, () => store.beginSourcing(db, runId, read.size + unread.length, ready.collection, now().toISOString()));
     const context: AdapterContext = {
       limiter: new HostLimiter(ready.search.limits),
@@ -156,7 +173,8 @@ async function readSources(pass: Pass, sources: Source[], context: AdapterContex
     sources,
     search.parallelBoards,
     (s) => (s.origin === "collected" ? "collected" : boardHost(s.system, s.board, context.apis)),
-    (s) => s.read(context).catch((error: unknown) => ({ board: s.board, postings: [], rejected: [], error: errorMessage(error) })),
+    // Null: not read, because its kind's budget is spent.
+    async (s) => (spent(pass, kindOf(s.system)) ? null : s.read(context).catch((error: unknown) => ({ board: s.board, postings: [], rejected: [], error: errorMessage(error) }))),
   );
   const ended = Promise.withResolvers<ReadOutcome>();
   let over = false;
@@ -173,6 +191,7 @@ async function readSources(pass: Pass, sources: Source[], context: AdapterContex
       .then((read) => {
         if (over) return;
         if (signal.aborted) return end("halted");
+        if (read === null) return void (--left === 0 && end("done"));
         const stored = transaction(db, () => {
           // Checked with the write lock held: a stop that arrived during the read wins.
           if (!running(db, runId)) return false;
@@ -234,9 +253,14 @@ function takeIn(pass: Pass, postings: SourcedPosting[]): void {
       store.keepPosting(db, runId, { posting, outcome: "filtered", reason: filtered });
       continue;
     }
+    const kind = kindOf(posting.source);
+    if (spent(pass, kind)) {
+      store.keepPosting(db, runId, { posting, outcome: "filtered", reason: `budget: ${kind.replaceAll("_", " ")} stop at ${search.budgets[kind]} postings a run` });
+      continue;
+    }
     const breakdown = scorePosting(posting, logistics, search, skills, at);
     const bar = search.earlySelectScore;
-    if (bar !== null && breakdown.total >= bar && store.selectedCount(db, runId) < search.batchSize) {
+    if (bar !== null && breakdown.total >= bar && store.selectedCount(db, runId) < search.batchSize && hasRoom(pass, kind)) {
       const jobId = enter(pass, posting, breakdown, `selected early: score ${breakdown.total} is at or above the early-select bar ${bar}`);
       store.keepPosting(db, runId, { posting, outcome: "selected", breakdown, jobId });
       syncTask(change(pass, "selected early"), jobId);
@@ -256,25 +280,37 @@ function enter(pass: Pick<Pass, "db" | "runId" | "now">, posting: Posting, break
   return jobId;
 }
 
-/** Fills what early selection left of the batch with the best of the rest. */
+/**
+ * Fills what early selection left of the batch: first each kind of source up to its share with
+ * its best jobs, then the slots a kind could not fill with the best of the rest.
+ */
 function selectRest(pass: Pass): void {
   const { db, runId, search } = pass;
   let taken = store.selectedCount(db, runId);
-  let rank = taken;
-  for (const w of rankJobs(store.waiting(db, runId))) {
-    // Two postings of one role in two cities are one role to the ledger.
+  const ranked = rankJobs(store.waiting(db, runId)).map((w, i) => ({ ...w, rank: taken + i + 1 }));
+  const decided = new Set<string>();
+  /** Two postings of one role in two cities are one role to the ledger. */
+  const isKnown = (w: (typeof ranked)[number]): boolean => {
     const job = ledgerMatcher(db)(asRole(w.posting));
-    if (job) {
-      store.decidePosting(db, runId, w.id, "known", repeats(job), job.id);
-      continue;
-    }
-    rank++;
-    if (taken < search.batchSize) {
+    if (!job) return false;
+    decided.add(w.id);
+    store.decidePosting(db, runId, w.id, "known", repeats(job), job.id);
+    return true;
+  };
+  for (const overflow of [false, true]) {
+    for (const w of ranked) {
+      if (taken >= search.batchSize) break;
+      if (decided.has(w.id) || (!overflow && !hasRoom(pass, kindOf(w.posting.source))) || isKnown(w)) continue;
       taken++;
-      const jobId = enter(pass, w.posting, w.breakdown, `selected: ranked ${rank} (score ${w.score}) in the batch of ${search.batchSize}`);
+      const left = overflow ? ", in a slot another kind of source left empty" : "";
+      const jobId = enter(pass, w.posting, w.breakdown, `selected: ranked ${w.rank} (score ${w.score}) in the batch of ${search.batchSize}${left}`);
+      decided.add(w.id);
       store.decidePosting(db, runId, w.id, "selected", null, jobId);
       syncTask(change(pass, "selected"), jobId);
-    } else store.decidePosting(db, runId, w.id, "left_out", `selection: ranked ${rank} (score ${w.score}), below the batch of ${search.batchSize}`, null);
+    }
+  }
+  for (const w of ranked) {
+    if (!decided.has(w.id) && !isKnown(w)) store.decidePosting(db, runId, w.id, "left_out", `selection: ranked ${w.rank} (score ${w.score}), below the batch of ${search.batchSize}`, null);
   }
 }
 

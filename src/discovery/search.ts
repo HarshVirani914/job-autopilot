@@ -15,7 +15,16 @@ export type GermanLevel = (typeof GERMAN_LEVELS)[number];
 const unit = z.number().min(0).max(1);
 const terms = z.array(z.string().min(1));
 
+/** The kinds of source a batch is divided between. */
+export const SHARE_KINDS = ["portals", "agency", "company_boards"] as const;
+export type ShareKind = (typeof SHARE_KINDS)[number];
+
+const percent = z.number().int().min(0).max(100);
+const most = z.number().int().min(1).optional();
+
 const schema = z.object({
+  shares: z.object({ portals: percent.default(70), agency: percent.default(20), company_boards: percent.default(10) }).prefault({}),
+  budgets: z.object({ portals: most, agency: most, company_boards: most }).optional(),
   titles: z.object({ en: terms, de: terms }),
   exclusions: terms,
   locations: z.object({ inside: terms.min(1), remote_open_to: terms }),
@@ -91,6 +100,10 @@ export interface SearchConfig {
   angleKeywords: Record<string, string[]>;
   titleSimilarity: number;
   batchSize: number;
+  /** The share of the batch each kind of source fills first. */
+  shares: Record<ShareKind, number>;
+  /** The most fresh postings a run takes from each kind; null is no limit. */
+  budgets: Record<ShareKind, number | null>;
   /**
    * Running selection: a job scoring at least this is selected as soon as it is scored,
    * while discovery is still reading, until batch_size jobs are selected. null (the
@@ -155,6 +168,8 @@ export function parseSearch(doc: unknown, where: string): SearchConfig {
     angleKeywords: s.scoring.angles.keywords,
     titleSimilarity: s.dedupe.title_similarity,
     batchSize: s.batch_size,
+    shares: s.shares,
+    budgets: { portals: s.budgets?.portals ?? null, agency: s.budgets?.agency ?? null, company_boards: s.budgets?.company_boards ?? null },
     earlySelectScore: s.early_select_score ?? null,
     routeBoardJobs: s.route_board_jobs,
     discoveryBudgetMinutes: s.discovery_budget_minutes,

@@ -5,7 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
-import { SOURCES, type Posting } from "../discovery/posting.ts";
+import { SOURCES, type Posting, type PostingSource } from "../discovery/posting.ts";
 import type { ScoreBreakdown } from "../discovery/scoring.ts";
 import { Refusal } from "./refusal.ts";
 
@@ -150,6 +150,16 @@ export const selectedCount = (db: DatabaseSync, runId: string): number =>
         .get(numberOf(runId)) as { n: number }
     ).n,
   );
+
+/** How many postings of a run have one of these outcomes, by source. A dropped job's slot is not taken. */
+export function countBySource(db: DatabaseSync, runId: string, outcomes: Outcome[]): { source: PostingSource; n: number }[] {
+  return db
+    .prepare(
+      `SELECT json_extract(p.posting, '$.source') AS source, COUNT(*) AS n FROM core_postings p LEFT JOIN core_jobs j ON j.number = p.job
+       WHERE p.run = ? AND p.outcome IN (${outcomes.map(() => "?").join(", ")}) AND COALESCE(j.state, '') <> 'closed' GROUP BY 1`,
+    )
+    .all(numberOf(runId), ...outcomes) as { source: PostingSource; n: number }[];
+}
 
 export interface Waiting {
   id: string;

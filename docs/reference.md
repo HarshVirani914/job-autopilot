@@ -162,6 +162,12 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 | --- | --- | --- |
 | `search.batch_size` | 15 | Jobs a run. How many jobs a run selects, tailors and applies to. |
 | `search.early_select_score` | none | Choose early at score. A job scoring at least this is selected as soon as it is scored, while discovery still reads. Empty selects only at the end. |
+| `search.shares.portals` | 70 | Share of the batch: Job portals. Each kind of source fills its share of the batch with its best jobs first; slots it cannot fill go to the next best jobs. Only the kinds a run reads count. |
+| `search.budgets.portals` | none | Budget a run: Job portals. The most fresh postings a run takes from this kind. Empty has no limit. |
+| `search.shares.agency` | 20 | Share of the batch: Agentur für Arbeit. Each kind of source fills its share of the batch with its best jobs first; slots it cannot fill go to the next best jobs. Only the kinds a run reads count. |
+| `search.budgets.agency` | none | Budget a run: Agentur für Arbeit. The most fresh postings a run takes from this kind. Empty has no limit. |
+| `search.shares.company_boards` | 10 | Share of the batch: Company boards. Each kind of source fills its share of the batch with its best jobs first; slots it cannot fill go to the next best jobs. Only the kinds a run reads count. |
+| `search.budgets.company_boards` | none | Budget a run: Company boards. The most fresh postings a run takes from this kind. Empty has no limit. |
 | `search.scoring.weights.must_haves` | 0.5 | Weight: must-haves. The four weights must add up to 1. |
 | `search.scoring.weights.role_type` | 0.25 | Weight: kind of role. The four weights must add up to 1. |
 | `search.scoring.weights.freshness` | 0.15 | Weight: freshness. The four weights must add up to 1. |
@@ -1362,6 +1368,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_postings` | `run_id`, `outcome` | Every posting a run sourced and what became of it, with the reason and the score |
 | `list_sources` | | Every source a run may read: its state, when it was last read, what it gave and what failed |
 | `set_source` (yours only) | `source`, `on` | Switches a source on or off; switching on also ends a pause |
+| `set_shares` (yours only) | `preset`, `shares`, `budgets` | Sets the share of the batch and the budget of each kind of source, or takes a country's shares |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `get_board` | none | The newest run as one picture: what each source gave, the jobs at each stage and who is working on which |
@@ -1552,6 +1559,22 @@ Agentur für Arbeit searches and the boards of the collected set; `list_sources`
 that gives nothing but an error in three runs in a row is `paused` with the reason, and stays so
 until you switch it on, which also forgets the failures. A read that gave some postings counts as
 no failure. A resumed run does not read a source again, so a run counts once.
+
+### Shares and budgets
+
+A batch is divided between three kinds of source: job portals, the Agentur für Arbeit and company
+boards (your own, those of the settings and the collected set). Selection first fills each kind's
+share with its best fresh jobs, then gives the slots a kind could not fill to the next best jobs of
+any kind. Only the kinds a run reads divide the batch, in proportion: while the new core reads no
+portal, the other two split it. Early selection stays within a kind's share, so a kind read fast
+cannot take another's slots. A **budget** is the most fresh postings (those that pass the ledger
+and the filters) a run takes from a kind; once spent, the kind's other sources are not read and
+further postings are filtered with that reason. A slot a closed posting frees goes to the next best
+job of any kind.
+
+The starting shares are Germany's: portals 70, Agentur für Arbeit 20, company boards 10. Change
+them on the **Sources** page, under Settings or with `set_shares`; `--preset=germany` puts them
+back and removes the budgets.
 
 ### Employer replies
 
