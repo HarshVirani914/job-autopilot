@@ -12,6 +12,8 @@ import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.t
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
+import { TASK_COMMANDS } from "./task-commands.ts";
+import { cancelTasks } from "./tasks.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
 import { OUTCOMES, postingEntries, postingEntryShape, retryFailedSourcing, sourcingOf, sourcingShape } from "./sourcing-store.ts";
 
@@ -92,7 +94,11 @@ export const COMMANDS: readonly Command[] = [
     givenBy: "both",
     input: z.strictObject({ run_id: runId, reason }),
     output: oneRun,
-    handle: (change, input) => ({ run: closeRun(change, input.run_id) }),
+    handle: (change, input) => {
+      const run = closeRun(change, input.run_id);
+      cancelTasks(change, run.id);
+      return { run };
+    },
   }),
   reading({
     name: "get_status",
@@ -185,4 +191,5 @@ export const COMMANDS: readonly Command[] = [
       return jobRecord(change.db, input.job_id);
     },
   }),
+  ...TASK_COMMANDS,
 ];

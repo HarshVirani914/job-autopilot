@@ -116,6 +116,30 @@ const MIGRATIONS: string[] = [
   CREATE INDEX core_postings_merge ON core_postings (run, merge_key);
   CREATE INDEX core_postings_id ON core_postings (id);
   `,
+  `
+  CREATE TABLE core_tasks (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    run INTEGER NOT NULL REFERENCES core_runs(number),
+    job INTEGER NOT NULL REFERENCES core_jobs(number),
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('queued', 'held', 'done', 'failed', 'expired', 'cancelled')),
+    holder TEXT,
+    expires_at TEXT
+  );
+  CREATE UNIQUE INDEX core_tasks_one_per_job ON core_tasks (job) WHERE state IN ('queued', 'held');
+  CREATE UNIQUE INDEX core_tasks_one_per_holder ON core_tasks (holder) WHERE state = 'held';
+  CREATE TABLE core_applications (
+    run INTEGER NOT NULL REFERENCES core_runs(number),
+    job INTEGER NOT NULL REFERENCES core_jobs(number),
+    folder TEXT NOT NULL UNIQUE,
+    front_matter TEXT,
+    intake TEXT,
+    fit TEXT,
+    commands TEXT NOT NULL DEFAULT '[]',
+    proposals TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (run, job)
+  );
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

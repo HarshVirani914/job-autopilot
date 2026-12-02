@@ -37,15 +37,33 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "drop_job", { job_id: "job-9", reason: "gone", cause: "boredom" }],
 ];
 
+/** Refusals of the commands only an agent may give, so only the agent tools have them. */
+const AGENT_REFUSALS: [command: string, input: Record<string, unknown>][] = [
+  ["next_task", { verbose: true }],
+  ["renew_task", { task_id: "task-9" }],
+];
+const FOR_AGENTS = new Set(AGENT_REFUSALS.map(([command]) => command));
+
 test("MCP, HTTP and the CLI list the same commands with the same inputs", async (t) => {
   const { mcp, http, cli } = await startCore(t);
   const listed = async (s: Surface) => (await s.commands()).map((c) => ({ name: c.name, input: c.input })).sort((a, b) => a.name.localeCompare(b.name));
-  const tools = await listed(mcp);
+  const all = await listed(mcp);
+  const tools = all.filter((c) => !FOR_AGENTS.has(c.name));
   assert.deepEqual(tools.map((c) => c.name), ["add_application", "close_run", "drop_job", "get_job", "get_status", "hand_back_job", "import_ledger", "list_ledger", "list_postings", "preflight", "resume_run", "retry_job", "skip_job", "start_run", "stop_run"]);
+  assert.deepEqual(all.filter((c) => FOR_AGENTS.has(c.name)).map((c) => c.name), [...FOR_AGENTS].sort());
   assert.deepEqual(await listed(http), tools);
   assert.deepEqual(await listed(cli), tools);
   const covered = new Set(REFUSALS.map(([, command]) => command));
   assert.deepEqual(tools.filter((c) => !covered.has(c.name)), [], "every command needs a refusal below");
+});
+
+test("a command only an agent may give is refused on the user's surfaces, and wrong input on the agent tools", async (t) => {
+  const { mcp, http, cli } = await startCore(t);
+  for (const [command, input] of AGENT_REFUSALS) {
+    assert.notEqual((await mcp.give(command, input)).refused, null, command);
+    assert.equal((await http.give(command, input)).refused, `${command} is not yours to give.`);
+    assert.notEqual((await cli.give(command, input)).refused, null, command);
+  }
 });
 
 test("MCP, HTTP and the CLI refuse with the same messages", async (t) => {

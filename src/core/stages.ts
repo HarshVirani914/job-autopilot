@@ -11,6 +11,7 @@ import { eventShape, eventsOf, appendEvent } from "./events.ts";
 import { addFromSource, jobShape, ledgerJob, setStatus, type Name } from "./ledger.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
+import { syncTask } from "./tasks.ts";
 
 /** The stages in order; a job's state is the last one it reached. */
 export const STAGES = ["sourced", "scored", "selected", "checked_open", "tailored", "gated", "staged", "applying", "applied"] as const;
@@ -127,6 +128,7 @@ function move(c: Change, id: string, to: State, m: Move): void {
     .run(to, stoppedAt, left ? (m.why ?? c.reason) : null, m.cause ?? null, numberOf(id));
   record(c, id, m.kind, from.state, to);
   setStatus(c, id, m.status ?? ledgerStatus(to, stoppedAt));
+  syncTask(c, id);
 }
 
 function addPass(c: Change, id: string, stage: Stage, pass: Pass): void {

@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { SOURCES, type Posting } from "../discovery/posting.ts";
 import type { ScoreBreakdown } from "../discovery/scoring.ts";
+import { Refusal } from "./refusal.ts";
 
 const STATES = ["sourcing", "done", "batch_full", "out_of_time", "failed"] as const;
 export type SourcingState = (typeof STATES)[number];
@@ -131,6 +132,13 @@ export function mergedInto(db: DatabaseSync, runId: string, mergeKey: string): P
 export function storedPosting(db: DatabaseSync, id: string): Posting | undefined {
   const row = db.prepare("SELECT posting FROM core_postings WHERE id = ? ORDER BY run DESC LIMIT 1").get(id) as { posting: string } | undefined;
   return row ? (JSON.parse(row.posting) as Posting) : undefined;
+}
+
+/** The posting a job of a run's batch was selected from, with its score; refused when the run did not select it. */
+export function postingOfJob(db: DatabaseSync, runId: string, jobId: string): { posting: Posting; score: number | null } {
+  const row = db.prepare("SELECT posting, score FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(numberOf(runId), Number(jobId.slice(4))) as { posting: string; score: number | null } | undefined;
+  if (!row) throw new Refusal(`${runId} has no posting for ${jobId}.`);
+  return { posting: JSON.parse(row.posting) as Posting, score: row.score };
 }
 
 export const selectedCount = (db: DatabaseSync, runId: string): number =>
