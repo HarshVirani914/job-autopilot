@@ -1,6 +1,8 @@
-// The commands an agent works its tasks with: asking for one, keeping it and reporting it, and
+// The commands an agent works its tasks with: asking for one, waiting, keeping it and reporting it, and
 // the commands each stage brings, run only for the holder of a current task. Owns those rules at
 // the command level; leases are the task module's, and the work is each stage's.
+
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
 
@@ -154,6 +156,20 @@ export const TASK_COMMANDS: readonly Command[] = [
       const state = run ? sourcingState(change.db, run.id) : null;
       return { task, sourcing: state === null || state === "sourcing", paused: run?.paused ?? null };
     },
+  }),
+  working({
+    name: "wait",
+    title: "Wait",
+    description: "Do nothing for a while, then answer: for when next_task has no task for you yet. An agent has no other way to let time pass.",
+    givenBy: "agent",
+    input: z.strictObject({ seconds: z.number().int().min(1).max(60) }),
+    output: z.strictObject({ waited: z.number().int() }),
+    start: (_change, input) => input.seconds,
+    work: async (seconds) => {
+      await sleep(seconds * 1000);
+      return seconds;
+    },
+    finish: (_change, _input, _started, waited) => ({ waited }),
   }),
   changing({
     name: "renew_task",

@@ -12,7 +12,7 @@ import type { ModelWatch } from "./model-watch.ts";
 import { orchestrate } from "./orchestrator.ts";
 import type { Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
-import type { Change } from "./runs.ts";
+import { latestRun, type Change, type Run } from "./runs.ts";
 
 export { Refusal } from "./refusal.ts";
 export type { Who } from "./events.ts";
@@ -32,6 +32,8 @@ export interface Core {
   commands(who: Who): Described[];
   /** Carries out a command; rejects with Refusal when it is unknown, not theirs to give, wrongly asked or not possible now. */
   give(name: string, input: unknown, who: Who): Promise<Record<string, unknown>>;
+  /** The newest run, or null before the first. */
+  latestRun(): Run | null;
   /** Starts the orchestrator, which does the open run's work; the function returned halts it. One process only. */
   orchestrate(everyMs: number): () => Promise<void>;
   close(): void;
@@ -97,6 +99,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       const before = command.before?.(places, at) as never;
       return transaction(db, () => command.output.parse(command.handle(change(at), value, before)));
     },
+    latestRun: () => latestRun(db),
     orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model),
     close: () => db.close(),
   };

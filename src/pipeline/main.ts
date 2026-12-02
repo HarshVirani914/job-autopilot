@@ -106,6 +106,8 @@ function reviewPorts(e: Record<string, string | undefined>): number[] {
 const pipelineConfig = settings;
 const origins = applyOrigins(env);
 const stagingDir = env["AUTOPILOT_STAGING"] ?? defaultStagingConfig.stagingDir;
+// Opened further down, once what it is given exists; the browser's guard asks it at every call.
+let core: Core | null = null;
 const browser = upstream
   ? new BrowserProxy(
       upstream,
@@ -114,7 +116,7 @@ const browser = upstream
         reviewPorts(env),
         noLocalFiles(stagingDir, boardGuard({ limits, configPath: pipelineConfig, origins, requirePermits: env["AUTOPILOT_BOARD_PERMITS"] !== "off", easyApply: () => easyApplyHold(store, stagingDir) })),
       ),
-      browserGuard(store),
+      browserGuard(store, () => core?.latestRun() ?? null),
       focusKeeperFromEnv(env),
     )
   : null;
@@ -211,7 +213,7 @@ function watched(controller: ModelController): ModelWatch {
 
 let http: PipelineHttp | null = null;
 // The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
-const core = listen
+core = listen
   ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined, model: modelProxy ? watched(modelProxy.controller) : undefined })
   : null;
 // This server is the process that stays up, so the core's runs are worked on here.

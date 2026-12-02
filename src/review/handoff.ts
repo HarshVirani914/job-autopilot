@@ -35,14 +35,27 @@ export interface Queue {
   items: QueueItem[];
 }
 
-/** Why agents may not use the browser now, or null: the browser proxy's guard. */
-export function browserGuard(store: RunStore): () => string | null {
+/** A run of the new core, as far as the browser's guard needs it. */
+export interface CoreRun {
+  id: string;
+  status: string;
+  updatedAt: string;
+}
+
+/**
+ * Why agents may not use the browser now, or null: the browser proxy's guard. Both pipelines
+ * share the browser, so of their latest runs the one changed last says whether it is stopped:
+ * otherwise a run one of them left stopped would keep the other's agent out for good.
+ */
+export function browserGuard(store: RunStore, coreRun: () => CoreRun | null = () => null): () => string | null {
   return () => {
     const held = store.applications.heldTab();
     if (held) {
       return `The user holds the browser (job ${held.jobId}, since ${held.heldSince ?? "now"}): do not use the browser until they hand it back; ask next_application again later.`;
     }
     const run = store.latestRun();
+    const core = coreRun();
+    if (core && (!run || core.updatedAt > run.updatedAt)) return core.status === "stopped" ? `Run ${core.id} is stopped: do not use the browser.` : null;
     if (run?.status === "stopped") return `Run ${run.id} is stopped${run.stopReason ? ` (${run.stopReason})` : ""}: do not use the browser.`;
     return null;
   };

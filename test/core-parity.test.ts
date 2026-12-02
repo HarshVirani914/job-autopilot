@@ -48,6 +48,7 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
 /** Refusals of the commands only an agent may give, so only the agent tools have them. */
 const AGENT_REFUSALS: [command: string, input: Record<string, unknown>][] = [
   ["next_task", { verbose: true }],
+  ["wait", { seconds: 600 }],
   ["renew_task", { task_id: "task-9" }],
   ["record_job_posting", { task_id: "task-9" }],
   ["run_cv", { task_id: "task-9", command: "fit" }],

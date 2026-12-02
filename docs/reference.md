@@ -1374,6 +1374,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `hand_back_job` | `job_id`, `reason` | Gives a job that needed you back, at the stage where it stopped; the reason is your note |
 | `drop_job` | `job_id`, `reason`, `cause` | Ends a job for a reason |
 | `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
+| `wait` | `seconds` | Agents only: answers after 1 to 60 seconds, for when `next_task` has nothing yet |
 | `renew_task` | `task_id`, `worker` | Agents only: renews the lease |
 | `record_job_posting` | `task_id`, `front_matter`, `cover_letter`, `worker` | Agents only: writes `job_posting.md` |
 | `run_cv` | `task_id`, `command`, `worker` | Agents only: runs one CV command on the application folder |
@@ -1391,6 +1392,21 @@ commands, `reason` of `drop_job` and what a task command works on. A command tha
 something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
+
+### Running it
+
+`scripts/otium.sh run dry --core` (or `live --core`), after `up`, starts a run on the new core
+instead of the current pipeline. It writes the Hermes profile `otium-core`, whose `pipeline`
+tools are `/core/mcp`, and starts Hermes with the `otium-core` skill
+(`hermes/skills/otium-core`). The `otium` profile, the schedule, the dashboard's start buttons
+and a `run` without `--core` drive the current pipeline.
+
+Both pipelines share the one browser. Of their latest runs, the one changed last says whether
+the browser is held off: a run left stopped by one of them does not keep the other's agent out.
+
+The new core does not yet read the job boards or follow their apply buttons, register or sign
+in on company portals, read verification mail or take a confirmation mail as proof. A job that
+needs one of these waits for the user.
 
 ### Preflight
 
