@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { checkOpen } from "../applying/open-check.ts";
 import { applyOrigins, findRunbook, GENERIC, loadRunbook, rewrite } from "../applying/runbook.ts";
+import { siteOfUrl } from "../boards/sites.ts";
 import type { Posting } from "../discovery/posting.ts";
 import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
@@ -48,6 +49,15 @@ export type OpenCheckPlaces = CheckContext & { runbooksDir: string };
 async function checkOne(db: DatabaseSync, places: OpenCheckPlaces, runId: string, jobId: string, change: (reason: string) => Change): Promise<void> {
   const { posting } = postingOfJob(db, runId, jobId);
   if (jobRecord(db, jobId).progress?.state === "selected" && transaction(db, () => passAsFresh(change("read recently"), jobId, posting))) return;
+  // A portal's page is only opened in the browser, under its pacing; the application page is the check.
+  if (siteOfUrl(posting.applyUrl, applyOrigins(places.env))) {
+    return transaction(db, () => {
+      if (!waits(db, jobId)) return;
+      const c = change("a portal page is not asked again");
+      if (jobRecord(db, jobId).progress?.state === "selected") advance(c, jobId, "checked_open", { tookIn: { lastSeen: posting.lastSeen }, produced: { checked: false, why: c.reason } });
+      markOpen(c, jobId, c.at);
+    });
+  }
   const runbook = findRunbook(places.runbooksDir, posting.source, posting.applyUrl) ?? loadRunbook(places.runbooksDir, GENERIC);
   if (!runbook) throw new Error(`there is no runbook for ${posting.source}, and no generic one`);
   const check = await checkOpen(rewrite(applyOrigins(places.env), runbook, posting.applyUrl), runbook);

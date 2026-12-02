@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **Job portals in the new core.** An agent reads LinkedIn, XING, StepStone and Indeed as a task, under the existing caps and pacing, and the postings are checked, filtered, scored and shared like any source's. Searches are saved per portal on the Sources page; a login wall or CAPTCHA stops only that portal. `otium core commands` no longer cuts off a long answer when piped.
 - **Your own company boards.** Paste a career page or board address on the Sources page: the application system is recognised, the board is read once and shown, and it is saved only when you add it. Listed boards can be removed (`preview_board`, `add_board`, `remove_board`, yours only).
 - **Shares and budgets per kind of source.** A batch is divided between job portals, the Agentur für Arbeit and company boards (Germany: 70, 20, 10); slots a kind cannot fill go to the next best jobs, and a budget caps how many fresh postings a run takes from a kind. Set them on the Sources page or with `set_shares` (yours only).
 - **Switching sources and their health.** The Sources page lists every source with when it was last read, what it gave and a switch. A source that cannot be read in three runs in a row pauses itself and says why (`list_sources`; `set_source`, yours only).

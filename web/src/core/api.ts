@@ -13,7 +13,7 @@ export interface SourceState {
   key: string
   system: string
   board: string
-  kind: "company_board" | "agency_search" | "collected"
+  kind: "portal" | "company_board" | "agency_search" | "collected"
   state: "on" | "off" | "paused"
   why: string | null
   lastReadAt: string | null
@@ -36,6 +36,17 @@ export interface Share {
   kind: ShareKind
   share: number
   budget: number | null
+}
+
+export const PORTALS = ["linkedin", "xing", "stepstone", "indeed"] as const
+export type Portal = (typeof PORTALS)[number]
+
+export interface SavedSearch {
+  id: string
+  site: Portal
+  keywords: string
+  location: string
+  on: boolean
 }
 
 export interface Reply {
@@ -92,7 +103,8 @@ export interface Board {
   sourcing: string | null
   sources: { source: string; found: number; selected: number }[]
   stages: { stage: string; count: number; reached: number; jobs: BoardJob[] }[]
-  agents: { stage: string; agent: string; jobId: string }[]
+  /** jobId is null for an agent reading a portal, which `site` then names. */
+  agents: { stage: string; agent: string; jobId: string | null; site?: string }[]
 }
 
 export interface Sourcing {
@@ -169,6 +181,10 @@ export const core = {
   previewBoard: (url: string) => give<BoardPreview>("preview_board", { url }),
   addBoard: (url: string, company: string) => give("add_board", { url, ...(company.trim() ? { company } : {}) }),
   removeBoard: (source: string) => give("remove_board", { source }),
+  searches: () => give<{ searches: SavedSearch[] }>("list_searches"),
+  addSearch: (site: Portal, keywords: string, location: string) => give("add_search", { site, keywords, ...(location.trim() ? { location } : {}) }),
+  setSearch: (search: string, on: boolean) => give("set_search", { search, on }),
+  removeSearch: (search: string) => give("remove_search", { search }),
   replies: () => give<{ replies: Reply[]; mail: { requestedAt: string | null; readAt: string | null; error: string | null } }>("list_replies"),
   readReplies: () => give("read_replies"),
   settleReply: (replyId: string, jobId?: string) => give("settle_reply", { reply_id: replyId, ...(jobId ? { job_id: jobId } : {}) }),

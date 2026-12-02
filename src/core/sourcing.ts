@@ -12,6 +12,8 @@ import { apisFromEnv, boardHost } from "../discovery/adapters.ts";
 import { mergeKey } from "../discovery/dedupe.ts";
 import { hardFilterReason, titlePasses } from "../discovery/filters.ts";
 import { HostLimiter } from "../discovery/limiter.ts";
+import { loadPipelineConfig, type Site } from "../pacing/config.ts";
+import { SiteLimits } from "../pacing/limits.ts";
 import { loadLogistics, type Logistics } from "../discovery/logistics.ts";
 import { fetchInParallel } from "../discovery/parallel.ts";
 import type { AdapterContext, Posting } from "../discovery/posting.ts";
@@ -28,6 +30,8 @@ import { passAsFresh } from "./open-check.ts";
 import { readRunHistory, readTracker } from "./old-stores.ts";
 import { environmentOf } from "./preflight/preflight.ts";
 import { latestRun, type Change } from "./runs.ts";
+import { cancelReads, queueReads, readsPending } from "./portal-reads.ts";
+import { portalSites } from "./portal-searches.ts";
 import { kindOf, quotas } from "./shares.ts";
 import { isRead, recordRead } from "./source-state.ts";
 import { runSources, sourceKey } from "./sources/list.ts";
@@ -90,12 +94,37 @@ const sourcesOf = (places: SourcingPlaces, settings: Settings, search: SearchCon
   return { status, sources: runSources(search, loadManual(settings).entries, set) };
 };
 
+/** Why each stopped portal is stopped: a block an agent reported holds it for a day. */
+function portalStops(places: SourcingPlaces, settings: Settings, now: Date): Map<Site, string> {
+  const limits = new SiteLimits(places.stateDb, () => now);
+  try {
+    const config = loadPipelineConfig(settings);
+    return new Map(
+      portalSites(settings).flatMap((site) => {
+        const stop = limits.view(config, site).stopped;
+        return stop ? [[site, `stopped for 24 hours: ${stop.kind}, ${stop.detail}`] as const] : [];
+      }),
+    );
+  } finally {
+    limits.close();
+  }
+}
+
+export interface Configured {
+  search: SearchConfig;
+  /** The sources the pipeline reads itself. */
+  sources: Source[];
+  /** The portals with a saved search, which an agent reads. */
+  portals: Site[];
+  stops: Map<Site, string>;
+}
+
 /** The search settings and every source there is to read, switched off and paused ones included. Throws when a setting cannot be read. */
-export function configuredSources(places: SourcingPlaces, now: Date): { search: SearchConfig; sources: Source[] } {
+export function configuredSources(places: SourcingPlaces, now: Date): Configured {
   const settings = Settings.open(places.dataDir);
   try {
     const search = loadSearch(settings);
-    return { search, sources: sourcesOf(places, settings, search, now).sources };
+    return { search, sources: sourcesOf(places, settings, search, now).sources, portals: portalSites(settings), stops: portalStops(places, settings, now) };
   } finally {
     settings.close();
   }
@@ -112,7 +141,10 @@ function prepare(db: DatabaseSync, places: SourcingPlaces, runId: string, now: (
     const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
     const search = loadSearch(settings);
     const { sources, status } = sourcesOf(places, settings, search, now());
+    const leftOut = new Set(latestRun(db)?.leftOut ?? []);
+    const stops = portalStops(places, settings, now());
     return {
+      portals: portalSites(settings).filter((site) => !leftOut.has(site) && !stops.has(site)),
       search,
       logistics: loadLogistics(paths.profilePath),
       skills: loadSkills(paths.profilePath),
@@ -134,15 +166,22 @@ export async function sourceRun(db: DatabaseSync, places: SourcingPlaces, runId:
   try {
     const ready = prepare(db, places, runId, now);
     const read = store.sourcesRead(db, runId);
-    const unread = ready.sources.filter((s) => !read.has(sourceKey(s)) && isRead(db, s));
-    const kinds = new Set(ready.sources.filter((s) => read.has(sourceKey(s)) || isRead(db, s)).map((s) => kindOf(s.system)));
-    const pass: Pass = { db, runId, now, search: ready.search, logistics: ready.logistics, skills: ready.skills, quota: quotas(ready.search.batchSize, ready.search.shares, kinds) };
-    transaction(db, () => store.beginSourcing(db, runId, read.size + unread.length, ready.collection, now().toISOString()));
+    const unread = ready.sources.filter((s) => !read.has(sourceKey(s)) && isRead(db, sourceKey(s)));
+    const portals = ready.portals.filter((site) => !read.has(site) && isRead(db, site));
+    const kinds = new Set(ready.sources.filter((s) => read.has(sourceKey(s)) || isRead(db, sourceKey(s))).map((s) => kindOf(s.system)));
+    if (portals.length > 0 || ready.portals.some((site) => read.has(site))) kinds.add("portals");
+    const quota = quotas(ready.search.batchSize, ready.search.shares, kinds);
+    const pass: Pass = { db, runId, now, search: ready.search, logistics: ready.logistics, skills: ready.skills, quota };
+    transaction(db, () => {
+      store.beginSourcing(db, runId, read.size + unread.length + portals.length, ready.collection, quota, now().toISOString());
+      queueReads(change(pass, "sourcing began"), runId, portals);
+    });
     const context = readContext(ready.search, new HostLimiter(ready.search.limits), ready.apis, now(), (id) => store.storedPosting(db, id));
     const outcome = await readSources(pass, unread, context, signal);
     if (outcome === "halted") return;
     transaction(db, () => {
       if (!running(db, runId)) return;
+      cancelReads(change(pass, "sourcing ended"), runId, `sourcing ended: ${outcome.replaceAll("_", " ")}`);
       selectRest(pass);
       finish(db, runId, outcome, null, now);
     });
@@ -173,7 +212,8 @@ async function readSources(pass: Pass, sources: Source[], context: AdapterContex
   const full = (): boolean => search.earlySelectScore !== null && store.selectedCount(db, runId) >= search.batchSize;
   if (signal.aborted || !running(db, runId)) return "halted";
   if (full()) return "batch_full";
-  if (sources.length === 0) return "done";
+  const pending = (): boolean => readsPending(db, runId);
+  if (sources.length === 0 && !pending()) return "done";
   const fetched = fetchInParallel(
     sources,
     search.parallelBoards,
@@ -188,15 +228,23 @@ async function readSources(pass: Pass, sources: Source[], context: AdapterContex
     ended.resolve(outcome);
   };
   const deadline = setTimeout(() => end("out_of_time"), search.discoveryBudgetMinutes * 60_000);
-  const watch = setInterval(() => (signal.aborted || !running(db, runId)) && end("halted"), HALT_CHECK_MS);
   let left = sources.length;
+  /** Ends the pass once nothing is left to read, by the pipeline or by an agent, or the batch is full. */
+  const settle = (): void => {
+    if (left === 0 && !pending()) end("done");
+    else if (full()) end("batch_full");
+  };
+  const watch = setInterval(() => (signal.aborted || !running(db, runId) ? end("halted") : settle()), HALT_CHECK_MS);
   for (const [i, result] of fetched.results.entries()) {
     const source = sources[i] as Source;
     result
       .then((read) => {
         if (over) return;
         if (signal.aborted) return end("halted");
-        if (read === null) return void (--left === 0 && end("done"));
+        if (read === null) {
+          left--;
+          return settle();
+        }
         const stored = transaction(db, () => {
           // Checked with the write lock held: a stop that arrived during the read wins.
           if (!running(db, runId)) return false;
@@ -205,9 +253,9 @@ async function readSources(pass: Pass, sources: Source[], context: AdapterContex
           recordRead(change(pass, "read for the run"), sourceKey(source), read.postings.length, read.error);
           return true;
         });
-        if (!stored) end("halted");
-        else if (--left === 0) end("done");
-        else if (full()) end("batch_full");
+        if (!stored) return end("halted");
+        left--;
+        settle();
       })
       .catch((error: unknown) => {
         over = true;
@@ -283,6 +331,19 @@ function enter(pass: Pick<Pass, "db" | "runId" | "now">, posting: Posting, break
   advance(c, jobId, "selected", { tookIn: { score: breakdown.total }, produced: { why } });
   passAsFresh(c, jobId, posting);
   return jobId;
+}
+
+/** Takes in the postings an agent read on a portal, as those of any source; call it inside a transaction while the run sources. */
+export function takeInPortal(c: Change, runId: string, user: Pick<Pass, "search" | "logistics" | "skills">, postings: SourcedPosting[]): void {
+  const { search, logistics, skills } = user;
+  takeIn({ db: c.db, runId, now: () => new Date(c.at), search, logistics, skills, quota: store.quotaOf(c.db, runId) }, postings);
+}
+
+/** Why an agent should stop reading portals now, or null while the run takes more of them. */
+export function portalBatchStop(db: DatabaseSync, runId: string, search: SearchConfig): string | null {
+  if (search.earlySelectScore !== null && store.selectedCount(db, runId) >= search.batchSize) return "the batch is full";
+  const budget = search.budgets.portals;
+  return budget !== null && ofKind(db, runId, "portals", ["scored", "selected", "left_out"]) >= budget ? "the portals' budget is spent" : null;
 }
 
 /**

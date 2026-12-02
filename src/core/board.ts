@@ -5,10 +5,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
+import { readers } from "./portal-reads.ts";
 import { latestRun, runShape } from "./runs.ts";
 import { sourcingOf, sourcingShape } from "./sourcing-store.ts";
 import { SIDE_STATES, STAGES } from "./stages.ts";
 import { stageOf } from "./work/list.ts";
+
+const name = (holder: string): string => holder.replace(/^agent:/, "");
 
 const COLUMNS = [...STAGES, ...SIDE_STATES] as const;
 
@@ -24,7 +27,8 @@ export const boardShape = z.strictObject({
    */
   stages: z.array(z.strictObject({ stage: z.enum(COLUMNS), count: z.number(), reached: z.number(), jobs: z.array(jobShape) })),
   /** Who holds a task, shown at the stage its work is for. */
-  agents: z.array(z.strictObject({ stage: z.enum(STAGES), agent: z.string(), jobId: z.string() })),
+  /** jobId is null for an agent reading a portal, which `site` then names. */
+  agents: z.array(z.strictObject({ stage: z.enum(STAGES), agent: z.string(), jobId: z.string().nullable(), site: z.string().optional() })),
 });
 export type Board = z.infer<typeof boardShape>;
 
@@ -61,10 +65,11 @@ export function boardOf(db: DatabaseSync): Board {
     return { stage, count: postings[stage] ?? here.length, reached: postings[stage] ?? reached.get(stage) ?? here.length, jobs: here };
   });
   const held = db.prepare("SELECT job, kind, holder FROM core_tasks WHERE run = ? AND state = 'held' ORDER BY number").all(number) as { job: number; kind: string; holder: string }[];
-  const agents = held.map((t) => {
+  const agents: z.infer<typeof boardShape>["agents"] = held.map((t) => {
     const work = stageOf(t.kind);
-    return { stage: work.claimedAs ?? work.reaches, agent: t.holder.replace(/^agent:/, ""), jobId: `job-${t.job}` };
+    return { stage: work.claimedAs ?? work.reaches, agent: name(t.holder), jobId: `job-${t.job}` as string | null };
   });
+  if (run) agents.push(...readers(db, run.id).map((r) => ({ stage: "sourced" as const, agent: name(r.holder), jobId: null, site: r.site })));
   return boardShape.parse({
     run,
     sourcing: sourcing?.state ?? null,

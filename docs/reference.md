@@ -140,6 +140,7 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 | `search.job_boards.keywords` | (none) | Searches. What to search for on each board, one search per entry. Empty reads no board. |
 | `search.job_boards.location` | Deutschland | Place. Where the boards search. |
 | `search.job_boards.posted_within_days` | 7 | Posted within (days). How old a posting may be on the boards. |
+| `search.job_boards.searches` | [] | Saved searches (new core). The searches the new core reads per portal: a list of { site, keywords, location, on }. Until set, every search above on every board. Edit them on the Sources page. |
 | `search.route_board_jobs` | false | Follow board jobs to the employer. Selection follows each top board job to its application form first, so only jobs that can be applied to are tailored. |
 
 ### Company boards
@@ -1371,6 +1372,13 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `preview_board` (yours only) | `url` | Recognises the application system behind an address and reads the board once; saves nothing |
 | `add_board` (yours only) | `url`, `company` | Lists the board so that runs read it; refused when already listed |
 | `remove_board` (yours only) | `source` | Takes a listed board out of the settings |
+| `list_searches` | | The searches saved per job portal |
+| `add_search` (yours only) | `site`, `keywords`, `location` | Saves a search on a portal |
+| `set_search`, `remove_search` (yours only) | `search`, `on` | Switches or removes a saved search |
+| `open_portal_page` (agents) | `task_id`, `action` | Counts a portal page against its caps and pacing before it is opened |
+| `check_portal_listings` (agents) | `task_id`, `cards` | Which of a results page's job pages are worth opening |
+| `record_portal_postings` (agents) | `task_id`, `postings` | Takes in postings read on a portal as any source's |
+| `report_portal` (agents) | `task_id`, `outcome`, `block`, `reason` | Closes a portal task, read or blocked |
 | `set_shares` (yours only) | `preset`, `shares`, `budgets` | Sets the share of the batch and the budget of each kind of source, or takes a country's shares |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
@@ -1562,6 +1570,24 @@ Agentur für Arbeit searches and the boards of the collected set; `list_sources`
 that gives nothing but an error in three runs in a row is `paused` with the reason, and stays so
 until you switch it on, which also forgets the failures. A read that gave some postings counts as
 no failure. A resumed run does not read a source again, so a run counts once.
+
+### Job portals
+
+An agent reads the portals, in Otium's browser, signed in as you (`otium login`). A **saved
+search** is a portal, keywords and a place; until you first change them they are every keyword of
+the job board settings on every board named there. When a run starts sourcing, each portal with a
+search switched on becomes a task, handed out by `next_task` before the jobs' tasks, one at a time
+and never while an application is in the browser. The agent counts every page with
+`open_portal_page` (the caps and pacing of `pipeline.caps`), asks `check_portal_listings` which
+cards to open and hands the postings to `record_portal_postings`, where they meet the ledger,
+filters, scoring and shares like any source's, early selection included. Sourcing ends once the
+portals are reported, the batch is full or `search.discovery_budget_minutes` have passed; an
+agent that never takes the task therefore delays the batch by that long.
+
+A portal that is not signed in is left out of the run, which names it. A login wall, CAPTCHA or
+warning reported with `report_portal` blocked stops that portal for 24 hours and no other; three
+blocked runs in a row pause it until you switch it on. An application that has to go through a
+portal's own form still waits for you.
 
 ### Your own boards
 

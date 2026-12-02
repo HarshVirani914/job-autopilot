@@ -8,7 +8,7 @@ import { noteInRegistry } from "../discovery/registry-ops.ts";
 import { normalised, type BoardResult, type NormalisedPosting } from "../discovery/posting.ts";
 import type { BoardSystem } from "../discovery/registry.ts";
 import type { RunStore } from "../pipeline/store.ts";
-import { siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
+import { companyPage, siteOfUrl, type Site, type SiteOrigins } from "./sites.ts";
 
 /** One posting as the agent read it on a board page. */
 export interface BoardPostingInput {
@@ -134,18 +134,4 @@ export function recordBoardPostings(
       };
     }),
   };
-}
-
-/** The company application page a posting links to, or why the given one is not one. */
-function companyPage(url: string | null, origins: SiteOrigins): { url: string | null; note: string | null } {
-  if (url === null) return { url: null, note: null };
-  const trimmed = url.trim();
-  if (!URL.canParse(trimmed) || !/^https?:$/.test(new URL(trimmed).protocol)) {
-    return { url: null, note: `company_apply_url ${url} is not a web address` };
-  }
-  const board = siteOfUrl(trimmed, origins);
-  if (board !== null) {
-    return { url: null, note: `company_apply_url ${url} is a ${board} page, not the company's own; give the page the link leads to` };
-  }
-  return { url: trimmed, note: null };
 }

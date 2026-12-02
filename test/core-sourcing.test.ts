@@ -262,7 +262,7 @@ const listed = async (surface: Surface, key: string): Promise<any> => (await don
 
 test("the sources are listed with what they last gave, and one the user switched off is not read", async (t) => {
   const { mcp, http } = await core(t, { sources: GREENHOUSE("scored", "acme"), batch_size: 2 });
-  assert.deepEqual((await done(mcp, "list_sources"))["sources"].map((s: any) => [s.key, s.kind, s.state, s.lastReadAt]), [
+  assert.deepEqual((await done(mcp, "list_sources"))["sources"].filter((s: any) => s.kind !== "portal").map((s: any) => [s.key, s.kind, s.state, s.lastReadAt]), [
     ["greenhouse:scored", "company_board", "on", null],
     ["greenhouse:acme", "company_board", "on", null],
   ]);

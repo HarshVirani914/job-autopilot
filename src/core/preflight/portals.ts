@@ -1,10 +1,8 @@
 // Preflight checks for the portals the user reads, one each: `otium login` saw it signed in
 // recently. A portal that fails is left out of the run; none of them refuses it.
 
-import { loadBoards } from "../../boards/config.ts";
 import { ago, readSessions, SESSION_FRESH_HOURS, sessionAgeHours } from "../../boards/session.ts";
 import type { Site } from "../../boards/sites.ts";
-import type { SettingsReader } from "../../settings/source.ts";
 import type { Check } from "./check.ts";
 
 /** The check of one portal. */
@@ -22,6 +20,3 @@ export function portal(site: Site): Check {
     },
   };
 }
-
-/** The portals the settings name for reading. */
-export const portalsIn = (settings: SettingsReader): Site[] => loadBoards(settings).sites;

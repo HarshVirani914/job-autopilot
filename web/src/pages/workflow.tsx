@@ -114,13 +114,14 @@ function AgentsNow({ board, onJob }: { board: Board; onJob: (id: string) => void
   return (
     <ul aria-label="What the agents are doing now" className="flex flex-wrap gap-2">
       {board.agents.map((a) => {
-        const job = jobs.get(a.jobId)
+        const job = a.jobId ? jobs.get(a.jobId) : undefined
+        const what = job ? `${job.company}, ${job.role}` : (a.jobId ?? `reading ${stageWords(a.site ?? "")}`)
         return (
-          <li key={`${a.agent}:${a.jobId}`}>
-            <button type="button" onClick={() => onJob(a.jobId)} className="flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs hover:border-ring focus-visible:outline-2 focus-visible:outline-ring">
+          <li key={`${a.agent}:${a.jobId ?? a.site}`}>
+            <button type="button" onClick={() => (a.jobId ? onJob(a.jobId) : (window.location.hash = "sources"))} className="flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs hover:border-ring focus-visible:outline-2 focus-visible:outline-ring">
               <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-info motion-reduce:animate-none" />
               <span className="font-medium">{a.agent}</span>
-              <span className="text-muted-foreground">{stageWords(a.stage).toLowerCase()}: {job ? `${job.company}, ${job.role}` : a.jobId}</span>
+              <span className="text-muted-foreground">{a.jobId ? `${stageWords(a.stage).toLowerCase()}: ` : ""}{what}</span>
             </button>
           </li>
         )

@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 
 import { loadSearch } from "../discovery/search.ts";
+import { SITES, type Site } from "../pacing/config.ts";
 import { Settings } from "../settings/store.ts";
 
 import { boardOf, boardShape } from "./board.ts";
@@ -25,9 +26,10 @@ import { Refusal } from "./refusal.ts";
 import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, jobsWaiting, recordShape, retryJob, skipJob, waitingShape } from "./stages.ts";
 import { shareShape, sharesEdit, sharesInput, sharesOf } from "./shares.ts";
 import { addBoard, findBoard, listedBoards, previewBoard, previewShape, removeBoard } from "./own-boards.ts";
-import { forgetSource, sourceState, sourceStateShape, switchSource } from "./source-state.ts";
+import { addSearch, changeSearch, savedSearches, savedSearchShape, withSettings } from "./portal-searches.ts";
+import { entryOf, forgetSource, portalEntry, sourceState, sourceStateShape, switchSource } from "./source-state.ts";
 import { sourceKey } from "./sources/list.ts";
-import { configuredSources } from "./sourcing.ts";
+import { configuredSources, type Configured } from "./sourcing.ts";
 import { TASK_COMMANDS } from "./task-commands.ts";
 import { cancelTasks, renewTasks } from "./tasks.ts";
 import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
@@ -35,6 +37,14 @@ import { OUTCOMES, postingEntries, postingEntryShape, retryFailedSourcing, sourc
 
 const reason = z.string().trim().min(1).max(500).optional().describe("Why, kept in the event log.");
 const boardAddress = z.string().trim().min(1).max(2000).describe("The address of a career page or of a board on an applicant tracking system.");
+const searchName = z.string().describe("The search, as list_searches names it.");
+
+const onSearch = (change: Change, id: string, kind: string, why: string | undefined, to: string): void =>
+  appendEvent(change.db, { subject: { kind: "source", id }, kind, who: change.who, reason: why ?? "", change: { from: null, to }, at: change.at });
+
+/** Everything the list of sources names: the portals first, then what the pipeline reads. */
+const entries = (configured: Configured) => [...configured.portals.map(portalEntry), ...configured.sources.map(entryOf)];
+
 const runId = z.string().optional().describe("The run, for example run-3; without it, the open one.");
 const oneRun = z.strictObject({ run: runShape });
 const jobId = z.string().describe("The job, for example job-3.");
@@ -148,9 +158,9 @@ export const COMMANDS: readonly Command[] = [
     input: z.strictObject({}),
     output: z.strictObject({ sources: z.array(sourceStateShape), shares: z.array(shareShape) }),
     handle: (db, _input, places, now) => {
-      const { search, sources } = configuredSources(places, now);
+      const configured = configuredSources(places, now);
       const listed = listedBoards(places);
-      return { sources: sources.map((s) => sourceState(db, s, listed)), shares: sharesOf(search) };
+      return { sources: entries(configured).map((s) => sourceState(db, s, listed, configured.stops.get(s.system as Site))), shares: sharesOf(configured.search) };
     },
   }),
   changing({
@@ -160,12 +170,12 @@ export const COMMANDS: readonly Command[] = [
     givenBy: "user",
     input: z.strictObject({ source: z.string().describe("The source, as list_sources names it."), on: z.boolean(), reason }),
     output: z.strictObject({ source: sourceStateShape }),
-    before: (places, now) => ({ sources: configuredSources(places, now).sources, listed: listedBoards(places) }),
-    handle: (change, input, { sources, listed }) => {
-      const source = sources.find((s) => sourceKey(s) === input.source);
+    before: (places, now) => ({ configured: configuredSources(places, now), listed: listedBoards(places) }),
+    handle: (change, input, { configured, listed }) => {
+      const source = entries(configured).find((s) => s.key === input.source);
       if (!source) throw new Refusal(`There is no source ${input.source}.`);
       switchSource(change, input.source, input.on);
-      return { source: sourceState(change.db, source, listed) };
+      return { source: sourceState(change.db, source, listed, configured.stops.get(source.system as Site)) };
     },
   }),
   working({
@@ -195,7 +205,7 @@ export const COMMANDS: readonly Command[] = [
     finish: (change, input, _started, { source, listed }) => {
       const key = sourceKey(source);
       appendEvent(change.db, { subject: { kind: "source", id: key }, kind: "board_added", who: change.who, reason: input.reason ?? "", change: { from: null, to: "listed" }, at: change.at });
-      return { source: sourceState(change.db, source, listed) };
+      return { source: sourceState(change.db, entryOf(source), listed) };
     },
   }),
   working({
@@ -211,6 +221,57 @@ export const COMMANDS: readonly Command[] = [
       forgetSource(change.db, input.source);
       appendEvent(change.db, { subject: { kind: "source", id: input.source }, kind: "board_removed", who: change.who, reason: input.reason ?? "", change: { from: "listed", to: "removed" }, at: change.at });
       return { removed: input.source };
+    },
+  }),
+  reading({
+    name: "list_searches",
+    title: "Saved searches",
+    description: "The searches saved per job portal: what an agent reads on each.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ searches: z.array(savedSearchShape) }),
+    handle: (_db, _input, places) => ({ searches: withSettings(places.dataDir, savedSearches) }),
+  }),
+  working({
+    name: "add_search",
+    title: "Save a search",
+    description: "Save a search on a job portal, which runs then read. The same search is not saved twice.",
+    givenBy: "user",
+    input: z.strictObject({ site: z.enum(SITES), keywords: z.string().trim().min(1).max(200), location: z.string().trim().min(1).max(200).default("Deutschland"), reason }),
+    output: z.strictObject({ search: savedSearchShape }),
+    start: (change, input) => ({ search: { site: input.site, keywords: input.keywords, location: input.location }, who: change.who }),
+    work: async ({ search, who }, places) => withSettings(places.dataDir, (settings) => addSearch(settings, search, who)),
+    finish: (change, input, _started, search) => {
+      onSearch(change, search.id, "search_added", input.reason, "saved");
+      return { search };
+    },
+  }),
+  working({
+    name: "set_search",
+    title: "Switch a saved search",
+    description: "Switch a saved search on or off.",
+    givenBy: "user",
+    input: z.strictObject({ search: searchName, on: z.boolean(), reason }),
+    output: z.strictObject({ search: z.string(), on: z.boolean() }),
+    start: (change, input) => ({ search: input.search, on: input.on, who: change.who }),
+    work: async ({ search, on, who }, places) => withSettings(places.dataDir, (settings) => changeSearch(settings, search, on, who)),
+    finish: (change, input) => {
+      onSearch(change, input.search, "search_switched", input.reason, input.on ? "on" : "off");
+      return { search: input.search, on: input.on };
+    },
+  }),
+  working({
+    name: "remove_search",
+    title: "Remove a saved search",
+    description: "Remove a saved search.",
+    givenBy: "user",
+    input: z.strictObject({ search: searchName, reason }),
+    output: z.strictObject({ removed: z.string() }),
+    start: (change, input) => ({ search: input.search, who: change.who }),
+    work: async ({ search, who }, places) => withSettings(places.dataDir, (settings) => changeSearch(settings, search, null, who)),
+    finish: (change, input) => {
+      onSearch(change, input.search, "search_removed", input.reason, "removed");
+      return { removed: input.search };
     },
   }),
   working({

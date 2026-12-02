@@ -37,7 +37,8 @@ async function core(t: TestContext) {
   return startCore(t, { env });
 }
 
-const keys = async (surface: Surface): Promise<string[]> => (await done(surface, "list_sources"))["sources"].map((s: any) => s.key);
+/** The sources the pipeline reads itself: the portals of the job board settings are listed too. */
+const keys = async (surface: Surface): Promise<string[]> => (await done(surface, "list_sources"))["sources"].filter((s: any) => s.kind !== "portal").map((s: any) => s.key);
 const ADDRESS = "https://boards.greenhouse.io/scored";
 
 test("a supported address previews its postings, and nothing is saved before the user adds it", async (t) => {

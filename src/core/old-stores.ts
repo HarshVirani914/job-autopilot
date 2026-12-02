@@ -80,7 +80,9 @@ export function readRunHistory(stateDb: string): Reading {
   try {
     const db = new DatabaseSync(stateDb, { readOnly: true });
     try {
-      rows = db.prepare(HISTORY).all() as HistoryRow[];
+      // The portals' pacing keeps its counts in the same file, which may hold nothing else.
+      const ran = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jobs'").get() !== undefined;
+      rows = ran ? (db.prepare(HISTORY).all() as HistoryRow[]) : [];
     } finally {
       db.close();
     }

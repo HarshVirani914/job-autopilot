@@ -128,3 +128,17 @@ function slug(text: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+/** The company application page a posting links to, or why the given one is not one. */
+export function companyPage(url: string | null, origins: SiteOrigins): { url: string | null; note: string | null } {
+  if (url === null) return { url: null, note: null };
+  const trimmed = url.trim();
+  if (!URL.canParse(trimmed) || !/^https?:$/.test(new URL(trimmed).protocol)) {
+    return { url: null, note: `company_apply_url ${url} is not a web address` };
+  }
+  const board = siteOfUrl(trimmed, origins);
+  if (board !== null) {
+    return { url: null, note: `company_apply_url ${url} is a ${board} page, not the company's own; give the page the link leads to` };
+  }
+  return { url: trimmed, note: null };
+}

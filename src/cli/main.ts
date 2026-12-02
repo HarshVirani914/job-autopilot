@@ -231,7 +231,10 @@ async function main(argv: string[]): Promise<number> {
         boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ROOT, "runs", "board-sessions.json"),
       });
       try {
-        return await runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
+        const code = await runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
+        // The process exits at once, which would cut off a long answer still waiting in a pipe.
+        await new Promise((resolve) => process.stdout.write("", resolve));
+        return code;
       } finally {
         core.close();
       }
