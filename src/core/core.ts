@@ -2,6 +2,7 @@
 // give one. Owns checking who may give a command, checking its input and running it; every
 // surface goes through here, so none can check differently.
 
+import type { Mailbox } from "./replies.ts";
 import { z } from "zod";
 
 import type { PageBrowser } from "../applying/page.ts";
@@ -54,6 +55,8 @@ export interface CoreOptions {
   collected?: string;
   /** The agent's browser session, which the proof of a submission is read from; only the service that proxies it has one. */
   browser?: PageBrowser | undefined;
+  /** The mailbox replies are read from; only the service that has its password gives one. */
+  mail?: Mailbox | undefined;
   /** Whether the model answers; without it a run is never paused. */
   model?: ModelWatch | undefined;
 }
@@ -100,7 +103,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       return transaction(db, () => command.output.parse(command.handle(change(at), value, before)));
     },
     latestRun: () => latestRun(db),
-    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model),
+    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model, options.mail),
     close: () => db.close(),
   };
 }

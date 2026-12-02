@@ -214,7 +214,7 @@ function watched(controller: ModelController): ModelWatch {
 let http: PipelineHttp | null = null;
 // The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
 core = listen
-  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined, model: modelProxy ? watched(modelProxy.controller) : undefined })
+  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined, mail: { source: mail.source, senders: mailSenders(env) }, model: modelProxy ? watched(modelProxy.controller) : undefined })
   : null;
 // This server is the process that stays up, so the core's runs are worked on here.
 const stopOrchestrating = core?.orchestrate(Number(env["AUTOPILOT_CORE_TICK_MS"]) || 1000);

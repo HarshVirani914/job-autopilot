@@ -288,7 +288,7 @@ export interface Reminders {
 const dayAfter = (day: string, days: number): string => new Date(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** When the application went out: the change that made it one, or the day it was added as one. */
-function appliedAt(db: DatabaseSync, job: LedgerJob): string {
+export function appliedAt(db: DatabaseSync, job: LedgerJob): string {
   const changes = eventsOf(db, { kind: "job", id: job.id }).filter((e) => e.kind === "job_status_changed" && (UNANSWERED as readonly string[]).includes(e.change.to ?? ""));
   return changes.at(-1)?.at ?? job.addedAt;
 }

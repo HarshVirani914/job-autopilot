@@ -12,10 +12,11 @@ import { releaseJobs } from "./release.ts";
 import { latestRun } from "./runs.ts";
 import { sourceRun, type SourcingPlaces } from "./sourcing.ts";
 import { sourcingState } from "./sourcing-store.ts";
+import { readMailWhenDue, type Mailbox } from "./replies.ts";
 import { anyOverdue, expireTasks } from "./tasks.ts";
 
 /** Starts the loops; the function returned halts them and waits for the work in hand. Run it in one process only. */
-export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () => Date, everyMs: number, model?: ModelWatch): () => Promise<void> {
+export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () => Date, everyMs: number, model?: ModelWatch, mail?: Mailbox): () => Promise<void> {
   const halt = new AbortController();
   const loop = async (work: () => Promise<void>): Promise<void> => {
     while (!halt.signal.aborted) {
@@ -36,7 +37,7 @@ export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () =>
     if (state === null || state === "sourcing") await sourceRun(db, places, run.id, now, halt.signal);
   };
   // Sourcing runs for as long as its budget, and a job tailored meanwhile does not wait for it.
-  const ended = Promise.all([loop(source), loop(() => releaseJobs(db, places, now, halt.signal)), ...(model ? [loop(watchModel(db, model, now))] : [])]);
+  const ended = Promise.all([loop(source), loop(() => releaseJobs(db, places, now, halt.signal)), ...(model ? [loop(watchModel(db, model, now))] : []), ...(mail ? [loop(() => readMailWhenDue(db, places, mail, now))] : [])]);
   return async () => {
     halt.abort();
     await ended;

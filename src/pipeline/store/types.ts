@@ -1,6 +1,7 @@
 // The shapes the store modules return and accept: runs, jobs, applications, replies and the registry.
 // Types only (plus a few constants); no database access.
 
+import { REPLY_CLASSES, type ReplyClass } from "../../replies/classify.ts";
 import { type JobState, type Phase, type RunStatus } from "../states.ts";
 import { type BoardStatus, type BoardSystem, type RegistrySource } from "../../discovery/registry.ts";
 import { type Change } from "../../discovery/posting.ts";
@@ -254,10 +255,7 @@ export interface SentApplication {
   screenshot: string | null;
 }
 
-/** What classify_replies can decide a reply is. */
-export const REPLY_CLASSES = ["confirmation", "rejection", "interview-invite", "other"] as const;
-
-export type ReplyClass = (typeof REPLY_CLASSES)[number];
+export { REPLY_CLASSES, type ReplyClass };
 
 /** What was done to the tracker for a reply: set to a status, nothing to do, or failed (retried by the next classify_replies). */
 export interface ReplyTracker {

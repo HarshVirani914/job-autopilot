@@ -14,6 +14,7 @@ import { eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { remindersFor } from "./reminders.ts";
+import { askForMail, mailShape, mailState, replies, replyShape, settleReply } from "./replies.ts";
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
@@ -202,6 +203,38 @@ export const COMMANDS: readonly Command[] = [
     handle: (change, input) => ({
       job: updateApplication(change, input.job_id, { status: input.status, contacts: input.contacts, notes: input.notes, followUp: input.follow_up === undefined ? undefined : input.follow_up || null, deadline: input.deadline === undefined ? undefined : input.deadline || null }),
     }),
+  }),
+  changing({
+    name: "read_replies",
+    title: "Read the replies",
+    description: "Ask the Otium service to read the mailbox for employer replies now; it also does so by itself. list_replies shows what came of it.",
+    givenBy: "both",
+    input: z.strictObject({ reason }),
+    output: z.strictObject({ mail: mailShape }),
+    handle: (change) => {
+      askForMail(change);
+      return { mail: mailState(change.db) };
+    },
+  }),
+  reading({
+    name: "list_replies",
+    title: "Employer replies",
+    description: "The replies read from the mailbox, which application each answers, those the user has to place, and when the mailbox was last read. No mail's text is kept.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ replies: z.array(replyShape), mail: mailShape }),
+    handle: (db) => ({ replies: replies(db), mail: mailState(db) }),
+  }),
+  changing({
+    name: "settle_reply",
+    title: "Place a reply",
+    description: "Say which application a reply that could not be placed answers, which moves its status as the mail reads; without job_id it answers none.",
+    givenBy: "user",
+    input: z.strictObject({ reply_id: z.string().describe("The reply, as list_replies names it."), job_id: jobId.optional(), reason }),
+    output: z.strictObject({ reply: replyShape }),
+    // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
+    before: (places) => withTracker(places.dataDir, () => undefined),
+    handle: (change, input) => ({ reply: settleReply(change, input.reply_id, input.job_id ?? null) }),
   }),
   changing({
     name: "add_application",
