@@ -12,6 +12,8 @@ import { isolated } from "./db.ts";
 import { failJob } from "./failure.ts";
 import { withTracker } from "./old-stores.ts";
 import type { CheckContext } from "./preflight/check.ts";
+import { handRead, PORTAL_COMMANDS, portalPlaces, READ_HOW, readHandedShape } from "./portal-commands.ts";
+import { claimRead } from "./portal-reads.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { sourcingState } from "./sourcing-store.ts";
@@ -144,14 +146,18 @@ export const TASK_COMMANDS: readonly Command[] = [
     description: [
       "Ask for your next task; you hold it under a lease of 30 minutes that every command on it renews. Asking again returns the task you hold. task is null when none waits: while sourcing is true, ask again later.",
       ...AGENT_STAGES.map((s) => s.how),
-      "When the work is done, or cannot be, report_task. While paused is set the model is unreachable and no task is handed out: ask again later.",
+      READ_HOW,
+      "When the work of a job task is done, or cannot be, report_task. While paused is set the model is unreachable and no task is handed out: ask again later.",
     ].join(" "),
     givenBy: "agent",
     input: z.strictObject({ worker }),
-    output: z.strictObject({ task: handedShape.nullable(), sourcing: z.boolean(), paused: z.string().nullable() }),
-    before: (places, now) => ({ user: new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])), context: checkContext(places, now) }),
+    output: z.strictObject({ task: z.union([handedShape, readHandedShape]).nullable(), sourcing: z.boolean(), paused: z.string().nullable() }),
+    before: (places, now) => ({ user: new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])), context: checkContext(places, now), portals: () => portalPlaces(places) }),
     handle: (change, input, before) => {
-      const task = handNext(change, holderOf(change.who, input.worker), before.user, before.context);
+      const holder = holderOf(change.who, input.worker);
+      // Portals first: the batch's shares wait on what they give.
+      const read = claimRead(change, holder);
+      const task = read ? handRead(read, before.portals()) : handNext(change, holder, before.user, before.context);
       const run = latestRun(change.db);
       const state = run ? sourcingState(change.db, run.id) : null;
       return { task, sourcing: state === null || state === "sourcing", paused: run?.paused ?? null };
@@ -198,5 +204,6 @@ export const TASK_COMMANDS: readonly Command[] = [
     },
     handle: (change, input, before) => report(change, free(change, input, before.dataDir), input.outcome, input.reason, before.context),
   }),
+  ...PORTAL_COMMANDS,
   ...AGENT_STAGES.flatMap((s) => s.commands(toolkit(s))),
 ];

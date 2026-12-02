@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
 import { SOURCES } from "../discovery/posting.ts";
+import { SITES, type Site } from "../pacing/config.ts";
 import { appendEvent } from "./events.ts";
 import type { Change } from "./runs.ts";
 import { sourceKey } from "./sources/list.ts";
@@ -16,9 +17,9 @@ const FAILURES_TO_PAUSE = 3;
 export const sourceStateShape = z.strictObject({
   /** The name set_source takes. */
   key: z.string(),
-  system: z.enum(SOURCES),
+  system: z.enum([...SOURCES, ...SITES]),
   board: z.string(),
-  kind: z.enum(["company_board", "agency_search", "collected"]),
+  kind: z.enum(["portal", "company_board", "agency_search", "collected"]),
   state: z.enum(["on", "off", "paused"]),
   /** Why it is paused. */
   why: z.string().nullable(),
@@ -46,16 +47,36 @@ function save(db: DatabaseSync, key: string, r: Row): void {
   db.prepare("INSERT OR REPLACE INTO core_sources (key, off, paused, failures, last_read_at, postings, error) VALUES (?, ?, ?, ?, ?, ?, ?)").run(key, r.off, r.paused, r.failures, r.last_read_at, r.postings, r.error);
 }
 
-/** The state of one source, as the list of sources shows it. */
-export function sourceState(db: DatabaseSync, source: Source, listed: ReadonlySet<string>): SourceState {
-  const key = sourceKey(source);
-  const row = rowOf(db, key);
-  const kind = source.system === "bundesagentur" ? "agency_search" : source.origin === "collected" ? "collected" : "company_board";
-  return { key, system: source.system, board: source.board, kind, state: stateOf(row), why: row.paused, lastReadAt: row.last_read_at, postings: row.postings, failures: row.failures, error: row.error, removable: source.system !== "bundesagentur" && listed.has(key) };
+/** A source as the list of sources names it, whatever reads it. */
+export type SourceEntry = Pick<SourceState, "key" | "system" | "board" | "kind">;
+
+export const entryOf = (source: Source): SourceEntry => ({
+  key: sourceKey(source),
+  system: source.system,
+  board: source.board,
+  kind: source.system === "bundesagentur" ? "agency_search" : source.origin === "collected" ? "collected" : "company_board",
+});
+
+export const portalEntry = (site: Site): SourceEntry => ({ key: site, system: site, board: site, kind: "portal" });
+
+/** The state of one source, as the list of sources shows it; `stopped` says why a portal's pacing holds it back. */
+export function sourceState(db: DatabaseSync, source: SourceEntry, listed: ReadonlySet<string>, stopped?: string): SourceState {
+  const row = rowOf(db, source.key);
+  const held = stopped !== undefined && !row.off;
+  return {
+    ...source,
+    state: held ? "paused" : stateOf(row),
+    why: held ? stopped : row.paused,
+    lastReadAt: row.last_read_at,
+    postings: row.postings,
+    failures: row.failures,
+    error: row.error,
+    removable: (source.kind === "company_board" || source.kind === "collected") && listed.has(source.key),
+  };
 }
 
 /** Whether a run reads the source: not when the user switched it off or its failures paused it. */
-export const isRead = (db: DatabaseSync, source: Source): boolean => stateOf(rowOf(db, sourceKey(source))) === "on";
+export const isRead = (db: DatabaseSync, key: string): boolean => stateOf(rowOf(db, key)) === "on";
 
 /** Forgets a source's switch and health, for one that is no longer listed. */
 export const forgetSource = (db: DatabaseSync, key: string): void => void db.prepare("DELETE FROM core_sources WHERE key = ?").run(key);

@@ -196,6 +196,18 @@ const MIGRATIONS: string[] = [
     error TEXT
   );
   `,
+  `
+  CREATE TABLE core_portal_reads (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    run INTEGER NOT NULL REFERENCES core_runs(number),
+    site TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('queued', 'held', 'done', 'blocked', 'cancelled')),
+    holder TEXT,
+    expires_at TEXT,
+    UNIQUE (run, site)
+  );
+  ALTER TABLE core_sourcing ADD COLUMN quota TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

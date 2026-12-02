@@ -6,6 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { appendEvent, type Who } from "./events.ts";
+import { anyReadOverdue, cancelReads, expireReads, renewReads } from "./portal-reads.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { freshSince } from "./open-check.ts";
@@ -70,6 +71,7 @@ export function syncTask(c: Change, jobId: string): void {
 
 /** Cancels every open task of a run that is closed for good. */
 export function cancelTasks(c: Change, runId: string): void {
+  cancelReads(c, runId, `${runId} is closed`);
   for (const r of openTasks(c.db, "run = ?", Number(runId.slice(4)))) close(c, r, "cancelled", "task_cancelled", `${idOf(r.number)}: ${runId} is closed`);
 }
 
@@ -80,15 +82,17 @@ const overdue = (db: DatabaseSync, at: string): Row[] =>
 
 /** Starts the leases of a resumed run's held tasks afresh. */
 export function renewTasks(c: Change, runId: string): void {
+  renewReads(c, runId);
   for (const r of openTasks(c.db, "run = ?", Number(runId.slice(4)))) if (r.state === "held") renew(c, r);
 }
 
 /** Whether any lease has run out, so that a caller need not lock the database to find none. */
-export const anyOverdue = (db: DatabaseSync, at: string): boolean => overdue(db, at).length > 0;
+export const anyOverdue = (db: DatabaseSync, at: string): boolean => overdue(db, at).length > 0 || anyReadOverdue(db, at);
 
 /** Closes every task whose lease ran out and queues its job again. */
 export function expireTasks(c: Change): void {
   const pipeline: Change = { ...c, who: "pipeline" };
+  expireReads(c);
   for (const r of overdue(c.db, c.at)) {
     close(pipeline, r, "expired", "task_expired", `${idOf(r.number)}: the lease of ${r.holder} ran out`);
     syncTask(pipeline, `job-${r.job}`);
@@ -120,6 +124,7 @@ export function claimTask(c: Change, holder: string): Task | null {
        JOIN core_jobs j ON j.number = t.job
        WHERE t.run = ? AND t.state = 'queued'
        AND NOT (t.kind IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM core_tasks h WHERE h.state = 'held' AND h.kind = t.kind))
+       AND NOT (t.kind = 'apply' AND EXISTS (SELECT 1 FROM core_portal_reads r WHERE r.state = 'held'))
        AND NOT (t.kind IN (SELECT value FROM json_each(?)) AND (j.open_at IS NULL OR j.open_at < ?))
        ORDER BY p.score DESC, t.number LIMIT 1`,
     )

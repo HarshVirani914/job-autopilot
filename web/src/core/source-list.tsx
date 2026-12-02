@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { usePoll } from "@/lib/use-poll"
 
 const KINDS: [SourceState["kind"], string][] = [
+  ["portal", "Job portals"],
   ["company_board", "Company boards"],
   ["agency_search", "Agentur für Arbeit searches"],
   ["collected", "Collected boards"],
@@ -86,7 +87,7 @@ export function SourceList() {
                     <TableRow key={s.key}>
                       <TableCell className="pl-4 whitespace-normal">
                         <span className="flex flex-wrap items-center gap-2 font-medium break-all">
-                          {stageWords(s.system)} {s.board}
+                          {s.kind === "portal" ? stageWords(s.system) : `${stageWords(s.system)} ${s.board}`}
                           {s.state === "paused" ? <Badge variant="destructive">Paused</Badge> : s.state === "off" ? <Badge variant="outline">Off</Badge> : null}
                         </span>
                         {s.why || s.error ? <span className="block text-xs break-words text-muted-foreground">{s.why ?? `${s.error}${s.failures > 0 ? ` (${s.failures} in a row)` : ""}`}</span> : null}
@@ -99,7 +100,7 @@ export function SourceList() {
                             <TrashIcon />
                           </Button>
                         ) : null}
-                        <Switch aria-label={`Read ${stageWords(s.system)} ${s.board}`} checked={s.state === "on"} disabled={busy === s.key} onCheckedChange={(on) => void set(s.key, on)} />
+                        <Switch aria-label={`Read ${stageWords(s.system)}${s.kind === "portal" ? "" : ` ${s.board}`}`} checked={s.state === "on"} disabled={busy === s.key} onCheckedChange={(on) => void set(s.key, on)} />
                       </TableCell>
                     </TableRow>
                   ))}

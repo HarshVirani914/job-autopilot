@@ -39,6 +39,22 @@ Each command renews its lease; `renew_task` renews it when work takes long betwe
 job again later), needs_you (only the user can do it), closed (the posting takes no more
 applications). A command that fails is a result to act on: read its words and fix the cause.
 
+### Reading a portal
+
+A portal task (kind read_portal) names a job portal and the search pages to read, in the
+browser, signed in as the user. Read at human speed, one tab for the portal.
+
+1. `open_portal_page` with action search, then open that search page. Open a portal page only
+   after it succeeds; when it says it is too soon, `wait` and ask again; when a cap is
+   reached, report the portal done.
+2. Give the page's cards to `check_portal_listings` and open only the job pages it says to,
+   each after `open_portal_page` with action view.
+3. Hand what you read to `record_portal_postings`: the posting's own words, and the company's
+   application page when the posting links to one. Stop when it says stop.
+4. `report_portal` done. A login wall, a security check, a CAPTCHA, a verification prompt or
+   an unusual-activity notice is `report_portal` blocked, with what blocked you. Never log
+   in, never solve a check.
+
 ## 3. Applying
 
 The task gives the apply URL, the staged documents, the personal fields and the system's

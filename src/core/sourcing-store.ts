@@ -7,6 +7,8 @@ import { z } from "zod";
 
 import { SOURCES, type Posting, type PostingSource } from "../discovery/posting.ts";
 import type { ScoreBreakdown } from "../discovery/scoring.ts";
+import type { ShareKind } from "../discovery/search.ts";
+import { SITES } from "../pacing/config.ts";
 import { Refusal } from "./refusal.ts";
 
 const STATES = ["sourcing", "done", "batch_full", "out_of_time", "failed"] as const;
@@ -42,7 +44,7 @@ export type Sourcing = z.infer<typeof sourcingShape>;
 
 export const postingEntryShape = z.strictObject({
   id: z.string(),
-  source: z.enum(SOURCES),
+  source: z.enum([...SOURCES, ...SITES]),
   board: z.string(),
   company: z.string(),
   title: z.string(),
@@ -64,12 +66,18 @@ export function sourcingState(db: DatabaseSync, runId: string): SourcingState | 
 }
 
 /** Records that a run's sourcing is under way; a resumed one keeps what it did. Earlier runs keep only the postings of their batches, except the last, whose details the new run reuses. */
-export function beginSourcing(db: DatabaseSync, runId: string, sources: number, collection: string | null, at: string): void {
+export function beginSourcing(db: DatabaseSync, runId: string, sources: number, collection: string | null, quota: ReadonlyMap<ShareKind, number>, at: string): void {
   db.prepare("DELETE FROM core_postings WHERE run < ? AND outcome <> 'selected'").run(numberOf(runId) - 1);
   db.prepare(
-    `INSERT INTO core_sourcing (run, state, sources, collection, started_at) VALUES (?, 'sourcing', ?, ?, ?)
-     ON CONFLICT (run) DO UPDATE SET sources = excluded.sources, collection = excluded.collection`,
-  ).run(numberOf(runId), sources, collection, at);
+    `INSERT INTO core_sourcing (run, state, sources, collection, quota, started_at) VALUES (?, 'sourcing', ?, ?, ?, ?)
+     ON CONFLICT (run) DO UPDATE SET sources = excluded.sources, collection = excluded.collection, quota = excluded.quota`,
+  ).run(numberOf(runId), sources, collection, JSON.stringify([...quota]), at);
+}
+
+/** The slots each kind of source has in a run's batch. */
+export function quotaOf(db: DatabaseSync, runId: string): Map<ShareKind, number> {
+  const row = db.prepare("SELECT quota FROM core_sourcing WHERE run = ?").get(numberOf(runId)) as { quota: string } | undefined;
+  return new Map(row ? (JSON.parse(row.quota) as [ShareKind, number][]) : []);
 }
 
 export function endSourcing(db: DatabaseSync, runId: string, state: SourcingState, error: string | null, at: string): void {

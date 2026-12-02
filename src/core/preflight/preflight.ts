@@ -11,7 +11,8 @@ import { curatedDocuments } from "./curated-documents.ts";
 import { documentsConfig } from "./documents-config.ts";
 import { model } from "./model.ts";
 import { pipelineToken } from "./pipeline-token.ts";
-import { portal, portalsIn } from "./portals.ts";
+import { portal } from "./portals.ts";
+import { portalSites } from "../portal-searches.ts";
 import { profile } from "./profile.ts";
 import { tracker } from "./tracker.ts";
 
@@ -60,7 +61,7 @@ export function runPreflight(places: PreflightPlaces, now: Date): Preflight {
       sessionsPath: places.sessionsPath,
       now,
     };
-    const sites = portalsIn(settings);
+    const sites = portalSites(settings);
     const required = REQUIRED.map((c) => runCheck(c, context));
     const portals = sites.map((site) => ({ site, result: runCheck(portal(site), context) }));
     return {
