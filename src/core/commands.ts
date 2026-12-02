@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 
 import { z } from "zod";
 
+import { boardOf, boardShape } from "./board.ts";
 import { carryOver } from "./carry.ts";
 import { changing, reading, working, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
@@ -117,6 +118,15 @@ export const COMMANDS: readonly Command[] = [
       const run = latestRun(db);
       return { run, sourcing: run ? sourcingOf(db, run.id) : null, events: run ? eventsOf(db, { kind: "run", id: run.id }) : [] };
     },
+  }),
+  reading({
+    name: "get_board",
+    title: "The run's board",
+    description: "The newest run as one picture: what each source gave, how many of the batch stand at each stage and who is working on which job.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: boardShape,
+    handle: (db) => boardOf(db),
   }),
   reading({
     name: "list_postings",

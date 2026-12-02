@@ -32,6 +32,7 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "list_postings", { run_id: "run-9" }],
   [[], "list_postings", { outcome: "lost" }],
   [[], "export_data", { folder: "not/absolute" }],
+  [[], "get_board", { verbose: true }],
   [[], "list_needs_you", { verbose: true }],
   [[], "list_applications", { verbose: true }],
   [[], "update_application", { job_id: "job-9", status: "Replied" }],
@@ -66,7 +67,7 @@ test("MCP, HTTP and the CLI list the same commands with the same inputs", async 
   const listed = async (s: Surface) => (await s.commands()).map((c) => ({ name: c.name, input: c.input })).sort((a, b) => a.name.localeCompare(b.name));
   const all = await listed(mcp);
   const tools = all.filter((c) => !FOR_AGENTS.has(c.name));
-  assert.deepEqual(tools.map((c) => c.name), ["add_application", "approve_job", "close_run", "drop_job", "export_data", "get_job", "get_status", "hand_back_job", "import_ledger", "list_applications", "list_ledger", "list_needs_you", "list_postings", "preflight", "resume_run", "retry_job", "skip_job", "start_run", "stop_run", "update_application"]);
+  assert.deepEqual(tools.map((c) => c.name), ["add_application", "approve_job", "close_run", "drop_job", "export_data", "get_board", "get_job", "get_status", "hand_back_job", "import_ledger", "list_applications", "list_ledger", "list_needs_you", "list_postings", "preflight", "resume_run", "retry_job", "skip_job", "start_run", "stop_run", "update_application"]);
   assert.deepEqual(all.filter((c) => FOR_AGENTS.has(c.name)).map((c) => c.name), [...FOR_AGENTS].sort());
   assert.deepEqual(await listed(http), tools);
   assert.deepEqual(await listed(cli), tools);

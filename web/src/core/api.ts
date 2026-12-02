@@ -24,9 +24,53 @@ export interface Waiting {
   approval: "asked" | "given" | null
 }
 
+export interface BoardJob {
+  id: string
+  company: string
+  role: string
+  why: string | null
+}
+
+export interface Board {
+  run: { id: string; status: "running" | "stopped" | "closed"; dryRun: boolean; paused: string | null } | null
+  sourcing: string | null
+  sources: { source: string; found: number; selected: number }[]
+  stages: { stage: string; count: number; jobs: BoardJob[] }[]
+  agents: { stage: string; agent: string; jobId: string }[]
+}
+
+export interface Posting {
+  id: string
+  company: string
+  title: string
+  url: string
+  outcome: string
+  reason: string | null
+  score: number | null
+  jobId: string | null
+}
+
+export interface Event {
+  kind: string
+  who: string
+  reason: string
+  change: { from: string | null; to: string }
+  at: string
+}
+
+export interface JobRecord {
+  job: Application
+  progress: { state: string; why: string | null } | null
+  stages: { stage: string; at: string }[]
+  events: Event[]
+}
+
 const give = <T>(command: string, input: object = {}) => post<T>(`/api/core/commands/${command}`, input)
 
 export const core = {
+  board: () => give<Board>("get_board"),
+  job: (jobId: string) => give<JobRecord>("get_job", { job_id: jobId }),
+  postings: () => give<{ postings: Posting[] }>("list_postings"),
   needsYou: () => give<{ jobs: Waiting[] }>("list_needs_you"),
   decide: (command: "approve_job" | "skip_job" | "hand_back_job", jobId: string, note: string) => give(command, { job_id: jobId, ...(note.trim() ? { reason: note.trim() } : {}) }),
   applications: () => give<{ applications: Application[] }>("list_applications"),
