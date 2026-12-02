@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 
+import type { PageBrowser } from "../applying/page.ts";
 import type { Command } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
 import { openCoreDatabase, transaction } from "./db.ts";
@@ -47,6 +48,8 @@ export interface CoreOptions {
   boardSessions?: string;
   /** The collected set a run takes boards from. */
   collected?: string;
+  /** The agent's browser session, which the proof of a submission is read from; only the service that proxies it has one. */
+  browser?: PageBrowser | undefined;
 }
 
 /** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
@@ -57,6 +60,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
     env: options.env ?? process.env,
     sessionsPath: options.boardSessions ?? "runs/board-sessions.json",
     collectedPath: options.collected ?? "runs/collected/collected.json.gz",
+    browser: options.browser,
   };
   const db = openCoreDatabase(dataDir);
   return {

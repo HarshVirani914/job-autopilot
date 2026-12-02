@@ -116,14 +116,15 @@ test("a lease does not run out while the run is stopped, however long", async (t
   assert.equal((await give("next_task"))["task"].id, task.id);
 });
 
-test("a job of a run that is no longer open is not retried into a state without a task", async (t) => {
+test("a job retried after its run was closed gets its task once the next run carries it over", async (t) => {
   const { give } = await tailoringCore(t, { batch: 1 });
   const task = (await give("next_task"))["task"];
   await give("report_task", { task_id: task.id, outcome: "failed", reason: "no photo" });
   await give("stop_run");
   await give("close_run");
-  await assert.rejects(give("retry_job", { job_id: task.jobId }), { message: `Job ${task.jobId} was selected by run-1, which is not the open run, so nothing would tailor it. Skip or drop it.` });
-  assert.equal((await give("get_job", { job_id: task.jobId }))["progress"].state, "retrying");
+  await give("retry_job", { job_id: task.jobId });
+  await give("start_run");
+  assert.equal((await give("next_task"))["task"].jobId, task.jobId);
 });
 
 test("a library or profile that cannot be read is a refusal naming it", async (t) => {

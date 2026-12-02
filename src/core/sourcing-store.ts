@@ -141,8 +141,15 @@ export function postingOfJob(db: DatabaseSync, runId: string, jobId: string): { 
   return { posting: JSON.parse(row.posting) as Posting, score: row.score };
 }
 
+/** The slots of a run's batch that are taken: a job dropped because its posting closed frees its slot. */
 export const selectedCount = (db: DatabaseSync, runId: string): number =>
-  Number((db.prepare("SELECT COUNT(*) AS n FROM core_postings WHERE run = ? AND outcome = 'selected'").get(numberOf(runId)) as { n: number }).n);
+  Number(
+    (
+      db
+        .prepare("SELECT COUNT(*) AS n FROM core_postings p LEFT JOIN core_jobs j ON j.number = p.job WHERE p.run = ? AND p.outcome = 'selected' AND COALESCE(j.state, '') <> 'closed'")
+        .get(numberOf(runId)) as { n: number }
+    ).n,
+  );
 
 export interface Waiting {
   id: string;
@@ -152,9 +159,9 @@ export interface Waiting {
   breakdown: ScoreBreakdown;
 }
 
-/** The scored postings of a run that selection has not decided. */
-export function waiting(db: DatabaseSync, runId: string): Waiting[] {
-  const rows = db.prepare("SELECT id, score, posting, breakdown FROM core_postings WHERE run = ? AND outcome = 'scored'").all(numberOf(runId)) as { id: string; score: number; posting: string; breakdown: string }[];
+/** The scored postings of a run that selection has not decided, or with `leftOut` those it left out. */
+export function waiting(db: DatabaseSync, runId: string, outcome: "scored" | "left_out" = "scored"): Waiting[] {
+  const rows = db.prepare("SELECT id, score, posting, breakdown FROM core_postings WHERE run = ? AND outcome = ?").all(numberOf(runId), outcome) as { id: string; score: number; posting: string; breakdown: string }[];
   return rows.map((r) => {
     const posting = JSON.parse(r.posting) as Posting;
     return { id: r.id, posting, postedAt: posting.postedAt, score: r.score, breakdown: JSON.parse(r.breakdown) as ScoreBreakdown };

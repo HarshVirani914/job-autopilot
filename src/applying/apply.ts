@@ -19,7 +19,7 @@ import { signInContext } from "./handout.ts";
 import { held, markNeedsYou, type FlagInput, type SubmissionInput, type SubmissionResult } from "./transitions.ts";
 import { type OpenCheck } from "./open-check.ts";
 import { agentSignsIn } from "./portal.ts";
-import { ApplyingError, loadRunbook, type Runbook } from "./runbook.ts";
+import { ApplyingError, applyOrigins, loadRunbook, type Runbook } from "./runbook.ts";
 import type { ConfigSource } from "../settings/source.ts";
 
 /** Where the runbooks and proofs live, and the per-system origin overrides. */
@@ -38,16 +38,6 @@ export interface ApplyingConfig {
 
 /** Defaults for a run started without a config. */
 export const defaultApplyingConfig: ApplyingConfig = { runbooksDir: "runbooks", proofDir: "runs/proof", origins: {} };
-
-/** The apply-URL origins per system taken from the environment. Settings: see docs/reference.md. */
-export function applyOrigins(env: Record<string, string | undefined>): Partial<Record<string, string>> {
-  const origins: Partial<Record<string, string>> = {};
-  for (const [name, value] of Object.entries(env)) {
-    const m = /^AUTOPILOT_([A-Z0-9]+)_BOARDS$/.exec(name);
-    if (m?.[1] && value) origins[m[1].toLowerCase()] = value;
-  }
-  return origins;
-}
 
 /** Everything the applying tools read: config, staging, answers, the clock and optional browser, mail and notification hooks. */
 export interface ApplyingDeps {
@@ -368,5 +358,6 @@ export { held, markNeedsYou, type FlagInput, type SubmissionInput, type Submissi
 
 
 export { needsRoute, rewrite, target } from "./routing.ts";
+export { applyOrigins };
 export { nextApplication, unfinishedApplying } from "./handout.ts";
 export { belongs, capturePage, readyToSubmit, recordSubmission, type SubmitClearance } from "./submit.ts";

@@ -89,6 +89,13 @@ export function writeRow(db: DatabaseSync, e: TrackerEntry, keep = false): void 
   ).run(...values, key);
 }
 
+/** Writes the row of an application the autopilot submitted, on the caller's connection and in its transaction. */
+export function recordSubmitted(db: DatabaseSync, application: { company: string; role: string; url: string; folder: string; verdict: string | null; note: string }): void {
+  const { company, role, url, folder, verdict, note } = application;
+  const prior = selectOne(db, company, role);
+  writeRow(db, normalize({ ...(prior ?? { company, role }), status: "Submitted", folder, notes: note, source_url: url || (prior?.source_url ?? ""), channel: "autopilot", date_status_changed: today(), ...(verdict ? { verdict } : {}) }));
+}
+
 /** Statuses that say nothing was sent yet, so the user's own word replaces them. */
 const UNSENT = ["Evaluated", "Skipped", "Drafting", "Queued", "NeedsYou"];
 

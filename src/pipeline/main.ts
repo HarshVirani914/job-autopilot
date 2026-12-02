@@ -206,7 +206,7 @@ if (upstream && env["AUTOPILOT_CLOSE_TABS"] !== "0") {
 let http: PipelineHttp | null = null;
 // The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
 const core = listen
-  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"] })
+  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined })
   : null;
 // This server is the process that stays up, so the core's runs are worked on here.
 const stopOrchestrating = core?.orchestrate(Number(env["AUTOPILOT_CORE_TICK_MS"]) || 1000);

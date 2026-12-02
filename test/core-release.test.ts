@@ -88,7 +88,7 @@ test("a missing documents config parks the job waiting for it, and the job goes 
   renameSync(`${config}.away`, config);
   const record = await settle(jobId, "staged");
   assert.equal(stagesOf(record).filter((s) => s === "tailored").length, 1);
-  assert.equal((await give("next_task"))["task"], null);
+  assert.equal((await give("next_task"))["task"].kind, "apply");
 });
 
 test("by default only the first application through a system asks before submitting", async (t) => {

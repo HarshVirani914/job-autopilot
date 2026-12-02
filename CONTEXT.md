@@ -123,6 +123,9 @@ about to be submitted in a case they chose to be asked about.
 **Open check**:
 Confirming that a posting still takes applications before the run spends effort on it.
 
+**Carry-over**:
+The jobs a run left unfinished joining the next run's batch at the stage where they stopped.
+
 **Dealbreaker**:
 A condition the user sets (work permit, place, language level, enrolment, hours) that rejects a
 job outright. Nothing else may reject a job on its own.

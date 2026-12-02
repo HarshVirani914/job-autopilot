@@ -129,6 +129,29 @@ export function findRunbook(dir: string, system: string, applyUrl: string): Runb
   return undefined;
 }
 
+/** The apply-URL origins per system taken from the environment. Settings: see docs/reference.md. */
+export function applyOrigins(env: Record<string, string | undefined>): Partial<Record<string, string>> {
+  const origins: Partial<Record<string, string>> = {};
+  for (const [name, value] of Object.entries(env)) {
+    const m = /^AUTOPILOT_([A-Z0-9]+)_BOARDS$/.exec(name);
+    if (m?.[1] && value) origins[m[1].toLowerCase()] = value;
+  }
+  return origins;
+}
+
+/** Puts the configured origin in place of one of the runbook's hosts. */
+export function rewrite(origins: Partial<Record<string, string>>, runbook: Runbook, url: string): string {
+  const origin = origins[runbook.system];
+  if (!origin) return url;
+  try {
+    const u = new URL(url);
+    if (!coversHost(runbook, u.host)) return url;
+    return `${origin.replace(/\/+$/, "")}${u.pathname}${u.search}`;
+  } catch {
+    return url;
+  }
+}
+
 /** Whether `host` is one of the runbook's hosts ("*.example.com" covers its subdomains, not example.com). */
 export function coversHost(runbook: Runbook, host: string): boolean {
   const h = host.toLowerCase();

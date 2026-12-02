@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parse, stringify } from "yaml";
 
 import { openCore, type Core, type Who } from "../src/core/core.ts";
+import type { PageBrowser } from "../src/applying/page.ts";
 import { openSettings } from "../src/settings/open.ts";
 import { makeReady, MODEL_ENV } from "./core-kit.ts";
 import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
@@ -36,6 +37,8 @@ export const FRONT_MATTER = {
 
 export interface TaskKit {
   give(command: string, input?: Record<string, unknown>, who?: Who): Promise<Record<string, any>>;
+  /** Lets the pipeline work until the open run has sourced. */
+  sourced(): Promise<void>;
   /** Moves the clock on by this many minutes. */
   pass(minutes: number): void;
   /** Lets the pipeline work by itself until the job is in this state, and returns its record. */
@@ -47,7 +50,7 @@ export interface TaskKit {
   reopen(): void;
 }
 
-export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string> } = {}): Promise<TaskKit> {
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser } = {}): Promise<TaskKit> {
   const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
   const data = join(dir, "data");
   makeReady(data);
@@ -65,11 +68,12 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
     AUTOPILOT_GREENHOUSE_API: `${await greenhouse.start()}/v1`,
     AUTOPILOT_PROFILE: PROFILE,
     AUTOPILOT_STAGING: join(dir, "staging"),
+    AUTOPILOT_PROOF: join(dir, "proof"),
     ...options.env,
   };
   openSettings(env, dir).close();
   let clock = Date.parse(NOW);
-  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz") });
+  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), browser: options.browser });
   let core = open();
   t.after(async () => {
     core.close();
@@ -78,14 +82,18 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
     rmSync(dir, { recursive: true, force: true });
   });
   const give: TaskKit["give"] = (command, input = {}, who = "agent:a") => core.give(command, input, who) as Promise<Record<string, any>>;
+  const sourced = async (): Promise<void> => {
+    const halt = core.orchestrate(20);
+    let state: string | undefined;
+    for (const end = Date.now() + 20_000; Date.now() < end && (state === undefined || state === "sourcing"); await sleep(20)) state = (await give("get_status"))["sourcing"]?.state;
+    await halt();
+    assert.ok(state === "done" || state === "batch_full", `sourcing: ${state}`);
+  };
   await give("start_run");
-  const halt = core.orchestrate(20);
-  let state: string | undefined;
-  for (const end = Date.now() + 20_000; Date.now() < end && (state === undefined || state === "sourcing"); await sleep(20)) state = (await give("get_status"))["sourcing"]?.state;
-  await halt();
-  assert.equal(state, "done");
+  await sourced();
   return {
     give,
+    sourced,
     env,
     data,
     pass: (minutes) => void (clock += minutes * 60_000),

@@ -47,6 +47,10 @@ const AGENT_REFUSALS: [command: string, input: Record<string, unknown>][] = [
   ["record_fit", { task_id: "task-9", verdict: "apply", reason: "fits" }],
   ["build_application", { task_id: "task-9" }],
   ["propose_provisional", { task_id: "task-9" }],
+  ["count_step", { task_id: "task-9", url: "https://example.test" }],
+  ["resolve_questions", { task_id: "task-9" }],
+  ["ready_to_submit", { task_id: "task-9" }],
+  ["record_submission", { task_id: "task-9" }],
   ["report_task", { task_id: "task-9", outcome: "done" }],
 ];
 const FOR_AGENTS = new Set(AGENT_REFUSALS.map(([command]) => command));

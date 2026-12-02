@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 import { STAGES } from "../src/core/stages.ts";
 import { AGENT_STAGES } from "../src/core/work/list.ts";
+import { confirmationOf, fakeBrowser, readyToStage, setSetting, tailorNext, type FakeBrowser } from "./core-apply-kit.ts";
 import { FRONT_MATTER, tailoringCore, type TaskKit } from "./core-tasks-kit.ts";
 
 const LIBRARY = new URL("./fixtures/resumes/library", import.meta.url).pathname;
@@ -16,21 +17,51 @@ const FAKE_CV = new URL("./fixtures/fake-cv.mjs", import.meta.url).pathname;
 
 interface Fixture {
   env: Record<string, string>;
-  seed(data: string): void;
+  browser?: FakeBrowser;
+  /** Takes the run to where a task of the stage waits. */
+  seed(kit: TaskKit): Promise<void>;
   /** Does a task's work through the stage's own commands. */
-  work(give: TaskKit["give"], taskId: string): Promise<void>;
+  work(give: TaskKit["give"], task: Record<string, any>): Promise<void>;
+  /** Does a part of the work after which the task may still fail and be tried again. */
+  partial(give: TaskKit["give"], task: Record<string, any>): Promise<void>;
+  /** What a second attempt still has to do after `partial` before it can be reported done. */
+  rest(give: TaskKit["give"], task: Record<string, any>): Promise<void>;
+}
+
+async function tailorWork(give: TaskKit["give"], { id: task_id }: Record<string, any>): Promise<void> {
+  await give("record_job_posting", { task_id, front_matter: FRONT_MATTER });
+  await give("run_cv", { task_id, command: "fit" });
+  await give("record_fit", { task_id, judgements: [{ must: "Works well in a team", status: "have" }], verdict: "apply", reason: "fits" });
+  await give("build_application", { task_id });
+}
+
+const browser = fakeBrowser();
+
+async function submit(give: TaskKit["give"], task: Record<string, any>): Promise<void> {
+  await give("ready_to_submit", { task_id: task["id"] });
+  browser.show(confirmationOf(task["applyUrl"]));
+  await give("record_submission", { task_id: task["id"] });
 }
 
 const FIXTURES: Record<string, Fixture> = {
   tailor: {
     env: { AUTOPILOT_CV_SCRIPT: FAKE_CV },
-    seed: (data) => cpSync(LIBRARY, join(data, "library"), { recursive: true }),
-    async work(give, task_id) {
-      await give("record_job_posting", { task_id, front_matter: FRONT_MATTER });
-      await give("run_cv", { task_id, command: "fit" });
-      await give("record_fit", { task_id, judgements: [{ must: "Works well in a team", status: "have" }], verdict: "apply", reason: "fits" });
-      await give("build_application", { task_id });
+    seed: async ({ data }) => cpSync(LIBRARY, join(data, "library"), { recursive: true }),
+    work: tailorWork,
+    partial: tailorWork,
+    rest: async () => undefined,
+  },
+  apply: {
+    env: { AUTOPILOT_CV_SCRIPT: FAKE_CV },
+    browser,
+    async seed(kit) {
+      await readyToStage(kit.data);
+      setSetting(kit.data, "pipeline.approval.new_system", false);
+      await kit.settle(await tailorNext(kit.give), "staged");
     },
+    work: submit,
+    partial: async (give, task) => void (await give("count_step", { task_id: task["id"], url: task["applyUrl"] })),
+    rest: submit,
   },
 };
 
@@ -45,13 +76,14 @@ for (const stage of AGENT_STAGES) {
 
   test(`stage ${stage.kind}: a task is done only after its work, and the job reaches ${stage.reaches}`, async (t) => {
     const f = fixture as Fixture;
-    const { give, data } = await tailoringCore(t, { batch: 1, env: f.env });
-    f.seed(data);
+    const kit = await tailoringCore(t, { batch: 1, env: f.env, ...(f.browser ? { browser: f.browser } : {}) });
+    const { give } = kit;
+    await f.seed(kit);
     const task = (await give("next_task"))["task"];
     assert.equal(task.kind, stage.kind);
     stage.handed.parse(Object.fromEntries(Object.entries(task).filter(([key]) => !["id", "kind", "jobId", "expiresAt"].includes(key))));
     await assert.rejects(give("report_task", { task_id: task.id, outcome: "done" }), { name: "Refusal" });
-    await f.work(give, task.id);
+    await f.work(give, task);
     const record = await give("report_task", { task_id: task.id, outcome: "done" });
     assert.equal(record["progress"].state, stage.reaches);
     assert.deepEqual([record["stages"].at(-1).stage, record["stages"].at(-1).tookIn], [stage.reaches, { task: task.id }]);
@@ -59,14 +91,16 @@ for (const stage of AGENT_STAGES) {
 
   test(`stage ${stage.kind}: failed parks the job, and the next attempt goes on from what was recorded`, async (t) => {
     const f = fixture as Fixture;
-    const { give, data } = await tailoringCore(t, { batch: 1, env: f.env });
-    f.seed(data);
+    const kit = await tailoringCore(t, { batch: 1, env: f.env, ...(f.browser ? { browser: f.browser } : {}) });
+    const { give } = kit;
+    await f.seed(kit);
     const first = (await give("next_task"))["task"];
-    await f.work(give, first.id);
+    await f.partial(give, first);
     const parked = await give("report_task", { task_id: first.id, outcome: "failed", reason: "not now" });
     assert.deepEqual([parked["progress"].state, parked["progress"].why], ["retrying", "not now"]);
     await give("retry_job", { job_id: first.jobId });
     const second = (await give("next_task"))["task"];
+    await f.rest(give, second);
     assert.equal((await give("report_task", { task_id: second.id, outcome: "done" }))["progress"].state, stage.reaches);
   });
 }
