@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **Your own company boards.** Paste a career page or board address on the Sources page: the application system is recognised, the board is read once and shown, and it is saved only when you add it. Listed boards can be removed (`preview_board`, `add_board`, `remove_board`, yours only).
 - **Shares and budgets per kind of source.** A batch is divided between job portals, the Agentur für Arbeit and company boards (Germany: 70, 20, 10); slots a kind cannot fill go to the next best jobs, and a budget caps how many fresh postings a run takes from a kind. Set them on the Sources page or with `set_shares` (yours only).
 - **Switching sources and their health.** The Sources page lists every source with when it was last read, what it gave and a switch. A source that cannot be read in three runs in a row pauses itself and says why (`list_sources`; `set_source`, yours only).
 - **Editing the letter before approving.** A job that waits for approval shows its cover letter on Needs you: reword, cut or take out paragraphs, then save, or save and approve. The documents are rebuilt and truth-checked; a wording that adds to your facts is refused and nothing changes (`get_letter`, `edit_letter`, yours only).

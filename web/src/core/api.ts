@@ -20,6 +20,14 @@ export interface SourceState {
   postings: number | null
   failures: number
   error: string | null
+  removable: boolean
+}
+
+export interface BoardPreview {
+  source: string
+  listed: boolean
+  postings: number
+  sample: { title: string; location: string; url: string }[]
 }
 
 export type ShareKind = "portals" | "agency" | "company_boards"
@@ -158,6 +166,9 @@ export const core = {
   sources: () => give<{ sources: SourceState[]; shares: Share[] }>("list_sources"),
   setShares: (input: { preset?: "germany"; shares?: Partial<Record<ShareKind, number>>; budgets?: Partial<Record<ShareKind, number | null>> }) => give("set_shares", input),
   setSource: (source: string, on: boolean) => give("set_source", { source, on }),
+  previewBoard: (url: string) => give<BoardPreview>("preview_board", { url }),
+  addBoard: (url: string, company: string) => give("add_board", { url, ...(company.trim() ? { company } : {}) }),
+  removeBoard: (source: string) => give("remove_board", { source }),
   replies: () => give<{ replies: Reply[]; mail: { requestedAt: string | null; readAt: string | null; error: string | null } }>("list_replies"),
   readReplies: () => give("read_replies"),
   settleReply: (replyId: string, jobId?: string) => give("settle_reply", { reply_id: replyId, ...(jobId ? { job_id: jobId } : {}) }),

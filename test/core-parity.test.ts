@@ -52,6 +52,9 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
 /** Refusals of the commands only the user may give, so the agent tools do not have them. */
 const USER_REFUSALS: [command: string, input: Record<string, unknown>][] = [
   ["edit_letter", { job_id: "job-9", paragraphs: [{ index: 0, text: "Hello" }] }],
+  ["add_board", { url: "not an address" }],
+  ["preview_board", { url: "not an address" }],
+  ["remove_board", { source: "greenhouse:nobody" }],
   ["set_shares", {}],
   ["set_source", { source: "greenhouse:nobody", on: false }],
   ["settle_reply", { reply_id: "mail-9" }],

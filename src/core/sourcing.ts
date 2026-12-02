@@ -138,15 +138,7 @@ export async function sourceRun(db: DatabaseSync, places: SourcingPlaces, runId:
     const kinds = new Set(ready.sources.filter((s) => read.has(sourceKey(s)) || isRead(db, s)).map((s) => kindOf(s.system)));
     const pass: Pass = { db, runId, now, search: ready.search, logistics: ready.logistics, skills: ready.skills, quota: quotas(ready.search.batchSize, ready.search.shares, kinds) };
     transaction(db, () => store.beginSourcing(db, runId, read.size + unread.length, ready.collection, now().toISOString()));
-    const context: AdapterContext = {
-      limiter: new HostLimiter(ready.search.limits),
-      apis: ready.apis,
-      now: now(),
-      stored: (id) => store.storedPosting(db, id),
-      detailMaxAgeDays: ready.search.detailMaxAgeDays,
-      // The Bundesagentur takes 0 to 100 days.
-      search: { relevant: (title) => titlePasses(title, ready.search), publishedWithinDays: Math.min(100, ready.search.freshnessDays), maxPages: ready.search.bundesagenturMaxPages },
-    };
+    const context = readContext(ready.search, new HostLimiter(ready.search.limits), ready.apis, now(), (id) => store.storedPosting(db, id));
     const outcome = await readSources(pass, unread, context, signal);
     if (outcome === "halted") return;
     transaction(db, () => {
@@ -158,6 +150,19 @@ export async function sourceRun(db: DatabaseSync, places: SourcingPlaces, runId:
     if (signal.aborted) return;
     transaction(db, () => finish(db, runId, "failed", errorMessage(error), now));
   }
+}
+
+/** What an adapter is given to read a source under these settings. */
+export function readContext(search: SearchConfig, limiter: HostLimiter, apis: AdapterContext["apis"], now: Date, stored: AdapterContext["stored"]): AdapterContext {
+  return {
+    limiter,
+    apis,
+    now,
+    stored,
+    detailMaxAgeDays: search.detailMaxAgeDays,
+    // The Bundesagentur takes 0 to 100 days.
+    search: { relevant: (title) => titlePasses(title, search), publishedWithinDays: Math.min(100, search.freshnessDays), maxPages: search.bundesagenturMaxPages },
+  };
 }
 
 type ReadOutcome = "done" | "batch_full" | "out_of_time" | "halted";

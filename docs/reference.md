@@ -1368,6 +1368,9 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `list_postings` | `run_id`, `outcome` | Every posting a run sourced and what became of it, with the reason and the score |
 | `list_sources` | | Every source a run may read: its state, when it was last read, what it gave and what failed |
 | `set_source` (yours only) | `source`, `on` | Switches a source on or off; switching on also ends a pause |
+| `preview_board` (yours only) | `url` | Recognises the application system behind an address and reads the board once; saves nothing |
+| `add_board` (yours only) | `url`, `company` | Lists the board so that runs read it; refused when already listed |
+| `remove_board` (yours only) | `source` | Takes a listed board out of the settings |
 | `set_shares` (yours only) | `preset`, `shares`, `budgets` | Sets the share of the batch and the budget of each kind of source, or takes a country's shares |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
@@ -1559,6 +1562,16 @@ Agentur für Arbeit searches and the boards of the collected set; `list_sources`
 that gives nothing but an error in three runs in a row is `paused` with the reason, and stays so
 until you switch it on, which also forgets the failures. A read that gave some postings counts as
 no failure. A resumed run does not read a source again, so a run counts once.
+
+### Your own boards
+
+Paste a career page or the address of a company's board on the **Sources** page, or give it to
+`preview_board`. An address of a known applicant tracking system is recognised as it is; any other
+`http` or `https` page is opened once and searched for a link to, or an embed of, such a board
+(the first one found counts). The board is read once and its postings shown; nothing is saved until
+`add_board`, which lists it with your companies. A board already listed there or among the search
+sources is refused. `remove_board` takes a listed board out again; a board that only the collected
+set has cannot be removed, only switched off.
 
 ### Shares and budgets
 
