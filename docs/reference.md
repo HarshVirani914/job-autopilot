@@ -1350,12 +1350,13 @@ rework, when the current pipeline is removed, these commands become the main CLI
 
 | Command | Input | Effect |
 |---|---|---|
-| `start_run` | `dry_run`, `reason` | Starts a run; refused while one is running or stopped, or when preflight fails |
+| `start_run` | `dry_run`, `reason` | Starts a run, which then sources by itself; refused while one is running or stopped, or when preflight fails |
 | `preflight` | none | The checklist a run must pass before it starts |
 | `stop_run` | `run_id`, `reason` | Stops the running run |
-| `resume_run` | `run_id`, `reason` | Resumes a stopped run; a closed run is never resumed |
+| `resume_run` | `run_id`, `reason` | Resumes a stopped run, and tries failed sourcing again; a closed run is never resumed |
 | `close_run` | `run_id`, `reason` | Closes a stopped run for good |
-| `get_status` | none | The newest run and its events |
+| `get_status` | none | The newest run, how far its sourcing is, and its events |
+| `list_postings` | `run_id`, `outcome` | Every posting a run sourced and what became of it, with the reason and the score |
 | `import_ledger` | `reason` | Takes the tracker and the history of earlier runs into the ledger |
 | `list_ledger` | `job_id` | Every entry of the ledger and where the import stands; with `job_id`, that entry and its events |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
@@ -1392,6 +1393,29 @@ failed portal check refuses nothing: the run starts and lists that portal in `le
 sessions are read from `AUTOPILOT_BOARD_SESSIONS` (default `runs/board-sessions.json`). Resuming a
 run does not run preflight again.
 
+### Sourcing and selection
+
+A running run is sourced by the pipeline server itself; no agent asks for it, whichever surface
+started the run (the server looks every `AUTOPILOT_CORE_TICK_MS`, default 1000). It first
+repeats `import_ledger`, then reads its sources: the company boards in the search settings and
+the companies list, the Agentur für Arbeit searches, and every board of the collected set
+(`AUTOPILOT_COLLECTED`). A board the set read completely, at most 12 hours earlier, is taken
+from it; every other one is read now. The portals are not read yet, and the core keeps no
+registry of boards it discovers from postings.
+
+Each posting is checked in turn: one with the same company, title and city as another of the
+run is `merged`; a role the ledger has is `known`, with a reason naming the entry; one a hard
+filter rejects is `filtered`; the rest are scored. A posting scoring at least
+`search.early_select_score` is `selected` at once, while sources are still being read. Sourcing
+ends when every source is read, when early selection has filled `search.batch_size`, or after
+`search.discovery_budget_minutes`; the best of the scored postings then fill the batch and the
+others are `left_out`. Only a selected posting enters the ledger, as a job at the stage
+`selected`.
+
+`get_status` shows the sourcing: its state (`sourcing`, `done`, `batch_full`, `out_of_time` or
+`failed` with the error), the sources read, those that failed and the postings by outcome.
+Stopping the run halts it; resuming goes on with the sources not read yet.
+
 ### The ledger
 
 The ledger keeps one entry per role you have been in touch with, in `otium.db`. A role is the
@@ -1416,7 +1440,7 @@ A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_op
 It may leave them as `needs_you`, `retrying` (with what it waits for), `closed` (the posting is
 gone) or `skipped`. A job that waits goes back only to the stage where it stopped. `applied`,
 `closed` and `skipped` are final. Any other move is refused, with the same message on every
-surface. No command sources or advances a job yet.
+surface. Sourcing takes a job as far as `selected`; nothing moves it further yet.
 
 The causes of `drop_job` are `other` (the default), `already_applied` (the ledger and the
 tracker then have the role as Applied), `posting_closed` (the job is closed), `no_way_to_apply`

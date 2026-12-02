@@ -8,17 +8,16 @@ import { z } from "zod";
 
 import { eventShape, eventsOf } from "./events.ts";
 import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
-import { preflightShape, refusalOf, runPreflight, type PreflightPlaces } from "./preflight/preflight.ts";
+import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import { DROP_CAUSES, dropJob, handBackJob, jobRecord, recordShape, retryJob, skipJob } from "./stages.ts";
-import { closeRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
+import { closeRun, findRun, latestRun, resumeRun, runShape, startRun, stopRun, type Change } from "./runs.ts";
+import type { SourcingPlaces } from "./sourcing.ts";
+import { OUTCOMES, postingEntries, postingEntryShape, retryFailedSourcing, sourcingOf, sourcingShape } from "./sourcing-store.ts";
 
 /** Where the files a command reads outside the core's tables are. */
-export interface Places extends PreflightPlaces {
-  /** The current pipeline's state database, whose run history the ledger imports. */
-  stateDb: string;
-}
+export type Places = SourcingPlaces;
 
 /** The user's surfaces (dashboard, CLI), agents, or both. */
 export type GivenBy = "user" | "agent" | "both";
@@ -84,7 +83,7 @@ export const COMMANDS: readonly Command[] = [
     name: "start_run",
     title: "Start run",
     description:
-      "Start a new run. With dry_run true nothing is ever submitted. Refused while a run is running or stopped, and when a required preflight check fails. Portals that are not logged in are left out of the run.",
+      "Start a new run, which then sources, scores and selects by itself; get_status shows how far it is. With dry_run true nothing is ever submitted. Refused while a run is running or stopped, and when a required preflight check fails. Portals that are not logged in are left out of the run.",
     givenBy: "both",
     input: z.strictObject({ dry_run: z.boolean().default(false), reason }),
     output: z.strictObject({ run: runShape, preflight: preflightShape }),
@@ -117,11 +116,15 @@ export const COMMANDS: readonly Command[] = [
   changing({
     name: "resume_run",
     title: "Resume run",
-    description: "Resume a stopped run. A closed run is never resumed.",
+    description: "Resume a stopped run; sourcing goes on with the sources not read yet, and one that failed is tried again. A closed run is never resumed.",
     givenBy: "both",
     input: z.strictObject({ run_id: runId, reason }),
     output: oneRun,
-    handle: (change, input) => ({ run: resumeRun(change, input.run_id) }),
+    handle: (change, input) => {
+      const run = resumeRun(change, input.run_id);
+      retryFailedSourcing(change.db, run.id);
+      return { run };
+    },
   }),
   changing({
     name: "close_run",
@@ -135,13 +138,25 @@ export const COMMANDS: readonly Command[] = [
   reading({
     name: "get_status",
     title: "Run status",
-    description: "The newest run, or null before the first, with its events: who changed what, why and when.",
+    description: "The newest run, or null before the first, how far its sourcing is, and its events: who changed what, why and when.",
     givenBy: "both",
     input: z.strictObject({}),
-    output: z.strictObject({ run: runShape.nullable(), events: z.array(eventShape) }),
+    output: z.strictObject({ run: runShape.nullable(), sourcing: sourcingShape.nullable(), events: z.array(eventShape) }),
     handle: (db) => {
       const run = latestRun(db);
-      return { run, events: run ? eventsOf(db, { kind: "run", id: run.id }) : [] };
+      return { run, sourcing: run ? sourcingOf(db, run.id) : null, events: run ? eventsOf(db, { kind: "run", id: run.id }) : [] };
+    },
+  }),
+  reading({
+    name: "list_postings",
+    title: "A run's postings",
+    description: "Every posting a run sourced and what became of it: filtered, known to the ledger, merged, scored, selected or left out, with the reason and the score.",
+    givenBy: "both",
+    input: z.strictObject({ run_id: runId, outcome: z.enum(OUTCOMES).optional().describe("Only postings with this outcome.") }),
+    output: z.strictObject({ postings: z.array(postingEntryShape) }),
+    handle: (db, input) => {
+      const run = input.run_id === undefined ? latestRun(db) : findRun(db, input.run_id);
+      return { postings: run ? postingEntries(db, run.id, input.outcome) : [] };
     },
   }),
   changing({

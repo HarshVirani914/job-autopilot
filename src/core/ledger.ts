@@ -83,15 +83,25 @@ export function ledgerJobs(db: DatabaseSync): LedgerJob[] {
 
 /** One entry; refused when the ledger has none of that id. */
 export function ledgerJob(db: DatabaseSync, id: string): LedgerJob {
-  const job = ledgerJobs(db).find((j) => j.id === id);
-  if (!job) throw new Refusal(`There is no job ${id} in the ledger.`);
-  return job;
+  const number = /^job-(\d+)$/.exec(id)?.[1];
+  const row = number ? (db.prepare("SELECT * FROM core_ledger WHERE number = ?").get(Number(number)) as Row | undefined) : undefined;
+  if (!row) throw new Refusal(`There is no job ${id} in the ledger.`);
+  return toJob(row, db.prepare("SELECT * FROM core_ledger_names WHERE number = ? ORDER BY rowid").all(row.number) as NameRow[]);
 }
 
 /** The entry a posting repeats, so that nothing is spent on it again; undefined for a role new to the ledger. */
 export function findInLedger(db: DatabaseSync, role: Name): LedgerJob | undefined {
   const number = matching(namesOf(db), role);
   return number === undefined ? undefined : ledgerJob(db, idOf(number));
+}
+
+/** findInLedger for many postings: reads the ledger once, so what is added afterwards is not seen. */
+export function ledgerMatcher(db: DatabaseSync): (role: Name) => LedgerJob | undefined {
+  const names = namesOf(db);
+  return (role) => {
+    const number = matching(names, role);
+    return number === undefined ? undefined : ledgerJob(db, idOf(number));
+  };
 }
 
 function event(c: Change, number: number, kind: string, from: string | null, to: string): void {

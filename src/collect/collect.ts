@@ -3,7 +3,7 @@
 // collected set the nightly run merges. It reads only; it never writes the tracker.
 
 import { boardHost, fetchBoard } from "../discovery/adapters.ts";
-import { fetchInParallel, withCompany } from "../discovery/board-read.ts";
+import { fetchInParallel, withCompany } from "../discovery/parallel.ts";
 import { titlePasses } from "../discovery/filters.ts";
 import { HostLimiter } from "../discovery/limiter.ts";
 import type { AdapterContext, BoardResult, Posting, Source, SourceApis } from "../discovery/posting.ts";

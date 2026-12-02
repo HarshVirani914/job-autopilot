@@ -4,8 +4,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
-/** Who gives a command. An agent is prefixed, so no client name can pass for the user's own surfaces. */
-export type Who = "dashboard" | "cli" | `agent:${string}`;
+/** Who gives a command, or `pipeline` for what the orchestrator does itself. An agent is prefixed, so no client name can pass for the others. */
+export type Who = "dashboard" | "cli" | "pipeline" | `agent:${string}`;
 
 export const eventShape = z.strictObject({
   subject: z.strictObject({ kind: z.enum(["run", "job", "source"]), id: z.string() }),
