@@ -26,6 +26,7 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
   [[], "import_ledger", { verbose: true }],
   [[], "list_ledger", { job_id: "job-9" }],
   [[], "add_application", { company: "Acme" }],
+  [[], "add_application", { company: "Acme", role: "Intern", url: "javascript:alert(1)" }],
   [[], "add_application", { company: "Acme", role: "Intern", status: "Dreaming" }],
   [[], "get_job", { job_id: "job-9" }],
   [[], "list_postings", { run_id: "run-9" }],
