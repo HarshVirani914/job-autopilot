@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { core } from "@/core/api"
+import { Shares } from "@/core/shares"
 import { SourceList } from "@/core/source-list"
 import { stageWords } from "@/core/words"
 import { usePoll } from "@/lib/use-poll"
@@ -105,6 +106,7 @@ export function SourcesPage() {
           </ul>
         </section>
       ) : null}
+      <Shares />
       <SourceList />
     </div>
   )

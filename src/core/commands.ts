@@ -7,10 +7,13 @@ import { join, resolve } from "node:path";
 
 import { z } from "zod";
 
+import { loadSearch } from "../discovery/search.ts";
+import { Settings } from "../settings/store.ts";
+
 import { boardOf, boardShape } from "./board.ts";
 import { carryOver } from "./carry.ts";
 import { changing, reading, working, type Command } from "./command.ts";
-import { eventShape, eventsOf } from "./events.ts";
+import { appendEvent, eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
@@ -20,6 +23,7 @@ import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.t
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, jobsWaiting, recordShape, retryJob, skipJob, waitingShape } from "./stages.ts";
+import { shareShape, sharesEdit, sharesInput, sharesOf } from "./shares.ts";
 import { sourceState, sourceStateShape, switchSource } from "./source-state.ts";
 import { sourceKey } from "./sources/list.ts";
 import { configuredSources } from "./sourcing.ts";
@@ -140,8 +144,11 @@ export const COMMANDS: readonly Command[] = [
     description: "Every source a run may read: whether it is on, switched off or paused after failing, when it was last read, how many postings it gave and what failed.",
     givenBy: "both",
     input: z.strictObject({}),
-    output: z.strictObject({ sources: z.array(sourceStateShape) }),
-    handle: (db, _input, places, now) => ({ sources: configuredSources(places, now).map((s) => sourceState(db, s)) }),
+    output: z.strictObject({ sources: z.array(sourceStateShape), shares: z.array(shareShape) }),
+    handle: (db, _input, places, now) => {
+      const { search, sources } = configuredSources(places, now);
+      return { sources: sources.map((s) => sourceState(db, s)), shares: sharesOf(search) };
+    },
   }),
   changing({
     name: "set_source",
@@ -152,10 +159,33 @@ export const COMMANDS: readonly Command[] = [
     output: z.strictObject({ source: sourceStateShape }),
     before: configuredSources,
     handle: (change, input, sources) => {
-      const source = sources.find((s) => sourceKey(s) === input.source);
+      const source = sources.sources.find((s) => sourceKey(s) === input.source);
       if (!source) throw new Refusal(`There is no source ${input.source}.`);
       switchSource(change, input.source, input.on);
       return { source: sourceState(change.db, source) };
+    },
+  }),
+  working({
+    name: "set_shares",
+    title: "Set shares and budgets",
+    description: "Set the share of the batch each kind of source fills first and the most fresh postings a run takes from it, or take a country's shares.",
+    givenBy: "user",
+    input: z.strictObject({ ...sharesInput, reason }),
+    output: z.strictObject({ shares: z.array(shareShape) }),
+    start: (change, input, places) => ({ edit: sharesEdit(input), who: change.who, before: sharesOf(configuredSources(places, new Date(change.at)).search) }),
+    work: async ({ edit, who }, places) => {
+      const settings = Settings.open(places.dataDir);
+      try {
+        settings.apply(edit, who);
+        return sharesOf(loadSearch(settings));
+      } finally {
+        settings.close();
+      }
+    },
+    finish: (change, input, started, shares) => {
+      const words = (rows: typeof shares) => rows.map((r) => `${r.kind} ${r.share}${r.budget === null ? "" : ` up to ${r.budget}`}`).join(", ");
+      appendEvent(change.db, { subject: { kind: "source", id: "shares" }, kind: "shares_set", who: change.who, reason: input.reason ?? "", change: { from: words(started.before), to: words(shares) }, at: change.at });
+      return { shares };
     },
   }),
   reading({

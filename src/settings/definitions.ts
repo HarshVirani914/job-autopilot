@@ -132,6 +132,16 @@ export const DEFINITIONS: readonly SettingDef[] = [
 
   doc("search", "batch_size", { type: "int", min: 1, max: 1000 }, "Scoring and selection", "Jobs a run", "How many jobs a run selects, tailors and applies to.", 15),
   doc("search", "early_select_score", { type: "number", min: 0, max: 1, nullable: true }, "Scoring and selection", "Choose early at score", "A job scoring at least this is selected as soon as it is scored, while discovery still reads. Empty selects only at the end.", null, { absentWhenNull: true }),
+  ...(
+    [
+      ["portals", "Job portals", 70],
+      ["agency", "Agentur für Arbeit", 20],
+      ["company_boards", "Company boards", 10],
+    ] as const
+  ).flatMap(([kind, label, share]) => [
+    doc("search", `shares.${kind}`, { type: "int", min: 0, max: 100 }, "Scoring and selection", `Share of the batch: ${label}`, "Each kind of source fills its share of the batch with its best jobs first; slots it cannot fill go to the next best jobs. Only the kinds a run reads count.", share),
+    doc("search", `budgets.${kind}`, { type: "int", min: 1, max: 100000, nullable: true }, "Scoring and selection", `Budget a run: ${label}`, "The most fresh postings a run takes from this kind. Empty has no limit.", null, { absentWhenNull: true }),
+  ]),
   doc("search", "scoring.weights.must_haves", { type: "number", min: 0, max: 1 }, "Scoring and selection", "Weight: must-haves", "The four weights must add up to 1.", 0.5),
   doc("search", "scoring.weights.role_type", { type: "number", min: 0, max: 1 }, "Scoring and selection", "Weight: kind of role", "The four weights must add up to 1.", 0.25),
   doc("search", "scoring.weights.freshness", { type: "number", min: 0, max: 1 }, "Scoring and selection", "Weight: freshness", "The four weights must add up to 1.", 0.15),
