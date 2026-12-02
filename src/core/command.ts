@@ -30,6 +30,7 @@ export type Command = Definition &
     | { changes: false; handle(db: DatabaseSync, input: never, places: Places, now: Date): object }
     | {
         changes: true;
+        ready?(places: Places): void;
         start(change: Change, input: never, places: Places): unknown;
         work(started: never, places: Places): Promise<unknown>;
         finish(change: Change, input: never, started: never, result: never): object;
@@ -63,6 +64,8 @@ export function reading<I extends z.ZodObject>(
 export function working<I extends z.ZodObject, S, R>(
   c: Omit<Definition, "input"> & {
     input: I;
+    /** Work done before the first transaction opens, for what must not run inside it. */
+    ready?(places: Places): void;
     start(change: Change, input: z.output<I>, places: Places): S;
     work(started: S, places: Places): Promise<R>;
     finish(change: Change, input: z.output<I>, started: S, result: R): object;

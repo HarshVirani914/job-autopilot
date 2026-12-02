@@ -3,11 +3,14 @@
 // them with the same inputs and refusals. Owns names, schemas and who may give each; the
 // work is in the module a handler calls.
 
+import { join, resolve } from "node:path";
+
 import { z } from "zod";
 
 import { carryOver } from "./carry.ts";
-import { changing, reading, type Command } from "./command.ts";
+import { changing, reading, working, type Command } from "./command.ts";
 import { eventShape, eventsOf } from "./events.ts";
+import { checkFolder, exportTables, writeExport } from "./export.ts";
 import { addByHand, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
@@ -194,6 +197,27 @@ export const COMMANDS: readonly Command[] = [
       dropJob(change, input.job_id, input.cause);
       return jobRecord(change.db, input.job_id);
     },
+  }),
+  working({
+    name: "export_data",
+    title: "Export everything",
+    description: "Write every ledger entry, event and tracker row to a folder as JSON and CSV files. The folder must be new or empty; without one, a new folder under exports in the user data directory. No setting or secret is written.",
+    givenBy: "both",
+    input: z.strictObject({ folder: z.string().trim().min(1).max(1000).optional().describe("An absolute path.") }),
+    output: z.strictObject({ folder: z.string(), files: z.array(z.string()), ledger: z.number(), events: z.number(), tracker: z.number() }),
+    // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
+    ready: (places) => withTracker(places.dataDir, () => undefined),
+    start: (change, input, places) => {
+      const folder = input.folder ?? join(resolve(places.dataDir), "exports", change.at.replaceAll(":", "-"));
+      checkFolder(folder);
+      return { folder, tables: exportTables(change.db) };
+    },
+    work: async ({ folder, tables }) => {
+      const files = writeExport(folder, tables);
+      const [ledger, events, tracker] = tables.map((t) => t.rows.length) as [number, number, number];
+      return { folder, files, ledger, events, tracker };
+    },
+    finish: (_change, _input, _started, result) => result,
   }),
   ...TASK_COMMANDS,
 ];
