@@ -7,23 +7,22 @@ import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
 import { siteOfUrl } from "../boards/sites.ts";
-import { dataPaths } from "../config/data-dir.ts";
 import { loadSearch } from "../discovery/search.ts";
 import { readStaging, stageFiles } from "../documents/stage-files.ts";
 import { ruleReasons } from "../gate/rules.ts";
 import { loadPipelineConfig, type PipelineConfig } from "../pacing/config.ts";
 import { Settings } from "../settings/store.ts";
 import { errorMessage } from "../util/error.ts";
-import { causeOf, fixed } from "./causes.ts";
+import { checkContext, fixed, MODEL_WAIT } from "./causes.ts";
 import type { Places } from "./command.ts";
-import { transaction } from "./db.ts";
+import { isolated, transaction } from "./db.ts";
 import { checkStale } from "./open-check.ts";
 import type { CheckContext } from "./preflight/check.ts";
-import { environmentOf } from "./preflight/preflight.ts";
+import { dueRetries, failJob } from "./failure.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { refill } from "./sourcing.ts";
 import { postingOfJob } from "./sourcing-store.ts";
-import { advance, askApproval, jobRecord, park, retryJob, type State } from "./stages.ts";
+import { advance, askApproval, jobRecord, park, retryAgain, retryJob, type State } from "./stages.ts";
 import { systemOf, systemUsed } from "./system.ts";
 import { applicationFor } from "./work/tailor.ts";
 
@@ -38,10 +37,10 @@ interface Ready {
 function prepare(places: Places, now: Date): Ready {
   const settings = Settings.open(places.dataDir);
   try {
-    const env = environmentOf(places, settings);
-    const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
+    const context = checkContext(places, now);
+    const { env } = context;
     return {
-      context: { paths, env, sessionsPath: places.sessionsPath, now },
+      context,
       approval: loadPipelineConfig(settings).approval,
       runbooksDir: env["AUTOPILOT_RUNBOOKS"] || "runbooks",
       stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging",
@@ -122,7 +121,25 @@ async function stage(db: DatabaseSync, places: Places, runId: string, id: string
   } catch (error) {
     const failure = errorMessage(error);
     transaction(db, () => {
-      if (still()) park(change(failure), id, "retrying", causeOf(ready.context, `staging failed: ${failure}`));
+      if (still()) failJob(change(failure), id, `staging failed: ${failure}`, ready.context);
+    });
+  }
+}
+
+/** Sends the parked jobs on whose next try is due, or whose cause is fixed. */
+function requeue(db: DatabaseSync, runId: string, ready: Ready, now: () => Date): void {
+  const pipeline = (reason: string): Change => ({ db, who: "pipeline", reason, at: now().toISOString() });
+  const retrying = (id: string): boolean => running(db) === runId && jobRecord(db, id).progress?.state === "retrying";
+  for (const job of dueRetries(db, runId, now().toISOString())) {
+    transaction(db, () => {
+      if (retrying(job.id)) retryAgain(pipeline(`trying again after: ${job.why}`), job.id);
+    });
+  }
+  const paused = latestRun(db)?.paused != null;
+  for (const job of jobsOf(db, runId, "retrying")) {
+    if (job.why === MODEL_WAIT ? paused : !fixed(ready.context, job.why)) continue;
+    transaction(db, () => {
+      if (retrying(job.id)) retryJob(pipeline(`${job.why.replace("waiting for: ", "")} is there now`), job.id);
     });
   }
 }
@@ -133,19 +150,15 @@ export async function releaseJobs(db: DatabaseSync, places: Places, now: () => D
   if (!runId) return;
   const ready = prepare(places, now());
   const pipeline = (reason: string): Change => ({ db, who: "pipeline", reason, at: now().toISOString() });
-  await checkStale(db, { env: ready.context.env, runbooksDir: ready.runbooksDir }, runId, now, signal);
+  await checkStale(db, { ...ready.context, runbooksDir: ready.runbooksDir }, runId, now, signal);
   transaction(db, () => {
     if (running(db) === runId) refill(db, runId, ready.batchSize, now);
   });
-  for (const job of jobsOf(db, runId, "retrying", "gated")) {
-    if (!fixed(ready.context, job.why)) continue;
-    transaction(db, () => {
-      if (jobRecord(db, job.id).progress?.state === "retrying") retryJob(pipeline(`${job.why.replace("waiting for: ", "")} is there now`), job.id);
-    });
-  }
+  requeue(db, runId, ready, now);
   for (const job of jobsOf(db, runId, "tailored")) {
     transaction(db, () => {
-      if (running(db) === runId && jobRecord(db, job.id).progress?.state === "tailored") gate(pipeline("gate"), job.id);
+      if (running(db) !== runId || jobRecord(db, job.id).progress?.state !== "tailored") return;
+      isolated(db, () => gate(pipeline("gate"), job.id), (failure) => failJob(pipeline(failure), job.id, `the gate failed: ${failure}`, ready.context));
     });
   }
   for (const job of jobsOf(db, runId, "gated")) {
@@ -156,6 +169,11 @@ export async function releaseJobs(db: DatabaseSync, places: Places, now: () => D
   for (const job of jobsOf(db, runId, "staged")) {
     if (signal.aborted) return;
     if (readStaging(ready, job.id)) continue;
-    await uploads(db, places, runId, job.id, ready).catch((error: unknown) => console.error(`${job.id} could not be staged again: ${errorMessage(error)}`));
+    await uploads(db, places, runId, job.id, ready).catch((error: unknown) => {
+      const failure = errorMessage(error);
+      transaction(db, () => {
+        if (running(db) === runId && jobRecord(db, job.id).progress?.state === "staged") failJob(pipeline(failure), job.id, `staging again failed: ${failure}`, ready.context);
+      });
+    });
   }
 }

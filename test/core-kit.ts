@@ -11,6 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
+import { FakeModel } from "./fake-model.ts";
 import { PipelineHarness } from "./harness.ts";
 import { startReviewUi } from "./review-kit.ts";
 
@@ -36,7 +37,7 @@ export interface Surface {
 
 const EXAMPLE = new URL("../examples/user-data/", import.meta.url).pathname;
 
-/** The model settings preflight looks for; no test reaches the endpoint. */
+/** The model settings preflight looks for, naming an endpoint nothing listens on; a started server gets a fake one. */
 export const MODEL_ENV = { AUTOPILOT_MODEL_PROXY: "127.0.0.1:0", AUTOPILOT_MODEL_API: "http://127.0.0.1:9/v1", AUTOPILOT_MODEL_MODELS: "test-model" };
 
 /** Puts into a user data directory the files a run needs to pass preflight. */
@@ -81,6 +82,10 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
   const data = join(pipeline.dir, "data");
   makeReady(data);
   options.seed?.(data);
+  // A model that does not answer would pause every run.
+  const model = new FakeModel();
+  const modelApi = await model.start();
+  t.after(() => model.stop());
   const sessions = join(pipeline.dir, "board-sessions.json");
   const search = join(pipeline.dir, "search.yml");
   writeFileSync(search, options.search ?? "job_boards:\n  sites: [linkedin, xing]\n  keywords: [AI Engineer]\n");
@@ -98,6 +103,7 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
     AUTOPILOT_BOARD_SESSIONS: sessions,
     AUTOPILOT_PIPELINE_TOKEN: pipeline.token,
     ...MODEL_ENV,
+    AUTOPILOT_MODEL_API: modelApi,
     ...options.env,
   };
   pipeline.env = env;

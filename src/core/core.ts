@@ -8,6 +8,7 @@ import type { PageBrowser } from "../applying/page.ts";
 import type { Command } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
 import { openCoreDatabase, transaction } from "./db.ts";
+import type { ModelWatch } from "./model-watch.ts";
 import { orchestrate } from "./orchestrator.ts";
 import type { Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
@@ -15,6 +16,7 @@ import type { Change } from "./runs.ts";
 
 export { Refusal } from "./refusal.ts";
 export type { Who } from "./events.ts";
+export type { ModelWatch } from "./model-watch.ts";
 
 export interface Described {
   name: string;
@@ -50,6 +52,8 @@ export interface CoreOptions {
   collected?: string;
   /** The agent's browser session, which the proof of a submission is read from; only the service that proxies it has one. */
   browser?: PageBrowser | undefined;
+  /** Whether the model answers; without it a run is never paused. */
+  model?: ModelWatch | undefined;
 }
 
 /** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
@@ -92,7 +96,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       const before = command.before?.(places, at) as never;
       return transaction(db, () => command.output.parse(command.handle(change(at), value, before)));
     },
-    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs),
+    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model),
     close: () => db.close(),
   };
 }

@@ -73,9 +73,10 @@ export function cancelTasks(c: Change, runId: string): void {
   for (const r of openTasks(c.db, "run = ?", Number(runId.slice(4)))) close(c, r, "cancelled", "task_cancelled", `${idOf(r.number)}: ${runId} is closed`);
 }
 
-// A stopped run's tasks cannot be renewed, so their leases do not run out until it is resumed.
+// A stopped run's tasks cannot be renewed and a paused run's agents have no model, so no lease
+// runs out until the run goes on.
 const overdue = (db: DatabaseSync, at: string): Row[] =>
-  db.prepare("SELECT t.* FROM core_tasks t JOIN core_runs r ON r.number = t.run WHERE r.status = 'running' AND t.state = 'held' AND t.expires_at <= ?").all(at) as Row[];
+  db.prepare("SELECT t.* FROM core_tasks t JOIN core_runs r ON r.number = t.run WHERE r.status = 'running' AND r.paused IS NULL AND t.state = 'held' AND t.expires_at <= ?").all(at) as Row[];
 
 /** Starts the leases of a resumed run's held tasks afresh. */
 export function renewTasks(c: Change, runId: string): void {
@@ -100,11 +101,12 @@ function renew(c: Change, r: Row): Task {
   return toTask(r, expiresAt);
 }
 
-/** The task `holder` holds, or the best-scored queued one, which it then holds; null when none waits. Refused while no run is running. */
+/** The task `holder` holds, or the best-scored queued one, which it then holds; null when none waits or the run is paused. Refused while no run is running. */
 export function claimTask(c: Change, holder: string): Task | null {
   expireTasks(c);
   const run = latestRun(c.db);
   if (run?.status !== "running") throw new Refusal("No run is running.");
+  if (run.paused) return null;
   const number = Number(run.id.slice(4));
   const [held] = c.db.prepare("SELECT * FROM core_tasks WHERE state = 'held' AND holder = ?").all(holder) as Row[];
   if (held) return renew(c, held);
@@ -135,8 +137,8 @@ export function heldTask(c: Change, taskId: string, holder: string): Task {
   if (!r) throw new Refusal(`There is no task ${taskId}.`);
   const run = latestRun(c.db);
   const own = `run-${r.run}`;
-  const stopped = run?.id === own && run.status === "stopped";
-  const state: TaskState = !stopped && r.state === "held" && (r.expires_at as string) <= c.at ? "expired" : r.state;
+  const waiting = run?.id === own && (run.status === "stopped" || run.paused !== null);
+  const state: TaskState = !waiting && r.state === "held" && (r.expires_at as string) <= c.at ? "expired" : r.state;
   if (state === "held" && r.holder !== holder) throw new Refusal(`Task ${taskId} is held by ${r.holder}, not ${holder}.`);
   if (state !== "held") throw new Refusal(`Task ${taskId} is ${state} and no longer current. Ask next_task for one.`);
   if (run?.id !== own || run.status !== "running") throw new Refusal(`Run ${own} is ${run?.id === own ? run.status : "closed"}, not running.`);

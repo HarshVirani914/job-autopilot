@@ -4,8 +4,12 @@
 
 import { z } from "zod";
 
+import { checkContext } from "./causes.ts";
 import { changing, working, type Command, type Places } from "./command.ts";
+import { isolated } from "./db.ts";
+import { failJob } from "./failure.ts";
 import { withTracker } from "./old-stores.ts";
+import type { CheckContext } from "./preflight/check.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { sourcingState } from "./sourcing-store.ts";
@@ -79,7 +83,7 @@ function toolkit<U>(stage: AgentStage<U>): Toolkit<U> {
 const OUTCOMES = ["done", "failed", "needs_you", "closed"] as const;
 
 /** Closes a task with its outcome and moves its job accordingly. */
-function report(c: Change, task: Task, outcome: (typeof OUTCOMES)[number], reason: string | undefined): JobRecord {
+function report(c: Change, task: Task, outcome: (typeof OUTCOMES)[number], reason: string | undefined, context: CheckContext): JobRecord {
   const stage = stageOf(task.kind);
   if (outcome === "done") {
     const { produced, back } = stage.finish(c, task);
@@ -94,8 +98,38 @@ function report(c: Change, task: Task, outcome: (typeof OUTCOMES)[number], reaso
   reportTask(c, task, "failed", reason);
   if (outcome === "closed") dropJob(c, task.jobId, "posting_closed");
   else if (outcome === "needs_you" || ask) park(c, task.jobId, "needs_you", ask ? `${ask}. ${reason}` : reason);
-  else park(c, task.jobId, "retrying", reason);
+  else failJob(c, task.jobId, reason, context);
   return jobRecord(c.db, task.jobId);
+}
+
+/** Parks the job of a task that could not even be handed out, as a failed report would. */
+function unhandable(c: Change, task: Task, failure: string, context: CheckContext): null {
+  const reason = `the task could not be handed out: ${failure}`;
+  const stage = stageOf(task.kind);
+  const ask = stage.mustAsk?.(c.db, task.jobId) ?? null;
+  reportTask(c, task, "failed", reason);
+  if (ask) park(c, task.jobId, "needs_you", `${ask}. ${reason}`);
+  else failJob({ ...c, who: "pipeline" }, task.jobId, reason, context);
+  return null;
+}
+
+/** The next task as it is handed to the agent; a job whose task cannot be handed out is parked and the next one taken. */
+function handNext(c: Change, holder: string, user: ReadonlyMap<string, unknown>, context: CheckContext): object | null {
+  for (;;) {
+    const task = claimTask(c, holder);
+    if (!task) return null;
+    const handed = isolated(
+      c.db,
+      () => {
+        const stage = stageOf(task.kind);
+        if (stage.claimedAs && jobRecord(c.db, task.jobId).progress?.state !== stage.claimedAs) advance(c, task.jobId, stage.claimedAs, { tookIn: { task: task.id }, produced: {} });
+        const { id, kind, jobId, expiresAt } = task;
+        return { id, kind, jobId, expiresAt, ...stage.handOut(c, task, user.get(task.kind)) };
+      },
+      (failure) => unhandable(c, task, failure, context),
+    );
+    if (handed) return handed;
+  }
 }
 
 const taskShape = z.strictObject({ id: z.string(), jobId: z.string(), expiresAt: z.string() });
@@ -108,23 +142,17 @@ export const TASK_COMMANDS: readonly Command[] = [
     description: [
       "Ask for your next task; you hold it under a lease of 30 minutes that every command on it renews. Asking again returns the task you hold. task is null when none waits: while sourcing is true, ask again later.",
       ...AGENT_STAGES.map((s) => s.how),
-      "When the work is done, or cannot be, report_task.",
+      "When the work is done, or cannot be, report_task. While paused is set the model is unreachable and no task is handed out: ask again later.",
     ].join(" "),
     givenBy: "agent",
     input: z.strictObject({ worker }),
-    output: z.strictObject({ task: handedShape.nullable(), sourcing: z.boolean() }),
-    before: (places) => new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])),
-    handle: (change, input, user) => {
-      const task = claimTask(change, holderOf(change.who, input.worker));
+    output: z.strictObject({ task: handedShape.nullable(), sourcing: z.boolean(), paused: z.string().nullable() }),
+    before: (places, now) => ({ user: new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])), context: checkContext(places, now) }),
+    handle: (change, input, before) => {
+      const task = handNext(change, holderOf(change.who, input.worker), before.user, before.context);
       const run = latestRun(change.db);
       const state = run ? sourcingState(change.db, run.id) : null;
-      const sourcing = state === null || state === "sourcing";
-      if (!task) return { task: null, sourcing };
-      const stage = stageOf(task.kind);
-      if (stage.claimedAs && jobRecord(change.db, task.jobId).progress?.state !== stage.claimedAs) advance(change, task.jobId, stage.claimedAs, { tookIn: { task: task.id }, produced: {} });
-      const handed = stage.handOut(change, task, user.get(task.kind));
-      const { id, kind, jobId, expiresAt } = task;
-      return { task: { id, kind, jobId, expiresAt, ...handed }, sourcing };
+      return { task, sourcing: state === null || state === "sourcing", paused: run?.paused ?? null };
     },
   }),
   changing({
@@ -143,16 +171,16 @@ export const TASK_COMMANDS: readonly Command[] = [
     name: "report_task",
     title: "Report a task",
     description:
-      "Close your task. done is refused until the work is complete; the job then moves to the next stage (a tailor task: tailored, an apply task: applied). Every other outcome needs the reason: failed sets the job aside to be retried, needs_you hands it to the user, closed drops it because the posting takes no more applications.",
+      "Close your task. done is refused until the work is complete; the job then moves to the next stage (a tailor task: tailored, an apply task: applied). Every other outcome needs the reason: failed sets the job aside, to be tried again a few times and then left waiting with your reason, needs_you hands it to the user, closed drops it because the posting takes no more applications.",
     givenBy: "agent",
     input: z.strictObject({ ...onTask, outcome: z.enum(OUTCOMES), reason: z.string().trim().min(1).max(500).optional().describe("Required unless done: why.") }),
     output: recordShape,
     // The tracker creates its table, and takes in an old tracker.yml, on its own connection.
-    before: (places: Places) => {
+    before: (places: Places, now: Date) => {
       withTracker(places.dataDir, () => undefined);
-      return places.dataDir;
+      return { dataDir: places.dataDir, context: checkContext(places, now) };
     },
-    handle: (change, input, dataDir) => report(change, free(change, input, dataDir), input.outcome, input.reason),
+    handle: (change, input, before) => report(change, free(change, input, before.dataDir), input.outcome, input.reason, before.context),
   }),
   ...AGENT_STAGES.flatMap((s) => s.commands(toolkit(s))),
 ];

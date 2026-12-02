@@ -104,6 +104,14 @@ Ending a job for a stated reason, such as a closed posting or an application alr
 **Retry**:
 Sending a retrying job on from the stage where it stopped.
 
+**Cause**:
+Something outside a job that its stage failed for, such as a missing documents config; every job
+waiting for it goes on once it is fixed.
+
+**Pause**:
+A running run handing out no work because the model is unreachable.
+_Avoid_: stop (only the user stops a run)
+
 **Hand back**:
 Giving a job that needs you back to the pipeline after the user did their part, to go on from the
 stage where it stopped.
