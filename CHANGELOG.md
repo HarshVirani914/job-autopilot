@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **OpenCode too (new core).** `install_plugin` copies the same skills for OpenCode and shows the entry for its `opencode.json`, which is not written.
 - **A schedule for the new core.** Pick Claude Code or Codex, days and a time on the Agents page or with `set_schedule`; launchd starts it headless to work a run, a dry run unless you say otherwise, and a failed start is shown with its log. `remove_schedule` takes it away. The current pipeline's schedule is left alone.
 - **An Agents page (new core).** The dashboard lists Claude Code, Codex, OpenCode and Hermes found on the Mac with whether the plugin is installed, when each last worked, a warning when it has a browser tool of its own, and one-click install, connection check and removal after a confirmation. No model is chosen there (`list_harnesses`, `check_harness`, yours only). Confirmation dialogs now close when you say yes.
 - **Plugins for Claude Code and Codex (new core).** `install_plugin` puts the same skills and the service's address into either harness with the harness's own commands, and `remove_plugin` takes them out. The pipeline token is written nowhere and the current pipeline's plugin is left alone.

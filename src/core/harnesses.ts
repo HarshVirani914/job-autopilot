@@ -57,6 +57,12 @@ function ownBrowsers(harness: Harness, home: string): string[] {
   return names.filter((n) => BROWSER_TOOL.test(n) && !/^otium/i.test(n));
 }
 
+/** Whether another harness that shares the skills folder still has the plugin. */
+export function skillsStillUsed(db: DatabaseSync, removing: PluginHarness, env: Env, dataDir: string): boolean {
+  const home = env["HOME"] || process.env["HOME"] || homedir();
+  return (["codex", "opencode"] as const).some((h) => h !== removing && installedBy(db, h, home, dataDir));
+}
+
 /** Whether the plugin's last event was an install and what it put on disk is still there. */
 function installedBy(db: DatabaseSync, harness: PluginHarness, home: string, dataDir: string): boolean {
   const last = db.prepare("SELECT kind FROM core_events WHERE subject_kind = 'harness' AND subject_id = ? ORDER BY id DESC LIMIT 1").get(harness) as { kind: string } | undefined;
@@ -76,7 +82,7 @@ export function listHarnesses(db: DatabaseSync, dataDir: string, env: Env): Harn
   return HARNESSES.map((harness) => {
     const [variable, name] = COMMANDS[harness];
     const command = findCommand(realPlatform(full, home), full[variable] || name) ?? null;
-    const installable = harness === "claude" || harness === "codex";
+    const installable = harness !== "hermes";
     return {
       harness,
       label: LABELS[harness],
@@ -86,14 +92,14 @@ export function listHarnesses(db: DatabaseSync, dataDir: string, env: Env): Harn
       installed: installable ? installedBy(db, harness, home, dataDir) : false,
       lastRun: lastRunOf(db, harness),
       ownBrowsers: ownBrowsers(harness, home),
-      note: installable ? "" : harness === "hermes" ? "Hermes gets Otium's tools and skills from its profile: scripts/otium.sh run --core writes it." : "OpenCode reads Otium's servers from its opencode.json; add them there, the skills are the same.",
+      note: harness === "hermes" ? "Hermes gets Otium's tools and skills from its profile: scripts/otium.sh run --core writes it." : harness === "opencode" ? "Installing copies the skills; you add Otium's two servers to your opencode.json yourself." : "",
     };
   });
 }
 
 /** Asks Claude Code whether the plugin's server connects; Codex connects only when it starts, so it cannot be asked. */
 export function harnessConnects(t: Target): Promise<{ connects: boolean | null; said: string }> {
-  if (t.harness !== "claude") return Promise.resolve({ connects: null, said: "Codex connects when it starts; there is nothing to ask beforehand." });
+  if (t.harness !== "claude") return Promise.resolve({ connects: null, said: `${HARNESS_LABELS[t.harness]} connects when it starts; there is nothing to ask beforehand.` });
   return new Promise((done) => {
     execFile(t.command, ["mcp", "list"], { env: t.env as NodeJS.ProcessEnv, cwd: t.dataDir, timeout: 90_000 }, (error, stdout, stderr) => {
       const line = `${stdout}\n${stderr}`.split("\n").find((l) => l.includes("otium-core:otium"));

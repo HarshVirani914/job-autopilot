@@ -21,8 +21,8 @@ import { exportFacts, factDetailShape, factOf, factShape, importFacts, listFacts
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
 import { DAYS, readSchedule, removeSchedule, setSchedule, type Schedule } from "./schedule.ts";
-import { HARNESSES, harnessConnects, listHarnesses } from "./harnesses.ts";
-import { installPlugin, PLUGIN_HARNESSES, removePlugin, targetOf, type Installed } from "./plugins.ts";
+import { HARNESSES, harnessConnects, listHarnesses, skillsStillUsed } from "./harnesses.ts";
+import { HEADLESS_HARNESSES, installPlugin, PLUGIN_HARNESSES, removePlugin, targetOf, type Installed } from "./plugins.ts";
 import { remindersFor } from "./reminders.ts";
 import { askForMail, mailShape, mailState, replies, replyShape, settleReply } from "./replies.ts";
 import { environmentOf, preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
@@ -86,7 +86,7 @@ function factPlaces(places: Places): { dataDir: string; env: Record<string, stri
 }
 
 const scheduleShape = z.strictObject({
-  harness: z.enum(PLUGIN_HARNESSES),
+  harness: z.enum(HEADLESS_HARNESSES),
   days: z.array(z.enum(DAYS)),
   time: z.string(),
   dryRun: z.boolean(),
@@ -700,7 +700,7 @@ export const COMMANDS: readonly Command[] = [
     description: "Have launchd start a harness headless on the chosen days at a time to work a run, replacing an earlier schedule of this kind. The current pipeline's schedule is left alone. A dry run submits nothing and is the default.",
     givenBy: "user",
     input: z.strictObject({
-      harness: z.enum(PLUGIN_HARNESSES),
+      harness: z.enum(HEADLESS_HARNESSES),
       days: z.array(z.enum(DAYS)).min(1),
       time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "time is HH:MM, this Mac's time."),
       dry_run: z.boolean().default(true),
@@ -771,16 +771,16 @@ export const COMMANDS: readonly Command[] = [
       title: name === "install_plugin" ? "Install a plugin" : "Remove a plugin",
       description:
         name === "install_plugin"
-          ? "Install Otium's skills and the service's address into Claude Code or Codex with the harness's own commands, replacing an earlier install. The pipeline token is written nowhere."
-          : "Take Otium's plugin out of Claude Code or Codex, and nothing else.",
+          ? "Install Otium's skills and the service's address into Claude Code or Codex with the harness's own commands, or copy the skills for OpenCode and show the entry for its config, replacing an earlier install. The pipeline token is written nowhere."
+          : "Take Otium's plugin out of Claude Code, Codex or OpenCode, and nothing else.",
       givenBy: "user",
       input: z.strictObject({ harness: z.enum(PLUGIN_HARNESSES) }),
       output: z.strictObject({ harness: z.enum(PLUGIN_HARNESSES), folder: z.string(), steps: z.array(z.string()), notes: z.array(z.string()) }),
-      start: (_change, input, places) => {
+      start: (change, input, places) => {
         const { dataDir, env } = factPlaces(places);
-        return targetOf(input.harness, dataDir, env);
+        return { target: targetOf(input.harness, dataDir, env), keepSkills: skillsStillUsed(change.db, input.harness, env, dataDir) };
       },
-      work: (target) => (name === "install_plugin" ? installPlugin(target) : removePlugin(target)),
+      work: ({ target, keepSkills }) => (name === "install_plugin" ? installPlugin(target) : removePlugin(target, keepSkills)),
       finish: (change, input, _started, result: Installed) => {
         appendEvent(change.db, { subject: { kind: "harness", id: input.harness }, kind: name === "install_plugin" ? "plugin_installed" : "plugin_removed", who: change.who, reason: change.reason, change: { from: null, to: result.folder }, at: change.at });
         return result;
