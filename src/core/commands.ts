@@ -13,14 +13,15 @@ import { Settings } from "../settings/store.ts";
 
 import { boardOf, boardShape } from "./board.ts";
 import { carryOver } from "./carry.ts";
-import { changing, reading, working, type Command } from "./command.ts";
+import { changing, reading, working, type Command, type Places } from "./command.ts";
 import { appendEvent, eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
+import { exportFacts, factDetailShape, factOf, factShape, importFacts, listFacts, restoreFact, saveFact } from "./facts.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
 import { remindersFor } from "./reminders.ts";
 import { askForMail, mailShape, mailState, replies, replyShape, settleReply } from "./replies.ts";
-import { preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
+import { environmentOf, preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
 import { readRunHistory, readTracker, withTracker, type Reading } from "./old-stores.ts";
 import { Refusal } from "./refusal.ts";
 import { approveJob, DROP_CAUSES, dropJob, handBackJob, jobRecord, jobsWaiting, recordShape, retryJob, skipJob, waitingShape } from "./stages.ts";
@@ -64,6 +65,18 @@ function onJob(name: string, title: string, description: string, act: (change: C
       return jobRecord(change.db, input.job_id);
     },
   });
+}
+
+const factPath = z.string().trim().min(1).max(300).describe("profile/personal_profile.yml, or a story card as stories/<name>.yml.");
+
+/** Where the user's facts are, with the environment the settings give. */
+function factPlaces(places: Places): { dataDir: string; env: Record<string, string | undefined> } {
+  const settings = Settings.open(places.dataDir);
+  try {
+    return { dataDir: places.dataDir, env: environmentOf(places, settings) };
+  } finally {
+    settings.close();
+  }
 }
 
 export const COMMANDS: readonly Command[] = [
@@ -481,6 +494,68 @@ export const COMMANDS: readonly Command[] = [
       dropJob(change, input.job_id, input.cause);
       return jobRecord(change.db, input.job_id);
     },
+  }),
+  changing({
+    name: "import_facts",
+    title: "Import profile and stories",
+    description: "Take in the profile and every story card from the user data directory as approved versions. A file the approved version already matches adds nothing, and no file is changed.",
+    givenBy: "user",
+    input: z.strictObject({}),
+    output: z.strictObject({ added: z.array(z.strictObject({ path: z.string(), version: z.number().int() })), unchanged: z.number().int() }),
+    before: factPlaces,
+    handle: (change, _input, { dataDir, env }) => importFacts(change, dataDir, env),
+  }),
+  reading({
+    name: "list_facts",
+    title: "Profile and stories",
+    description: "The approved version of the profile and of every story card, and whether the user's file now says something else.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: z.strictObject({ facts: z.array(factShape) }),
+    handle: (db, _input, places) => ({ facts: listFacts(db, places.dataDir, factPlaces(places).env) }),
+  }),
+  reading({
+    name: "get_fact",
+    title: "One fact",
+    description: "One version of the profile or a story card, what it changed and every version before it. Only the user changes a fact; an agent proposes a sentence as a provisional item.",
+    givenBy: "both",
+    input: z.strictObject({ path: factPath, version: z.number().int().positive().optional() }),
+    output: factDetailShape,
+    handle: (db, input) => factOf(db, input.path, input.version),
+  }),
+  changing({
+    name: "save_fact",
+    title: "Save a fact",
+    description: "Approve a new text for the profile or a story card as its next version. The user's file is not written.",
+    givenBy: "user",
+    input: z.strictObject({ path: factPath, content: z.string().max(200_000), based_on: z.number().int().min(0).describe("The version the text was edited from; 0 for a new story card."), note: z.string().trim().max(200).optional() }),
+    output: factDetailShape,
+    handle: (change, input) => {
+      saveFact(change, input.path, input.content, input.based_on, input.note ?? "");
+      return factOf(change.db, input.path);
+    },
+  }),
+  changing({
+    name: "restore_fact",
+    title: "Restore a fact",
+    description: "Approve an earlier version of the profile or a story card again, as a new version.",
+    givenBy: "user",
+    input: z.strictObject({ path: factPath, version: z.number().int().positive() }),
+    output: factDetailShape,
+    handle: (change, input) => {
+      restoreFact(change, input.path, input.version);
+      return factOf(change.db, input.path);
+    },
+  }),
+  changing({
+    name: "export_facts",
+    title: "Export profile and stories",
+    description: "Write the approved versions into a folder, by default over the files in the user data directory. A file that is replaced is kept beside it.",
+    givenBy: "user",
+    input: z.strictObject({ folder: z.string().trim().min(1).max(1000).optional().describe("An absolute path; without one, the user data directory.") }),
+    output: z.strictObject({ folder: z.string(), written: z.array(z.string()), backups: z.array(z.string()) }),
+    before: factPlaces,
+    handle: (change, input, { dataDir, env }) => exportFacts(change, dataDir, env, input.folder),
   }),
   working({
     name: "export_data",

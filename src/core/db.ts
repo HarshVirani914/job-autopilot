@@ -208,6 +208,21 @@ const MIGRATIONS: string[] = [
   );
   ALTER TABLE core_sourcing ADD COLUMN quota TEXT NOT NULL DEFAULT '{}';
   `,
+  `
+  CREATE TABLE core_facts (
+    path TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    who TEXT NOT NULL,
+    note TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (path, version)
+  );
+  CREATE TRIGGER core_facts_no_edit BEFORE UPDATE ON core_facts
+    BEGIN SELECT RAISE(ABORT, 'a version is never edited'); END;
+  CREATE TRIGGER core_facts_no_delete BEFORE DELETE ON core_facts
+    BEGIN SELECT RAISE(ABORT, 'a version is never deleted'); END;
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

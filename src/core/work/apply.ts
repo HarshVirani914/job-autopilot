@@ -13,12 +13,13 @@ import { loadAnswers, lookupAnswer } from "../../answers/bank.ts";
 import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type RoleType } from "../../answers/personal.ts";
 import { capturePage, belongs, decodePng, type PageBrowser } from "../../applying/page.ts";
 import { ApplyingError, applyOrigins, describeSuccess, GENERIC, isSuccess, loadRunbook, rewrite, type Runbook } from "../../applying/runbook.ts";
-import { dataPaths, type DataPaths } from "../../config/data-dir.ts";
+import { type DataPaths } from "../../config/data-dir.ts";
 import { readStaging } from "../../documents/stage-files.ts";
 import { Settings } from "../../settings/store.ts";
 import { recordSubmitted } from "../../tracker/tracker.ts";
 import { errorMessage } from "../../util/error.ts";
 import type { Places } from "../command.ts";
+import { userPaths } from "../facts.ts";
 import { ledgerJob } from "../ledger.ts";
 import { environmentOf } from "../preflight/preflight.ts";
 import { Refusal } from "../refusal.ts";
@@ -41,7 +42,7 @@ function formPlaces(places: Places): Form {
   try {
     const env = environmentOf(places, settings);
     return {
-      paths: dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" }),
+      paths: userPaths(places.dataDir, env),
       runbooksDir: env["AUTOPILOT_RUNBOOKS"] || "runbooks",
       stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging",
       proofDir: env["AUTOPILOT_PROOF"] || "runs/proof",

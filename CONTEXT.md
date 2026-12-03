@@ -37,6 +37,11 @@ A structured record of one project, job or course of study, the source every cla
 about it must trace back to.
 _Avoid_: project summary
 
+**Fact version**:
+One approved text of the profile or of a story card, as the new core keeps it. Only the user
+approves one; none is edited or removed, and tailoring reads the newest.
+_Avoid_: revision, draft
+
 **Library**:
 The approved sentences (bullets, summaries, letter blocks) a CV or letter may be built
 from, each in English and German.

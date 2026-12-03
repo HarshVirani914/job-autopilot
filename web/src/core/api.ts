@@ -165,6 +165,26 @@ export interface JobRecord {
   events: Event[]
 }
 
+export interface FactLine {
+  path: string
+  version: number
+  at: string
+  who: string
+  note: string
+  fileDiffers: boolean
+}
+
+export interface FactDetail {
+  path: string
+  version: number
+  at: string
+  who: string
+  note: string
+  content: string
+  changes: { kind: "same" | "added" | "removed"; text: string }[]
+  versions: { version: number; at: string; who: string; note: string }[]
+}
+
 export type RunCommand = "stop_run" | "resume_run" | "close_run"
 export type JobCommand = "approve_job" | "skip_job" | "hand_back_job" | "retry_job"
 export const DROP_CAUSES = ["other", "already_applied", "posting_closed", "no_way_to_apply", "duplicate"] as const
@@ -203,4 +223,10 @@ export const core = {
   add: (application: { company: string; role: string; url: string }) => give<{ job: Application }>("add_application", application),
   importLedger: () => give("import_ledger"),
   exportData: (folder: string) => give("export_data", { folder }),
+  facts: () => give<{ facts: FactLine[] }>("list_facts"),
+  fact: (path: string, version?: number) => give<FactDetail>("get_fact", { path, ...(version ? { version } : {}) }),
+  importFacts: () => give<{ added: { path: string; version: number }[]; unchanged: number }>("import_facts"),
+  saveFact: (path: string, content: string, basedOn: number, note: string) => give<FactDetail>("save_fact", { path, content, based_on: basedOn, ...(note ? { note } : {}) }),
+  restoreFact: (path: string, version: number) => give<FactDetail>("restore_fact", { path, version }),
+  exportFacts: () => give<{ folder: string; written: string[]; backups: string[] }>("export_facts"),
 }

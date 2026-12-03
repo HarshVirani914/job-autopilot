@@ -7,6 +7,7 @@ import { core } from "@/core/api"
 import { CoreNeedsYou } from "@/core/needs-you"
 import { usePoll } from "@/lib/use-poll"
 import { ApplicationsPage } from "@/pages/applications"
+import { FactsPage } from "@/pages/facts"
 import { HistoryNightsPage } from "@/pages/history"
 import { LibraryPage } from "@/pages/library"
 import { PipelinePage } from "@/pages/pipeline"
@@ -184,6 +185,7 @@ export function App() {
         {route.view === "pipeline" ? <PipelinePage /> : null}
         {route.view === "sources" ? <SourcesPage /> : null}
         {route.view === "applications" ? <ApplicationsPage /> : null}
+        {route.view === "facts" ? <FactsPage /> : null}
         {route.view === "library" ? <LibraryPage tab={route.tab} /> : null}
         {route.view === "history" ? <HistoryNightsPage tab={route.tab} /> : null}
         {route.view === "settings" ? <SettingsPage tab={route.tab} /> : null}

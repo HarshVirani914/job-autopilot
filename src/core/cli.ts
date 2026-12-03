@@ -50,6 +50,7 @@ function inputFrom(words: string[], command: Described | undefined): Record<stri
     // Only a switch, or a flag the command does not have, reads true and false as booleans.
     const type = properties[key]?.type;
     if (type === "array" || type === "object") input[key] = fromJson(value as string);
+    else if ((type === "integer" || type === "number") && value !== undefined && /^-?\d+(\.\d+)?$/.test(value)) input[key] = Number(value);
     else input[key] = (isSwitch || !properties[key]) && (value === "true" || value === "false") ? value === "true" : value;
   }
   return input;

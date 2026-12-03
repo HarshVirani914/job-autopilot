@@ -7,7 +7,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { loadCollection } from "../collect/set.ts";
-import { dataPaths } from "../config/data-dir.ts";
 import { apisFromEnv, boardHost } from "../discovery/adapters.ts";
 import { mergeKey } from "../discovery/dedupe.ts";
 import { rejectionReason, titlePasses } from "../discovery/filters.ts";
@@ -25,6 +24,7 @@ import { Settings } from "../settings/store.ts";
 import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
 import { appendEvent } from "./events.ts";
+import { userPaths } from "./facts.ts";
 import { importOldStores, ledgerMatcher, type LedgerJob, type Name } from "./ledger.ts";
 import { passAsFresh } from "./open-check.ts";
 import { readRunHistory, readTracker } from "./old-stores.ts";
@@ -138,7 +138,7 @@ function prepare(db: DatabaseSync, places: SourcingPlaces, runId: string, now: (
   const settings = Settings.open(places.dataDir);
   try {
     const env = environmentOf(places, settings);
-    const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
+    const paths = userPaths(places.dataDir, env);
     const search = loadSearch(settings);
     const { sources, status } = sourcesOf(places, settings, search, now());
     const leftOut = new Set(latestRun(db)?.leftOut ?? []);
