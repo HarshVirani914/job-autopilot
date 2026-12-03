@@ -28,6 +28,7 @@ import { watchIdleDown } from "./activity.ts";
 import { focusKeeperFromEnv } from "../accounts/focus.ts";
 import { browserGuard } from "../review/handoff.ts";
 import { watchAwake } from "./awake.ts";
+import { announceCore } from "../review/core-notices.ts";
 import { announceRunEnd, defaultChatLinks, notifierFromEnv } from "../review/notify.ts";
 import { QuietNotifier } from "../review/quiet.ts";
 import { dirname, join } from "node:path";
@@ -80,7 +81,6 @@ if (idleDown > 0 && env["AUTOPILOT_ACTIVITY_FILE"] && env["AUTOPILOT_IDLE_DOWN_C
   });
 }
 // Keeps the Mac awake until the run completes, whatever the hour.
-if (env["AUTOPILOT_KEEP_AWAKE"] === "1") watchAwake(store, Number(env["AUTOPILOT_KEEP_AWAKE_CHECK_MS"]) || undefined);
 // Every run that ends (finished or stopped, for any reason) leaves its summary file.
 summariseRunEnds(store, env["AUTOPILOT_SUMMARY_DIR"] ?? defaultSummaryDir, now, () => modelProxy?.controller.snapshot() ?? null);
 const vault = new Vault(env["AUTOPILOT_VAULT"] ?? "runs/vault.age", env["AUTOPILOT_VAULT_KEY"] || null, now);
@@ -214,9 +214,12 @@ function watched(controller: ModelController): ModelWatch {
 let http: PipelineHttp | null = null;
 // The core is served over HTTP only: its endpoint is a path of its own, which stdio has not.
 core = listen
-  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined, mail: { source: mail.source, senders: mailSenders(env) }, model: modelProxy ? watched(modelProxy.controller) : undefined })
+  ? openCore(data.dataDir, now, { stateDb: statePath, env: { ...env, AUTOPILOT_PIPELINE_TOKEN: pipelineToken }, boardSessions: env["AUTOPILOT_BOARD_SESSIONS"], collected: env["AUTOPILOT_COLLECTED"], browser: browser ?? undefined, mail: { source: mail.source, senders: mailSenders(env) }, model: modelProxy ? watched(modelProxy.controller) : undefined, notify: announceCore(chat.notifier, chat.links) })
   : null;
 // This server is the process that stays up, so the core's runs are worked on here.
+if (env["AUTOPILOT_KEEP_AWAKE"] === "1") {
+  watchAwake(() => [store.latestRun(), core?.latestRun()].some((run) => run?.status === "running"), Number(env["AUTOPILOT_KEEP_AWAKE_CHECK_MS"]) || undefined);
+}
 const stopOrchestrating = core?.orchestrate(Number(env["AUTOPILOT_CORE_TICK_MS"]) || 1000);
 const stdio = listen ? null : makeServer();
 

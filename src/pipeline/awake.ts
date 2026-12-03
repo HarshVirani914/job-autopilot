@@ -1,17 +1,16 @@
-// Keeps the Mac awake while the latest run is running, by holding `caffeinate`.
+// Keeps the Mac awake while a run is running, by holding `caffeinate`.
 // `-w` ties it to this process so a crash lets the Mac sleep too; `-s` holds only on AC power.
-// Only watches the store; it does not end or pause a run.
+// Asks its caller whether one is; it does not end or pause a run.
 // Settings: see docs/reference.md.
 
 import { spawn, type ChildProcess } from "node:child_process";
 
-import type { RunStore } from "./store.ts";
 import { errorMessage } from "../util/error.ts";
 
 const CHECK_MS = 15_000;
 
 /** Starts the watch; returns a function that stops it and lets the Mac sleep. */
-export function watchAwake(store: RunStore, checkMs = CHECK_MS): () => void {
+export function watchAwake(running: () => boolean, checkMs = CHECK_MS): () => void {
   let holder: ChildProcess | null = null;
   let lastProblem = "";
   const problem = (error: unknown): void => {
@@ -26,7 +25,7 @@ export function watchAwake(store: RunStore, checkMs = CHECK_MS): () => void {
   };
   const tick = (): void => {
     try {
-      if (store.latestRun()?.status !== "running") return release();
+      if (!running()) return release();
       if (holder) return;
       const child = spawn("caffeinate", ["-i", "-m", "-s", "-w", String(process.pid)], { stdio: "ignore" });
       holder = child;

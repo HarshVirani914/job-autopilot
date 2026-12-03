@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { errorMessage } from "../util/error.ts";
 import { transaction } from "./db.ts";
 import { watchModel, type ModelWatch } from "./model-watch.ts";
+import { tellNews, type Notify } from "./notices.ts";
 import { releaseJobs } from "./release.ts";
 import { latestRun } from "./runs.ts";
 import { sourceRun, type SourcingPlaces } from "./sourcing.ts";
@@ -16,7 +17,7 @@ import { readMailWhenDue, type Mailbox } from "./replies.ts";
 import { anyOverdue, expireTasks } from "./tasks.ts";
 
 /** Starts the loops; the function returned halts them and waits for the work in hand. Run it in one process only. */
-export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () => Date, everyMs: number, model?: ModelWatch, mail?: Mailbox): () => Promise<void> {
+export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () => Date, everyMs: number, model?: ModelWatch, mail?: Mailbox, notify?: Notify): () => Promise<void> {
   const halt = new AbortController();
   const loop = async (work: () => Promise<void>): Promise<void> => {
     while (!halt.signal.aborted) {
@@ -37,7 +38,7 @@ export function orchestrate(db: DatabaseSync, places: SourcingPlaces, now: () =>
     if (state === null || state === "sourcing") await sourceRun(db, places, run.id, now, halt.signal);
   };
   // Sourcing runs for as long as its budget, and a job tailored meanwhile does not wait for it.
-  const ended = Promise.all([loop(source), loop(() => releaseJobs(db, places, now, halt.signal)), ...(model ? [loop(watchModel(db, model, now))] : []), ...(mail ? [loop(() => readMailWhenDue(db, places, mail, now))] : [])]);
+  const ended = Promise.all([loop(source), loop(() => releaseJobs(db, places, now, halt.signal)), ...(model ? [loop(watchModel(db, model, now))] : []), ...(mail ? [loop(() => readMailWhenDue(db, places, mail, now))] : []), ...(notify ? [loop(async () => tellNews(db, notify))] : [])]);
   return async () => {
     halt.abort();
     await ended;

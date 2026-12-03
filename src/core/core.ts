@@ -10,6 +10,7 @@ import type { Command } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
 import { openCoreDatabase, transaction } from "./db.ts";
 import type { ModelWatch } from "./model-watch.ts";
+import type { Notify } from "./notices.ts";
 import { orchestrate } from "./orchestrator.ts";
 import type { Who } from "./events.ts";
 import { Refusal } from "./refusal.ts";
@@ -18,6 +19,7 @@ import { latestRun, type Change, type Run } from "./runs.ts";
 export { Refusal } from "./refusal.ts";
 export type { Who } from "./events.ts";
 export type { ModelWatch } from "./model-watch.ts";
+export type { CoreNotice, NoticeJob, Notify } from "./notices.ts";
 
 export interface Described {
   name: string;
@@ -59,6 +61,8 @@ export interface CoreOptions {
   mail?: Mailbox | undefined;
   /** Whether the model answers; without it a run is never paused. */
   model?: ModelWatch | undefined;
+  /** Where the user is told what happens while they are away; only the process that orchestrates gives one. */
+  notify?: Notify | undefined;
 }
 
 /** Opens the core over a user data directory; `now` is the clock events and runs are stamped with. */
@@ -103,7 +107,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       return transaction(db, () => command.output.parse(command.handle(change(at), value, before)));
     },
     latestRun: () => latestRun(db),
-    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model, options.mail),
+    orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model, options.mail, options.notify),
     close: () => db.close(),
   };
 }

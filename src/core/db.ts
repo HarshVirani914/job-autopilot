@@ -230,6 +230,10 @@ const MIGRATIONS: string[] = [
    CREATE TABLE core_document_rules (version INTEGER PRIMARY KEY, config TEXT NOT NULL, who TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL);
    CREATE TRIGGER core_document_rules_no_edit BEFORE UPDATE ON core_document_rules BEGIN SELECT RAISE(ABORT, 'a version of the rules is never edited'); END;
    CREATE TRIGGER core_document_rules_no_delete BEFORE DELETE ON core_document_rules BEGIN SELECT RAISE(ABORT, 'a version of the rules is never removed'); END;`,
+  `
+  CREATE TABLE core_told (event INTEGER NOT NULL);
+  INSERT INTO core_told SELECT COALESCE(MAX(id), 0) FROM core_events;
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
