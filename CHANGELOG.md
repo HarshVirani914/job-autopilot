@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **Applying through job boards (new core).** A job from a job board or the Agentur für Arbeit is followed to where it is applied to before it is tailored, with the employer's own description; one with no way to apply makes room for the next. A board's own form and LinkedIn Easy Apply are submitted under the board's caps and pacing, Easy Apply only with the job's own CV on the review step, and a login wall or CAPTCHA stops that board for 24 hours.
 - **Portal accounts (new core).** On a company portal that needs an account, the applying agent registers or signs in with your account address, has the vaulted password typed without seeing it and reads the verification link or code, on that job's site only. A job board's login is still yours.
 - **Run summary and retention (new core).** A run that stops or closes writes what was applied with proof, what waits for you, what was dropped and how long it took (`runs/summaries/core`). What a finished job left on the way goes at once, and agent logs, unsent drafts and unselected postings after 15 days; sent documents and proof stay (`run_retention`, yours; the pipeline also does it by itself).
 - **Notifications and keep-awake (new core).** A job that starts to need you, jobs waiting for your approval, a stopped run with its counts and a model that stops answering are told once each, on your chosen channel and under silent mode; the Mac is kept awake while a run of the new core runs.

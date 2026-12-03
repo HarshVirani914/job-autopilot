@@ -42,6 +42,8 @@ export interface TaskKit {
   orchestrate(): () => Promise<void>;
   /** Spoils the stored posting of a job, so that its task cannot be handed out; no command can. */
   breakPosting(jobId: string): void;
+  /** What the browser guard is told of an Easy Apply in hand. */
+  easyApplyHold(): ReturnType<Core["easyApplyHold"]>;
   /** Lets the pipeline work until the open run has sourced. */
   sourced(): Promise<void>;
   /** Moves the clock on by this many minutes. */
@@ -55,13 +57,16 @@ export interface TaskKit {
   reopen(): void;
 }
 
-export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"]; vault?: CoreOptions["vault"]; mail?: CoreOptions["mail"] } = {}): Promise<TaskKit> {
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"]; vault?: CoreOptions["vault"]; mail?: CoreOptions["mail"]; portal?: { site: "linkedin" | "xing"; postings: Record<string, unknown>[] } } = {}): Promise<TaskKit> {
   const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
   const data = join(dir, "data");
   makeReady(data);
   const greenhouse = new FixtureServer();
   const search = join(dir, "search.yml");
-  writeFileSync(search, stringify({ ...(parse(readFileSync(SEARCH, "utf8")) as Record<string, unknown>), sources: [{ system: "greenhouse", board: "scored" }], batch_size: options.batch ?? 2 }));
+  const { portal } = options;
+  const read = portal ? { sources: [], job_boards: { sites: [portal.site], keywords: ["AI Engineer"], location: "Deutschland" } } : { sources: [{ system: "greenhouse", board: "scored" }] };
+  writeFileSync(search, stringify({ ...(parse(readFileSync(SEARCH, "utf8")) as Record<string, unknown>), ...read, batch_size: options.batch ?? 2 }));
+  if (portal) writeFileSync(join(dir, "board-sessions.json"), JSON.stringify({ [portal.site]: { status: "logged-in", checkedAt: NOW } }));
   const env: Record<string, string> = {
     ...MODEL_ENV,
     AUTOPILOT_PIPELINE_TOKEN: "t".repeat(64),
@@ -90,7 +95,16 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
   const sourced = async (): Promise<void> => {
     const halt = core.orchestrate(20);
     let state: string | undefined;
-    for (const end = Date.now() + 20_000; Date.now() < end && (state === undefined || state === "sourcing"); await sleep(20)) state = (await give("get_status"))["sourcing"]?.state;
+    let reading = portal !== undefined;
+    for (const end = Date.now() + 20_000; Date.now() < end && (state === undefined || state === "sourcing"); await sleep(20)) {
+      state = (await give("get_status"))["sourcing"]?.state;
+      if (!reading || state !== "sourcing") continue;
+      const task = (await give("next_task", {}, "agent:reader"))["task"];
+      if (task?.kind !== "read_portal") continue;
+      await give("record_portal_postings", { task_id: task.id, postings: portal?.postings }, "agent:reader");
+      await give("report_portal", { task_id: task.id, outcome: "done" }, "agent:reader");
+      reading = false;
+    }
     await halt();
     assert.ok(state === "done" || state === "batch_full", `sourcing: ${state}`);
   };
@@ -99,6 +113,7 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
   return {
     give,
     sourced,
+    easyApplyHold: () => core.easyApplyHold(),
     orchestrate: () => core.orchestrate(20),
     breakPosting(jobId) {
       const db = openCoreDatabase(data);

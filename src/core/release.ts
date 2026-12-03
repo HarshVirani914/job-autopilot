@@ -3,10 +3,11 @@
 // parked for a cause goes on once the cause is fixed. Owns when each happens and what a job
 // records of it; the rules are the gate's and the files are the staging module's.
 
+import { routeOf, systemFor } from "./routes.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
-import { findRunbook } from "../applying/runbook.ts";
+import { findRunbook, GENERIC } from "../applying/runbook.ts";
 import { siteOfUrl } from "../boards/sites.ts";
 import { loadSearch, type SearchConfig } from "../discovery/search.ts";
 import { readStaging, stageFiles } from "../documents/stage-files.ts";
@@ -26,7 +27,7 @@ import { latestRun, type Change } from "./runs.ts";
 import { refill } from "./sourcing.ts";
 import { postingOfJob } from "./sourcing-store.ts";
 import { advance, askApproval, jobRecord, park, retryAgain, retryJob, skipJob, type State } from "./stages.ts";
-import { systemOf, systemUsed } from "./system.ts";
+import { systemUsed } from "./system.ts";
 import { applicationFor } from "./work/tailor.ts";
 
 interface Ready {
@@ -82,7 +83,8 @@ interface Assessed {
 function assess(db: DatabaseSync, runId: string, id: string, ready: Ready): Assessed {
   const application = applicationFor(db, id);
   const { posting, breakdown } = postingOfJob(db, runId, id);
-  const system = systemOf(ready.runbooksDir, posting.source, posting.applyUrl);
+  const system = systemFor(db, ready.runbooksDir, id, posting);
+  const route = routeOf(db, id);
   const fit = application?.fit;
   const match = fit && breakdown ? matchOf(breakdown, fit, ready.search) : null;
   const judged: Judged =
@@ -94,7 +96,7 @@ function assess(db: DatabaseSync, runId: string, id: string, ready: Ready): Asse
     {
       company: posting.company,
       system,
-      covered: findRunbook(ready.runbooksDir, posting.source, posting.applyUrl) !== null,
+      covered: route ? route.system !== GENERIC : findRunbook(ready.runbooksDir, posting.source, posting.applyUrl) !== null,
       newSystem: !systemUsed(db, ready.runbooksDir, system),
       askBand: judged.askBand,
       newText: letter ? (application?.proposals ?? []).filter((p) => p.kind.startsWith("letter-")).map((p) => p.id) : [],
@@ -167,8 +169,9 @@ async function stage(db: DatabaseSync, places: Places, runId: string, id: string
   const still = (): boolean => running(db) === runId && jobRecord(db, id).progress?.state === "gated";
   try {
     const { application, posting, staging } = await uploads(db, places, runId, id, ready);
-    const system = systemOf(ready.runbooksDir, posting.source, posting.applyUrl);
-    const board = siteOfUrl(posting.applyUrl);
+    const system = systemFor(db, ready.runbooksDir, id, posting);
+    // A page on a board is applied to only where an agent followed the job to.
+    const board = routeOf(db, id) ? null : siteOfUrl(posting.applyUrl);
     transaction(db, () => {
       if (!still()) return;
       const c = change("documents staged");
@@ -176,8 +179,7 @@ async function stage(db: DatabaseSync, places: Places, runId: string, id: string
         tookIn: { folder: join("applications", application.folder) },
         produced: { system, folder: staging.folder, documents: staging.documents.map((d) => d.name), anlagen: staging.anlagen.name, warnings: staging.warnings ?? [] },
       });
-      // Applying on a board needs its caps, pacing and landing rules, which the core does not have yet.
-      if (board) return park(c, id, "needs_you", `apply by hand on ${board}: the new core does not apply on job boards yet`);
+      if (board) return park(c, id, "needs_you", `apply by hand on ${board}: where this job is applied to was never recorded`);
       holdStaged(c, runId, id, ready);
     });
   } catch (error) {

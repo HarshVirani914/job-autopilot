@@ -2,15 +2,13 @@
 // apply.ts re-exports these.
 
 import { AccountsError } from "../accounts/vault.ts";
-import { onPosting } from "../boards/guard.ts";
-import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
-import { type Application, type RunStore } from "../pipeline/store.ts";
+import { type RunStore } from "../pipeline/store.ts";
 import { decodePng, held, markSubmitted, type SubmissionInput, type SubmissionResult } from "./transitions.ts";
 import { belongs, capturePage } from "./page.ts";
+import { checkEasyApplyReview } from "./classify-page.ts";
 import { boardOf } from "./routing.ts";
 import { ApplyingError, describeSuccess, isSuccess, type SuccessBy } from "./runbook.ts";
-import { escapeHtml } from "../util/html.ts";
 import { type ApplyingDeps, mustRunbook } from "./apply.ts";
 
 /** The decision to click Submit: whether to click, and whether this is a dry run. */
@@ -36,7 +34,11 @@ export async function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: 
   const runbook = mustRunbook(deps, before);
   // Easy Apply: the review step must show the job's own tailored CV, never one
   // LinkedIn keeps from an earlier application. Checked before anything is counted.
-  if (runbook.system === EASY_APPLY_SYSTEM && !before.submitClickedAt) await checkEasyApplyReview(deps, before);
+  if (runbook.system === EASY_APPLY_SYSTEM && !before.submitClickedAt) {
+    await checkEasyApplyReview(deps.browser, deps.staging.stagingDir, before).catch((error: unknown) => {
+      throw error instanceof AccountsError ? new ApplyingError(error.message) : error;
+    });
+  }
   const run = store.lookup.runningIn("applying");
   const site = boardOf(deps, before);
   if (site !== null && !before.submitClickedAt && !run.dryRun) {
@@ -62,34 +64,6 @@ export async function readyToSubmit(store: RunStore, deps: ApplyingDeps, agent: 
 
 /** The system of a LinkedIn posting applied to through Easy Apply (landing.ts EASY_APPLY). */
 const EASY_APPLY_SYSTEM = "linkedin-easy-apply";
-
-/**
- * Reads the Easy Apply review step open in the agent's tab: it must be the job's own
- * posting, and show the file name of the job's staged CV. A CV LinkedIn has stored shows
- * under its own name, so the check refuses it.
- */
-async function checkEasyApplyReview(deps: ApplyingDeps, app: Application): Promise<void> {
-  const browser = deps.browser;
-  if (!browser) throw new ApplyingError("The browser proxy is not configured (AUTOPILOT_BROWSER_UPSTREAM), so the Easy Apply review step cannot be checked.");
-  const cv = readStaging(deps.staging, app.jobId)?.documents.find((d) => d.id === "cv");
-  if (!cv) throw new ApplyingError(`Job ${app.jobId} has no staged CV, so nothing is submitted through Easy Apply.`);
-  let page: { url: string; html: string };
-  try {
-    page = await capturePage(browser);
-  } catch (error) {
-    if (error instanceof AccountsError) throw new ApplyingError(error.message);
-    throw error;
-  }
-  if (!onPosting(page.url, app.applyUrl)) {
-    throw new ApplyingError(`The browser shows ${page.url}, not the Easy Apply modal of job ${app.jobId}'s posting (${app.applyUrl}); open its review step there.`);
-  }
-  const shown = (name: string): boolean => page.html.includes(name) || page.html.includes(escapeHtml(name));
-  if (!shown(cv.name)) {
-    throw new ApplyingError(
-      `The Easy Apply review step does not show the job's tailored CV ${cv.name}. Go back to the résumé step, upload ${cv.path} with browser_file_upload (never pick a CV LinkedIn has stored), and check the review step again.`,
-    );
-  }
-}
 
 /**
  * Records a submission once the final page shows success by the runbook's rule: its URL, its

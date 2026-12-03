@@ -18,6 +18,8 @@ const FAKE_CV = new URL("./fixtures/fake-cv.mjs", import.meta.url).pathname;
 interface Fixture {
   env: Record<string, string>;
   browser?: FakeBrowser;
+  /** The job board the posting is read from, where the stage works a board's listing. */
+  portal?: NonNullable<Parameters<typeof tailoringCore>[1]>["portal"];
   /** Takes the run to where a task of the stage waits. */
   seed(kit: TaskKit): Promise<void>;
   /** Does a task's work through the stage's own commands. */
@@ -43,7 +45,33 @@ async function submit(give: TaskKit["give"], task: Record<string, any>): Promise
   await give("record_submission", { task_id: task["id"] });
 }
 
+const LISTING = {
+  id: "100",
+  url: "https://www.linkedin.com/jobs/view/100/",
+  title: "AI Engineer",
+  company: "Fresh GmbH",
+  location: "Munich, Germany",
+  description: "Python and machine learning.",
+  postedAt: null,
+  companyApplyUrl: null,
+};
+const listing = fakeBrowser();
+
+async function follow(give: TaskKit["give"], task: Record<string, any>): Promise<void> {
+  listing.show("https://boards.greenhouse.io/freshco/jobs/4242");
+  await give("record_route", { task_id: task["id"], outcome: "found" });
+}
+
 const FIXTURES: Record<string, Fixture> = {
+  route: {
+    env: {},
+    browser: listing,
+    portal: { site: "linkedin", postings: [LISTING] },
+    seed: async () => undefined,
+    work: follow,
+    partial: async (give, task) => void (await give("open_board_page", { task_id: task["id"], url: task["postingUrl"] })),
+    rest: follow,
+  },
   tailor: {
     env: { AUTOPILOT_CV_SCRIPT: FAKE_CV },
     seed: async ({ data }) => cpSync(LIBRARY, join(data, "library"), { recursive: true }),
@@ -71,12 +99,13 @@ for (const stage of AGENT_STAGES) {
   test(`stage ${stage.kind}: it takes jobs from stages before the one it reaches`, () => {
     assert.ok(fixture, `no fixture for ${stage.kind}`);
     assert.ok(stage.takes.length > 0);
+    if (stage.keeps) return assert.ok(stage.takes.includes(stage.reaches));
     for (const from of stage.takes) assert.ok(STAGES.indexOf(from) < STAGES.indexOf(stage.reaches), from);
   });
 
   test(`stage ${stage.kind}: a task is done only after its work, and the job reaches ${stage.reaches}`, async (t) => {
     const f = fixture as Fixture;
-    const kit = await tailoringCore(t, { batch: 1, env: f.env, ...(f.browser ? { browser: f.browser } : {}) });
+    const kit = await tailoringCore(t, { batch: 1, env: f.env, ...(f.browser ? { browser: f.browser } : {}), ...(f.portal ? { portal: f.portal } : {}) });
     const { give } = kit;
     await f.seed(kit);
     const task = (await give("next_task"))["task"];
@@ -86,12 +115,14 @@ for (const stage of AGENT_STAGES) {
     await f.work(give, task);
     const record = await give("report_task", { task_id: task.id, outcome: "done" });
     assert.equal(record["progress"].state, stage.reaches);
+    // A stage that keeps the job where it is passes no stage of its own: the job only goes on.
+    if (stage.keeps) return assert.notEqual((await give("next_task"))["task"]?.kind, stage.kind);
     assert.deepEqual([record["stages"].at(-1).stage, record["stages"].at(-1).tookIn], [stage.reaches, { task: task.id }]);
   });
 
   test(`stage ${stage.kind}: failed parks the job, and the next attempt goes on from what was recorded`, async (t) => {
     const f = fixture as Fixture;
-    const kit = await tailoringCore(t, { batch: 1, env: f.env, ...(f.browser ? { browser: f.browser } : {}) });
+    const kit = await tailoringCore(t, { batch: 1, env: f.env, ...(f.browser ? { browser: f.browser } : {}), ...(f.portal ? { portal: f.portal } : {}) });
     const { give } = kit;
     await f.seed(kit);
     const first = (await give("next_task"))["task"];

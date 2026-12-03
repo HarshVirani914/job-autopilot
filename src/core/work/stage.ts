@@ -3,6 +3,7 @@
 // own, listed in list.ts and held to test/core-work.test.ts. Tasks, leases and job moves are not
 // an implementation's business.
 
+import type { Posting } from "../../discovery/posting.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 
@@ -30,7 +31,8 @@ export interface Toolkit<U> {
     steps: {
       start(change: Change, task: Task, user: U, input: z.output<z.ZodObject<I>>): S;
       work(started: S): Promise<R>;
-      record(change: Change, task: Task, result: R): void;
+      /** What the command answers instead of the work's result, when it returns something. */
+      record(change: Change, task: Task, result: R): object | void;
     },
   ): Command;
 }
@@ -42,6 +44,10 @@ export interface AgentStage<U = unknown> {
   takes: readonly Stage[];
   /** Where a job goes when the work is reported done. */
   reaches: Stage;
+  /** True when the work leaves the job where it is, for the next stage that wants it. */
+  keeps?: boolean;
+  /** Whether a job in a state the stage takes waits for this work; every one does unless said. */
+  wants?(db: DatabaseSync, jobId: string, posting: Posting): boolean;
   /** The state a job is in while a task of it is held, when claiming moves it. */
   claimedAs?: Stage;
   /** True when only one task of the stage may be held at a time, such as work in the one browser. */

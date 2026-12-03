@@ -4,6 +4,11 @@
 // the staged documents and the open page; job moves, leases and the browser itself are not its
 // business.
 
+import { park } from "../stages.ts";
+import { routeOf } from "../routes.ts";
+import { boardsOf, stopBoard, useBoard, type Boards } from "../boards.ts";
+import { WARNING_KINDS } from "../../pacing/config.ts";
+import { checkEasyApplyReview, EASY_APPLY } from "../../applying/classify-page.ts";
 import { loadPipelineConfig } from "../../pacing/config.ts";
 import { accountCommands, type Accounts } from "./accounts.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -38,6 +43,7 @@ interface Form {
   origins: Partial<Record<string, string>>;
   browser: PageBrowser | null;
   accounts: Accounts;
+  boards: Boards;
 }
 
 function formPlaces(places: Places): Form {
@@ -51,6 +57,7 @@ function formPlaces(places: Places): Form {
       proofDir: env["AUTOPILOT_PROOF"] || "runs/proof",
       origins: applyOrigins(env),
       browser: places.browser ?? null,
+      boards: boardsOf(places),
       accounts: places.accounts
         ? { vault: places.accounts.vault, browser: places.browser ?? null, mail: places.accounts.mail?.source ?? null, mailFrom: places.accounts.mail?.senders ?? {}, addresses: ((a) => () => a)(loadPipelineConfig(settings).accounts) }
         : null,
@@ -162,17 +169,45 @@ function countStep(c: Change, task: Task, form: Form, url: string): { steps: num
   return { steps: steps.length, stepCap: runbook.stepCap, stop: steps.length > runbook.stepCap };
 }
 
-function clearToSubmit(c: Change, task: Task, form: Form): { submit: boolean; dryRun: boolean; submitClickedAt: string | null } {
+type Clearance = { submit: boolean; dryRun: boolean; submitClickedAt: string | null };
+
+/** Refused when Submit may not be clicked at all; returns what the attempt holds. */
+function mayClear(c: Change, task: Task, form: Form): Attempt {
   const { runbook } = target(c.db, task, form);
   const attempt = current(c.db, task);
   if (attempt.submitClickedAt) {
     throw new Refusal(`Submit was already clicked for job ${task.jobId} at ${attempt.submitClickedAt}; never click it again. Check whether the page is the confirmation (record_submission), or report the task needs_you.`);
   }
   if (attempt.steps.length > runbook.stepCap) throw new Refusal(`Job ${task.jobId} is past the step cap of ${runbook.stepCap}; report the task needs_you.`);
+  return attempt;
+}
+
+/** Easy Apply: the review step must show the job's own CV, never one LinkedIn keeps from before. */
+function startReview(c: Change, task: Task, form: Form) {
+  mayClear(c, task, form);
+  const { system, applyUrl } = target(c.db, task, form);
+  return { review: system === EASY_APPLY, browser: form.browser, stagingDir: form.stagingDir, app: { jobId: task.jobId, applyUrl }, form };
+}
+
+async function review(started: ReturnType<typeof startReview>): Promise<Form> {
+  if (started.review) {
+    await checkEasyApplyReview(started.browser, started.stagingDir, started.app).catch((error: unknown) => {
+      if (error instanceof ApplyingError) throw new Refusal(error.message);
+      throw error;
+    });
+  }
+  return started.form;
+}
+
+function clearToSubmit(c: Change, task: Task, form: Form): Clearance {
+  const attempt = mayClear(c, task, form);
   if (findRun(c.db, task.runId).dryRun) {
     keep(c.db, task.jobId, { ...attempt, dryRun: task.runId });
     return { submit: false, dryRun: true, submitClickedAt: null };
   }
+  // An application made on a board counts against its cap and pacing before the click.
+  const site = routeOf(c.db, task.jobId)?.site;
+  if (site) useBoard(form.boards, c.at, site, "apply");
   keep(c.db, task.jobId, { ...attempt, submitClickedAt: c.at });
   return { submit: true, dryRun: false, submitClickedAt: c.at };
 }
@@ -284,15 +319,35 @@ export const apply: AgentStage<Form> = {
         return { answers, write, bank: write.length === 0 ? [] : bank.map(({ id, questions, answer }) => ({ id, questions, answer })) };
       },
     ),
-    kit.quick(
+    kit.slow(
       {
         name: "ready_to_submit",
         title: "Clear to submit",
-        description: "Call right before Submit. submit true: click the real Submit button now, once. false: a dry run; do not click, report the task done.",
+        description: "Call right before Submit. submit true: click the real Submit button now, once. false: a dry run; do not click, report the task done. On Easy Apply call it on the review step, which must show the job's own CV. An application on a job board counts against its cap and pacing here.",
         input: {},
         output: z.strictObject({ submit: z.boolean(), dryRun: z.boolean(), submitClickedAt: z.string().nullable() }),
       },
-      (change, task, _input, form) => clearToSubmit(change, task, form),
+      {
+        start: (change, task, form) => startReview(change, task, form),
+        work: review,
+        record: (change, task, form) => clearToSubmit(change, task, form),
+      },
+    ),
+    kit.quick(
+      {
+        name: "report_board_block",
+        title: "A job board blocked you",
+        description: "For a CAPTCHA, security check, login prompt or unusual-activity notice on a job board while applying there: the board is left alone for 24 hours and the job goes to the user. Never solve it. The task is over.",
+        input: { block: z.enum(WARNING_KINDS), detail: z.string().trim().min(1).max(500) },
+        output: z.strictObject({ site: z.string() }),
+      },
+      (change, task, input, form) => {
+        const site = routeOf(change.db, task.jobId)?.site;
+        if (!site) throw new Refusal(`Job ${task.jobId} is not applied to on a job board; report the task needs_you.`);
+        stopBoard(form.boards, change.at, site, input.block, input.detail);
+        park({ ...change, reason: `${site} blocked the application: ${input.detail}` }, task.jobId, "needs_you", `${site} blocked the application: ${input.detail}`);
+        return { site };
+      },
     ),
     kit.slow(
       {
