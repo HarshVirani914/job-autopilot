@@ -53,6 +53,8 @@ export interface TaskKit {
   /** The environment the core reads, which a test may change. */
   env: Record<string, string>;
   data: string;
+  /** The core now open. */
+  readonly core: Core;
   /** Closes the core and opens another over the same directory. */
   reopen(): void;
 }
@@ -114,6 +116,9 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
     give,
     sourced,
     easyApplyHold: () => core.easyApplyHold(),
+    get core() {
+      return core;
+    },
     orchestrate: () => core.orchestrate(20),
     breakPosting(jobId) {
       const db = openCoreDatabase(data);
