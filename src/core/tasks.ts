@@ -3,6 +3,7 @@
 // when it is reported, cancelled or its lease runs out. Owns the task table and its events; it
 // does none of the work.
 
+import type { Posting } from "../discovery/posting.ts";
 import type { DatabaseSync } from "node:sqlite";
 
 import { appendEvent, type Who } from "./events.ts";
@@ -49,6 +50,16 @@ function close(c: Change, r: Row, to: TaskState, kind: string, reason: string): 
 const openTasks = (db: DatabaseSync, where: string, ...values: number[]): Row[] =>
   db.prepare(`SELECT * FROM core_tasks WHERE state IN ('queued', 'held') AND ${where} ORDER BY number`).all(...values) as Row[];
 
+// A posting that cannot be read is nobody's special work: the ordinary stage takes it, and
+// handing that task out parks the job with the reason.
+function readable(posting: string): Posting | undefined {
+  try {
+    return JSON.parse(posting) as Posting;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Brings a job's task in step with the job: one is queued while the job waits for a stage an
  * agent works and is in the open run's batch, and an open one is cancelled once it does not.
@@ -56,16 +67,17 @@ const openTasks = (db: DatabaseSync, where: string, ...values: number[]): Row[] 
 export function syncTask(c: Change, jobId: string): void {
   const job = Number(jobId.slice(4));
   const state = (c.db.prepare("SELECT state FROM core_jobs WHERE number = ?").get(job) as { state: string } | undefined)?.state ?? "unknown";
-  const stage = stageFor(state);
+  const run = latestRun(c.db);
+  const number = run ? Number(run.id.slice(4)) : 0;
+  const row = c.db.prepare("SELECT posting FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(number, job) as { posting: string } | undefined;
+  const posting = row && readable(row.posting);
+  const stage = stageFor(state, (s) => s.wants === undefined || (posting !== undefined && s.wants(c.db, jobId, posting)));
   const kind = stage?.kind;
   const [open] = openTasks(c.db, "job = ?", job);
   if (open && open.kind === kind) return;
   if (open) close(c, open, "cancelled", "task_cancelled", `${idOf(open.number)}: the job is ${state}`);
-  const run = latestRun(c.db);
-  if (kind === undefined || !run || run.status === "closed") return;
+  if (kind === undefined || !run || run.status === "closed" || row === undefined) return;
   if (stage?.idle?.(c.db, run.id, jobId)) return;
-  const number = Number(run.id.slice(4));
-  if (c.db.prepare("SELECT 1 FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(number, job) === undefined) return;
   c.db.prepare("INSERT INTO core_tasks (run, job, kind, state) VALUES (?, ?, ?, 'queued')").run(number, job, kind);
 }
 
@@ -106,7 +118,7 @@ function renew(c: Change, r: Row): Task {
 }
 
 /** The task `holder` holds, or the best-scored queued one, which it then holds; null when none waits or the run is paused. Refused while no run is running. */
-export function claimTask(c: Change, holder: string): Task | null {
+export function claimTask(c: Change, holder: string, boards: { stopped: string[]; full: string[] }): Task | null {
   expireTasks(c);
   const run = latestRun(c.db);
   if (run?.status !== "running") throw new Refusal("No run is running.");
@@ -124,11 +136,14 @@ export function claimTask(c: Change, holder: string): Task | null {
        JOIN core_jobs j ON j.number = t.job
        WHERE t.run = ? AND t.state = 'queued'
        AND NOT (t.kind IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM core_tasks h WHERE h.state = 'held' AND h.kind = t.kind))
-       AND NOT (t.kind = 'apply' AND EXISTS (SELECT 1 FROM core_portal_reads r WHERE r.state = 'held'))
+       AND NOT (t.kind IN ('apply', 'route') AND EXISTS (SELECT 1 FROM core_portal_reads r WHERE r.state = 'held'))
+       AND NOT (t.kind IN ('apply', 'route') AND EXISTS (SELECT 1 FROM core_tasks h WHERE h.state = 'held' AND h.kind IN ('apply', 'route')))
+       AND NOT (t.kind = 'apply' AND EXISTS (SELECT 1 FROM core_routes u WHERE u.job = t.job AND u.site IN (SELECT value FROM json_each(?))))
+       AND NOT (t.kind = 'route' AND json_extract(p.posting, '$.source') IN (SELECT value FROM json_each(?)))
        AND NOT (t.kind IN (SELECT value FROM json_each(?)) AND (j.open_at IS NULL OR j.open_at < ?))
        ORDER BY p.score DESC, t.number LIMIT 1`,
     )
-    .get(number, JSON.stringify(alone), JSON.stringify(open), freshSince(new Date(c.at))) as Row | undefined;
+    .get(number, JSON.stringify(alone), JSON.stringify(boards.full), JSON.stringify(boards.stopped), JSON.stringify(open), freshSince(new Date(c.at))) as Row | undefined;
   if (!next) return null;
   c.db.prepare("UPDATE core_tasks SET state = 'held', holder = ? WHERE number = ?").run(holder, next.number);
   event(c, next, "task_claimed", "held", `${idOf(next.number)} claimed by ${holder}`);

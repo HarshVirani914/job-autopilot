@@ -78,7 +78,7 @@ export function claimRead(c: Change, holder: string): PortalRead | null {
   const mine = held.find((r) => r.holder === holder && r.run === numberOf(run.id));
   if (mine) return renew(c, mine);
   if (held.length > 0) return null;
-  if (c.db.prepare("SELECT 1 FROM core_tasks WHERE state = 'held' AND (holder = ? OR kind = 'apply')").get(holder)) return null;
+  if (c.db.prepare("SELECT 1 FROM core_tasks WHERE state = 'held' AND (holder = ? OR kind IN ('apply', 'route'))").get(holder)) return null;
   const next = open(c.db, run.id).find((r) => r.state === "queued");
   if (!next) return null;
   c.db.prepare("UPDATE core_portal_reads SET holder = ? WHERE number = ?").run(holder, next.number);

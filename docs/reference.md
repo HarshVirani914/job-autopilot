@@ -1470,6 +1470,9 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
 | `wait` | `seconds` | Agents only: answers after 1 to 60 seconds, for when `next_task` has nothing yet |
 | `renew_task` | `task_id`, `worker` | Agents only: renews the lease |
+| `open_board_page` | `task_id`, `url`, `worker` | Agents only: counts a job board page against the board's cap and pacing before it is opened |
+| `record_route` | `task_id`, `outcome`, `detail`, `block`, `worker` | Agents only: says where a board job is applied to: `page`, `found`, `none` or `blocked` |
+| `report_board_block` | `task_id`, `block`, `detail`, `worker` | Agents only: a board checked or blocked an application: it is left alone for 24 hours and the job goes to you |
 | `record_job_posting` | `task_id`, `front_matter`, `cover_letter`, `worker` | Agents only: writes `job_posting.md` |
 | `run_cv` | `task_id`, `command`, `worker` | Agents only: runs one CV command on the application folder |
 | `record_fit` | `task_id`, `judgements`, `verdict`, `reason`, `fix_first`, `worker` | Agents only: writes the fit rows and verdict |
@@ -1519,8 +1522,20 @@ verification link or code, on the job's own site only (`get_account`, `fill_pass
 `account_outcome`, `use_reserve_address`, `get_verification`; the same vault, mailbox and rules
 as the current pipeline). No command returns a password.
 
-The new core does not yet follow a job board's apply button or take a confirmation mail as
-proof. A job that needs one of these waits for the user.
+A job found on a job board or by the Agentur für Arbeit gets a route task before it is
+tailored: an agent follows it in the browser to where it is applied to, and the employer's own
+description replaces the listing's. Every board page is counted against that board's cap and
+pacing (`open_board_page`). With no way to apply the job is dropped (`no_way_to_apply`), and a
+job whose application page another job already has is dropped as `duplicate`; both free their
+place in the batch. A login wall, a CAPTCHA or any check stops that board for 24 hours and the
+job goes to you; following a job also goes to you after 8 recorded pages. A board's own form
+and LinkedIn's Easy Apply are applied to with their runbooks, one application task at a time and
+not during a portal read, under the board's application cap. On Easy Apply `ready_to_submit`
+first reads the review step and is refused unless it shows the job's own CV, and the browser
+lets an agent act on that posting and upload that job's files alone.
+
+The new core does not yet take a confirmation mail as proof. A job that needs it waits for the
+user.
 
 ### Preflight
 

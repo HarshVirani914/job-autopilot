@@ -149,12 +149,12 @@ export function postingOfJob(db: DatabaseSync, runId: string, jobId: string): { 
   return { posting: JSON.parse(row.posting) as Posting, score: row.score, breakdown: row.breakdown ? (JSON.parse(row.breakdown) as ScoreBreakdown) : null };
 }
 
-/** The slots of a run's batch that are taken: a job dropped because its posting closed frees its slot. */
+/** The slots of a run's batch that are taken: a job dropped as closed, a repeat or with no way to apply frees its slot. */
 export const selectedCount = (db: DatabaseSync, runId: string): number =>
   Number(
     (
       db
-        .prepare("SELECT COUNT(*) AS n FROM core_postings p LEFT JOIN core_jobs j ON j.number = p.job WHERE p.run = ? AND p.outcome = 'selected' AND COALESCE(j.state, '') <> 'closed'")
+        .prepare("SELECT COUNT(*) AS n FROM core_postings p LEFT JOIN core_jobs j ON j.number = p.job WHERE p.run = ? AND p.outcome = 'selected' AND COALESCE(j.state, '') <> 'closed' AND COALESCE(j.cause, '') NOT IN ('no_way_to_apply', 'duplicate')")
         .get(numberOf(runId)) as { n: number }
     ).n,
   );

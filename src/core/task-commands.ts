@@ -2,6 +2,7 @@
 // the commands each stage brings, run only for the holder of a current task. Owns those rules at
 // the command level; leases are the task module's, and the work is each stage's.
 
+import { boardsHeld, boardsOf } from "./boards.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
@@ -18,7 +19,7 @@ import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { sourcingState } from "./sourcing-store.ts";
 import { advance, backToStaged, dropJob, jobRecord, park, recordShape, type JobRecord } from "./stages.ts";
-import { claimTask, heldTask, holderOf, reportTask, type Task } from "./tasks.ts";
+import { claimTask, heldTask, holderOf, reportTask, syncTask, type Task } from "./tasks.ts";
 import { AGENT_STAGES, stageOf } from "./work/list.ts";
 import type { AgentStage, Toolkit } from "./work/stage.ts";
 
@@ -77,8 +78,7 @@ function toolkit<U>(stage: AgentStage<U>): Toolkit<U> {
         // Freed here, so that a command that fails leaves the task usable; `finish` follows at once.
         work: ({ started, key }) => steps.work(started).finally(() => busy.delete(key)),
         finish: (change, input, _started, result) => {
-          steps.record(change, held(change, input as OnTask), result);
-          return result;
+          return (steps.record(change, held(change, input as OnTask), result) ?? result) as typeof result;
         },
       }),
   };
@@ -92,7 +92,8 @@ function report(c: Change, task: Task, outcome: (typeof OUTCOMES)[number], reaso
   if (outcome === "done") {
     const { produced, back } = stage.finish(c, task);
     reportTask(c, task, "done", back ?? stage.reaches);
-    if (back === undefined) advance(c, task.jobId, stage.reaches, { tookIn: { task: task.id }, produced });
+    if (stage.keeps) syncTask(c, task.jobId);
+    else if (back === undefined) advance(c, task.jobId, stage.reaches, { tookIn: { task: task.id }, produced });
     else backToStaged({ ...c, reason: back }, task.jobId);
     return jobRecord(c.db, task.jobId);
   }
@@ -118,9 +119,9 @@ function unhandable(c: Change, task: Task, failure: string, context: CheckContex
 }
 
 /** The next task as it is handed to the agent; a job whose task cannot be handed out is parked and the next one taken. */
-function handNext(c: Change, holder: string, user: ReadonlyMap<string, unknown>, context: CheckContext): object | null {
+function handNext(c: Change, holder: string, user: ReadonlyMap<string, unknown>, context: CheckContext, held: ReturnType<typeof boardsHeld>): object | null {
   for (;;) {
-    const task = claimTask(c, holder);
+    const task = claimTask(c, holder, held);
     if (!task) return null;
     const handed = isolated(
       c.db,
@@ -152,12 +153,12 @@ export const TASK_COMMANDS: readonly Command[] = [
     givenBy: "agent",
     input: z.strictObject({ worker }),
     output: z.strictObject({ task: z.union([handedShape, readHandedShape]).nullable(), sourcing: z.boolean(), paused: z.string().nullable() }),
-    before: (places, now) => ({ user: new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])), context: checkContext(places, now), portals: () => portalPlaces(places) }),
+    before: (places, now) => ({ user: new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])), context: checkContext(places, now), portals: () => portalPlaces(places), boards: boardsOf(places) }),
     handle: (change, input, before) => {
       const holder = holderOf(change.who, input.worker);
       // Portals first: the batch's shares wait on what they give.
       const read = claimRead(change, holder);
-      const task = read ? handRead(read, before.portals()) : handNext(change, holder, before.user, before.context);
+      const task = read ? handRead(read, before.portals()) : handNext(change, holder, before.user, before.context, boardsHeld(before.boards, change.at));
       const run = latestRun(change.db);
       const state = run ? sourcingState(change.db, run.id) : null;
       return { task, sourcing: state === null || state === "sourcing", paused: run?.paused ?? null };

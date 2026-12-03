@@ -2,6 +2,8 @@
 // give one. Owns checking who may give a command, checking its input and running it; every
 // surface goes through here, so none can check differently.
 
+import type { EasyApplyHold } from "../boards/guard.ts";
+import { easyApplyHold } from "./easy-apply.ts";
 import type { Mailbox } from "./replies.ts";
 import { z } from "zod";
 
@@ -38,6 +40,8 @@ export interface Core {
   give(name: string, input: unknown, who: Who): Promise<Record<string, unknown>>;
   /** The newest run, or null before the first. */
   latestRun(): Run | null;
+  /** The Easy Apply an agent has in hand, for the browser guard; null otherwise. */
+  easyApplyHold(): EasyApplyHold | null;
   /** Starts the orchestrator, which does the open run's work; the function returned halts it. One process only. */
   orchestrate(everyMs: number): () => Promise<void>;
   close(): void;
@@ -111,6 +115,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
       return transaction(db, () => command.output.parse(command.handle(change(at), value, before)));
     },
     latestRun: () => latestRun(db),
+    easyApplyHold: () => easyApplyHold(db, places.env["AUTOPILOT_STAGING"] || "runs/staging"),
     orchestrate: (everyMs) => orchestrate(db, places, now, everyMs, options.model, options.mail, options.notify),
     close: () => db.close(),
   };

@@ -4,27 +4,25 @@
 // the pipeline reads the page itself through the agent's browser session, so the agent never
 // names the page or its system. A page is classified by its host and HTML. It does not apply.
 
-import { readdirSync } from "node:fs";
-
 import { AccountsError } from "../accounts/vault.ts";
 import type { EasyApplyHold } from "../boards/guard.ts";
-import { siteOfUrl, SITES, withOrigin, type Site } from "../boards/sites.ts";
+import { siteOfUrl, withOrigin, type Site } from "../boards/sites.ts";
 import { readStaging } from "../documents/staging.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import type { Application, Job, RunStore } from "../pipeline/store.ts";
-import { capturePage, held, markNeedsYou, LANDING_STEP_CAP, rewrite, type ApplyingConfig, type ApplyingDeps, type FlagKind } from "./apply.ts";
+import { capturePage, held, markNeedsYou, LANDING_STEP_CAP, rewrite, type ApplyingDeps, type FlagKind } from "./apply.ts";
 import { namesPosting, samePostingIds } from "./portal.ts";
-import { ApplyingError, coversHost, findRunbook, GENERIC, loadRunbook, type Runbook } from "./runbook.ts";
-
-/** The runbook for a job-board posting applied to on the board's own form. */
-export const BOARD_FORM = "board-form";
-
-/** The runbook (and system) for a LinkedIn posting applied to through Easy Apply. */
-export const EASY_APPLY = "linkedin-easy-apply";
+import { applicationPageKind as pageKindOf, APPLY_PATH, BOARD_FORM, COMPANY_LINK, EASY_APPLY, EASY_APPLY_BUTTON, FILE_FIELD, LINKEDIN_APPLY_PATH, LINKEDIN_POSTING_PATH, LINKEDIN_WARNING, LOGIN_URL, noFormYet, PASSWORD_FIELD, runbookForUrl, samePage } from "./classify-page.ts";
+import { ApplyingError, findRunbook, GENERIC, loadRunbook, type Runbook } from "./runbook.ts";
 
 /** What classify_landing decided a page is. */
 export const LANDING_KINDS = ["runbook", "board-form", "linkedin-easy-apply", "login-wall", "site-warning", "unknown", "step-cap"] as const;
 export type LandingKind = (typeof LANDING_KINDS)[number];
+
+export { BOARD_FORM, EASY_APPLY, noFormYet, runbookForUrl };
+
+/** What an application page found in selection is; see classify-page.ts. */
+export const applicationPageKind = (deps: ApplyingDeps, url: string, html: string): ReturnType<typeof pageKindOf> => pageKindOf(deps.applying, deps.sites?.origins, url, html);
 
 /** The decision for one page: what to do next and the job's system, URL and state after it. */
 export interface LandingResult {
@@ -43,23 +41,6 @@ export interface LandingResult {
   detail: string;
 }
 
-/** A login, sign-in or checkpoint page, by URL. */
-const LOGIN_URL = /\/(login|signin|sign-in|uas|checkpoint|challenge|auth|authwall|account\/login)\b|^https?:\/\/(login|secure|auth)\./i;
-/** A password field: a login wall wherever it is. */
-const PASSWORD_FIELD = /<input\b[^>]*\btype\s*=\s*["']?password\b/i;
-/** An application form: a form with a file upload, or a form on an apply page. */
-const FILE_FIELD = /<input\b[^>]*\btype\s*=\s*["']?file\b/i;
-const APPLY_PATH = /\/(apply|bewerb|bewerbung|application)\b/i;
-/** LinkedIn's link to the company's own application page, by its label. */
-const COMPANY_LINK = /apply[^<>"]{0,60}(on\s+)?company('s)?\s+(web)?site|unternehmenswebsite|website\s+des\s+unternehmens/i;
-/** LinkedIn's Easy Apply button, by its label. */
-const EASY_APPLY_BUTTON = /easy\s*apply|einfach\s+bewerben/i;
-/** A LinkedIn posting's own page, /jobs/view/{id}/ (under a configured origin's prefix in tests). */
-const LINKEDIN_POSTING_PATH = /^(.*\/jobs\/view\/[^/]+)(\/|$)/;
-/** The Easy Apply flow or its success page under a posting. */
-const LINKEDIN_APPLY_PATH = /\/jobs\/view\/[^/]+\/(apply|post-apply)(\/|$)/;
-/** LinkedIn telling the browser it looks automated: an unusual-activity notice or a security check. */
-const LINKEDIN_WARNING = /unusual\s+activity|ungewöhnliche\s+aktivität|quick\s+security\s+check|kurze\s+sicherheitsüberprüfung/i;
 /** Job states in which another job already stands for an application page. */
 const TAKEN = new Set(["released", "queued", "applying", "needs-you", "submitted"]);
 
@@ -152,42 +133,6 @@ export async function classifyLanding(store: RunStore, deps: ApplyingDeps, agent
   // further, under the landing step cap, and flags the job only when the page offers no
   // way on.
   throw new ApplyingError(noFormYet(url, "classify_landing", "flag the job with kind unknown-page"));
-}
-
-/**
- * What an application page found in selection is, from its URL and HTML, by the
- * same rules classify_landing uses; null when the page has no application form yet. A
- * login wall counts as found: it is where the job is applied to, and applying flags it.
- */
-export function applicationPageKind(deps: ApplyingDeps, url: string, html: string): "runbook" | "board-form" | "linkedin-easy-apply" | "form" | "login-wall" | null {
-  const site = siteOfUrl(url, deps.sites?.origins);
-  const login = LOGIN_URL.test(url) || PASSWORD_FIELD.test(html);
-  if (site === "linkedin") {
-    if (login) return "login-wall";
-    if (COMPANY_LINK.test(html)) {
-      throw new ApplyingError(
-        "This LinkedIn posting links to the company's own application page, which is preferred: follow that link (Apply on company website) and record the page it leads to. Easy Apply is used only when it is the only way to apply.",
-      );
-    }
-    return LINKEDIN_POSTING_PATH.test(new URL(url).pathname) && EASY_APPLY_BUTTON.test(html) ? "linkedin-easy-apply" : null;
-  }
-  if (runbookForUrl(deps.applying, url)) return "runbook";
-  // A company portal's sign-in is applied to with the generic runbook, which makes the account.
-  if (login) return site !== null ? "login-wall" : "form";
-  const form = /<form\b/i.test(html) && (FILE_FIELD.test(html) || APPLY_PATH.test(new URL(url).pathname));
-  if (!form) return null;
-  return site !== null ? "board-form" : "form";
-}
-
-/** What the agent does on a page that has no application form yet. */
-export function noFormYet(url: string, again: string, giveUp: string): string {
-  return (
-    `${url} has no application form yet. Look for the way on and follow it: an apply or "Bewerben" button or link, a ` +
-    `"continue to the company website" link, or this job in a careers portal's list (search it by title). Then call ` +
-    `${again} on the page it opens. If a CAPTCHA or security check hides the way on, never solve it: search the ` +
-    `employer's own careers site for the same job title instead. Only when the page offers no way to apply (an e-mail ` +
-    `address only, or the job is gone) ${giveUp} and say what the page offers.`
-  );
 }
 
 interface Ctx {
@@ -367,36 +312,6 @@ export function easyApplyHold(store: RunStore, stagingDir: string): EasyApplyHol
 }
 
 /**
- * The runbook whose hosts cover `url`, or whose configured origin (the mock site in tests)
- * it is under. The board-form runbook covers no host, and a runbook named after a job board
- * is never used: a board's own form gets board-form.
- */
-export function runbookForUrl(config: ApplyingConfig, url: string): Runbook | undefined {
-  const u = new URL(url);
-  let files: string[];
-  try {
-    files = readdirSync(config.runbooksDir).filter((f) => f.endsWith(".yml")).sort();
-  } catch {
-    return undefined;
-  }
-  for (const file of files) {
-    const system = file.slice(0, -".yml".length);
-    if (system === BOARD_FORM || system === EASY_APPLY || system === GENERIC || (SITES as readonly string[]).includes(system)) continue;
-    const runbook = loadRunbook(config.runbooksDir, system);
-    if (!runbook) continue;
-    if (coversHost(runbook, u.host) || underOrigin(config.origins[system], u)) return runbook;
-  }
-  return undefined;
-}
-
-function underOrigin(origin: string | undefined, u: URL): boolean {
-  if (!origin || !URL.canParse(origin)) return false;
-  const o = new URL(origin);
-  const prefix = o.pathname.replace(/\/+$/, "");
-  return u.host === o.host && (prefix === "" || u.pathname === prefix || u.pathname.startsWith(`${prefix}/`));
-}
-
-/**
  * Another job of the run that already stands for the application page `url`: one of
  * its postings links there (a board posting's company link is merged into the job), or its own landing
  * was switched there. Only a job that is or will be applied to, or was, counts. On a
@@ -420,14 +335,3 @@ function sameApplication(store: RunStore, deps: ApplyingDeps, jobId: string, url
   }
   return undefined;
 }
-
-/** Whether two URLs are the same page: host and path, without query, fragment or trailing slash. */
-function samePage(a: string, b: string): boolean {
-  if (!URL.canParse(a) || !URL.canParse(b)) return false;
-  const key = (s: string): string => {
-    const u = new URL(s);
-    return `${u.host.toLowerCase()}${u.pathname.replace(/\/+$/, "")}`;
-  };
-  return key(a) === key(b);
-}
-

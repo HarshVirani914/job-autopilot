@@ -234,6 +234,15 @@ const MIGRATIONS: string[] = [
   CREATE TABLE core_told (event INTEGER NOT NULL);
   INSERT INTO core_told SELECT COALESCE(MAX(id), 0) FROM core_events;
   `,
+  `
+  CREATE TABLE core_routes (
+    job INTEGER PRIMARY KEY REFERENCES core_jobs(number),
+    pages INTEGER NOT NULL DEFAULT 0,
+    system TEXT,
+    site TEXT,
+    url TEXT
+  );
+  `,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */
