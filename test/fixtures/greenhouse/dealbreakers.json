@@ -1,0 +1,55 @@
+{
+  "jobs": [
+    {
+      "id": 9101,
+      "title": "Machine Learning Engineer",
+      "absolute_url": "https://boards.greenhouse.io/dealbreakers/jobs/9101",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "updated_at": "2026-11-14T10:00:00-05:00",
+      "first_published": "2026-11-14T10:00:00-05:00",
+      "company_name": "Muster Systems",
+      "content": "&lt;p&gt;Start: 20.11.2026&lt;/p&gt;&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Python&lt;/p&gt;"
+    },
+    {
+      "id": 9102,
+      "title": "Python Engineer",
+      "absolute_url": "https://boards.greenhouse.io/dealbreakers/jobs/9102",
+      "location": {
+        "name": "Hamburg, Germany"
+      },
+      "updated_at": "2026-11-14T10:00:00-05:00",
+      "first_published": "2026-11-14T10:00:00-05:00",
+      "company_name": "Muster Systems",
+      "content": "&lt;p&gt;This is a role of 32-40 hours per week.&lt;/p&gt;&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Python&lt;/p&gt;"
+    },
+    {
+      "id": 9103,
+      "title": "Software Engineer",
+      "absolute_url": "https://boards.greenhouse.io/dealbreakers/jobs/9103",
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "updated_at": "2026-11-14T10:00:00-05:00",
+      "first_published": "2026-11-14T10:00:00-05:00",
+      "company_name": "Muster Systems",
+      "content": "&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Python. Fluent German (C1) is required.&lt;/p&gt;"
+    },
+    {
+      "id": 9104,
+      "title": "Data Science Engineer",
+      "absolute_url": "https://boards.greenhouse.io/dealbreakers/jobs/9104",
+      "location": {
+        "name": "London, United Kingdom"
+      },
+      "updated_at": "2026-11-14T10:00:00-05:00",
+      "first_published": "2026-11-14T10:00:00-05:00",
+      "company_name": "Muster Systems",
+      "content": "&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Python&lt;/p&gt;"
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}

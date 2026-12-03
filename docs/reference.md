@@ -182,6 +182,33 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 | `search.scoring.angles.keywords` | {} | Angles. A map from an angle's name to the words that show it. |
 | `search.dedupe.title_similarity` | 0.75 | Title similarity for duplicates. Two postings of one company with titles at least this alike are one job. |
 
+### Dealbreakers and match
+
+| Setting | Default | What it does |
+|---|---|---|
+| `search.dealbreakers.work_permit` | on | Dealbreaker: work permit. Reject a posting tied to a country outside the search area. |
+| `search.dealbreakers.location` | on | Dealbreaker: place or relocation. Reject a posting your profile's work mode or willingness to relocate rules out. |
+| `search.dealbreakers.german` | on | Dealbreaker: German level. Reject a posting that clearly asks for more German than your highest level. |
+| `search.dealbreakers.enrolment` | on | Dealbreaker: enrolment. Reject a student role that would run past the end of your enrolment. |
+| `search.dealbreakers.max_hours` | empty | Dealbreaker: most weekly hours. Reject a posting that asks for more hours a week than this. Empty rejects none for its hours. |
+| `search.match.apply_from` | 80 | Apply from this match (%). A tailored job matching at least this goes on without asking. |
+| `search.match.ask_from` | 60 | Ask from this match (%). A job from here up to the apply band waits for your yes. |
+| `search.match.gap_tolerance` | 2 | Must-haves a job may miss. A job missing more than this is never applied to without asking. |
+
+These settings are the new core's. Outside what you search for (titles, excluded words,
+freshness), only a dealbreaker rejects a posting there; a start date rejects nothing.
+
+A tailored job's match is its must-have coverage (a partially covered one counts half), the
+kind of role and the angle, weighted by `search.scoring.weights` without freshness. The gate
+decides by it:
+
+- At or above `apply_from` and within the gap tolerance: the job goes on, unless a check or a
+  new sentence holds it.
+- Below `ask_from` and missing more must-haves than tolerated: the job is skipped.
+- Anything else waits for you.
+- A fit check that says skip ends the job only when it names one of your dealbreakers;
+  otherwise you are asked.
+
 ### Discovery limits
 
 | Key | Default | What it does |

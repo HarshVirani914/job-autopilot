@@ -9,8 +9,10 @@ import { YAMLParseError } from "yaml";
 import { z } from "zod";
 
 import { dataPaths, type DataPaths } from "../../config/data-dir.ts";
+import { activeDealbreakers, DEALBREAKER_WORDS, DEALBREAKERS, type Dealbreaker } from "../../discovery/filters.ts";
 import { loadLogistics, type Logistics } from "../../discovery/logistics.ts";
 import { loadSkills, ProfileSkillsError } from "../../discovery/scoring.ts";
+import { loadSearch, type SearchConfig } from "../../discovery/search.ts";
 import { Settings } from "../../settings/store.ts";
 import { folderName, frontMatterFor, JD_ENUMS, writeJobPosting, type ParsedPosting } from "../../tailoring/application.ts";
 import { CV_COMMANDS, CV_SCRIPT, runChain, runCv, unfinished, type ChainResult, type CvCommand, type CvResult, type CvRunner } from "../../tailoring/cv.ts";
@@ -35,6 +37,7 @@ export interface Applying {
   stagingDir: string;
   paths: DataPaths;
   logistics: Logistics;
+  search: SearchConfig;
   runner: CvRunner;
 }
 
@@ -45,7 +48,7 @@ export function applyingPlaces(places: Places): Applying {
     const env = environmentOf(places, settings);
     const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
     const runner: CvRunner = { dataDir: paths.dataDir, node: process.execPath, cvScript: env["AUTOPILOT_CV_SCRIPT"] || CV_SCRIPT, timeoutMs: CV_TIMEOUT_MS };
-    return { paths, logistics: loadLogistics(paths.profilePath), runner, stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging" };
+    return { paths, logistics: loadLogistics(paths.profilePath), search: loadSearch(settings), runner, stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging" };
   } catch (error) {
     throw new Refusal(errorMessage(error));
   } finally {
@@ -60,6 +63,8 @@ const handed = z.strictObject({
   url: z.string(),
   description: z.string(),
   score: z.number().nullable(),
+  /** The dealbreakers the user has set, which alone let a fit check skip a job by itself. */
+  dealbreakers: z.array(z.enum(DEALBREAKERS)),
   /** The application folder, relative to the user data directory. */
   folder: z.string(),
   sendDate: z.string(),
@@ -80,11 +85,14 @@ function folderOf(c: Change, task: Task, dataDir: string, company: string, title
   return folder;
 }
 
+/** A fit record as the core keeps it, with the dealbreaker a skip named. */
+export type Fit = FitRecord & { dealbreaker?: Dealbreaker | null };
+
 /** What tailoring recorded for a job; it outlives a task and a run, so a later attempt goes on from it. */
 export interface Application {
   folder: string;
   frontMatter: Record<string, unknown> | null;
-  fit: FitRecord | null;
+  fit: Fit | null;
   /** The CV command runs, oldest first. */
   commands: { command: CvCommand; exitCode: number; truth?: CvResult["truth"] }[];
   proposals: ({ id: string; kind: string } & Classification)[];
@@ -167,10 +175,13 @@ export function recordCvRuns(db: DatabaseSync, jobId: string, runs: { command: C
 }
 
 /** Writes the agent's fit rows and verdict into fit.md; refused until fit has passed. */
-function recordFitRows(c: Change, task: Task, applying: Applying, input: { judgements: Judgement[]; verdict: Verdict; reason: string; fixFirst: string | null }): FitRecord {
+function recordFitRows(c: Change, task: Task, applying: Applying, input: { judgements: Judgement[]; verdict: Verdict; reason: string; fixFirst: string | null; dealbreaker: Dealbreaker | null }): Fit {
+  const { dealbreaker } = input;
+  if (dealbreaker && input.verdict !== "skip") throw new Refusal("Only a skip names a dealbreaker.");
+  if (dealbreaker && !activeDealbreakers(applying.search).includes(dealbreaker)) throw new Refusal(`${DEALBREAKER_WORDS[dealbreaker]} is not one of the user's dealbreakers. Skip without naming one, and the user is asked.`);
   const application = applicationOf(c, task);
   if (application.commands.findLast((r) => r.command === "fit")?.exitCode !== 0) throw new Refusal(`Run fit for task ${task.id} until it passes before recording fit rows.`);
-  const record = refusing(() => recordFit(join(applying.paths.dataDir, "applications", application.folder, "fit.md"), input));
+  const record: Fit = { ...refusing(() => recordFit(join(applying.paths.dataDir, "applications", application.folder, "fit.md"), input)), dealbreaker };
   keep(c, task, "fit", record);
   return record;
 }
@@ -203,6 +214,7 @@ function handOut(c: Change, task: Task, applying: Applying): z.infer<typeof hand
     url: posting.applyUrl,
     description: posting.description,
     score,
+    dealbreakers: activeDealbreakers(applying.search),
     folder: join("applications", folder),
     sendDate: intake.sendDate,
     startDate: intake.startDate,
@@ -212,9 +224,9 @@ function handOut(c: Change, task: Task, applying: Applying): z.infer<typeof hand
 /** What tailoring produced; refused until the posting, the fit and every CV command are there. */
 function finish(c: Change, task: Task): { produced: Record<string, unknown> } {
   const { folder, frontMatter, fit, commands, proposals } = applicationOf(c, task);
-  const problems = [...(frontMatter ? [] : ["the job posting is not recorded"]), ...(fit ? [] : ["the fit rows and verdict are not recorded"]), ...unfinished(commands)];
+  const problems = [...(frontMatter ? [] : ["the job posting is not recorded"]), ...(fit ? [] : ["the fit rows and verdict are not recorded"]), ...(fit?.dealbreaker ? [] : unfinished(commands))];
   if (problems.length > 0 || !fit) throw new Refusal(`Job ${task.jobId} is not tailored yet: ${problems.join("; ")}.`);
-  return { produced: { folder: join("applications", folder), verdict: fit.verdict, reason: fit.reason, missing: fit.missing, proposals } };
+  return { produced: { folder: join("applications", folder), verdict: fit.verdict, reason: fit.reason, missing: fit.missing, dealbreaker: fit.dealbreaker ?? null, proposals } };
 }
 
 const contactShape = z
@@ -255,6 +267,7 @@ const cvOutput = z.strictObject({
 const fitOutput = z.strictObject({
   verdict: z.enum(VERDICTS),
   reason: z.string(),
+  dealbreaker: z.enum(DEALBREAKERS).nullable(),
   fixFirst: z.string().nullable(),
   proposedVerdict: z.string().nullable(),
   mustHaves: z.array(
@@ -379,10 +392,11 @@ export const tailor: AgentStage<Applying> = {
         verdict: z.enum(VERDICTS),
         reason: z.string().min(1),
         fix_first: z.string().min(1).optional().describe("With verdict fix-first: exactly what to fix."),
+        dealbreaker: z.enum(DEALBREAKERS).optional().describe("With verdict skip: the dealbreaker the posting breaks, one of those the task names. The job is then skipped and needs no build. A skip without one is put to the user."),
       },
       output: fitOutput,
     },
-    (change, task, input, applying) => recordFitRows(change, task, applying, { judgements: input.judgements, verdict: input.verdict, reason: input.reason, fixFirst: input.fix_first ?? null }),
+    (change, task, input, applying) => recordFitRows(change, task, applying, { judgements: input.judgements, verdict: input.verdict, reason: input.reason, fixFirst: input.fix_first ?? null, dealbreaker: input.dealbreaker ?? null }),
   ),
   kit.slow(
     {

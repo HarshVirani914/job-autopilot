@@ -41,6 +41,19 @@ const schema = z.object({
       max_pages: z.number().int().min(1).default(2),
     })
     .optional(),
+  dealbreakers: z
+    .object({
+      work_permit: z.boolean().default(true),
+      location: z.boolean().default(true),
+      german: z.boolean().default(true),
+      enrolment: z.boolean().default(true),
+      max_hours: z.number().int().min(1).optional(),
+    })
+    .prefault({}),
+  match: z
+    .object({ apply_from: percent.default(80), ask_from: percent.default(60), gap_tolerance: z.number().int().min(0).default(2) })
+    .prefault({})
+    .refine((m) => m.ask_from <= m.apply_from, { message: "must not be above apply_from", path: ["ask_from"] }),
   scoring: z.object({
     weights: z
       .object({ must_haves: unit, role_type: unit, freshness: unit, angle: unit })
@@ -92,6 +105,10 @@ export interface SearchConfig {
   bundesagenturSearches: string[];
   /** Result pages read per Bundesagentur search at most. */
   bundesagenturMaxPages: number;
+  /** Which of the user's conditions reject a job; maxHours null leaves weekly hours open. */
+  dealbreakers: { workPermit: boolean; location: boolean; german: boolean; enrolment: boolean; maxHours: number | null };
+  /** The match percentages from which a job is applied to or asked about, and the must-haves it may miss. */
+  match: { applyFrom: number; askFrom: number; gapTolerance: number };
   weights: Raw["scoring"]["weights"];
   roleTypeScores: Raw["scoring"]["role_type"];
   alsoCovered: string[];
@@ -160,6 +177,8 @@ export function parseSearch(doc: unknown, where: string): SearchConfig {
     sources: s.sources,
     bundesagenturSearches: bundesagenturSearches(s.bundesagentur),
     bundesagenturMaxPages: s.bundesagentur?.max_pages ?? 2,
+    dealbreakers: { workPermit: s.dealbreakers.work_permit, location: s.dealbreakers.location, german: s.dealbreakers.german, enrolment: s.dealbreakers.enrolment, maxHours: s.dealbreakers.max_hours ?? null },
+    match: { applyFrom: s.match.apply_from, askFrom: s.match.ask_from, gapTolerance: s.match.gap_tolerance },
     weights: s.scoring.weights,
     roleTypeScores: s.scoring.role_type,
     alsoCovered: s.scoring.must_haves.also_covered,

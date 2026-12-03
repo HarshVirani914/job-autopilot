@@ -143,10 +143,10 @@ export function storedPosting(db: DatabaseSync, id: string): Posting | undefined
 }
 
 /** The posting a job of a run's batch was selected from, with its score; refused when the run did not select it. */
-export function postingOfJob(db: DatabaseSync, runId: string, jobId: string): { posting: Posting; score: number | null } {
-  const row = db.prepare("SELECT posting, score FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(numberOf(runId), Number(jobId.slice(4))) as { posting: string; score: number | null } | undefined;
+export function postingOfJob(db: DatabaseSync, runId: string, jobId: string): { posting: Posting; score: number | null; breakdown: ScoreBreakdown | null } {
+  const row = db.prepare("SELECT posting, score, breakdown FROM core_postings WHERE run = ? AND job = ? AND outcome = 'selected'").get(numberOf(runId), Number(jobId.slice(4))) as { posting: string; score: number | null; breakdown: string | null } | undefined;
   if (!row) throw new Refusal(`${runId} has no posting for ${jobId}.`);
-  return { posting: JSON.parse(row.posting) as Posting, score: row.score };
+  return { posting: JSON.parse(row.posting) as Posting, score: row.score, breakdown: row.breakdown ? (JSON.parse(row.breakdown) as ScoreBreakdown) : null };
 }
 
 /** The slots of a run's batch that are taken: a job dropped because its posting closed frees its slot. */

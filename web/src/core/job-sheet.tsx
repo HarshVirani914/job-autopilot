@@ -9,6 +9,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Skeleton } from "@/components/ui/skeleton"
 import { core, type Event, type JobRecord } from "@/core/api"
 import { JobActions } from "@/core/job-actions"
+import { MatchBreakdown, matchOf } from "@/core/match"
 import { PostingLink } from "@/core/posting-link"
 import { stageWords } from "@/core/words"
 import { usePoll } from "@/lib/use-poll"
@@ -21,6 +22,7 @@ export function JobDetail({ jobId }: { jobId: string }) {
   const record = usePoll<JobRecord>(() => core.job(jobId), 3000)
   if (!record.data) return record.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the job", text: record.error }} /> : <Skeleton className="h-40" />
   const { job, progress, stages, events } = record.data
+  const match = matchOf(record.data)
   return (
     <div className="flex flex-col gap-5 text-sm">
       <div className="flex flex-col gap-1">
@@ -30,6 +32,7 @@ export function JobDetail({ jobId }: { jobId: string }) {
         <PostingLink url={job.url} />
       </div>
       <JobActions record={record.data} onDone={record.refresh} />
+      {match ? <MatchBreakdown match={match} /> : null}
       <section className="flex flex-col gap-2">
         <h3 className="font-medium">Path</h3>
         <Timeline value={stages.length}>

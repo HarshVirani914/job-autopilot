@@ -32,7 +32,7 @@ const OLD_IDS: Record<string, string> = {
 export const SETTINGS_SECTIONS: { id: string; label: string; about: string; topics?: string[] }[] = [
   { id: "search", label: "What to look for", about: "Titles, places and the German level a posting may ask for", topics: ["What to look for", "Places and language"] },
   { id: "boards", label: "Job boards", about: "Which boards the browser reads, the searches on each, and the company boards", topics: ["Job boards", "Company boards"] },
-  { id: "scoring", label: "Scoring", about: "How jobs are scored and chosen, and how fast the boards are read", topics: ["Scoring and selection", "Discovery limits"] },
+  { id: "scoring", label: "Scoring", about: "What rejects a job, how jobs are scored and chosen, and how fast the boards are read", topics: ["Dealbreakers and match", "Scoring and selection", "Discovery limits"] },
   { id: "work", label: "A run", about: "Search rounds, the time zone, daily caps and pacing", topics: ["A run", "Caps and pacing"] },
   { id: "notifications", label: "Notifications", about: "Silent mode and quiet hours", topics: ["Notifications"] },
   { id: "agent", label: "Agent", about: "Which agent does the work, and its model" },

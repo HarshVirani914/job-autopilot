@@ -28,6 +28,10 @@ Each command renews its lease; `renew_task` renews it when work takes long betwe
 
 - **A tailor task**: `record_job_posting`, then `run_cv` and `record_fit`, then
   `build_application`, and `propose_provisional` only where the library lacks a sentence.
+  Judge each must-have honestly: the core turns your rows into a match percentage and decides
+  what happens. Only a posting that breaks one of the task's `dealbreakers` may be skipped
+  outright: `record_fit` with verdict skip and that dealbreaker, then report done without
+  building. Any other skip is a question to the user, so still build the application.
   The `apply` skill holds the judgement rules. Then `report_task` with outcome done.
 - **An apply task**: section 3.
 - **No task**: `wait` 30 to 60 seconds and call `next_task` again. While the answer says it

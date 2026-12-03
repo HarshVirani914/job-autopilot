@@ -38,6 +38,44 @@ export function hardFilterReason(p: Posting, l: Logistics, s: SearchConfig, now:
   );
 }
 
+// --- dealbreakers -----------------------------------------------------------------
+
+export const DEALBREAKERS = ["work_permit", "location", "german", "enrolment", "hours"] as const;
+export type Dealbreaker = (typeof DEALBREAKERS)[number];
+
+export const DEALBREAKER_WORDS: Record<Dealbreaker, string> = {
+  work_permit: "work permit",
+  location: "place or relocation",
+  german: "German level",
+  enrolment: "enrolment",
+  hours: "weekly hours",
+};
+
+/** The dealbreakers the user has set. */
+export function activeDealbreakers(s: SearchConfig): Dealbreaker[] {
+  const d = s.dealbreakers;
+  const on: Record<Dealbreaker, boolean> = { work_permit: d.workPermit, location: d.location, german: d.german, enrolment: d.enrolment, hours: d.maxHours !== null };
+  return DEALBREAKERS.filter((name) => on[name]);
+}
+
+/**
+ * Why a posting is not taken on where only the user's dealbreakers may reject a job: it is
+ * outside what is searched for (title, exclusion, freshness) or it breaks a dealbreaker the
+ * user has set. Null when neither. A start date rejects nothing.
+ */
+export function rejectionReason(p: Posting, l: Logistics, s: SearchConfig, now: Date): string | null {
+  const broken: Record<Dealbreaker, () => string | null> = {
+    work_permit: () => locationReason(p, s),
+    location: () => onsiteReason(p, l),
+    german: () => germanReason(p, s),
+    enrolment: () => studyEndReason(p, l, now),
+    hours: () => hoursReason(p, s),
+  };
+  let reason = titleReason(p, s) ?? exclusionReason(p, s) ?? freshnessReason(p, s, now);
+  for (const name of activeDealbreakers(s)) reason ??= broken[name]();
+  return reason;
+}
+
 // --- title and exclusions -------------------------------------------------------
 
 /** Whether a title names a search topic and no exclusion: the title filters it would pass. */
@@ -256,6 +294,30 @@ function studyEndReason(p: NormalisedPosting, l: Logistics, now: Date): string |
   const end = new Date(utc(start.getUTCFullYear(), start.getUTCMonth() + months, start.getUTCDate()).getTime() - DAY_MS);
   if (end <= l.studentUntil) return null;
   return `study end: ${months}-month role from ${day(start)} runs to ${day(end)}, past enrolment end ${day(l.studentUntil)}`;
+}
+
+// --- weekly hours -----------------------------------------------------------------
+
+const HOURS_RANGE = String.raw`(\d{1,2})(?:\s*(?:-|–|to|bis)\s*\d{1,2})?`;
+const HOURS_PATTERNS = [
+  new RegExp(String.raw`${HOURS_RANGE}\s*(?:h|hrs?|hours?|stunden|std\.?)\s*(?:/|per|a|pro|in der|die)\s*(?:week|wk|woche|w)(?![\p{L}])`, "giu"),
+  new RegExp(String.raw`${HOURS_RANGE}[- ](?:hour|stunden)[- ](?:week|woche)`, "giu"),
+];
+const UPPER_BOUND = /(?:up to|bis zu|max(?:imum|imal|\.)?(?: of)?|höchstens|no more than)\s*$/i;
+
+/** The fewest weekly hours the posting asks for, or null when it names none; "up to 20 hours" asks for none. */
+export function leastWeeklyHours(text: string): number | null {
+  const asked = HOURS_PATTERNS.flatMap((pattern) => [...text.matchAll(pattern)])
+    .filter((m) => !UPPER_BOUND.test(text.slice(Math.max(0, m.index - 20), m.index)))
+    .map((m) => Number(m[1]));
+  return asked.length > 0 ? Math.min(...asked) : null;
+}
+
+function hoursReason(p: NormalisedPosting, s: SearchConfig): string | null {
+  const hours = leastWeeklyHours(`${p.title}\n${p.description}`);
+  const most = s.dealbreakers.maxHours;
+  if (hours === null || most === null || hours <= most) return null;
+  return `hours: asks for at least ${hours} hours a week, above your ${most}`;
 }
 
 // --- German level ------------------------------------------------------------------

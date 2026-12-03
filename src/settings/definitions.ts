@@ -29,6 +29,7 @@ export const TOPICS = [
   "Job boards",
   "Company boards",
   "Scoring and selection",
+  "Dealbreakers and match",
   "Discovery limits",
   "A run",
   "Caps and pacing",
@@ -130,6 +131,19 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("search", "registry.prune_after", { type: "int", min: 1, max: 3650 }, "Company boards", "Prune a board after (days)", "Separate days a registry board must be not found in a row before it is dropped.", 3),
   doc("search", "registry.validate_limit", { type: "int", min: 1, max: 100000 }, "Company boards", "Boards validated per call", "Registry boards validate_registry reads per call when it is given no limit.", 50),
   doc("companies", "companies", { type: "json" }, "Company boards", "Companies added by hand", "A list of { system, board, company?, note? } read like any registry board.", []),
+
+  ...(
+    [
+      ["work_permit", "work permit", "Reject a posting tied to a country outside the search area."],
+      ["location", "place or relocation", "Reject a posting your profile's work mode or willingness to relocate rules out."],
+      ["german", "German level", "Reject a posting that clearly asks for more German than your highest level."],
+      ["enrolment", "enrolment", "Reject a student role that would run past the end of your enrolment."],
+    ] as const
+  ).map(([name, label, help]) => doc("search", `dealbreakers.${name}`, { type: "bool" }, "Dealbreakers and match", `Dealbreaker: ${label}`, help, true)),
+  doc("search", "dealbreakers.max_hours", { type: "int", min: 1, max: 80, nullable: true }, "Dealbreakers and match", "Dealbreaker: most weekly hours", "Reject a posting that asks for more hours a week than this. Empty rejects none for its hours.", null, { absentWhenNull: true }),
+  doc("search", "match.apply_from", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Apply from this match (%)", "A tailored job matching at least this goes on without asking (new core).", 80),
+  doc("search", "match.ask_from", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Ask from this match (%)", "A job from here up to the apply band waits for your yes; below it, a job missing more must-haves than you tolerate is skipped (new core).", 60),
+  doc("search", "match.gap_tolerance", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Must-haves a job may miss", "A job missing more than this is never applied to without asking (new core).", 2),
 
   doc("search", "batch_size", { type: "int", min: 1, max: 1000 }, "Scoring and selection", "Jobs a run", "How many jobs a run selects, tailors and applies to.", 15),
   doc("search", "early_select_score", { type: "number", min: 0, max: 1, nullable: true }, "Scoring and selection", "Choose early at score", "A job scoring at least this is selected as soon as it is scored, while discovery still reads. Empty selects only at the end.", null, { absentWhenNull: true }),

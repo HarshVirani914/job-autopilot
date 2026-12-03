@@ -7,9 +7,9 @@ import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
 import { siteOfUrl } from "../boards/sites.ts";
-import { loadSearch } from "../discovery/search.ts";
+import { loadSearch, type SearchConfig } from "../discovery/search.ts";
 import { readStaging, stageFiles } from "../documents/stage-files.ts";
-import { ruleReasons } from "../gate/rules.ts";
+import { checkReasons } from "../gate/rules.ts";
 import { loadPipelineConfig, type PipelineConfig } from "../pacing/config.ts";
 import { Settings } from "../settings/store.ts";
 import { errorMessage } from "../util/error.ts";
@@ -19,10 +19,11 @@ import { isolated, transaction } from "./db.ts";
 import { checkStale } from "./open-check.ts";
 import type { CheckContext } from "./preflight/check.ts";
 import { dueRetries, failJob } from "./failure.ts";
+import { judge, matchOf } from "./match.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { refill } from "./sourcing.ts";
 import { postingOfJob } from "./sourcing-store.ts";
-import { advance, askApproval, jobRecord, park, retryAgain, retryJob, type State } from "./stages.ts";
+import { advance, askApproval, jobRecord, park, retryAgain, retryJob, skipJob, type State } from "./stages.ts";
 import { systemOf, systemUsed } from "./system.ts";
 import { applicationFor } from "./work/tailor.ts";
 
@@ -31,7 +32,7 @@ interface Ready {
   approval: PipelineConfig["approval"];
   runbooksDir: string;
   stagingDir: string;
-  batchSize: number;
+  search: SearchConfig;
 }
 
 function prepare(places: Places, now: Date): Ready {
@@ -44,7 +45,7 @@ function prepare(places: Places, now: Date): Ready {
       approval: loadPipelineConfig(settings).approval,
       runbooksDir: env["AUTOPILOT_RUNBOOKS"] || "runbooks",
       stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging",
-      batchSize: loadSearch(settings).batchSize,
+      search: loadSearch(settings),
     };
   } finally {
     settings.close();
@@ -67,15 +68,21 @@ const running = (db: DatabaseSync): string | null => {
   return run?.status === "running" ? run.id : null;
 };
 
-/** Gates one tailored job: released ones stay gated for staging, the rest wait for the user's yes. */
-function gate(c: Change, id: string): void {
+/** Gates one tailored job: a released one stays gated for staging, the others wait for the user's yes or are skipped. */
+function gate(c: Change, runId: string, id: string, search: SearchConfig): void {
   const application = applicationFor(c.db, id);
-  const reasons = application
-    ? ruleReasons({ fit: application.fit, commands: application.commands, proposals: application.proposals })
-    : ["nothing was recorded of its tailoring"];
-  const released = reasons.length === 0;
-  advance(c, id, "gated", { tookIn: { folder: application ? join("applications", application.folder) : null }, produced: { released, reasons } });
-  if (!released && jobRecord(c.db, id).progress?.approval !== "given") askApproval(c, id, `approve: ${reasons.join("; ")}`);
+  const { breakdown } = postingOfJob(c.db, runId, id);
+  const fit = application?.fit;
+  const match = fit && breakdown ? matchOf(breakdown, fit, search) : null;
+  const judged =
+    application && fit && match
+      ? judge(fit, match, checkReasons({ fit, commands: application.commands, proposals: application.proposals }), search)
+      : { action: "ask" as const, reasons: ["nothing was recorded of its tailoring"] };
+  const given = jobRecord(c.db, id).progress?.approval === "given";
+  advance(c, id, "gated", { tookIn: { folder: application ? join("applications", application.folder) : null }, produced: { released: judged.action === "release", reasons: judged.reasons, match } });
+  if (given || judged.action === "release") return;
+  if (judged.action === "skip") return skipJob({ ...c, reason: judged.reasons.join("; ") }, id);
+  askApproval(c, id, `approve: ${judged.reasons.join("; ")}`);
 }
 
 /** Whether the user is to be asked before this job is submitted, and why. */
@@ -152,13 +159,13 @@ export async function releaseJobs(db: DatabaseSync, places: Places, now: () => D
   const pipeline = (reason: string): Change => ({ db, who: "pipeline", reason, at: now().toISOString() });
   await checkStale(db, { ...ready.context, runbooksDir: ready.runbooksDir }, runId, now, signal);
   transaction(db, () => {
-    if (running(db) === runId) refill(db, runId, ready.batchSize, now);
+    if (running(db) === runId) refill(db, runId, ready.search.batchSize, now);
   });
   requeue(db, runId, ready, now);
   for (const job of jobsOf(db, runId, "tailored")) {
     transaction(db, () => {
       if (running(db) !== runId || jobRecord(db, job.id).progress?.state !== "tailored") return;
-      isolated(db, () => gate(pipeline("gate"), job.id), (failure) => failJob(pipeline(failure), job.id, `the gate failed: ${failure}`, ready.context));
+      isolated(db, () => gate(pipeline("gate"), runId, job.id, ready.search), (failure) => failJob(pipeline(failure), job.id, `the gate failed: ${failure}`, ready.context));
     });
   }
   for (const job of jobsOf(db, runId, "gated")) {
