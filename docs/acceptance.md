@@ -40,7 +40,8 @@ are the fictional user in `examples/user-data`. It:
 1. Stops any earlier acceptance processes (their names start with `acceptance-`; the
    real ones are never touched) and deletes `runs/acceptance/`.
 2. Copies the fictional user (`examples/user-data`: profile, stories, library, config,
-   documents rules, answers) into `runs/acceptance/data/`, with an empty tracker (`otium.db` is made on first use). Your own
+   documents rules, answers) into `runs/acceptance/data/`, with a blank PDF for each curated
+   document the rules name (preflight asks for them), with an empty tracker (`otium.db` is made on first use). Your own
    data directory is never read, so the verdict does not depend on who runs it. Tailoring,
    the tracker script and the review UI write into that copy.
 3. Starts the mock site (4319), the fake Mailflare (4320), Playwright MCP with a Chrome
