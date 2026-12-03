@@ -72,9 +72,11 @@ export function readPipeline(dataDir: string): PipelineRecord {
       if (!progress) continue;
       const attempt = attemptOf(db, entry.id);
       const reached = attempt.task !== "" || attempt.submitClickedAt !== null;
+      // Nothing is applying a job of a finished run: it waits, unless Submit was clicked and nothing proves it.
+      const waits = progress.state === "applying" && latest.status === "closed" && attempt.submitClickedAt === null;
       jobs.push({
         jobId: entry.id,
-        state: stateOf(progress),
+        state: waits ? "released" : stateOf(progress),
         reason: reasonOf(progress),
         title: entry.role,
         applyUrl: reached ? (routeOf(db, entry.id)?.url ?? entry.url) : null,

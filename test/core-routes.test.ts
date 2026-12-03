@@ -23,13 +23,13 @@ const EMPLOYER = `<html><body><h1>AI Engineer</h1><p>${"We build machine learnin
 const ATS = "https://boards.greenhouse.io/freshco/jobs/4242";
 const easyApplyPage = '<html><body><button aria-label="Easy Apply to this job">Easy Apply</button></body></html>';
 
-async function board(t: TestContext, companies = ["Fresh GmbH"], batch = 1) {
+async function board(t: TestContext, companies = ["Fresh GmbH"], batch = 1, alsoRead: { system: string; board: string }[] = []) {
   const browser = fakeBrowser();
   const kit = await tailoringCore(t, {
     batch,
     browser,
     env: { AUTOPILOT_CV_SCRIPT: FAKE_CV },
-    portal: { site: "linkedin", postings: companies.map((company, i) => linkedin(String(100 + i), company)) },
+    portal: { site: "linkedin", postings: companies.map((company, i) => linkedin(String(100 + i), company)), alsoRead },
   });
   await readyToStage(kit.data);
   setSetting(kit.data, "pipeline.approval.new_system", false);
@@ -85,6 +85,23 @@ test("a login wall on the board goes to the user and stops the board", async (t)
   assert.match((await kit.give("get_job", { job_id: route.jobId }))["progress"].why, /login/);
   const sources = (await kit.give("list_sources"))["sources"];
   assert.equal(sources.find((s: any) => s.key === "linkedin").state, "paused");
+});
+
+test("a board job that leads to the page another job of the run applies on is dropped as a repeat", async (t) => {
+  const kit = await board(t, ["Fresh GmbH"], 15, [{ system: "greenhouse", board: "scored" }]);
+  const taken = (await kit.give("list_postings", { outcome: "selected" }))["postings"].find((p: any) => p.source === "greenhouse");
+  // Other workers hold the tasks handed out before the route task.
+  let worker = "agent:a";
+  let route: Record<string, any> = {};
+  for (let i = 0; i < 20 && route["kind"] !== "route"; i++) {
+    worker = `agent:w${i}`;
+    route = (await kit.give("next_task", {}, worker as `agent:${string}`))["task"] ?? {};
+  }
+  assert.equal(route["kind"], "route");
+  kit.browser.show(taken.url);
+  const answer = await kit.give("record_route", { task_id: route["id"], outcome: "found" }, worker as `agent:${string}`);
+  assert.equal(answer["status"], "skipped");
+  assert.match(answer["detail"], new RegExp(`${taken.jobId}; one application per posting`));
 });
 
 /** Follows the next job to Easy Apply, tailors it and waits until it is staged. */

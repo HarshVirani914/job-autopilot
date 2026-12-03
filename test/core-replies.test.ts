@@ -81,6 +81,16 @@ test("a rejection and an invite move their applications, with the mail named in 
   assert.equal(JSON.stringify(listed).includes("moving forward"), false);
 });
 
+test("a mail about a portal account is no reply to an application, whatever its sender's name holds", async (t) => {
+  const { add, status, read, inbox } = core(t);
+  const job = await add("Mockwerk", "ML Intern");
+  inbox.add("m1", "no-reply@mockwerke.example", "2026-12-04T09:00:00.000Z", "Mockwerke Careers: verify your email address", "Enter this verification code: 123456");
+  inbox.add("m2", "no-reply@mockwerk.example", "2026-12-05T09:00:00.000Z", "Passwort zurücksetzen", "Öffnen Sie diesen Link.");
+  const listed = await read();
+  assert.equal(await status(job), "Applied");
+  assert.deepEqual(listed["replies"].map((r: any) => [r.id, r.job, r.outcome]), [["m2", null, "noted"], ["m1", null, "noted"]]);
+});
+
 test("a mail never moves an application backwards, and reading again changes nothing", async (t) => {
   const { give, add, status, read, inbox } = core(t);
   const job = await add("Mockwerk", "ML Intern");

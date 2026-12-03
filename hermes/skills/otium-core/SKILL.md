@@ -87,8 +87,10 @@ points.
    `record_form_value` for every value you write into the form, with its source; an answer of
    your own is source written. A diversity question is never written by you.
 4. On every page with an upload slot, upload first: before you type or select anything on that
-   page, put the staged files in with `browser_file_upload`, in the runbook's order, then take a
-   `browser_snapshot` and only then fill its fields. An upload clears what was filled before it.
+   page, put the staged files in with `browser_file_upload`, in the runbook's order. When the page has
+   its own Upload button, choosing a file sends nothing: press that button. Take a
+   `browser_snapshot` showing the files as uploaded, and only then fill the page's fields.
+   An upload clears what was filled before it.
 5. `ready_to_submit` right before Submit. When it says submit, click the real Submit button
    exactly once, keep the page open, `record_submission`, then `report_task` done. When it
    says this is a dry run, do not click; report done.
