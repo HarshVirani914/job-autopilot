@@ -114,7 +114,7 @@ export async function stageFiles(config: StagingConfig & { dataDir: string }, jo
     const bytes = readFileSync(path);
     let pdf: PDFDocument;
     try {
-      pdf = await loadPdf(rule.id, file.value, bytes);
+      pdf = await readablePdf(rule.id, file.value, bytes);
     } catch (error) {
       // A curated document that cannot be read is left out with a warning; a built one fails the job.
       if (rule.from !== "documents" || !(error instanceof DocumentsError)) throw error;
@@ -217,10 +217,10 @@ function within(base: string, path: string): boolean {
 }
 
 /**
- * The PDF in `bytes`. An owner-encrypted PDF (it opens without a password but restricts
+ * The PDF in `bytes`; throws DocumentsError when it is none. An owner-encrypted PDF (it opens without a password but restricts
  * editing) is decrypted so its pages merge; one that needs a password is refused.
  */
-async function loadPdf(id: string, file: string, bytes: Buffer): Promise<PDFDocument> {
+export async function readablePdf(id: string, file: string, bytes: Buffer): Promise<PDFDocument> {
   if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new DocumentsError(`Document ${id}: ${file} is not a PDF`);
   let pdf: PDFDocument;
   try {

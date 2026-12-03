@@ -11,7 +11,7 @@ import type { Check } from "./check.ts";
 export const curatedDocuments: Check = {
   name: "curated documents",
   required: true,
-  fix: "Put each named file in the documents folder of the user data directory, or take its rule out of documents.yml.",
+  fix: "Upload each named file on the Documents page, or put it in the documents folder when nothing was imported; or remove its rule.",
   run({ paths }) {
     let config: DocumentsConfig;
     try {
@@ -21,9 +21,8 @@ export const curatedDocuments: Check = {
     }
     const missing = config.documents
       .filter((rule) => rule.from === "documents")
-      .flatMap((rule) => (typeof rule.file === "string" ? [rule.file] : Object.values(rule.file)))
-      .map((file) => join(paths.documentsDir, file))
-      .filter((path) => !existsSync(path) || !statSync(path).isFile());
-    if (missing.length > 0) throw new Error(`Not found: ${missing.join(", ")}`);
+      .flatMap((rule) => (typeof rule.file === "string" ? [rule.file] : Object.values(rule.file)).map((file) => ({ rule: rule.id, file })))
+      .filter(({ file }) => !existsSync(join(paths.documentsDir, file)) || !statSync(join(paths.documentsDir, file)).isFile());
+    if (missing.length > 0) throw new Error(`Rules without their document: ${missing.map((m) => `${m.rule}: ${m.file}`).join(", ")}, looked for in ${paths.documentsDir}`);
   },
 };

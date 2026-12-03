@@ -1445,6 +1445,14 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `save_fact` (yours only) | `path`, `content`, `based_on`, `note` | Approves a new text as the next version |
 | `restore_fact` (yours only) | `path`, `version` | Approves an earlier version's text again |
 | `export_facts` (yours only) | `folder` | Writes the approved versions into a folder, by default over your files |
+| `list_documents` | none | The upload rules, the kept documents with every version, and the rules whose document is missing |
+| `import_documents` (yours only) | none | Takes in `documents.yml` and the PDFs it names, once |
+| `upload_document` (yours only) | `file`, `content`, `path` | Keeps a PDF as the next version: its content as base64, or a path on this computer |
+| `get_document`, `restore_document` (yours only) | `file`, `version` | Opens one version, or takes an earlier one into use again |
+| `set_document_rule` (yours only) | `id`, `from`, `file`, `name`, `role_types`, `cover_letter` | Adds or replaces an upload rule |
+| `remove_document_rule` (yours only) | `id` | Removes a rule; the document is kept |
+| `set_attachments` (yours only) | `name`, `order` | Sets the name and order of the merged PDF |
+| `export_documents` (yours only) | `folder` | Writes `documents.yml` and the newest documents into a folder, by default over your files |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
@@ -1466,7 +1474,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying, see Failures), `needs_you` or `closed` (the posting is gone) |
 
 Every input is optional, except `company` and `role` of `add_application`, `job_id` of `update_application`, `job_id` of the job
-commands, `reason` of `drop_job`, what a fact command works on and what a task command works on. A command that changes
+commands, `reason` of `drop_job`, what a fact or document command works on and what a task command works on. A command that changes
 something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
@@ -1712,6 +1720,21 @@ refused. An agent can read the facts and propose a sentence for one application
 (`propose_provisional`); it cannot write a fact. `export_facts` writes the approved versions back;
 a file it replaces is copied beside it as `<name>.before-export-<time>`. Editing a file by hand
 changes nothing until you import again; the page marks it as differing.
+
+### Documents
+
+`import_documents` takes `documents.yml` and every PDF its rules name from the documents folder
+into `otium.db`, once; a named file that is missing or cannot be used is listed. From then on the
+new core's preflight and staging read the kept rules and the newest version of each document,
+copied into `.approved-documents/` in the user data directory, and editing the files by hand
+changes nothing there. The current pipeline keeps reading your files.
+
+Upload and assign them on the **Documents** page. Only a PDF of at most 10 MB that can be merged
+is taken. A replaced document keeps its earlier versions, each of which can be opened and taken
+into use again. Preflight names every rule whose document is missing, and no run starts until
+each has one. Without a `documents.yml`, rules can be made without an import. Only you change
+documents and rules; `export_documents` writes them back, keeping a copy of every file it
+replaces.
 
 ### Job stages
 

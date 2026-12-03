@@ -68,7 +68,11 @@ export function loadDocuments(path: string): DocumentsConfig {
   } catch (error) {
     throw new DocumentsError(`Cannot read the documents config ${path}: ${errorMessage(error)}`);
   }
-  const invalid = (problem: string): DocumentsError => new DocumentsError(`The documents config ${path} is invalid: ${problem}`);
+  return parseDocuments(doc, (problem) => new DocumentsError(`The documents config ${path} is invalid: ${problem}`));
+}
+
+/** The rules a documents.yml document holds; throws what `invalid` makes of the first thing wrong with it. */
+export function parseDocuments(doc: unknown, invalid: (problem: string) => DocumentsError): DocumentsConfig {
   const parsed = schema.safeParse(doc);
   if (!parsed.success) {
     throw invalid(parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; "));

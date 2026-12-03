@@ -223,6 +223,13 @@ const MIGRATIONS: string[] = [
   CREATE TRIGGER core_facts_no_delete BEFORE DELETE ON core_facts
     BEGIN SELECT RAISE(ABORT, 'a version is never deleted'); END;
   `,
+  // The user's documents and upload rules, every version kept.
+  `CREATE TABLE core_documents (file TEXT NOT NULL, version INTEGER NOT NULL, sha TEXT NOT NULL, bytes INTEGER NOT NULL, pages INTEGER NOT NULL, content BLOB NOT NULL, who TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (file, version));
+   CREATE TRIGGER core_documents_no_edit BEFORE UPDATE ON core_documents BEGIN SELECT RAISE(ABORT, 'a document version is never edited'); END;
+   CREATE TRIGGER core_documents_no_delete BEFORE DELETE ON core_documents BEGIN SELECT RAISE(ABORT, 'a document version is never removed'); END;
+   CREATE TABLE core_document_rules (version INTEGER PRIMARY KEY, config TEXT NOT NULL, who TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL);
+   CREATE TRIGGER core_document_rules_no_edit BEFORE UPDATE ON core_document_rules BEGIN SELECT RAISE(ABORT, 'a version of the rules is never edited'); END;
+   CREATE TRIGGER core_document_rules_no_delete BEFORE DELETE ON core_document_rules BEGIN SELECT RAISE(ABORT, 'a version of the rules is never removed'); END;`,
 ];
 
 /** One write transaction; the lock is taken first so a check and its change cannot be split by another process. */

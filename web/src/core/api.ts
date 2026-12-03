@@ -185,6 +185,42 @@ export interface FactDetail {
   versions: { version: number; at: string; who: string; note: string }[]
 }
 
+export type PerLanguage = string | { en?: string; de?: string }
+
+export interface DocumentRule {
+  id: string
+  from: "documents" | "application"
+  file: PerLanguage
+  name: PerLanguage
+  roleTypes: string[] | null
+  coverLetter: boolean
+}
+
+export interface RuleInput {
+  id: string
+  from: "documents" | "application"
+  file: PerLanguage
+  name: PerLanguage
+  role_types: string[]
+  cover_letter: boolean
+}
+
+interface DocumentVersion {
+  version: number
+  at: string
+  who: string
+  bytes: number
+  pages: number
+}
+
+export interface DocumentList {
+  imported: boolean
+  rules: DocumentRule[]
+  attachments: { name: PerLanguage; order: string[] } | null
+  files: (DocumentVersion & { file: string; versions: DocumentVersion[] })[]
+  missing: { rule: string; file: string }[]
+}
+
 export type RunCommand = "stop_run" | "resume_run" | "close_run"
 export type JobCommand = "approve_job" | "skip_job" | "hand_back_job" | "retry_job"
 export const DROP_CAUSES = ["other", "already_applied", "posting_closed", "no_way_to_apply", "duplicate"] as const
@@ -229,4 +265,13 @@ export const core = {
   saveFact: (path: string, content: string, basedOn: number, note: string) => give<FactDetail>("save_fact", { path, content, based_on: basedOn, ...(note ? { note } : {}) }),
   restoreFact: (path: string, version: number) => give<FactDetail>("restore_fact", { path, version }),
   exportFacts: () => give<{ folder: string; written: string[]; backups: string[] }>("export_facts"),
+  documents: () => give<DocumentList>("list_documents"),
+  importDocuments: () => give<{ added: string[]; skipped: { file: string; why: string }[] }>("import_documents"),
+  uploadDocument: (file: string, content: string) => give<{ file: string; version: number }>("upload_document", { file, content }),
+  document: (file: string, version: number) => give<{ content: string }>("get_document", { file, version }),
+  restoreDocument: (file: string, version: number) => give("restore_document", { file, version }),
+  setRule: (rule: RuleInput) => give("set_document_rule", rule),
+  removeRule: (id: string) => give("remove_document_rule", { id }),
+  setAttachments: (name: PerLanguage, order: string[]) => give("set_attachments", { name, order }),
+  exportDocuments: () => give<{ folder: string; written: string[]; backups: string[] }>("export_documents"),
 }

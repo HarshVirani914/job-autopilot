@@ -13,6 +13,7 @@ import { LibraryPage } from "@/pages/library"
 import { PipelinePage } from "@/pages/pipeline"
 import { SettingsPage } from "@/pages/settings"
 import { SourcesPage } from "@/pages/sources"
+import { UploadsPage } from "@/pages/uploads"
 import { PHASE_WORDS, StopNight, TonightPage } from "@/pages/tonight"
 import { NoticeAlert } from "@/components/frame"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -186,6 +187,7 @@ export function App() {
         {route.view === "sources" ? <SourcesPage /> : null}
         {route.view === "applications" ? <ApplicationsPage /> : null}
         {route.view === "facts" ? <FactsPage /> : null}
+        {route.view === "uploads" ? <UploadsPage /> : null}
         {route.view === "library" ? <LibraryPage tab={route.tab} /> : null}
         {route.view === "history" ? <HistoryNightsPage tab={route.tab} /> : null}
         {route.view === "settings" ? <SettingsPage tab={route.tab} /> : null}

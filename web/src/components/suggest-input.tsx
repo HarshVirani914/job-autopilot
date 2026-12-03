@@ -57,8 +57,8 @@ export function SuggestInput({ id, value, onChange, suggestions, onPick, onEnter
         ) : null}
       </InputGroup>
       {suggestions.length > 0 ? (
-        <ComboboxContent anchor={box}>
-          <Autocomplete.Empty className="px-2 py-2 text-sm text-muted-foreground empty:p-0">No suggestion matches; your text is kept.</Autocomplete.Empty>
+        // Text of the user's own matches nothing, and an empty box would only cover the next field.
+        <ComboboxContent anchor={box} className="data-empty:hidden">
           <ComboboxList>
             {(item: string) => (
               <ComboboxItem key={item} value={item}>

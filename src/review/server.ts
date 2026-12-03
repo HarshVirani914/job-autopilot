@@ -138,7 +138,8 @@ async function handle(opts: ReviewOptions, hosts: Set<string>, req: IncomingMess
     if (method === "POST") {
       const refusal = crossSite(req);
       if (refusal) return send(res, 403, { error: refusal });
-      body = await readJson(req);
+      // One upload carries a whole document, written as base64.
+      body = await readJson(req, path === "/api/core/commands/upload_document" ? 15 * 1024 * 1024 : 64 * 1024);
     } else if (method !== "GET") {
       return send(res, 405, { error: "Method not allowed." });
     }
@@ -366,10 +367,10 @@ function send(res: ServerResponse, status: number, body: unknown): void {
     .end(text);
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(req: IncomingMessage, most: number): Promise<Record<string, unknown>> {
   let text: string;
   try {
-    text = (await readBody(req, 64 * 1024)).toString("utf8").trim();
+    text = (await readBody(req, most)).toString("utf8").trim();
   } catch (error) {
     if (error instanceof BodyTooLargeError) throw new ReviewError(413, "Request body too large.");
     throw error;

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 
 const PAGES: Record<string, { title: string; about: string }> = {
   nights: { title: "Runs", about: "One row per run: what it sent, what it handed back to you and how long it took. Pick a run to read its report." },
-  documents: { title: "Documents", about: "The CV and cover letter written for each job, as they were sent." },
+  documents: { title: "Written for jobs", about: "The CV and cover letter written for each job, as they were sent." },
   replies: { title: "Employer replies", about: "Mail from employers the agent read after you applied: rejections, invitations and questions." },
 }
 

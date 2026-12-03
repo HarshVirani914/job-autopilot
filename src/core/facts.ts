@@ -14,6 +14,7 @@ import { dataPaths, type DataPaths } from "../config/data-dir.ts";
 import { loadLogistics } from "../discovery/logistics.ts";
 import { loadSkills } from "../discovery/scoring.ts";
 import { errorMessage } from "../util/error.ts";
+import { keptDocumentPaths } from "./documents.ts";
 import { appendEvent } from "./events.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
@@ -232,11 +233,12 @@ function layOut(dataDir: string, rows: Row[]): string {
 }
 
 /**
- * The user data paths the core reads: once facts were imported, the profile and the directory a
- * CV command runs in are the approved versions, whatever the user's files say now.
+ * The user data paths the core reads: once facts or documents were imported, they are the kept
+ * versions, whatever the user's files say now.
  */
 export function userPaths(dataDir: string, env: Record<string, string | undefined>): DataPaths & { cvDir: string } {
-  const files = userFiles(dataDir, env);
+  const own = userFiles(dataDir, env);
+  const files = { ...own, ...keptDocumentPaths(own.dataDir) };
   const rows = approved(files.dataDir);
   if (rows.length === 0) return { ...files, cvDir: files.dataDir };
   const view = layOut(files.dataDir, rows);
