@@ -1,40 +1,15 @@
-// What the dashboard's run control and settings views share: the paths they read, and which agent is chosen.
+// What the dashboard's settings routes share: the settings store and the environment they read.
 
-import type { Settings } from "../settings/store.ts";
 import type { System } from "../cli/system.ts";
-import { AGENT_INFO, isAgentKind, type AgentKind } from "./agents.ts";
+import type { Settings } from "../settings/store.ts";
 
 export interface ControlConfig {
   /** Every setting the dashboard shows and saves. */
   settings: Settings;
-  /** The process environment, for what is not a setting (the board sessions file, the pipeline's address). */
+  /** The process environment, for what is not a setting. */
   env: Record<string, string | undefined>;
-  /** Where the schedule's launchd job lives (~/Library/LaunchAgents). */
-  launchAgents: string;
   /** The Keychain and the network for the model and mailbox checks; the real Mac unless a test passes one. */
   system?: System;
-  /** Runs scripts/otium.sh with these arguments and waits; the seam tests replace. */
-  launcher: (args: string[]) => Promise<{ status: number; output: string }>;
-}
-
-export type RunMode = "dry" | "live";
-
-/** The agent a start from the dashboard runs in. */
-export interface ChosenAgent {
-  kind: AgentKind;
-  label: string;
-}
-
-/** The agent settings: what was saved, else the environment variable of that name, else Hermes with the agent's own model. */
-export function chosenAgent(settings: Settings, env: Record<string, string | undefined>): { kind: AgentKind; command: string; model: string; effort: string } {
-  const pick = (key: string, name: string): string => (settings.isSet(key) ? String(settings.get(key)) : env[name] || String(settings.get(key)));
-  const kind = pick("agent.kind", "AUTOPILOT_AGENT");
-  return { kind: isAgentKind(kind) ? kind : "hermes", command: pick("agent.command", "AUTOPILOT_AGENT_COMMAND"), model: pick("agent.model", "AUTOPILOT_AGENT_MODEL"), effort: pick("agent.effort", "AUTOPILOT_AGENT_EFFORT") };
-}
-
-export function chosen(cfg: ControlConfig): ChosenAgent {
-  const kind = chosenAgent(cfg.settings, cfg.env).kind;
-  return { kind, label: AGENT_INFO[kind].label };
 }
 
 export function defined(env: Record<string, string | undefined>): Record<string, string> {

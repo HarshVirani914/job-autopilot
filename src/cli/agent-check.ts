@@ -25,7 +25,7 @@ const HERMES_SERVERS = ["pipeline", "playwright"] as const;
 const HERMES_PROFILE = "otium";
 const HERMES_SKILL = "otium-run";
 
-/** The agent the dashboard starts nights in (AUTOPILOT_AGENT), Hermes unless set. */
+/** The agent the user chose (AUTOPILOT_AGENT), Hermes unless set. */
 export function chosenAgent(ctx: Context): { kind: AgentKind; command: string } {
   const kind = ctx.env["AUTOPILOT_AGENT"] ?? "hermes";
   const agent = isAgentKind(kind) ? kind : "hermes";
@@ -53,7 +53,7 @@ export async function agentChecks(ctx: Context, options: { online: boolean }): P
   if (installed) {
     if (kind === "hermes") add(await hermesServers(ctx, command));
     else add(await otherServers(ctx, kind, command));
-    add(kind === "hermes" ? await hermesSkill(ctx, command) : { label: "Runbook", status: "ok", detail: "the agent reads it from the pipeline's get_runbook tool at each start" });
+    add(kind === "hermes" ? await hermesSkill(ctx, command) : { label: "Run skill", status: "ok", detail: "comes with the Otium plugin installed into the agent" });
   }
 
   // The model: a known name for the endpoint, or the agent's own.
@@ -121,12 +121,12 @@ async function hermesServers(ctx: Context, command: string): Promise<Line> {
   return { label, status: "ok", detail: `${HERMES_SERVERS.join(" and ")} enabled in the otium profile` };
 }
 
-/** Claude Code, Antigravity CLI and Codex are given the servers at each start from the dashboard; if the user also connected them by hand, they must be healthy. */
+/** Claude Code, Antigravity CLI and Codex get the servers from the Otium plugin; a copy the user connected by hand must be healthy. */
 async function otherServers(ctx: Context, kind: AgentKind, command: string): Promise<Line> {
   const label = "MCP servers";
   const r = await ctx.system.run(command, ["mcp", "list"]);
   const row = r.code === 0 ? r.stdout.split("\n").find((l) => l.includes(PIPELINE_SERVER)) : undefined;
-  if (row === undefined) return { label, status: "ok", detail: `${AGENT_INFO[kind].label} gets the pipeline and the browser proxy at each start from the dashboard` };
+  if (row === undefined) return { label, status: "ok", detail: `${AGENT_INFO[kind].label} gets the pipeline and the browser proxy from the Otium plugin` };
   return /connected|✓|✔|ready|enabled/i.test(row) && !/fail|✗|✘|error|needs auth/i.test(row)
     ? { label, status: "ok", detail: `${PIPELINE_SERVER} is connected in ${AGENT_INFO[kind].label}` }
     : { label, status: "fail", detail: `${PIPELINE_SERVER} is listed in ${AGENT_INFO[kind].label} but not connected`, fix: `${command} mcp list` };

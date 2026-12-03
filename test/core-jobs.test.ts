@@ -1,4 +1,4 @@
-// A job's stages on the new core: the record a command shows, and skip, retry, drop and hand
+// A job's stages on the core: the record a command shows, and skip, retry, drop and hand
 // back, with the moves the table refuses. No command sources or advances a job yet, so the
 // jobs are seeded through the core's own stage functions.
 

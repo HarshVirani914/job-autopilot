@@ -1,5 +1,5 @@
 # Runbook for Personio job pages (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every Personio job from next_application;
+# system"). The browser agent receives it with every Personio apply task;
 # the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
@@ -40,10 +40,10 @@ submit_button:
   - Call ready_to_submit right before clicking, and click at most once.
 
 demographics:
-  - German forms rarely ask demographic questions; a salutation (Anrede) or gender field is a personal field, resolved with get_personal_field. An optional question about gender, disability or origin is looked up with resolve_questions like any other.
+  - German forms rarely ask demographic questions; a salutation (Anrede) or gender field is a personal field, filled from the task's personal fields. An optional question about gender, disability or origin is looked up with resolve_questions like any other.
 
 captcha:
-  - Some pages show a Cloudflare Turnstile above the submit button. Never solve it; flag the job with kind captcha. When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, flag again.
+  - Some pages show a Cloudflare Turnstile above the submit button. Never solve it; report_task needs_you (captcha). When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, report needs_you again.
 
 notes:
   - The cover letter is often a text field ("Anschreiben" or "Message"); paste staging.letter.text there.

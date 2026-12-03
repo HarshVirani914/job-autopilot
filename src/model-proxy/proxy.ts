@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 
 import type { Clock } from "./clock.ts";
 import { classify, type ModelController, type Outcome } from "./controller.ts";
-import { pageRequestRefusal } from "../pipeline/loopback.ts";
+import { pageRequestRefusal } from "../service/loopback.ts";
 import { readBody, sendJson } from "../util/http.ts";
 import { isModelNotFound, type ModelChain } from "./models.ts";
 import { dropToolImages, liftToolImages } from "./images.ts";

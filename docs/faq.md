@@ -62,7 +62,7 @@ Mac awake while a run works (on power), but closing the lid still sleeps it.
 
 ## Can it run in the day, or all the time?
 
-Yes. A run starts at any hour: press Start, set a daily schedule, or use **Keep going** ([guide](setup/keep-going.md)) to run again and again.
+Yes. A run starts at any hour: press Start, or set a schedule.
 
 ## How do I stop it?
 

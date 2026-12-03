@@ -14,7 +14,7 @@
 //       a field outside its schema, a secret, or a personal term the guard lists
 //       (default guard: collection-guard.json).
 //   fresh FILE
-//       Exits 0 when FILE is a readable set at most 12 hours old, as run_discovery
+//       Exits 0 when FILE is a readable set at most 12 hours old, as sourcing
 //       would use it, and 1 when it is missing, unreadable or stale. The launcher
 //       (scripts/otium.sh) runs a collection on the Mac when it is not fresh.
 //   guard --profile FILE [--out FILE]

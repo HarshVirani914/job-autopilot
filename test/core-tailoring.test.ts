@@ -11,7 +11,7 @@ import { parse, stringify } from "yaml";
 
 import { AGENT, startCore, type Surface } from "./core-kit.ts";
 import { FRONT_MATTER } from "./core-tasks-kit.ts";
-import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
+import { NOW, PROFILE, SEARCH } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 const LIBRARY = new URL("./fixtures/resumes/library", import.meta.url).pathname;

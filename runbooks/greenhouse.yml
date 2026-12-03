@@ -1,6 +1,6 @@
 # Runbook for Greenhouse job boards (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every Greenhouse job from
-# next_application; the pipeline itself uses closed, success and step_cap.
+# system"). The browser agent receives it with every Greenhouse apply task;
+# the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
 
@@ -28,7 +28,7 @@ success:
     attribute: data-application-state
     value: submitted
 
-# Pages the agent may go through for one application (each record_step counts one).
+# Pages the agent may go through for one application (each count_step counts one).
 # Greenhouse is a single form page plus the confirmation, so more means it is lost.
 step_cap: 6
 
@@ -47,7 +47,7 @@ demographics:
   - Voluntary self-identification questions (gender, race, veteran, disability) are optional; look each up with resolve_questions, which answers an uncovered optional one "Prefer not to say" by rule. Pick the form's equivalent, such as "Decline to self-identify".
 
 captcha:
-  - Some boards show a reCAPTCHA above the Submit button. Never solve it; flag the job with kind captcha. When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, flag again.
+  - Some boards show a reCAPTCHA above the Submit button. Never solve it; report_task needs_you (captcha). When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, report needs_you again.
 
 notes:
   - The cover letter slot takes a file; when a board has a text field instead, paste the letter text from staging.letter.text.

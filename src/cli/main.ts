@@ -12,6 +12,7 @@ import { loadBoards } from "../boards/config.ts";
 import { SITES, type Site } from "../boards/sites.ts";
 import { installCvSkills, removeCvSkills, SKILLS_HOMES, skillsFolder, type SkillsHome } from "../agents/cv-skills.ts";
 import { runCoreCli } from "../core/cli.ts";
+import { COMMANDS } from "../core/commands.ts";
 import { openCore } from "../core/core.ts";
 import { runCvCommand } from "../cv/main.ts";
 import { loadContext, type Context } from "./context.ts";
@@ -56,9 +57,9 @@ Every day
                        silent mode: no notification while it is on, or between the hours you set
   settings list|get|set|reset|history|import|export
                        every setting Otium keeps, as the dashboard's Settings page shows them
-  core commands | COMMAND [--input value]
-                       the new core, beside the current pipeline: start_run, stop_run,
-                       resume_run, close_run, get_status
+  commands | COMMAND [--input value]
+                       everything the dashboard does, as JSON: get_status, start_run,
+                       list_needs_you, approve_job, ... (COMMAND --help shows its inputs)
   secrets status|set|delete|rotate
                        the keys and passwords in your Keychain (stored or missing, never shown)
   status               which services run
@@ -175,6 +176,23 @@ function skills(args: string[], home: string): number {
   return 0;
 }
 
+/** One of the core's commands, given from the terminal. */
+async function coreCommand({ env, paths }: Context, args: string[]): Promise<number> {
+  const core = openCore(paths.dataDir, undefined, {
+    stateDb: env["AUTOPILOT_STATE_DB"] ?? join(ROOT, "runs", "state.db"),
+    env: { ...env, AUTOPILOT_DOCUMENTS_CONFIG: paths.documentsConfigPath, AUTOPILOT_DOCUMENTS: paths.documentsDir, AUTOPILOT_PROFILE: paths.profilePath },
+    boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ROOT, "runs", "board-sessions.json"),
+  });
+  try {
+    const code = await runCoreCli(args, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
+    // The process exits at once, which would cut off a long answer still waiting in a pipe.
+    await new Promise((resolve) => process.stdout.write("", resolve));
+    return code;
+  } finally {
+    core.close();
+  }
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   const system = macSystem();
@@ -223,22 +241,6 @@ async function main(argv: string[]): Promise<number> {
         settings.close();
       }
     }
-    case "core": {
-      const { env, paths } = ctx();
-      const core = openCore(paths.dataDir, undefined, {
-        stateDb: env["AUTOPILOT_STATE_DB"] ?? join(ROOT, "runs", "state.db"),
-        env: { ...env, AUTOPILOT_DOCUMENTS_CONFIG: paths.documentsConfigPath, AUTOPILOT_DOCUMENTS: paths.documentsDir, AUTOPILOT_PROFILE: paths.profilePath },
-        boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ROOT, "runs", "board-sessions.json"),
-      });
-      try {
-        const code = await runCoreCli(rest, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
-        // The process exits at once, which would cut off a long answer still waiting in a pipe.
-        await new Promise((resolve) => process.stdout.write("", resolve));
-        return code;
-      } finally {
-        core.close();
-      }
-    }
     case "secrets":
       return runSecrets(rest, ctx(), readSecret, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(line));
     case "quiet":
@@ -280,7 +282,8 @@ async function main(argv: string[]): Promise<number> {
     case "acceptance-down":
       return launcher([command, ...rest]);
     default:
-      process.stderr.write(`Unknown command: ${command}\n\n${HELP}`);
+      if (command === "commands" || COMMANDS.some((c) => c.name === command)) return coreCommand(ctx(), [command, ...rest]);
+      process.stderr.write(`There is no command ${command}.\n\nRun \`otium help\` for the list.\n`);
       return 2;
   }
 }

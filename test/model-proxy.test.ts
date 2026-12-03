@@ -1,61 +1,30 @@
-// The model controller. The server talks to a fake model endpoint (test/fake-model.ts) with scripted
-// answers, outages, latency and 429s; the tests act as the agent harness, sending model calls through
-// the server's model proxy and calling its tools. The controller's clock runs 100 times faster, so a
-// 30-second backoff takes 300 ms and a 600 ms answer counts as 60 seconds; the outage test runs it 500
-// times faster, so a two-hour outage passes in under 15 seconds.
+// The model controller and proxy as the settings build them, against a fake model endpoint
+// (test/fake-model.ts) with scripted answers, outages, latency and 429s; the tests act as the agent
+// harness, sending model calls through the proxy. The controller's clock runs 100 times faster, so a
+// 30-second backoff takes 300 ms and a 600 ms answer counts as 60 seconds.
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { after, afterEach, before, describe, test, type TestContext } from "node:test";
+import { after, afterEach, before, describe, test } from "node:test";
 
-import { DiscoveryKit, SEARCH } from "./discovery-kit.ts";
+import type { ModelSnapshot } from "../src/model-proxy/controller.ts";
+import { modelProxyFromEnv, type ModelService } from "../src/model-proxy/run.ts";
 import { FakeModel } from "./fake-model.ts";
 
-const FIXTURE = new URL("./fixtures/resumes/", import.meta.url).pathname;
-const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
-
-const kit = new DiscoveryKit();
 const fake = new FakeModel();
 let modelApi = "";
 
+let service: ModelService | null = null;
+
 before(async () => {
-  await kit.before();
   modelApi = await fake.start();
 });
-after(async () => {
-  await kit.after();
-  await fake.stop();
-});
+after(() => fake.stop());
 afterEach(async () => {
-  await kit.afterEach();
+  service?.controller.observe({ kind: "ok", latencyMs: 0 });
+  await service?.proxy.close();
+  service = null;
   fake.reset();
 });
-
-interface StatusView {
-  configured: boolean;
-  state: string;
-  proxyUrl: string | null;
-  parallelism: { limit: number; max: number; drafting: number };
-  medianLatencySeconds: number | null;
-  warmUp: { state: string; latencySeconds: number | null; error: string | null } | null;
-  outage: { forSeconds: number; checks: number; nextCheckInSeconds: number | null; lastError: string } | null;
-  calls: { total: number; ok: number; busy: number; rejected: number; failed: number; fallbacks: number };
-  models: { text: ChainView; vision: ChainView } | null;
-}
-
-interface ChainView {
-  chain: string[];
-  active: string | null;
-  missing: string[];
-}
-
-interface NextJobView {
-  job: { id: string } | null;
-  resumed: boolean;
-  wait: { reason: string; detail: string; retryAfterSeconds: number } | null;
-}
 
 function proxyEnv(extra: Record<string, string> = {}): Record<string, string> {
   return {
@@ -70,14 +39,15 @@ function proxyEnv(extra: Record<string, string> = {}): Record<string, string> {
   };
 }
 
-async function getModel(): Promise<StatusView> {
-  return (await kit.ok("get_model_status")) as unknown as StatusView;
+function getModel(): ModelSnapshot {
+  assert.ok(service, "start the proxy first");
+  return service.controller.snapshot();
 }
 
-async function until<T>(what: string, read: () => Promise<T>, done: (value: T) => boolean, ms = 10_000): Promise<T> {
+async function until<T>(what: string, read: () => T, done: (value: T) => boolean, ms = 10_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
-    const value = await read();
+    const value = read();
     if (done(value)) return value;
     if (Date.now() > end) assert.fail(`Timed out waiting for ${what}: ${JSON.stringify(value)}`);
     await new Promise((r) => setTimeout(r, 10));
@@ -103,66 +73,31 @@ async function chat(proxyUrl: string, options: { image?: boolean; auth?: string;
   return { status: res.status, body: await res.json(), retryAfter: res.headers.get("retry-after") };
 }
 
-/** Starts the server with the model endpoint configured and returns the proxy URL. */
+/** Builds the proxy and controller from the settings and returns the proxy's URL. */
 async function startWithModel(env: Record<string, string> = {}): Promise<string> {
-  await kit.startServer(proxyEnv(env));
-  const view = await getModel();
-  assert.equal(view.configured, true);
-  assert.ok(view.proxyUrl);
-  return view.proxyUrl;
+  service = await modelProxyFromEnv(proxyEnv(env));
+  assert.ok(service?.proxy.url);
+  return service.proxy.url;
 }
 
-/** A copy of the test Resumes repository, removed after the test. */
-function resumesCopy(t: TestContext): string {
-  const dir = mkdtempSync(join(tmpdir(), "autopilot-resumes-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(FIXTURE, dir, { recursive: true });
-  symlinkSync(NODE_MODULES, join(dir, "node_modules"));
-  return dir;
-}
-
-/** Starts a run with the model endpoint configured and brings it to tailoring with `limit` jobs selected. */
-async function tailoring(t: TestContext, limit: number, env: Record<string, string> = {}): Promise<string> {
-  const proxy = await startWithModel({ AUTOPILOT_RESUMES: resumesCopy(t), ...env });
-  await kit.startInDiscovery();
-  await kit.discover("acme");
-  await kit.ok("complete_phase", { phase: "discovery" });
-  await kit.ok("select_jobs", { limit });
-  await kit.ok("complete_phase", { phase: "selection" });
-  await until("the warm-up", getModel, (v) => v.warmUp?.state === "ok");
-  return proxy;
-}
-
-async function nextJob(agent: string): Promise<NextJobView> {
-  return (await kit.ok("next_job", { agent })) as unknown as NextJobView;
-}
-
-/** Cuts the parallelism limit with 429s, one per cooldown, down to `limit`. */
-async function cutTo(proxy: string, limit: number): Promise<void> {
-  while ((await getModel()).parallelism.limit > limit) {
-    fake.script({ status: 429, retryAfter: 1 });
-    assert.equal((await chat(proxy)).status, 429);
-    await pause(real(40));
-  }
-  assert.equal((await getModel()).parallelism.limit, limit);
+/** The warm-up a run's start asks for; not awaited, as the run does not wait for it. */
+function warmUp(): void {
+  assert.ok(service);
+  void service.controller.warmUp();
 }
 
 describe("Model controller", () => {
-  test("is off without a the model endpoint endpoint", async () => {
-    await kit.startServer();
-    const view = await getModel();
-    assert.equal(view.configured, false);
-    assert.equal(view.state, "off");
-    assert.equal(view.proxyUrl, null);
+  test("is off without a model endpoint", async () => {
+    assert.equal(await modelProxyFromEnv({}), null);
   });
 
-  test("start_run sends the model endpoint a warm-up request with the key, and parallelism starts at 8", async () => {
+  test("a warm-up sends the endpoint a request with the key, and parallelism starts at 8", async () => {
     await startWithModel();
-    assert.equal((await getModel()).state, "unknown");
-    await kit.ok("start_run");
+    assert.equal(getModel().state, "unknown");
+    warmUp();
     const view = await until("the warm-up", getModel, (v) => v.warmUp?.state === "ok");
     assert.equal(view.state, "up");
-    assert.deepEqual(view.parallelism, { limit: 8, max: 8, drafting: 0 });
+    assert.deepEqual(view.parallelism, { limit: 8, max: 8 });
     assert.equal(fake.requests.length, 1);
     assert.deepEqual(
       { path: fake.requests[0]?.path, model: fake.requests[0]?.model, auth: fake.requests[0]?.authorization },
@@ -173,7 +108,7 @@ describe("Model controller", () => {
   test("a warm-up the model endpoint does not answer within 300 seconds marks it down", async () => {
     await startWithModel();
     fake.delayMs = real(400);
-    await kit.ok("start_run");
+    warmUp();
     const view = await until("the failed warm-up", getModel, (v) => v.warmUp?.state === "failed");
     assert.equal(view.state, "down");
     assert.equal(view.warmUp?.error, "timed out");
@@ -188,7 +123,7 @@ describe("Model controller", () => {
     assert.equal(fake.requests.at(-1)?.authorization, "Bearer test-fake-key");
     const models = await fetch(`${proxy}/models`);
     assert.equal(models.status, 200);
-    const view = await getModel();
+    const view = getModel();
     assert.equal(view.state, "up");
     assert.equal(view.calls.ok, 1);
   });
@@ -234,7 +169,7 @@ describe("Model controller", () => {
     const bad = await chat(proxy, { image: true });
     assert.equal(bad.status, 400);
     assert.deepEqual(bad.body, { detail: "messages: field required" });
-    const view = await getModel();
+    const view = getModel();
     assert.equal(view.calls.fallbacks, 1);
     assert.equal(view.calls.rejected, 1);
     assert.equal(view.parallelism.limit, 8);
@@ -267,19 +202,19 @@ describe("Model controller", () => {
     fake.script({ status: 429, retryAfter: 7 }, { status: 429, retryAfter: 7 });
     const burst = await Promise.all([chat(proxy), chat(proxy)]);
     assert.deepEqual(burst.map((r) => [r.status, r.retryAfter]), [[429, "7"], [429, "7"]]);
-    assert.equal((await getModel()).parallelism.limit, 4, "two 429s at once are one cut");
+    assert.equal(getModel().parallelism.limit, 4, "two 429s at once are one cut");
 
     await pause(real(40)); // past the 30 s cooldown
     fake.script({ status: 500 });
     assert.equal((await chat(proxy)).status, 500);
-    let view = await getModel();
+    let view = getModel();
     assert.equal(view.parallelism.limit, 2);
     assert.equal(view.state, "up", "a 500 is an overloaded the model endpoint, not an outage");
 
     for (let i = 0; i < 5; i++) assert.equal((await chat(proxy)).status, 200);
-    assert.equal((await getModel()).parallelism.limit, 3);
+    assert.equal(getModel().parallelism.limit, 3);
     for (let i = 0; i < 25; i++) assert.equal((await chat(proxy)).status, 200);
-    view = await getModel();
+    view = getModel();
     assert.equal(view.parallelism.limit, 8, "one more per 5 healthy calls, up to 8");
     assert.equal(view.calls.busy, 3);
   });
@@ -288,168 +223,27 @@ describe("Model controller", () => {
     const proxy = await startWithModel();
     fake.delayMs = real(60);
     for (let i = 0; i < 4; i++) await chat(proxy);
-    assert.equal((await getModel()).parallelism.limit, 8, "four calls are too few for a median");
+    assert.equal(getModel().parallelism.limit, 8, "four calls are too few for a median");
     await chat(proxy);
-    let view = await getModel();
+    let view = getModel();
     assert.equal(view.parallelism.limit, 4);
     for (let i = 0; i < 5; i++) await chat(proxy);
-    assert.equal((await getModel()).parallelism.limit, 2);
+    assert.equal(getModel().parallelism.limit, 2);
 
     fake.delayMs = 0;
     for (let i = 0; i < 5; i++) await chat(proxy);
-    assert.equal((await getModel()).parallelism.limit, 3);
+    assert.equal(getModel().parallelism.limit, 3);
     for (let i = 0; i < 2; i++) await chat(proxy);
-    view = await getModel();
+    view = getModel();
     assert.ok(view.medianLatencySeconds !== null && view.medianLatencySeconds < 30, JSON.stringify(view));
   });
 
-  test("next_job hands out no more new jobs at once than the parallelism limit", async (t) => {
-    const proxy = await tailoring(t, 3);
-    await cutTo(proxy, 1);
-
-    const a = await nextJob("agent-a");
-    assert.ok(a.job);
-    assert.equal(a.wait, null);
-    const b = await nextJob("agent-b");
-    assert.equal(b.job, null);
-    assert.equal(b.wait?.reason, "parallel-limit");
-    assert.equal(b.wait?.retryAfterSeconds, 60);
-    assert.equal((await getModel()).parallelism.drafting, 1);
-
-    const again = await nextJob("agent-a");
-    assert.equal(again.job?.id, a.job.id, "an agent always gets its own job back");
-    assert.equal(again.resumed, true);
-
-    for (let i = 0; i < 5; i++) await chat(proxy);
-    assert.equal((await getModel()).parallelism.limit, 2);
-    const b2 = await nextJob("agent-b");
-    assert.ok(b2.job);
-    assert.notEqual(b2.job.id, a.job.id);
-  });
-
-  test("drafting during discovery (the pipelined run) keeps to the parallelism limit too", async (t) => {
-    // Running selection picks every scored job at once, up to 3, while still in discovery.
-    const search = join(mkdtempSync(join(tmpdir(), "autopilot-search-")), "search.yml");
-    t.after(() => rmSync(dirname(search), { recursive: true, force: true }));
-    writeFileSync(search, `${readFileSync(SEARCH, "utf8")}\nearly_select_score: 0\n`.replace(/^batch_size: \d+$/m, "batch_size: 3"));
-    const proxy = await startWithModel({ AUTOPILOT_RESUMES: resumesCopy(t), AUTOPILOT_SEARCH: search });
-    await kit.startInDiscovery();
-    await kit.discover("acme");
-    await until("the warm-up", getModel, (v) => v.warmUp?.state === "ok");
-    await cutTo(proxy, 1);
-
-    const a = await nextJob("agent-a");
-    assert.ok(a.job, "a job selected early is handed out in phase discovery");
-    const b = await nextJob("agent-b");
-    assert.equal(b.job, null);
-    assert.equal(b.wait?.reason, "parallel-limit");
-    assert.equal((await getModel()).parallelism.drafting, 1);
-  });
-
-  test("the queue pauses while the model endpoint is down and resumes when it answers again", async (t) => {
-    const proxy = await tailoring(t, 3);
-
-    // A call made during a short outage waits and goes through once the model endpoint is back.
-    fake.down = "drop";
-    const held = chat(proxy);
-    await pause(20);
-    fake.down = false;
-    assert.equal((await held).status, 200);
-    assert.equal((await getModel()).state, "up");
-
-    fake.down = "503";
-    const failed = await chat(proxy);
-    assert.equal(failed.status, 503, "a call waits up to 240 s, then gets 503");
-    assert.ok(Number(failed.retryAfter) >= 1);
-    assert.equal((failed.body as { error: { type: string } }).error.type, "model_down");
-
-    let view = await getModel();
-    assert.equal(view.state, "down");
-    assert.equal(view.outage?.lastError, "HTTP 503");
-    assert.ok((view.outage?.checks ?? 0) >= 1, "the model endpoint is checked again after 30 s");
-    const paused = await nextJob("agent-a");
-    assert.equal(paused.job, null);
-    assert.equal(paused.wait?.reason, "model-down");
-
-    // While the model endpoint is paused, with a model call held, pipeline calls still answer at
-    // once; a wait is asked for in pieces of at most 60 s, and longer is refused.
-    const heldCall = chat(proxy);
-    const asked = Date.now();
-    assert.equal((await nextJob("agent-b")).wait?.reason, "model-down");
-    assert.deepEqual(await kit.ok("wait", { seconds: 1 }), { waitedSeconds: 1 });
-    assert.ok(Date.now() - asked < 5_000, `answered after ${Date.now() - asked} ms`);
-    assert.equal((await kit.h.call("wait", { seconds: 61 })).isError, true);
-    assert.equal((await heldCall).status, 503);
-
-    fake.down = false;
-    view = await until("the model endpoint up", getModel, (v) => v.state === "up");
-    assert.equal(view.outage, null);
-    const resumed = await nextJob("agent-a");
-    assert.ok(resumed.job);
-    assert.equal(resumed.wait, null);
-  });
-
-  test("the token use the model endpoint reports is counted for the run and shows in its summary (#25)", async (t) => {
-    const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
-    t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
-    const proxy = await startWithModel({ AUTOPILOT_SUMMARY_DIR: summaries });
-    const run = (await kit.ok("start_run"))["run"] as { id: string };
-    await until("the warm-up", getModel, (v) => v.warmUp?.state === "ok");
-    for (let i = 0; i < 3; i++) assert.equal((await chat(proxy)).status, 200);
-    const text = (await kit.ok("get_run_summary"))["text"] as string;
-    assert.match(text, /Model use: 3 calls, 69 tokens \(60 prompt, 9 completion\)/);
-
-    await kit.ok("stop_run", { reason: "The user is done for tonight" });
-    const json = JSON.parse(readFileSync(join(summaries, `${run.id}.json`), "utf8")) as { usage: { totalTokens: number; calls: number } };
-    assert.deepEqual({ calls: json.usage.calls, tokens: json.usage.totalTokens }, { calls: 3, tokens: 69 });
-    assert.match(readFileSync(join(summaries, `${run.id}.md`), "utf8"), /69 tokens/);
-  });
-
-  test("a long outage never stops the run: The model endpoint is checked at most 10 minutes apart until it answers, and the run goes on", async (t) => {
-    const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
-    t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
-    const proxy = await tailoring(t, 2, { AUTOPILOT_SUMMARY_DIR: summaries, AUTOPILOT_MODEL_TIME_SCALE: "500" });
-    const a = await nextJob("agent-a");
-    assert.ok(a.job);
-
-    fake.down = "drop";
-    const held = await chat(proxy);
-    assert.equal(held.status, 503);
-    // Two hours of the model endpoint time: twice what once stopped the run.
-    const long = await until("a two-hour outage", getModel, (v) => (v.outage?.forSeconds ?? 0) >= 7200, 30_000);
-    assert.ok((long.outage?.checks ?? 0) >= 12, "checks at 30 s, 60 s, 120 s ... then every 10 min");
-    assert.ok((long.outage?.nextCheckInSeconds ?? 0) <= 600, "never more than 10 minutes to the next check");
-    const status = (await kit.ok("get_status")) as { run: { id: string; status: string; phase: string; stopReason: string | null } };
-    assert.deepEqual({ status: status.run.status, stopReason: status.run.stopReason }, { status: "running", stopReason: null });
-    assert.equal(existsSync(join(summaries, `${status.run.id}.md`)), false, "the run did not end");
-    const paused = await nextJob("agent-b");
-    assert.equal(paused.wait?.reason, "model-down");
-    assert.ok(paused.wait.retryAfterSeconds <= 600);
-    // A call that finds the model endpoint down is answered with when to try again.
-    const again = await chat(proxy);
-    assert.equal(again.status, 503);
-    assert.ok(Number(again.retryAfter) >= 1 && Number(again.retryAfter) <= 600, `Retry-After ${String(again.retryAfter)}`);
-
-    // The model endpoint comes back: the next check finds it, and the same run goes on.
-    fake.down = false;
-    const up = await until("the model endpoint up", getModel, (v) => v.state === "up", 30_000);
-    assert.equal(up.outage, null);
-    assert.equal((await chat(proxy)).status, 200);
-    const back = await nextJob("agent-a");
-    assert.equal(back.job?.id, a.job.id);
-    assert.equal(back.resumed, true);
-    const b = await nextJob("agent-b");
-    assert.ok(b.job);
-    assert.equal(((await kit.ok("get_status")) as { run: { status: string } }).run.status, "running");
-  });
 });
 
-describe("the model endpoint model chains (#83)", () => {
-  test("a model the endpoint does not have falls through to the next, which is kept for the run and shown", async (t) => {
-    const summaries = join(mkdtempSync(join(tmpdir(), "autopilot-summaries-")), "summaries");
-    t.after(() => rmSync(join(summaries, ".."), { recursive: true, force: true }));
-    const proxy = await startWithModel({ AUTOPILOT_SUMMARY_DIR: summaries });
-    let view = await getModel();
+describe("model chains", () => {
+  test("a model the endpoint does not have falls through to the next, which is kept and shown", async () => {
+    const proxy = await startWithModel();
+    let view = getModel();
     assert.deepEqual(view.models?.text, { chain: ["main-model", "fast-model"], active: "main-model", missing: [] });
     assert.deepEqual(view.models?.vision, { chain: ["vision-model"], active: "vision-model", missing: [] });
 
@@ -464,27 +258,25 @@ describe("the model endpoint model chains (#83)", () => {
       ["main-model", "fast-model", "fast-model"],
       "main-model is asked once, then the run keeps fast-model",
     );
-    view = await getModel();
+    view = getModel();
     assert.equal(view.state, "up");
     assert.deepEqual(view.models?.text, { chain: ["main-model", "fast-model"], active: "fast-model", missing: ["main-model"] });
     assert.equal(view.calls.rejected, 0);
 
-    // The warm-up at the next run start checks main-model again; it is still missing.
-    await kit.ok("start_run");
+    // The next warm-up checks main-model again; it is still missing.
+    warmUp();
     view = await until("the warm-up", getModel, (v) => v.warmUp?.state === "ok");
     assert.equal(view.models?.text.active, "fast-model");
     assert.deepEqual(fake.requests.slice(-2).map((r) => r.model), ["main-model", "fast-model"]);
-    const text = (await kit.ok("get_run_summary"))["text"] as string;
-    assert.match(text, /- Models: text fast-model \(not found: main-model\), vision vision-model/);
   });
 
   test("the warm-up goes back to the first model once the model endpoint has it again", async () => {
     const proxy = await startWithModel();
     fake.missing.add("main-model");
     assert.equal((await chat(proxy)).status, 200);
-    assert.equal((await getModel()).models?.text.active, "fast-model");
+    assert.equal(getModel().models?.text.active, "fast-model");
     fake.missing.clear();
-    await kit.ok("start_run");
+    warmUp();
     const view = await until("the warm-up", getModel, (v) => v.warmUp?.state === "ok");
     assert.equal(view.models?.text.active, "main-model");
   });
@@ -494,43 +286,41 @@ describe("the model endpoint model chains (#83)", () => {
     fake.missing.add("next-model");
     const res = await chat(proxy, { model: "main-model" });
     assert.equal((res.body as { model: string }).model, "fast-model");
-    assert.deepEqual((await getModel()).models?.text.chain, ["next-model", "fast-model"]);
+    assert.deepEqual(getModel().models?.text.chain, ["next-model", "fast-model"]);
   });
 
   test("a 5xx does not move along the chain; it stays the busy and down policy", async () => {
     const proxy = await startWithModel();
     fake.script({ status: 500 });
     assert.equal((await chat(proxy)).status, 500);
-    const view = await getModel();
+    const view = getModel();
     assert.equal(view.models?.text.active, "main-model");
     assert.equal(view.calls.busy, 1);
     assert.equal(view.parallelism.limit, 4);
 
     fake.down = "503";
     assert.equal((await chat(proxy)).status, 503);
-    const down = await getModel();
+    const down = getModel();
     assert.equal(down.state, "down");
     assert.equal(down.outage?.lastError, "HTTP 503");
     assert.deepEqual(down.models?.text.missing, []);
   });
 
-  test("when no model in the chain exists the model endpoint is down with a clear reason, and recovers when one returns", async (t) => {
-    const proxy = await tailoring(t, 2);
+  test("when no model in the chain exists the model endpoint is down with a clear reason, and recovers when one returns", async () => {
+    const proxy = await startWithModel();
     fake.missing.add("main-model");
     fake.missing.add("fast-model");
     const res = await chat(proxy);
     assert.equal(res.status, 503);
     assert.equal((res.body as { error: { type: string } }).error.type, "model_down");
-    let view = await getModel();
+    let view = getModel();
     assert.equal(view.state, "down");
     assert.match(view.outage?.lastError ?? "", /no model in the chain exists on the model endpoint \(Model not found: main-model, fast-model\)/);
     assert.equal(view.models?.text.active, null);
-    assert.equal((await nextJob("agent-a")).wait?.reason, "model-down");
 
     fake.missing.delete("fast-model");
     view = await until("the model endpoint up", getModel, (v) => v.state === "up");
     assert.equal(view.models?.text.active, "fast-model");
-    assert.ok((await nextJob("agent-a")).job);
   });
 
   test("a screenshot in a tool result reaches the model endpoint in a user message after the tool results, the last three kept", async () => {
@@ -588,7 +378,7 @@ describe("the model endpoint model chains (#83)", () => {
     const error = (res.body as { error: { type: string; message: string } }).error;
     assert.equal(error.type, "vision_model_unavailable");
     assert.match(error.message, /No vision model is available on the model endpoint/);
-    const view = await getModel();
+    const view = getModel();
     assert.equal(view.state, "up");
     assert.equal(view.models?.vision.active, null);
     assert.equal((await chat(proxy)).status, 200, "text calls go on");

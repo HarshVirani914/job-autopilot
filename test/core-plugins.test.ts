@@ -1,4 +1,4 @@
-// The Claude Code and Codex plugins of the new core: one command installs them, again and
+// The Claude Code and Codex plugins of the core: one command installs them, again and
 // again, with the same skill text and the service's address, and never the token. The
 // harnesses are stand-ins that log what they are asked; nothing of the user's is touched.
 
@@ -46,7 +46,7 @@ function tree(root: string): Map<string, string> {
   return out;
 }
 
-const skillText = (): [string, string][] => ["apply", "otium-core"].flatMap((s) => [...tree(join(SKILLS, s))].map(([name, text]): [string, string] => [join(s, name), text]));
+const skillText = (): [string, string][] => ["apply", "otium-run"].flatMap((s) => [...tree(join(SKILLS, s))].map(([name, text]): [string, string] => [join(s, name), text]));
 
 test("one command installs the Claude Code plugin, repeatably, without the token in it", async (t) => {
   const m = machine(t);
@@ -56,7 +56,7 @@ test("one command installs the Claude Code plugin, repeatably, without the token
   const folder = first["folder"] as string;
   const files = tree(folder);
   const mcp = JSON.parse(files.get("plugin/.mcp.json") as string);
-  assert.equal(mcp.mcpServers.otium.url, "http://127.0.0.1:8930/core/mcp");
+  assert.equal(mcp.mcpServers.otium.url, "http://127.0.0.1:8930/mcp");
   assert.equal(mcp.mcpServers.browser.url, "http://127.0.0.1:8932/mcp");
   for (const [name, text] of skillText()) assert.equal(files.get(join("plugin", "skills", name)), text, name);
   assert.ok(![...files.values()].some((text) => text.includes(pipeline.token)), "the token is written into the plugin");
@@ -66,7 +66,7 @@ test("one command installs the Claude Code plugin, repeatably, without the token
   const header = execFileSync("/bin/sh", ["-c", helper], { env: { PATH: "/usr/bin:/bin", AUTOPILOT_PIPELINE_TOKEN: "abc123" } }).toString();
   assert.deepEqual(JSON.parse(header), { Authorization: "Bearer abc123" });
 
-  const round = [`claude plugin marketplace remove otium-core`, `claude plugin marketplace add ${folder}`, `claude plugin install otium-core@otium-core --scope user`];
+  const round = [`claude plugin marketplace remove otium`, `claude plugin marketplace add ${folder}`, `claude plugin install otium@otium --scope user`];
   assert.deepEqual(m.said(), [...round, ...round]);
 });
 
@@ -79,7 +79,7 @@ test("one command installs for Codex: the same skills, and the token only by the
   const files = tree(skills);
   for (const [name, text] of skillText()) assert.equal(files.get(name), text, name);
   assert.ok(![...files.values()].some((text) => text.includes(pipeline.token)));
-  assert.deepEqual(m.said().slice(0, 2), ["codex mcp add otium-core --url http://127.0.0.1:8930/core/mcp --bearer-token-env-var AUTOPILOT_PIPELINE_TOKEN", "codex mcp add otium-browser --url http://127.0.0.1:8932/mcp"]);
+  assert.deepEqual(m.said().slice(0, 2), ["codex mcp add otium --url http://127.0.0.1:8930/mcp --bearer-token-env-var AUTOPILOT_PIPELINE_TOKEN", "codex mcp add otium-browser --url http://127.0.0.1:8932/mcp"]);
   assert.ok(again["notes"].join(" ").includes("AUTOPILOT_PIPELINE_TOKEN"), String(again["notes"]));
 });
 
@@ -91,7 +91,7 @@ test("a skill of the user's own with the same name is never overwritten", async 
   const { http } = await startCore(t, { env: m.env });
   assert.equal((await http.give("install_plugin", { harness: "codex" })).refused, `${own} holds a skill that is not Otium's. Move it elsewhere, then install again.`);
   assert.ok(readFileSync(join(own, "SKILL.md"), "utf8").includes("Mine."));
-  assert.ok(!existsSync(join(m.home, ".agents", "skills", "otium-core")));
+  assert.ok(!existsSync(join(m.home, ".agents", "skills", "otium-run")));
   assert.deepEqual(m.said(), []);
 });
 
@@ -103,7 +103,7 @@ test("removing takes out only what the install put there, and a missing harness 
   mkdirSync(join(m.home, ".agents", "skills", "mine"));
   await done(http, "remove_plugin", { harness: "codex" });
   assert.deepEqual(readdirSync(join(m.home, ".agents", "skills")), ["mine"]);
-  assert.deepEqual(m.said().slice(2), ["codex mcp remove otium-core", "codex mcp remove otium-browser"]);
+  assert.deepEqual(m.said().slice(2), ["codex mcp remove otium", "codex mcp remove otium-browser"]);
 });
 
 test("the folder of a plugin holds nothing of the user data directory", async (t) => {
@@ -127,14 +127,14 @@ test("OpenCode gets the same skills and is shown the entry for its own config, w
   const skills = join(m.home, ".agents", "skills");
   for (const [name, text] of skillText()) assert.equal(tree(skills).get(name), text, name);
   const notes = (made["notes"] as string[]).join("\n");
-  assert.ok(notes.includes("http://127.0.0.1:8930/core/mcp") && notes.includes("{env:AUTOPILOT_PIPELINE_TOKEN}"), notes);
+  assert.ok(notes.includes("http://127.0.0.1:8930/mcp") && notes.includes("{env:AUTOPILOT_PIPELINE_TOKEN}"), notes);
   assert.ok(!notes.includes(pipeline.token));
   assert.equal(readFileSync(join(config, "opencode.json"), "utf8"), "{}\n");
 
   // Codex shares the skills folder: taking one out leaves the other its skills.
   await done(http, "install_plugin", { harness: "codex" });
   await done(http, "remove_plugin", { harness: "codex" });
-  assert.ok(existsSync(join(skills, "otium-core", "SKILL.md")));
+  assert.ok(existsSync(join(skills, "otium-run", "SKILL.md")));
   await done(http, "remove_plugin", { harness: "opencode" });
-  assert.ok(!existsSync(join(skills, "otium-core")));
+  assert.ok(!existsSync(join(skills, "otium-run")));
 });

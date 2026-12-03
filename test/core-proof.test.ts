@@ -11,7 +11,7 @@ import type { Mail, MailQuery } from "../src/accounts/mail.ts";
 import { Tracker } from "../src/tracker/tracker.ts";
 import { FAKE_CV, fakeBrowser, readyToStage, setSetting, tailorNext } from "./core-apply-kit.ts";
 import { tailoringCore, type TaskKit } from "./core-tasks-kit.ts";
-import { NOW } from "./discovery-kit.ts";
+import { NOW } from "./fixture-boards.ts";
 
 const ANSWERS = new URL("../examples/user-data/answers.yml", import.meta.url).pathname;
 

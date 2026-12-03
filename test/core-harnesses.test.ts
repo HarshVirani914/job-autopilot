@@ -27,7 +27,7 @@ function machine(t: TestContext, connects: boolean) {
   const status = connects ? "✔ Connected" : "✘ Failed to connect — ECONNREFUSED";
   const env = {
     HOME: home,
-    AUTOPILOT_CLAUDE_COMMAND: stand("claude", `plugin:otium-core:otium: http://127.0.0.1:8930/core/mcp (HTTP) - ${status}`),
+    AUTOPILOT_CLAUDE_COMMAND: stand("claude", `plugin:otium:otium: http://127.0.0.1:8930/mcp (HTTP) - ${status}`),
     AUTOPILOT_CODEX_COMMAND: stand("codex"),
     AUTOPILOT_HERMES_COMMAND: join(dir, "no-hermes"),
     AUTOPILOT_OPENCODE_COMMAND: join(dir, "no-opencode"),
@@ -61,7 +61,7 @@ test("each harness is listed with whether it is here, whether the plugin is in i
 
   // Claude Code starts a dry run through the tools; the list says so from the events.
   const client = new Client({ name: "claude-code", version: "0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL("/core/mcp", pipeline.url), { requestInit: { headers: { Authorization: `Bearer ${pipeline.token}` } } }));
+  await client.connect(new StreamableHTTPClientTransport(new URL(pipeline.url ?? ""), { requestInit: { headers: { Authorization: `Bearer ${pipeline.token}` } } }));
   t.after(() => client.close());
   await client.callTool({ name: "start_run", arguments: { dry_run: true } });
   const last = row(await done(http, "list_harnesses"), "claude").lastRun;

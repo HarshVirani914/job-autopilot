@@ -1,8 +1,6 @@
 // What Settings shows and saves, read from and written to the settings store: the search and
-// pipeline values, and the agent and model choices. Secrets are shown only as stored or missing.
+// pipeline values, and the model and mailbox. Secrets are shown only as stored or missing.
 
-import { hasModelChoice, MODEL_OPTIONS } from "../agents/models.ts";
-import { findCommand, realPlatform } from "../agents/platform.ts";
 import { modelEnv, modelNames } from "../config/model-env.ts";
 import { mailProvider } from "../cli/context.ts";
 import { contextWarning, isLocalEndpoint, localContext } from "../cli/probes.ts";
@@ -12,15 +10,9 @@ import { loadSearch } from "../discovery/search.ts";
 import { SettingsError } from "../settings/store.ts";
 import { formatMinutes, loadPipelineConfig } from "../pacing/config.ts";
 import { isSilent } from "./quiet.ts";
-import { AGENT_INFO, AGENT_KINDS, type AgentKind } from "./agents.ts";
-import { ReviewError } from "./morning.ts";
+import { ReviewError } from "./error.ts";
 import { errorMessage } from "../util/error.ts";
-import { chosen, chosenAgent, settingsEnv, type ControlConfig } from "./control-config.ts";
-
-/** Whether `command` is found on the service's PATH or in the folders a login shell adds (src/agents/platform.ts). */
-function onPath(command: string, env: Record<string, string | undefined>): boolean {
-  return findCommand(realPlatform(env), command) !== null;
-}
+import { settingsEnv, type ControlConfig } from "./control-config.ts";
 
 export interface SettingsView {
   search: {
@@ -52,25 +44,6 @@ export interface SettingsView {
   };
   mail: { provider: string; address: string | null; reserve: string | null; imapHost: string | null; imapUser: string | null; imapPort: number; mailflareUrl: string | null };
   model: { api: string | null; models: string[]; visionModels: string[] };
-  agent: {
-    /** The agent Start, Resume and Apply now run in. */
-    kind: AgentKind;
-    label: string;
-    /** Every agent a start can run in, with whether its command is on this Mac's PATH. */
-    choices: { kind: AgentKind; label: string; note: string; installed: boolean }[];
-    /** Whether the stack gave this server the pipeline's address and token, which every agent but Hermes needs. */
-    connected: boolean;
-    /** For connecting an agent's own app: the two MCP servers, and where the token that lasts is kept. */
-    pipelineUrl: string | null;
-    browserUrl: string | null;
-    /** Where the pipeline token that lasts is kept: the Keychain item the user reads it from to connect an agent's own app. */
-    tokenKeychain: string;
-    /** The user's model and effort for Claude Code or Codex (empty: the agent's own default). */
-    model: string;
-    effort: string;
-    /** What that agent offers; null for the others, whose model comes from elsewhere. */
-    options: { models: string[]; efforts: string[] } | null;
-  };
 }
 
 /**
@@ -150,7 +123,6 @@ export function settingsView(cfg: ControlConfig): SettingsView {
     pipeline.error = errorMessage(error);
   }
 
-  const agent = chosenAgent(settings, cfg.env);
   return {
     search,
     pipeline,
@@ -164,18 +136,6 @@ export function settingsView(cfg: ControlConfig): SettingsView {
       mailflareUrl: env["MAILFLARE_MCP_URL"] || null,
     },
     model: { api: modelEnv(env, "API") ?? null, models: modelNames(env, "MODELS"), visionModels: modelNames(env, "VISION_MODELS") },
-    agent: {
-      ...chosen(cfg),
-      // The user's model and effort for Claude Code or Codex (empty: the agent's own default), and what that agent offers; options is null for the others.
-      model: agent.model,
-      effort: agent.effort,
-      options: hasModelChoice(agent.kind) ? MODEL_OPTIONS[agent.kind as "claude" | "codex"] : null,
-      choices: AGENT_KINDS.map((kind) => ({ kind, label: AGENT_INFO[kind].label, note: AGENT_INFO[kind].note, installed: onPath(AGENT_INFO[kind].command, env) })),
-      connected: Boolean(env["AUTOPILOT_PIPELINE_MCP_URL"] && env["PLAYWRIGHT_MCP_URL"]),
-      pipelineUrl: env["AUTOPILOT_PIPELINE_MCP_URL"] || null,
-      browserUrl: env["PLAYWRIGHT_MCP_URL"] || null,
-      tokenKeychain: "otium.pipeline-token",
-    },
   };
 }
 
@@ -185,13 +145,6 @@ export function settingsView(cfg: ControlConfig): SettingsView {
  */
 export function saveSettings(cfg: ControlConfig, body: Record<string, unknown>): SettingsView {
   const set: Record<string, unknown> = {};
-  if (body["agent"] !== undefined) set["agent.kind"] = body["agent"];
-  if (body["agentModel"] !== undefined || body["agentEffort"] !== undefined) {
-    const kind = body["agent"] === undefined ? chosenAgent(cfg.settings, cfg.env).kind : String(body["agent"]);
-    if (!hasModelChoice(kind)) throw new ReviewError(400, `${AGENT_INFO[kind as AgentKind]?.label ?? kind} takes its model from its own settings.`);
-    if (body["agentModel"] !== undefined) set["agent.model"] = String(body["agentModel"]).trim();
-    if (body["agentEffort"] !== undefined) set["agent.effort"] = String(body["agentEffort"]).trim();
-  }
   const search = body["search"] as Record<string, unknown> | undefined;
   if (search) {
     const titles = search["titles"] as Record<string, unknown> | undefined;

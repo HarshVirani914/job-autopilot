@@ -1,4 +1,4 @@
-// Accounts on company portals in the new core: the applying agent makes the account with the
+// Accounts on company portals in the core: the applying agent makes the account with the
 // dedicated address, has the vaulted password typed and reads the verification link, only on
 // the site of the job it holds. The browser and the mailbox are fakes.
 
@@ -15,7 +15,7 @@ import { Vault } from "../src/accounts/vault.ts";
 import type { PageBrowser } from "../src/applying/page.ts";
 import { FAKE_CV, readyToStage, setSetting, tailorNext } from "./core-apply-kit.ts";
 import { tailoringCore } from "./core-tasks-kit.ts";
-import { NOW } from "./discovery-kit.ts";
+import { NOW } from "./fixture-boards.ts";
 
 /** A browser with one page open and one focused field, which key presses type into. */
 function formBrowser() {

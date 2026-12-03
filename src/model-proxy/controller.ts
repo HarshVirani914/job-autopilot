@@ -28,8 +28,6 @@ export const MODEL_POLICY = {
   latencySamples: 5,
   /** After one cut for a 429 or 5xx, further errors in this time cut no more (one burst, one cut). */
   cutCooldownMs: 30_000,
-  /** What next_job tells an agent to wait when the parallelism limit is reached. */
-  parallelWaitMs: 60_000,
 } as const;
 
 export type ModelPolicy = { readonly [K in keyof typeof MODEL_POLICY]: number };

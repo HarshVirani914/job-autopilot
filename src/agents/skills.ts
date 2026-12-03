@@ -5,8 +5,10 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { SKILLS_DIR } from "../pipeline/runbook.ts";
+/** The repository's hermes/skills: the run skill and the apply skill with its references. */
+export const SKILLS_DIR = fileURLToPath(new URL("../../hermes/skills", import.meta.url));
 
 /** The line limit the Agent Skills standard sets for a SKILL.md. */
 export const MAX_SKILL_LINES = 500;

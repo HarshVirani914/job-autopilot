@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { AGY_SKILL_BODY_LIMIT, buildAntigravityPlugin, buildClaudePlugin, buildCodexPackage } from "../src/agents/package.ts";
+import { buildAntigravityPlugin, buildClaudePlugin, buildCodexPackage } from "../src/agents/package.ts";
 import { checkSkills, parseSkill, readSkills } from "../src/agents/skills.ts";
 
 const opts = { version: "1.2.3", pipelineUrl: "http://127.0.0.1:8930/mcp", browserUrl: "http://127.0.0.1:8932/mcp" };
@@ -16,7 +16,7 @@ const scratch = (): string => mkdtempSync(join(tmpdir(), "pkg-"));
 describe("the skill source", () => {
   test("the repository's skills follow the Agent Skills standard", () => {
     assert.deepEqual(checkSkills(), []);
-    assert.deepEqual(readSkills().map((s) => s.name), ["apply", "otium-core", "otium-run"]);
+    assert.deepEqual(readSkills().map((s) => s.name), ["apply", "otium-run"]);
   });
 
   test("a wrong name, a missing description and an over-long file are each named", () => {
@@ -42,7 +42,7 @@ describe("the skill source", () => {
 });
 
 describe("the Claude Code package", () => {
-  test("a marketplace with one plugin: manifest, token as sensitive user config, both MCP servers, the skills with the harness note", () => {
+  test("a marketplace with one plugin: manifest, token as sensitive user config, both MCP servers, the skills", () => {
     const out = scratch();
     try {
       const { plugin } = buildClaudePlugin(out, opts);
@@ -57,7 +57,6 @@ describe("the Claude Code package", () => {
       assert.equal(mcp.mcpServers.browser.url, opts.browserUrl);
       const run = readFileSync(join(plugin, "skills", "otium-run", "SKILL.md"), "utf8");
       assert.match(run, /^---\nname: otium-run\n/);
-      assert.match(run, /Read this first if you are not Hermes/);
       assert.ok(existsSync(join(plugin, "skills", "apply", "references", "job-posting.md")));
       assert.deepEqual(checkSkills(join(plugin, "skills")), []);
     } finally {
@@ -93,7 +92,7 @@ describe("the Codex package", () => {
 });
 
 describe("the Antigravity package", () => {
-  test("serverUrl with the literal token in a 0600 file, and the over-long skill points at get_runbook", () => {
+  test("serverUrl with the literal token in a 0600 file, and a run skill agy loads whole", () => {
     const out = scratch();
     try {
       const { plugin } = buildAntigravityPlugin(out, opts, "TOKEN123");
@@ -102,8 +101,8 @@ describe("the Antigravity package", () => {
       assert.equal(mcp.mcpServers.otium.headers.Authorization, "Bearer TOKEN123");
       assert.equal(statSync(join(plugin, "mcp_config.json")).mode & 0o777, 0o600);
       const run = readFileSync(join(plugin, "skills", "otium-run", "SKILL.md"), "utf8");
-      assert.ok(Buffer.byteLength(run) < AGY_SKILL_BODY_LIMIT, "within what agy loads");
-      assert.match(run, /get_runbook[\s\S]*skill run/);
+      assert.ok(Buffer.byteLength(run) < 24_000, "agy loads only the first 24000 bytes of a skill");
+      assert.match(run, /next_task/);
       assert.match(readFileSync(join(plugin, "skills", "apply", "SKILL.md"), "utf8"), /Reading a posting|fit verdict|Apply/i);
       assert.deepEqual(checkSkills(join(plugin, "skills")), []);
     } finally {

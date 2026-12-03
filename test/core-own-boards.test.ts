@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { test, type TestContext } from "node:test";
 
 import { startCore, type Surface } from "./core-kit.ts";
-import { NOW, PROFILE } from "./discovery-kit.ts";
+import { NOW, PROFILE } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 async function done(surface: Surface, command: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> {

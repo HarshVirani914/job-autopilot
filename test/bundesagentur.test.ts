@@ -1,4 +1,4 @@
-// The Bundesagentur Jobsuche client, driven through run_discovery against recorded responses
+// The Bundesagentur Jobsuche client, read as sourcing reads it against recorded responses
 // (test/fixtures/bundesagentur/).
 
 import assert from "node:assert/strict";
@@ -8,9 +8,12 @@ import { join } from "node:path";
 import { after, afterEach, before, describe, test, type TestContext } from "node:test";
 
 import { Settings } from "../src/settings/store.ts";
-import { DiscoveryKit, SEARCH, type BoardView } from "./discovery-kit.ts";
+import { runSources } from "../src/core/sources/list.ts";
+import { loadSearch } from "../src/discovery/search.ts";
+import { SEARCH } from "./fixture-boards.ts";
+import { SourceKit, type BoardView } from "./source-kit.ts";
 
-const kit = new DiscoveryKit();
+const kit = new SourceKit();
 before(() => kit.before());
 after(() => kit.after());
 afterEach(() => kit.afterEach());
@@ -20,8 +23,7 @@ const detailRequests = (): string[] => requests().filter((r) => r.startsWith("/p
 const detailPath = (refnr: string): string => `/pc/v4/jobdetails/${encodeURIComponent(Buffer.from(refnr).toString("base64"))}`;
 
 async function search(...boards: string[]): Promise<BoardView[]> {
-  await kit.startServer();
-  await kit.startInDiscovery();
+  kit.startRun();
   return kit.discoverFrom(...boards.map((board) => ({ system: "bundesagentur" as const, board })));
 }
 
@@ -57,7 +59,7 @@ describe("Bundesagentur search", () => {
         location: ai.location,
         postedAt: ai.postedAt,
         state: ai.state,
-        source: ai.sources[0],
+        source: { id: ai.id, source: ai.source, board: ai.board, sourceId: ai.sourceId, applyUrl: ai.applyUrl },
       },
       {
         title: "Werkstudent KI & Automatisierung (m/w/d)",
@@ -73,17 +75,16 @@ describe("Bundesagentur search", () => {
           board: "Werkstudent KI @ Nürnberg +100km",
           sourceId: "10001-1000000001-S",
           applyUrl: "https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1000000001-S",
-          removed: false,
         },
       },
     );
-    // The description comes from the job details and is scored (LangChain sits under
-    // "Deine Aufgaben", not the requirements).
-    assert.deepEqual(ai.scoreBreakdown?.mustHaves.covered, ["python", "rag"]);
+    // The description comes from the job details (LangChain sits under "Deine Aufgaben",
+    // not the requirements).
+    assert.match(ai.description, /LangChain/);
 
     // An external posting is applied to on its own page; its details carry the German rule.
     const ml = await kit.job("10001-1000000002-S", "bundesagentur");
-    assert.equal(ml.sources[0]?.applyUrl, "https://karriere.beispiel.de/jobs/42");
+    assert.equal(ml.applyUrl, "https://karriere.beispiel.de/jobs/42");
     assert.match(ml.reason ?? "", /^german: requires C1/);
 
     // Several places; a detail that answers 404 leaves the search entry's fields.
@@ -115,16 +116,13 @@ describe("Bundesagentur search", () => {
   });
 
   test("a failing search is reported and the other sources are still read", async () => {
-    await kit.startServer();
-    await kit.startInDiscovery();
+    kit.startRun();
     const [missing, acme] = await kit.discoverFrom(
       { system: "bundesagentur", board: "Missing @ Hof +100km" },
       { system: "greenhouse", board: "acme" },
     );
     assert.deepEqual([missing?.found, missing?.error], [0, "v6 search: HTTP 404; v4 search: HTTP 404"]);
     assert.deepEqual([acme?.found, acme?.error], [9, null]);
-    const status = await kit.ok("get_status");
-    assert.equal((status["run"] as { status: string }).status, "running");
   });
 
   test("a bot wall stops the Bundesagentur for the rest of the run", async () => {
@@ -142,16 +140,14 @@ describe("Bundesagentur search", () => {
 });
 
 describe("Bundesagentur searches in search.yml", () => {
-  test("run_discovery runs each keyword in each place and across Germany after the board sources", async (t) => {
+  test("a run reads each keyword in each place and across Germany after the board sources", async (t) => {
     const path = searchWith(
       t,
       "bundesagentur:\n  keywords: [Werkstudent KI]\n  places: [Nürnberg, Hof]\n  radius_km: 100\n  germany_wide: true\n  max_pages: 1\n",
     );
-    await kit.startServer({ AUTOPILOT_SEARCH: path });
-    await kit.startInDiscovery();
-    const boards = (await kit.ok("run_discovery"))["boards"] as BoardView[];
+    const sources = runSources(loadSearch(path), [], null);
     assert.deepEqual(
-      boards.map((b) => [b.system, b.board]),
+      sources.map((s) => [s.system, s.board]),
       [
         ["greenhouse", "acme"],
         ["bundesagentur", "Werkstudent KI @ Nürnberg +100km"],
@@ -159,8 +155,10 @@ describe("Bundesagentur searches in search.yml", () => {
         ["bundesagentur", "Werkstudent KI"],
       ],
     );
-    // max_pages 1 leaves results unread: the read is incomplete, so nothing is marked removed.
-    for (const b of boards.slice(1)) {
+    kit.startRun({ search: path });
+    const boards = await kit.discoverFrom(...sources.slice(1).map((s) => ({ system: s.system, board: s.board }) as { system: "bundesagentur"; board: string }));
+    // max_pages 1 leaves results unread: the read says it is incomplete.
+    for (const b of boards) {
       assert.deepEqual([b.found, b.error], [98, "incomplete: read 100 of 106 results (max_pages 1)"]);
     }
     assert.equal(requests().filter((r) => r.startsWith("/pc/v6/")).length, 3);

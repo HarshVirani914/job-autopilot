@@ -17,7 +17,7 @@ export async function readDashboard(origin: string): Promise<DashboardRecord | n
   const base = origin.replace(/\/+$/, "");
   try {
     const give = async <T>(command: string): Promise<T> => {
-      const res = await fetch(`${base}/api/core/commands/${command}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(`${base}/api/commands/${command}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`${command} answered ${res.status}`);
       return (await res.json()) as T;
     };

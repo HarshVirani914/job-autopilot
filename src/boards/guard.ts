@@ -2,14 +2,14 @@
 // hold whatever a page tells the agent. Owns the LinkedIn, board-stop, permit, login-page,
 // local-file and review-UI rules; it does not decide what to apply to.
 //
-// - LinkedIn is for reading, except the Easy Apply modal of the job being applied to (its
-//   landing classified as linkedin-easy-apply): on that posting's own page the agent may
+// - LinkedIn is for reading, except the Easy Apply modal of the job being applied to (the
+//   route of an apply task found Easy Apply): on that posting's own page the agent may
 //   open the modal, type, fill, select, click inside it and upload the job's staged files;
 //   Submit only after ready_to_submit cleared it. Everything else on LinkedIn stays refused:
 //   other postings, search, messaging, connection requests, profile edits, and any apply
 //   button but a link to the company's own page.
-// - A board stopped for the night (report_site_warning) is not opened or used again.
-// - A board page is opened only with a permit from use_site, which counts the page against
+// - A board stopped for 24 hours (report_board_block, report_portal) is not opened or used again.
+// - A board page is opened only with a permit from open_board_page or open_portal_page, which counts the page against
 //   the board's caps and pacing. A page reached by a click is not counted, only opening by
 //   address is, so the caps hold whatever the agent does or forgets.
 // - No board's login, checkpoint or verification page is typed into: logging in and CAPTCHAs
@@ -34,7 +34,7 @@ export type BrowserGuard = (tool: string, args: Record<string, unknown>, page: P
 
 /** The job being applied to through LinkedIn's Easy Apply, as the guard needs it. */
 export interface EasyApplyHold {
-  /** The job's LinkedIn posting page (its apply URL since classify_landing). */
+  /** The job's LinkedIn posting page (the apply URL its route found). */
   postingUrl: string;
   /** The job's staged files: the only files that may be uploaded in the modal. */
   uploads: string[];
@@ -48,7 +48,7 @@ export interface BoardGuardOptions {
   /** pipeline.yml, read on every call. */
   configPath: ConfigSource;
   origins: SiteOrigins;
-  /** Whether opening a board page needs a permit from use_site (default true; tests may turn it off). */
+  /** Whether opening a board page needs a permit (default true; tests may turn it off). */
   requirePermits?: boolean;
   /** The job applied to through Easy Apply right now, or null; read on every LinkedIn call. */
   easyApply?: () => EasyApplyHold | null;
@@ -121,14 +121,14 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
         // Only the held job's own Easy Apply flow, as clicking its Easy Apply button would open it.
         const hold = opts.easyApply?.() ?? null;
         if (hold !== null && onPosting(url, hold.postingUrl)) return null;
-        return "Refused by the autopilot: LinkedIn's apply flow is opened only for the job you hold, once classify_landing classified its posting linkedin-easy-apply, and only on that posting.";
+        return "Refused by the autopilot: LinkedIn's apply flow is opened only for the job you hold, once your apply task has found Easy Apply on its posting, and only on that posting.";
       }
       if (site === "linkedin" && LINKEDIN_OFF_LIMITS_URL.test(url)) {
         return "Refused by the autopilot: messaging, the network and profile pages on LinkedIn are never opened; only search and job pages are.";
       }
       const kind = pageKind(site, url);
       if (opts.requirePermits !== false && !opts.limits.takePermit(site, kind)) {
-        return `Refused by the autopilot: ${url} is ${kind === "search" ? "a search results page" : "a job page"} on ${site}, opened only after use_site with action ${kind} for ${site} succeeded (it counts the page against tonight's ${kind === "search" ? "search-page" : "job-page"} budget and pacing, and gives one permit for one page). Call use_site first, then open the page. On the new core the command is open_board_page, or open_portal_page while reading a portal.`;
+        return `Refused by the autopilot: ${url} is ${kind === "search" ? "a search results page" : "a job page"} on ${site}, opened only after open_board_page (open_portal_page while reading a portal) with action ${kind} succeeded: it counts the page against the ${kind === "search" ? "search-page" : "job-page"} budget and pacing, and gives one permit for one page. Call it first, then open the page.`;
       }
       return null;
     }
@@ -141,7 +141,7 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
 
     const typing = WRITING.has(tool) || (tool === "browser_press_key" && !MOVING_KEYS.has(String(args["key"] ?? "")));
     if (typing && LOGIN_URL.test(page.url)) {
-      return `Refused by the autopilot: ${page.url} is a login or verification page, and logging in is never automated. Call report_site_warning with kind login (or checkpoint, verification) and leave ${site} for the night.`;
+      return `Refused by the autopilot: ${page.url} is a login or verification page, and logging in is never automated. Report it with report_board_block (report_portal blocked while reading a portal) and leave ${site} alone.`;
     }
     if (site !== "linkedin") return null;
 
@@ -182,7 +182,7 @@ function readOnlyRule(tool: string, args: Record<string, unknown>, page: Page): 
       return "Refused by the autopilot: connecting, messaging, following and profile edits are never done on LinkedIn.";
     }
     if (APPLY_LABEL.test(label) && !company) {
-      return "Refused by the autopilot: an apply button on LinkedIn. Easy Apply is clicked only on the posting of the job you hold, after classify_landing classified it linkedin-easy-apply. If the posting links to the company's own page, follow that link instead (or, in discovery, give its URL to record_board_postings as company_apply_url).";
+      return "Refused by the autopilot: an apply button on LinkedIn. Easy Apply is clicked only on the posting of the job you hold, once your apply task has found Easy Apply on it. If the posting links to the company's own page, follow that link instead (or, while reading the portal, give its URL with the posting to record_portal_postings).";
     }
   }
   return null;
@@ -236,7 +236,7 @@ function easyApplyRule(tool: string, args: Record<string, unknown>, page: Page, 
       if (![...page.elements.values()].some(inModal)) return outside;
       const foreign = paths.filter((p) => typeof p !== "string" || !hold.uploads.includes(p));
       if (foreign.length > 0) {
-        return "Refused by the autopilot: only the job's own staged files (staging.documents from next_application) are uploaded in Easy Apply, never another file and never a CV LinkedIn has stored.";
+        return "Refused by the autopilot: only the job's own staged files (the documents of your apply task) are uploaded in Easy Apply, never another file and never a CV LinkedIn has stored.";
       }
       return null;
     }
@@ -307,7 +307,7 @@ export function noLocalFiles(stagingDir: string, next: BrowserGuard): BrowserGua
       const paths = Array.isArray(args["paths"]) ? (args["paths"] as unknown[]) : [];
       const outside = paths.filter((p) => typeof p !== "string" || !isAbsolute(p) || !inside(root, realOrResolved(p)));
       if (outside.length > 0) {
-        return `Refused by the autopilot: browser_file_upload of ${outside.map(String).join(", ")}. Only the job's own staged files (staging.documents from next_application, under ${stagingDir}) are ever uploaded.`;
+        return `Refused by the autopilot: browser_file_upload of ${outside.map(String).join(", ")}. Only the job's own staged files (the documents of your apply task, under ${stagingDir}) are ever uploaded.`;
       }
     }
     return null;

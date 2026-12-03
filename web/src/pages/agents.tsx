@@ -25,9 +25,9 @@ import { usePoll } from "@/lib/use-poll"
 const MARKS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = { claude: ClaudeCodeMark, codex: CodexMark, opencode: OpenCodeMark, hermes: BotIcon }
 
 const ABOUT: Record<string, string> = {
-  claude: "Adds the plugin otium-core with Claude Code's own commands. Nothing else of Claude Code is changed.",
-  codex: "Copies the skills otium-core and apply to ~/.agents/skills and adds two servers with codex mcp add. Nothing else of Codex is changed.",
-  opencode: "Copies the skills otium-core and apply to ~/.agents/skills and shows the entry to add to your opencode.json, which Otium does not write.",
+  claude: "Adds the plugin otium with Claude Code's own commands. Nothing else of Claude Code is changed.",
+  codex: "Copies the skills otium-run and apply to ~/.agents/skills and adds two servers with codex mcp add. Nothing else of Codex is changed.",
+  opencode: "Copies the skills otium-run and apply to ~/.agents/skills and shows the entry to add to your opencode.json, which Otium does not write.",
 }
 
 const KINDS: Record<string, string> = { run_started: "started a run", run_stopped: "stopped a run", run_resumed: "resumed a run", run_closed: "closed a run" }
@@ -85,7 +85,7 @@ function SchedulePanel({ harnesses, act }: { harnesses: HarnessRow[]; act: (harn
     <Card>
       <CardHeader>
         <CardTitle>Start a run by itself</CardTitle>
-        <CardDescription>macOS starts the agent you pick on the days and at the time you choose, and the agent works a run. Your Mac must be awake then. The current pipeline's own schedule is not touched.</CardDescription>
+        <CardDescription>macOS starts the agent you pick on the days and at the time you choose, and the agent works a run. Your Mac must be awake then. A Hermes schedule set with `otium schedule` is separate and not touched.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 text-sm">
         {now ? <Current now={now} /> : <p className="text-muted-foreground">No run starts by itself.</p>}

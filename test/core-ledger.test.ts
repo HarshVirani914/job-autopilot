@@ -1,4 +1,4 @@
-// The ledger on the new core: importing the tracker and the earlier runs with a count check,
+// The ledger: importing the tracker and the earlier runs with a count check,
 // matching one role across spellings, and applications the user adds by hand, given as
 // commands.
 
@@ -7,12 +7,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { after, afterEach, before, test, type TestContext } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { openCore, type Core } from "../src/core/core.ts";
-import { RunStore } from "../src/pipeline/store.ts";
 import { startCore } from "./core-kit.ts";
-import { DiscoveryKit } from "./discovery-kit.ts";
 
 const NOW = "2026-11-15T20:00:00.000Z";
 
@@ -28,10 +26,20 @@ const TRACKER = `
   date_status_changed: "2026-11-02"
 `;
 
-/** Writes what earlier runs left into the old run store's tables: no command of the core runs the old pipeline. */
+// The columns of the removed run store that the import reads, as a user's state database has them.
+const OLD_TABLES = `
+CREATE TABLE runs (id TEXT PRIMARY KEY, dry_run INTEGER NOT NULL, phase TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE jobs (run_id TEXT NOT NULL, job_id TEXT NOT NULL, state TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (run_id, job_id));
+CREATE TABLE postings (id TEXT PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL, company TEXT NOT NULL, title TEXT NOT NULL, location TEXT NOT NULL,
+  description TEXT NOT NULL, apply_url TEXT NOT NULL, content_hash TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL);
+CREATE TABLE applications (run_id TEXT NOT NULL, job_id TEXT NOT NULL, agent TEXT NOT NULL, system TEXT NOT NULL, apply_url TEXT NOT NULL, claimed_at TEXT NOT NULL,
+  submit_clicked_at TEXT, PRIMARY KEY (run_id, job_id));
+`;
+
+/** Writes what earlier runs left into the old run store's tables, which nothing writes any more. */
 function seedHistory(stateDb: string): void {
-  new RunStore(stateDb, () => new Date(NOW)).close();
   const db = new DatabaseSync(stateDb);
+  db.exec(OLD_TABLES);
   const run = (id: string, dry: number) =>
     db.prepare("INSERT INTO runs (id, dry_run, phase, status, started_at, updated_at) VALUES (?, ?, 'reporting', 'finished', ?, ?)").run(id, dry, NOW, NOW);
   const job = (runId: string, id: string, company: string | null, title: string, state: string, clicked = false) => {
@@ -182,31 +190,9 @@ test("an application added by hand is in the ledger once, and importing afterwar
 });
 
 test("the import reads the run history the surfaces are set up with", async (t) => {
-  const { cli } = await startCore(t);
+  const { cli, pipeline } = await startCore(t);
+  seedHistory(pipeline.dbPath);
   const answer = await cli.give("import_ledger");
   assert.equal(answer.refused, null);
-  assert.equal(answer.data["sources"][1].found, true);
-});
-
-const kit = new DiscoveryKit();
-before(() => kit.before());
-after(() => kit.after());
-afterEach(() => kit.afterEach());
-
-test("a later run skips a role the user added by hand", async () => {
-  await kit.startServer();
-  await kit.startInDiscovery();
-  await kit.discover("dupes");
-  const job = await kit.job("9302");
-  await kit.finishRun();
-
-  const core = openCore(kit.dataDir);
-  await core.give("add_application", { company: job.company ?? "", role: job.title ?? "" }, "cli");
-  core.close();
-
-  await kit.startInDiscovery();
-  await kit.discover("dupes");
-  const again = await kit.job("9302");
-  assert.equal(again.state, "skipped");
-  assert.match(again.reason ?? "", /^tracker: already applied/);
+  assert.deepEqual([answer.data["sources"][1].found, answer.data["sources"][1].read], [true, 3]);
 });

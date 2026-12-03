@@ -1,4 +1,4 @@
-// Starting, stopping, resuming and closing a run of the new core from the dashboard, and the
+// Starting, stopping, resuming and closing a run from the dashboard, and the
 // preflight checklist while none is open. The refusals shown are the commands' own.
 
 import { useState } from "react"

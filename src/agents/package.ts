@@ -6,7 +6,6 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HARNESS_NOTE } from "../pipeline/runbook.ts";
 import { PIPELINE_SERVER, BROWSER_SERVER } from "../review/agents.ts";
 import { readSkills, type Skill } from "./skills.ts";
 
@@ -24,17 +23,11 @@ export interface PackageOptions {
   browserUrl: string;
 }
 
-/** A skill's SKILL.md for another harness: its front matter, then the note on what Hermes's words mean there, then the text. */
-function packagedSkill(skill: Skill): string {
-  const front = `---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n`;
-  return `${front}\n${HARNESS_NOTE}\n${skill.body.replace(/^\n+/, "")}`;
-}
-
 function writeSkills(into: string, skills: Skill[]): void {
   for (const s of skills) {
     const folder = join(into, s.name);
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "SKILL.md"), packagedSkill(s));
+    cpSync(join(s.folder, "SKILL.md"), join(folder, "SKILL.md"));
     if (s.references.length > 0) cpSync(join(s.folder, "references"), join(folder, "references"), { recursive: true });
   }
 }
@@ -52,14 +45,14 @@ export function buildClaudePlugin(out: string, o: PackageOptions): { marketplace
   mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
   writeFileSync(
     join(out, ".claude-plugin", "marketplace.json"),
-    json({ name: MARKETPLACE_NAME, owner: { name: "Otium" }, plugins: [{ name: PLUGIN_NAME, source: "./plugin", description: "Runs Otium's overnight pipeline from Claude Code." }] }),
+    json({ name: MARKETPLACE_NAME, owner: { name: "Otium" }, plugins: [{ name: PLUGIN_NAME, source: "./plugin", description: "Runs Otium's pipeline from Claude Code." }] }),
   );
   writeFileSync(
     join(plugin, ".claude-plugin", "plugin.json"),
     json({
       name: PLUGIN_NAME,
       version: o.version,
-      description: "Runs Otium's overnight job-application pipeline through its MCP tools.",
+      description: "Runs Otium's job-application pipeline through its MCP tools.",
       userConfig: { pipeline_token: { description: "The pipeline's bearer token (Keychain item otium.pipeline-token)", sensitive: true } },
     }),
   );
@@ -97,31 +90,22 @@ export function buildCodexPackage(out: string, o: PackageOptions): { skillsDir: 
 }
 
 
-/** agy loads only the first 24000 bytes of a skill's body (`agy plugin validate` says so). */
-export const AGY_SKILL_BODY_LIMIT = 24_000;
-
 /**
  * Antigravity CLI: a plugin folder for `agy plugin install <path>` (skills plus an MCP config).
  * Remote servers use `serverUrl`; agy's MCP config does not expand variables and its plugins
  * ignore a `variables` block (both from `agy plugin validate`), so the header holds the token
  * literally: the install step builds this folder in a 0600 place, passes it to agy, and
- * deletes it; agy keeps its own copy. A skill whose body is over agy's limit is replaced by a
- * short pointer to the pipeline's get_runbook, which serves the same text whole and current.
+ * deletes it; agy keeps its own copy.
  */
 export function buildAntigravityPlugin(out: string, o: PackageOptions, token: string): { plugin: string } {
   const plugin = join(out, PLUGIN_NAME);
   mkdirSync(plugin, { recursive: true, mode: 0o700 });
-  writeFileSync(join(plugin, "plugin.json"), json({ name: PLUGIN_NAME, version: o.version, description: "Runs Otium's overnight job-application pipeline through its MCP tools." }));
+  writeFileSync(join(plugin, "plugin.json"), json({ name: PLUGIN_NAME, version: o.version, description: "Runs Otium's job-application pipeline through its MCP tools." }));
   writeFileSync(
     join(plugin, "mcp_config.json"),
     json({ mcpServers: { [PIPELINE_SERVER]: { serverUrl: o.pipelineUrl, headers: { Authorization: `Bearer ${token}` } }, [BROWSER_SERVER]: { serverUrl: o.browserUrl } } }),
     { mode: 0o600 },
   );
-  const skills = readSkills(o.skillsDir).map((s): Skill => {
-    if (Buffer.byteLength(s.body) <= AGY_SKILL_BODY_LIMIT) return s;
-    const which = s.name === "apply" ? "apply" : "run";
-    return { ...s, body: `\nThis skill is too long for Antigravity to load whole. Call get_runbook on the ${PIPELINE_SERVER} server with skill ${which}, and follow what it returns step by step; it is the same text, kept current.\n`, references: [] };
-  });
-  writeSkills(join(plugin, "skills"), skills);
+  writeSkills(join(plugin, "skills"), readSkills(o.skillsDir));
   return { plugin };
 }

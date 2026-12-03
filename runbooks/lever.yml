@@ -1,5 +1,5 @@
 # Runbook for Lever-hosted job sites (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every Lever job from next_application;
+# system"). The browser agent receives it with every Lever apply task;
 # the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
@@ -43,9 +43,9 @@ demographics:
   - Postings for US roles add an optional EEO survey (gender, race, veteran status, disability) under "U.S. Equal Employment Opportunity information". Look each question up with resolve_questions and pick the form's equivalent of the answer, such as "Decline to self-identify" when it says prefer not to say.
 
 captcha:
-  - Lever runs an invisible hCaptcha on Submit. When a challenge appears (an image grid or a checkbox), never solve it; flag the job with kind captcha.
+  - Lever runs an invisible hCaptcha on Submit. When a challenge appears (an image grid or a checkbox), never solve it; report_task needs_you (captcha).
 
 notes:
   - The "Additional information" box takes free text; paste the cover letter text from staging.letter.text there only when the form has no cover letter upload.
-  - Links (LinkedIn, GitHub, portfolio) come from get_personal_field; leave a link field empty when it has no value.
-  - When Submit went through but the page matches no success rule (a company's own success page), do not click again; flag the job with kind unknown-page and say it looks submitted.
+  - Links (LinkedIn, GitHub, portfolio) come from the task's personal fields; leave a link field empty when it has no value.
+  - When Submit went through but the page matches no success rule (a company's own success page), do not click again; report_task needs_you and say it looks submitted.

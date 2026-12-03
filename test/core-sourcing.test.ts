@@ -1,4 +1,4 @@
-// Sourcing on the new core: starting a run makes the pipeline itself read its sources, check
+// Sourcing on the core: starting a run makes the pipeline itself read its sources, check
 // each posting against the ledger, filter and score it, and select the batch. The test only
 // gives commands and reads what they show; the boards are fixture servers.
 
@@ -15,7 +15,7 @@ import { writeCollectedSet } from "../src/collect/set.ts";
 import { openCore } from "../src/core/core.ts";
 import { normalised } from "../src/discovery/posting.ts";
 import { makeReady, MODEL_ENV, startCore, type Kit, type Surface } from "./core-kit.ts";
-import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
+import { NOW, PROFILE, SEARCH } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 async function done(surface: Surface, command: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> {
@@ -108,7 +108,7 @@ test("a started run sources, filters, scores and selects by itself, and each sel
 });
 
 test("a role the ledger has as applied, submitted or handed to you is skipped, naming the entry", async (t) => {
-  // The tracker is seeded as the current pipeline leaves it: no command writes Submitted or NeedsYou without a job.
+  // The tracker is seeded as a hand edit leaves it: no command writes Submitted or NeedsYou without a job.
   const row = (role: string, status: string) =>
     `- { company: Scored GmbH, role: "${role}", folder: applications/x, source_url: '', status: ${status}, date_added: '2026-11-01', archived: false }\n`;
   const { mcp } = await core(t, { sources: GREENHOUSE("scored") }, (data) => {

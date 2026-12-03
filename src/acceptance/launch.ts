@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { hasModelChoice, modelProblem } from "../agents/models.ts";
 import { AGENT_INFO, AGENT_KINDS, agentLaunch, AgentSetupError, isAgentKind, type AgentLaunch } from "../review/agents.ts";
 
-const SKILL = new URL("../../hermes/skills/otium-core/SKILL.md", import.meta.url).pathname;
+const SKILL = new URL("../../hermes/skills/otium-run/SKILL.md", import.meta.url).pathname;
 
 /** Agents the acceptance run can check: the four the dashboard knows, and OpenCode (attended only). */
 export const ACCEPTANCE_AGENTS = [...AGENT_KINDS, "opencode"] as const;
@@ -66,7 +66,7 @@ export function planLaunch(c: LaunchChoice): LaunchPlan {
   const connection = pipelineUrl && browserUrl && token ? { pipelineUrl, browserUrl, token } : null;
   try {
     const launch = agentLaunch(
-      // The core hands out no runbook: the skill Hermes would load is given as the instructions.
+      // Only Hermes loads the run skill by itself; the others are given its text.
       { kind: c.agent, command: c.env["AUTOPILOT_AGENT_COMMAND"] ?? "", hermesProfile: c.hermesProfile, repo: c.repo, dir: c.dir, connection, model, effort, runbook: readFileSync(SKILL, "utf8") },
       c.message,
     );

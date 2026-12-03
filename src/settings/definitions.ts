@@ -125,7 +125,7 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("search", "job_boards.keywords", { type: "terms" }, "Job boards", "Searches", "What to search for on each board, one search per entry. Empty reads no board.", []),
   doc("search", "job_boards.location", { type: "text", placeholder: "Deutschland" }, "Job boards", "Place", "Where the boards search.", "Deutschland"),
   doc("search", "job_boards.posted_within_days", { type: "int", min: 1, max: 30 }, "Job boards", "Posted within (days)", "How old a posting may be on the boards.", 7),
-  doc("search", "job_boards.searches", { type: "json" }, "Job boards", "Saved searches (new core)", "The searches the new core reads per portal: a list of { site, keywords, location, on }. Until set, every search above on every board. Edit them on the Sources page.", []),
+  doc("search", "job_boards.searches", { type: "json" }, "Job boards", "Saved searches", "The searches read on each portal: a list of { site, keywords, location, on }. Until set, every search above on every board. Edit them on the Sources page.", []),
   doc("search", "route_board_jobs", { type: "bool" }, "Job boards", "Follow board jobs to the employer", "Selection follows each top board job to its application form first, so only jobs that can be applied to are tailored.", false),
 
   doc("search", "sources", { type: "json" }, "Company boards", "Company boards", "The boards read when discovery is not given any: a list of { system, board, company? }.", []),
@@ -135,7 +135,7 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("search", "bundesagentur.germany_wide", { type: "bool" }, "Company boards", "Bundesagentur: all of Germany", "Also run each search across Germany.", false),
   doc("search", "bundesagentur.max_pages", { type: "int", min: 1, max: 1000 }, "Company boards", "Bundesagentur pages per search", "Result pages read per search at most.", 2),
   doc("search", "registry.prune_after", { type: "int", min: 1, max: 3650 }, "Company boards", "Prune a board after (days)", "Separate days a registry board must be not found in a row before it is dropped.", 3),
-  doc("search", "registry.validate_limit", { type: "int", min: 1, max: 100000 }, "Company boards", "Boards validated per call", "Registry boards validate_registry reads per call when it is given no limit.", 50),
+  doc("search", "registry.validate_limit", { type: "int", min: 1, max: 100000 }, "Company boards", "Boards validated per call", "Kept so that an older search.yml loads; nothing reads it.", 50),
   doc("companies", "companies", { type: "json" }, "Company boards", "Companies added by hand", "A list of { system, board, company?, note? } read like any registry board.", []),
 
   ...(
@@ -147,9 +147,9 @@ export const DEFINITIONS: readonly SettingDef[] = [
     ] as const
   ).map(([name, label, help]) => doc("search", `dealbreakers.${name}`, { type: "bool" }, "Dealbreakers and match", `Dealbreaker: ${label}`, help, true)),
   doc("search", "dealbreakers.max_hours", { type: "int", min: 1, max: 80, nullable: true }, "Dealbreakers and match", "Dealbreaker: most weekly hours", "Reject a posting that asks for more hours a week than this. Empty rejects none for its hours.", null, { absentWhenNull: true }),
-  doc("search", "match.apply_from", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Apply from this match (%)", "A tailored job matching at least this goes on without asking (new core).", 80),
-  doc("search", "match.ask_from", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Ask from this match (%)", "A job from here up to the apply band waits for your yes; below it, a job missing more must-haves than you tolerate is skipped (new core).", 60),
-  doc("search", "match.gap_tolerance", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Must-haves a job may miss", "A job missing more than this is never applied to without asking (new core).", 2),
+  doc("search", "match.apply_from", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Apply from this match (%)", "A tailored job matching at least this goes on without asking.", 80),
+  doc("search", "match.ask_from", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Ask from this match (%)", "A job from here up to the apply band waits for your yes; below it, a job missing more must-haves than you tolerate is skipped.", 60),
+  doc("search", "match.gap_tolerance", { type: "int", min: 0, max: 100 }, "Dealbreakers and match", "Must-haves a job may miss", "A job missing more than this is never applied to without asking.", 2),
 
   doc("search", "batch_size", { type: "int", min: 1, max: 1000 }, "Scoring and selection", "Jobs a run", "How many jobs a run selects, tailors and applies to.", 15),
   doc("search", "early_select_score", { type: "number", min: 0, max: 1, nullable: true }, "Scoring and selection", "Choose early at score", "A job scoring at least this is selected as soon as it is scored, while discovery still reads. Empty selects only at the end.", null, { absentWhenNull: true }),
@@ -212,7 +212,7 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("pipeline", "accounts.address", { type: "email" }, "Portal accounts", "Address for portal accounts", "In the mailbox the pipeline reads, for example you+jobs@gmail.com. Empty makes no accounts.", ""),
   doc("pipeline", "accounts.reserve", { type: "email", nullable: true }, "Portal accounts", "Reserve address", "For a portal that blocks the first. Empty has none.", null),
 
-  env("agent.kind", "AUTOPILOT_AGENT", { type: "choice", options: AGENT_KINDS }, "Agent", "Agent", "The agent Start, Resume and Apply now run in.", "hermes", { restart: false }),
+  env("agent.kind", "AUTOPILOT_AGENT", { type: "choice", options: AGENT_KINDS }, "Agent", "Agent", "The agent `otium init` set up and `otium doctor` checks.", "hermes", { restart: false }),
   env("agent.model", "AUTOPILOT_AGENT_MODEL", { type: "text" }, "Agent", "Agent model", "For Claude Code or Codex; empty is the agent's own default.", "", {
     restart: false,
     check: (value, get) => (isModelAgent(get("agent.kind")) ? modelProblem(get("agent.kind") as ModelAgent, String(value), "") : null),

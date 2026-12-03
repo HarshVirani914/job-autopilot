@@ -18,7 +18,7 @@ export const FEATURES: Feature[] = [
   {
     section: "Company registry",
     criteria: [],
-    notCovered: { reason: "the registry is a standing list synced from sources the mock site does not have; a night reads boards, not the registry's upkeep", test: "test/registry.test.ts" },
+    notCovered: { reason: "the user's own boards are added by hand; a night reads boards, it adds none", test: "test/core-own-boards.test.ts" },
   },
   {
     section: "Scheduled collection",
@@ -36,12 +36,12 @@ export const FEATURES: Feature[] = [
   {
     section: "Replies",
     criteria: [],
-    notCovered: { reason: "an employer's reply arrives days after the night; the mock mailbox holds only the verification mail", test: "test/replies.test.ts" },
+    notCovered: { reason: "an employer's reply arrives days after the night; the mock mailbox holds only the verification mail", test: "test/core-replies.test.ts" },
   },
   {
     section: "Retention",
     criteria: [],
-    notCovered: { reason: "retention deletes data after weeks; a night is too short to show it", test: "test/retention.test.ts" },
+    notCovered: { reason: "retention deletes data after weeks; a night is too short to show it", test: "test/core-summary.test.ts" },
   },
   { section: "Caps and pacing", criteria: ["easy-apply-cap", "group-linkedin-cap"] },
   { section: "Job-board discovery", criteria: ["group-xing-stop", "scenario"] },

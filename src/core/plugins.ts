@@ -21,11 +21,11 @@ export type PluginHarness = (typeof PLUGIN_HARNESSES)[number];
 export const HARNESS_LABELS: Record<PluginHarness, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
 
 /** The name of the plugin, of its marketplace and of Otium's server as a harness lists it. */
-const NAME = "otium-core";
+const NAME = "otium";
 const BROWSER_NAME = "otium-browser";
 const TOKEN_ENV = "AUTOPILOT_PIPELINE_TOKEN";
 /** The skills every harness gets, byte for byte. */
-const SKILLS = ["otium-core", "apply"];
+const SKILLS = ["otium-run", "apply"];
 const SKILLS_SOURCE = new URL("../../hermes/skills/", import.meta.url).pathname;
 
 /** Prints the request header when the harness connects, so that the plugin holds no token. Claude Code does not pass its own environment on to the helper, so in practice the Keychain answers. */
@@ -45,7 +45,7 @@ export function targetOf(harness: PluginHarness, dataDir: string, env: Env): Tar
   const command = findCommand(realPlatform(full, home), named);
   if (!command) throw new Refusal(`${HARNESS_LABELS[harness]} is not found on this computer (looked for ${named}). Install it, then try again.`);
   const pipeline = full["AUTOPILOT_PIPELINE_MCP_URL"] || "http://127.0.0.1:8930/mcp";
-  return { harness, command, home, env: full, dataDir: resolve(dataDir), urls: { core: new URL("/core/mcp", pipeline).href, browser: full["PLAYWRIGHT_MCP_URL"] || "http://127.0.0.1:8932/mcp" } };
+  return { harness, command, home, env: full, dataDir: resolve(dataDir), urls: { core: new URL("/mcp", pipeline).href, browser: full["PLAYWRIGHT_MCP_URL"] || "http://127.0.0.1:8932/mcp" } };
 }
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
@@ -124,7 +124,7 @@ export async function installPlugin(t: Target): Promise<Installed> {
     await run(["plugin", "marketplace", "remove", NAME], ABSENT);
     await run(["plugin", "marketplace", "add", folder]);
     await run(["plugin", "install", `${NAME}@${NAME}`, "--scope", "user"]);
-    return { harness: t.harness, folder, steps, notes: ["The plugin reads the pipeline token from your Keychain item otium.pipeline-token each time Claude Code connects; macOS may ask once to allow it.", `A run from the terminal: claude -p "Do a dry run with the otium-core skill." --allowedTools "mcp__plugin_${NAME}_otium,mcp__plugin_${NAME}_browser"`] };
+    return { harness: t.harness, folder, steps, notes: ["The plugin reads the pipeline token from your Keychain item otium.pipeline-token each time Claude Code connects; macOS may ask once to allow it.", `A run from the terminal: claude -p "Do a dry run with the otium-run skill." --allowedTools "mcp__plugin_${NAME}_otium,mcp__plugin_${NAME}_browser"`] };
   }
   checkSkillsFree(t);
   const folder = skillsHome(t);
@@ -137,7 +137,7 @@ export async function installPlugin(t: Target): Promise<Installed> {
   }
   await run(["mcp", "add", NAME, "--url", t.urls.core, "--bearer-token-env-var", TOKEN_ENV]);
   await run(["mcp", "add", BROWSER_NAME, "--url", t.urls.browser]);
-  return { harness: t.harness, folder, steps, notes: [`Codex reads the token from ${TOKEN_ENV}. Start it so: ${TOKEN_ENV}="$(security find-generic-password -s otium.pipeline-token -w)" codex`] };
+  return { harness: t.harness, folder, steps, notes: [`Codex reads the token from ${TOKEN_ENV}. Start it so: ${TOKEN_ENV}="$(security find-generic-password -a "$USER" -s otium.pipeline-token -w)" codex`] };
 }
 
 /** Takes out what `installPlugin` put in, and nothing else; `keepSkills` leaves the shared skills folder to another harness that uses it. */

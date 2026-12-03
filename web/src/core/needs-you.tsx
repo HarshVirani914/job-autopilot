@@ -1,4 +1,4 @@
-// The new core's jobs that wait for the user, each with its decisions in one click: approve
+// The jobs that wait for the user, each with its decisions in one click: approve
 // one that asks for it, or hand one back after doing your part, or skip it for good.
 
 import { useState } from "react"

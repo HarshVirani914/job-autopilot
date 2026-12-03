@@ -444,7 +444,7 @@ test("the agents step saves the night agent, skips the model step for a non-Herm
   assert.match(readFileSync(join(root, "autopilot.env"), "utf8"), /^AUTOPILOT_AGENT_EFFORT=high$/m);
   assert.ok(mac.ran.some((l) => l === "claude plugin install otium@otium --scope project"), mac.ran.join("\n"));
   assert.ok(mac.ran.includes("codex mcp add otium --url http://127.0.0.1:8930/mcp"));
-  assert.ok(p.notes.some((n) => /Using your own agent[\s\S]*Start tonight's dry run/.test(n)));
+  assert.ok(p.notes.some((n) => /Using your own agent[\s\S]*Start a dry run/.test(n)));
   assert.ok(existsSync(join(home, ".agents", "skills", "otium-run", "SKILL.md")));
   // The model step is not needed for Claude Code.
   const model = scripted([]);

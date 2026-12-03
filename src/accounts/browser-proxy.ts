@@ -11,7 +11,7 @@ import { CHECK_PROBE, HAND_OVER, humanCheckRefusal } from "./human-check.ts";
 import { failureHint, pageView, readView } from "./page-view.ts";
 import { NO_PAGE, readPage, type Page } from "./page.ts";
 import { parseTabs, PlaywrightTabs, type Tab } from "../review/tabs.ts";
-import { pageRequestRefusal } from "../pipeline/loopback.ts";
+import { pageRequestRefusal } from "../service/loopback.ts";
 import { readBody, sendJson } from "../util/http.ts";
 import { AccountsError } from "./vault.ts";
 
@@ -108,10 +108,10 @@ interface Session {
  *
  * The proxy remembers the browser session the agent works in, so fill_password can press
  * keys in that session (its tab, its focused field) without the agent holding the password.
- * Applications run one at a time (next_application), so the session that called a tool
+ * Applications run one at a time, so the session that called a tool
  * last is the applying agent's.
  *
- * While the user holds a tab (Resolve in the review UI) or after the run was stopped, the
+ * After the run was stopped, the
  * hold check answers every tool call itself and nothing reaches the browser: Playwright MCP
  * acts on the current tab, which is then the user's. It comes before the job-board guard and
  * also covers the pipeline's own calls (fill_password).

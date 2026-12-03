@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ## [Unreleased]
 
+### Removed
+
+- **The first pipeline.** The core is now the only pipeline: its commands are `otium <command>`, agents reach it at `/mcp`, and the run skill is `otium-run`. Gone with it: Apply now, Keep going, taking over a browser tab and needs-you screenshots from the dashboard, the run history pages, the Get ready checklist (preflight replaces it), model token usage, closing idle tabs after a run, the limit on parallel model calls, and the growth of the company registry.
+
 ### Added
 
 - **Fixes from the first live acceptance run of the new core.** A job board posting that leads to a page another job already applies on is dropped as a repeat, also when that job came straight from the company's board, so one posting is applied to once. A portal's account mail (verification, password reset) no longer moves an application to `Replied`. The Workday instructions say to press Upload before filling the page.

@@ -142,7 +142,7 @@ export interface SearchConfig {
   detailMaxAgeDays: number;
   /** Separate days a registry board must be not found in a row before it is pruned. */
   pruneAfter: number;
-  /** Registry boards validate_registry reads per call when it is given no limit. */
+  /** Read from an older search.yml; nothing uses it. */
   validateLimit: number;
 }
 

@@ -99,9 +99,6 @@ Residual points:
   (`tools/mcp_tool_config.py`). The installer therefore writes that file (mode 0600) at
   every `up`, for exactly the variables the profile references (the token), and never
   prints the values.
-- Without `AUTOPILOT_PIPELINE_MCP_URL` (development) the installer writes a stdio server
-  instead: Hermes passes a stdio MCP server only the variables listed in its `env`, and the
-  profile lists every `AUTOPILOT_*` and `MAILFLARE_*` variable as `${NAME}` references.
 - Hermes itself needs no secret: the model proxy adds the key, so the model provider has
   none.
 

@@ -1,4 +1,4 @@
-// The new core behind one seam: open it over a user data directory, list its commands and
+// The core behind one seam: open it over a user data directory, list its commands and
 // give one. Owns checking who may give a command, checking its input and running it; every
 // surface goes through here, so none can check differently.
 
@@ -52,7 +52,7 @@ const may = (c: Command, who: Who): boolean => c.givenBy === "both" || c.givenBy
 const schema = (s: z.ZodType, io: "input" | "output"): Record<string, unknown> => z.toJSONSchema(s, { io });
 
 export interface CoreOptions {
-  /** The current pipeline's state database; the ledger imports its run history. */
+  /** The state database: the pacing counts, and the run history of older releases, which the ledger imports. */
   stateDb?: string;
   /** What preflight reads settings the store does not hold from; the process's own unless given. */
   env?: Record<string, string | undefined>;

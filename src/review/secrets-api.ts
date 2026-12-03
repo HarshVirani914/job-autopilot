@@ -5,7 +5,7 @@
 import { macSystem } from "../cli/system.ts";
 import { SecretError, Secrets } from "../secrets/secrets.ts";
 import type { ControlConfig } from "./control-config.ts";
-import { ReviewError } from "./morning.ts";
+import { ReviewError } from "./error.ts";
 
 const secretsOf = (cfg: ControlConfig): Secrets => new Secrets(cfg.system ?? macSystem());
 

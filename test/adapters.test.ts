@@ -1,32 +1,31 @@
-// The adapters other than Greenhouse, driven through run_discovery against recorded
+// The adapters other than Greenhouse, read as sourcing reads them against recorded
 // fixture responses (test/fixtures/{system}/).
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
 
-import { DiscoveryKit, idIn, SYSTEMS, type BoardView, type JobView, type System } from "./discovery-kit.ts";
+import { idIn, SYSTEMS, type System } from "./fixture-boards.ts";
+import { SourceKit, type BoardView, type JobView } from "./source-kit.ts";
 
-const kit = new DiscoveryKit();
+const kit = new SourceKit();
 before(() => kit.before());
 after(() => kit.after());
 afterEach(() => kit.afterEach());
 
 async function discoverIn(system: System, ...boards: string[]): Promise<BoardView[]> {
-  await kit.startServer();
-  await kit.startInDiscovery();
+  kit.startRun();
   return kit.discoverFrom(...boards.map((board) => ({ system, board })));
 }
 
-/** The fields an adapter normalises, as get_status shows them. */
+/** The fields an adapter normalises. */
 function shape(job: JobView): Record<string, unknown> {
-  const [source] = job.sources;
   return {
     title: job.title,
     company: job.company,
     location: job.location,
     postedAt: job.postedAt,
-    applyUrl: source?.applyUrl,
-    sourceId: source?.sourceId,
+    applyUrl: job.applyUrl,
+    sourceId: job.sourceId,
   };
 }
 
@@ -118,7 +117,7 @@ describe("SmartRecruiters adapter", () => {
     assert.match(werkstudent.reason ?? "", /^german: requires C1/);
     // No detail (404): the listing alone, with the public posting page as apply URL.
     const munich = await kit.job("744000003", "smartrecruiters");
-    assert.deepEqual([munich.location, munich.sources[0]?.applyUrl], [
+    assert.deepEqual([munich.location, munich.applyUrl], [
       "Munich, Bavaria, Germany (Hybrid)",
       "https://jobs.smartrecruiters.com/acme/744000003",
     ]);
@@ -169,7 +168,7 @@ describe("Workday CXS adapter", () => {
     ]);
     const hof = await kit.job("acme.wd3.myworkdayjobs.com/job/Hof/Data-Analyst_R0003", "workday");
     assert.deepEqual([hof.state, hof.reason], ["filtered", "title: names none of the search topics"]);
-    assert.deepEqual([hof.location, hof.postedAt, hof.sources[0]?.applyUrl], [
+    assert.deepEqual([hof.location, hof.postedAt, hof.applyUrl], [
       "Hof",
       "2026-10-16T00:00:00.000Z",
       "https://acme.wd3.myworkdayjobs.com/External/job/Hof/Data-Analyst_R0003",
@@ -257,10 +256,9 @@ for (const system of SYSTEMS.filter((s) => s !== "greenhouse" && s !== "bundesag
 
 describe("source settings", () => {
   test("a company named for the source replaces the board slug", async () => {
-    await kit.startServer();
-    await kit.startInDiscovery();
+    kit.startRun();
     await kit.discoverFrom({ system: "lever", board: "acme", company: "Acme Robotics" });
-    assert.equal((await kit.job("lv-1001", "lever")).company, "Acme Robotics");
+    assert.equal(kit.job("lv-1001", "lever").company, "Acme Robotics");
   });
 
   test("a recent detail is reused instead of read again", async () => {
@@ -270,26 +268,21 @@ describe("source settings", () => {
     const read = (): Promise<BoardView[]> =>
       kit.discoverFrom({ system: "smartrecruiters", board: "acme" }, { system: "workday", board: ACME });
 
-    await kit.startServer();
-    await kit.startInDiscovery();
+    kit.startRun();
     await read();
     // Three SmartRecruiters details, one answering 404. Two Workday details: the third
     // posting's title (Data Analyst) fails the title filter, so its detail is not read.
     assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [3, 2]);
 
     // Six days later: only the details that had none (404) are asked for again.
-    await kit.finishRun();
-    await kit.restartAt("2026-11-21T20:00:00.000Z");
-    await kit.startInDiscovery();
+    kit.startRun({ now: "2026-11-21T20:00:00.000Z" });
     const [sr, wd] = await read();
     assert.deepEqual([sr?.found, sr?.changed, wd?.found, wd?.changed], [3, 0, 3, 0]);
     assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [4, 2]);
-    assert.match((await kit.job("744000001", "smartrecruiters")).reason ?? "", /^german: requires C1/, "the reused description still filters");
+    assert.match(kit.job("744000001", "smartrecruiters").reason ?? "", /^german: requires C1/, "the reused description still filters");
 
     // Eight days after the first read the details are read again.
-    await kit.finishRun();
-    await kit.restartAt("2026-11-23T20:00:00.000Z");
-    await kit.startInDiscovery();
+    kit.startRun({ now: "2026-11-23T20:00:00.000Z" });
     await read();
     assert.deepEqual([detailsRead("smartrecruiters"), detailsRead("workday")], [7, 4]);
   });
@@ -435,7 +428,7 @@ describe("Workable adapter", () => {
     assert.match(platform.reason ?? "", /^german: requires C1/);
     // No url and no published_on: the short link and the creation date stand in.
     const remote = await kit.job("WK00000003", "workable");
-    assert.deepEqual([remote.location, remote.postedAt, remote.sources[0]?.applyUrl], [
+    assert.deepEqual([remote.location, remote.postedAt, remote.applyUrl], [
       "Germany (Remote)",
       "2026-11-09T00:00:00.000Z",
       "https://apply.workable.com/j/WK00000003",

@@ -17,9 +17,9 @@ scripts/otium.sh acceptance verify runs/acceptance-results/<result>.json   # mai
 ### Any agent, any model
 
 `--agent hermes|claude|codex|antigravity|opencode` starts the night in that agent with the
-dashboard's own launch code ([`src/acceptance/launch.ts`](../src/acceptance/launch.ts) calls
+shared launch code ([`src/acceptance/launch.ts`](../src/acceptance/launch.ts) calls
 `agentLaunch`, so the flags, the allowed tools and the token handling are a real night's). An agent
-other than Hermes is given the text of the `otium-core` skill as its instructions. The morning's
+other than Hermes is given the text of the `otium-run` skill as its instructions. The morning's
 run uses the same agent, model and effort. `--model` and `--effort` apply to Claude Code and Codex (Hermes
 takes its model from the model endpoint); a model or effort the agent does not offer is refused before
 anything starts. Antigravity CLI and OpenCode cannot be started unattended (it would mean
@@ -49,9 +49,9 @@ are the fictional user in `examples/user-data`. It:
    and the review UI (6091), so it can run next to the real processes, and writes a Hermes
    profile of its own, `otium-acceptance`.
 4. Sends Hermes one message
-   (`hermes -p otium-acceptance chat -Q -s otium-core -q "Start a dry run now. ..."`;
-   with `--live`, "Start a live run now ..."), which works a whole run of the new core with the
-   `otium-core` skill and returns when it is done. Its answer is saved to
+   (`hermes -p otium-acceptance chat -Q -s otium-run -q "Start a dry run now. ..."`;
+   with `--live`, "Start a live run now ..."), which works a whole run with the
+   `otium-run` skill and returns when it is done. Its answer is saved to
    `runs/acceptance/hermes-{time}.log`. The mock boards ask for no login, so the scratch folder's
    `board-sessions.json` marks every portal signed in. The Mac is kept awake meanwhile.
 5. Runs `acceptance-check`; a live run goes on with the user's morning (see "The morning"),
@@ -156,7 +156,7 @@ and every link on the mock pages, is on the mock site.
 
 [`src/acceptance/check.ts`](../src/acceptance/check.ts) reads the mock site's
 `/__mock/submissions`, `/__mock/events`, `/__mock/accounts` and `/__mock/mailbox`, and the
-runs and jobs of the new core ([`src/acceptance/core-state.ts`](../src/acceptance/core-state.ts)
+core's runs and jobs ([`src/acceptance/core-state.ts`](../src/acceptance/core-state.ts)
 reads them from `otium.db`). `acceptance-check` runs it
 (`src/acceptance/check-main.ts`) against the mock site and `runs/acceptance/data/`,
 and exits 1 when a criterion fails. The core does not meter the model, so a result names no tokens.

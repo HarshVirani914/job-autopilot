@@ -1,6 +1,6 @@
 # Curated documents
 
-Copies of the documents that go with applications, and nothing else: `stage_documents`
+Copies of the documents that go with applications, and nothing else: staging
 copies from here into each job's staging folder, the only files the browser ever receives.
 Never put a passport, ID, residence permit, token or recovery code here.
 

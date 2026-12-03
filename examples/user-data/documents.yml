@@ -1,5 +1,5 @@
 # Upload rules: which documents go with each application (spec user stories 31 to 33).
-# stage_documents copies them into the job's staging folder, the only files the browser
+# Staging copies them into the job's staging folder, the only files the browser
 # receives, and merges them into one attachments PDF for portals with a single slot.
 #
 # Each document:

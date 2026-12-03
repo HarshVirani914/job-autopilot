@@ -704,7 +704,7 @@ export const COMMANDS: readonly Command[] = [
   working({
     name: "set_schedule",
     title: "Set the schedule",
-    description: "Have launchd start a harness headless on the chosen days at a time to work a run, replacing an earlier schedule of this kind. The current pipeline's schedule is left alone. A dry run submits nothing and is the default.",
+    description: "Have launchd start a harness headless on the chosen days at a time to work a run, replacing an earlier schedule of this kind. Hermes's schedule (otium schedule) is separate and left alone. A dry run submits nothing and is the default.",
     givenBy: "user",
     input: z.strictObject({
       harness: z.enum(HEADLESS_HARNESSES),
@@ -726,7 +726,7 @@ export const COMMANDS: readonly Command[] = [
   working({
     name: "remove_schedule",
     title: "Remove the schedule",
-    description: "Unload and delete the schedule that starts a harness headless. The current pipeline's schedule is left alone.",
+    description: "Unload and delete the schedule that starts a harness headless. Hermes's schedule (otium schedule) is separate and left alone.",
     givenBy: "user",
     input: z.strictObject({}),
     output: z.strictObject({ removed: scheduleShape }),

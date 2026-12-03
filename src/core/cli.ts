@@ -1,10 +1,10 @@
-// `otium core`: the commands from the terminal, generated from the command list. Inputs are
+// `otium <command>`: the commands from the terminal, generated from the command list. Inputs are
 // flags (--dry-run, --reason "why", a list as JSON), results are JSON, a refusal goes to stderr with exit 1.
 // Owns turning words into a command's input; the core checks it.
 
 import { Refusal, type Core, type Described } from "./core.ts";
 
-/** Runs `otium core ...`; returns the exit code. */
+/** Runs `otium <command> ...`, or `otium commands`; returns the exit code. */
 export async function runCoreCli(args: string[], core: Core, out: (line: string) => void, err: (line: string) => void): Promise<number> {
   const [name, ...rest] = args;
   const commands = core.commands("cli");
@@ -12,9 +12,14 @@ export async function runCoreCli(args: string[], core: Core, out: (line: string)
     out(JSON.stringify({ commands }));
     return 0;
   }
-  const input = name === undefined ? null : inputFrom(rest, commands.find((c) => c.name === name));
+  const command = commands.find((c) => c.name === name);
+  if (command && rest.includes("--help")) {
+    out(usage(command));
+    return 0;
+  }
+  const input = name === undefined ? null : inputFrom(rest, command);
   if (name === undefined || input === null) {
-    err(`otium core commands | COMMAND [--input value ...]\nCommands: ${commands.map((c) => c.name).join(", ")}`);
+    err(`otium commands | COMMAND [--input value ...]\nCommands: ${commands.map((c) => c.name).join(", ")}`);
     return 2;
   }
   try {
@@ -25,6 +30,14 @@ export async function runCoreCli(args: string[], core: Core, out: (line: string)
     err(error.message);
     return 1;
   }
+}
+
+/** What `otium <command> --help` prints: what it does and the flags it takes. */
+function usage(command: Described): string {
+  const properties = (command.input["properties"] ?? {}) as Record<string, { type?: string }>;
+  const required = new Set((command.input["required"] ?? []) as string[]);
+  const flags = Object.entries(properties).map(([key, p]) => `  --${key.replaceAll("_", "-")}${p.type === "boolean" ? "" : " <value>"}${required.has(key) ? "  (needed)" : ""}`);
+  return [`otium ${command.name}`, command.description, ...flags].join("\n");
 }
 
 /** A list or object given as JSON; anything else is passed on, for the core to refuse. */

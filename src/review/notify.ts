@@ -1,7 +1,7 @@
 // The chat message for a job that needs the user: it says where the browser is, with the link to the
-// review page, so they can solve it right away. Also announces the jobs the gate queues and the end
-// of a run. Whether the user hears it at all (silent mode) is decided by the notifier these are
-// given (src/review/quiet.ts), not here.
+// dashboard, so they can solve it right away. Also announces a run that stopped, and owns the
+// channels a message goes out on. Whether the user hears it at all (silent mode) is decided by the
+// notifier these are given (src/review/quiet.ts), not here.
 //
 // Hermes 0.23.1 has one supported way for a process to post a message: `hermes send --to
 // <platform[:chat]>`, which delivers to a messaging platform Hermes is configured for (message on
@@ -11,7 +11,6 @@
 
 import { spawn } from "node:child_process";
 
-import type { NeedsYouEvent } from "../applying/apply.ts";
 
 /** One announcement, for notifiers that show a title and a short line. */
 export interface Notice {
@@ -31,7 +30,7 @@ export interface ChatNotifier {
 export interface ChatLinks {
   /** A remote view of the browser (noVNC), when there is one; empty when Chrome runs on the Mac itself. */
   novnc: string;
-  /** The review UI on the Mac, for example http://127.0.0.1:6090/. */
+  /** The dashboard on the Mac, for example http://127.0.0.1:6090/. */
   review: string;
 }
 
@@ -135,63 +134,41 @@ export class LogNotifier implements ChatNotifier {
   }
 }
 
+/** A job that now needs the user. */
+export interface NeedsYouEvent {
+  jobId: string;
+  title: string | null;
+  company: string | null;
+  reason: string;
+  url: string | null;
+}
+
+const jobName = (j: NeedsYouEvent): string => [j.company, j.title].filter(Boolean).join(", ") || j.jobId;
+
+/** The full message for a job that needs the user. */
 export function needsYouMessage(event: NeedsYouEvent, links: ChatLinks): string {
-  const job = [event.company, event.title].filter(Boolean).join(", ") || event.jobId;
-  const head = event.kind === "your-turn" ? `Your turn: the form for ${job} is refilled up to where it stopped.` : `${job} needs you.`;
-  const lines = [head, `Reason: ${event.reason}`];
+  const lines = [`${jobName(event)} needs you.`, `Reason: ${event.reason}`];
   if (event.url) lines.push(`Page: ${event.url}`);
-  lines.push(links.novnc ? `Browser (noVNC): ${links.novnc}` : "Browser: the Chrome window on the Mac", `Review: ${links.review}`);
+  lines.push(links.novnc ? `Browser (noVNC): ${links.novnc}` : "Browser: the Chrome window on the Mac", `Dashboard: ${links.review}`);
   return `${lines.join("\n")}\n`;
 }
 
-const jobName = (j: { jobId: string; company: string | null; title: string | null }): string =>
-  [j.company, j.title].filter(Boolean).join(", ") || j.jobId;
-
-/** The needsYou hook of the applying tools: tells the user a job needs them. */
-export function chatNeedsYou(notifier: ChatNotifier, links: ChatLinks): (event: NeedsYouEvent) => void {
-  return (event) => {
-    const message = event.kind === "your-turn" ? "Your turn: the form is refilled. Click to take the tab over." : `Needs you: ${event.reason}`;
-    notifier.post(needsYouMessage(event, links), { title: jobName(event), message, jobId: event.jobId });
-  };
+/** Tells the user a job needs them. */
+export function announceNeedsYou(notifier: ChatNotifier, links: ChatLinks, event: NeedsYouEvent): void {
+  notifier.post(needsYouMessage(event, links), { title: jobName(event), message: `Needs you: ${event.reason}`, jobId: event.jobId });
 }
 
-export interface QueuedJob {
-  jobId: string;
-  company: string | null;
-  title: string | null;
-  reason: string;
-}
-
-/** The gate queued `jobs` for the user's approval: one message for the batch. */
-export function announceQueued(notifier: ChatNotifier, links: ChatLinks, jobs: QueuedJob[]): void {
-  if (jobs.length === 0) return;
-  const lines = [
-    jobs.length === 1 ? "A job waits for your approval." : `${jobs.length} jobs wait for your approval.`,
-    ...jobs.map((j) => `- ${jobName(j)}: ${j.reason}`),
-    `Approve or skip them in the review UI (Queued jobs), then Apply now: ${links.review}#queued`,
-  ];
-  const first = jobs[0] as QueuedJob;
-  notifier.post(`${lines.join("\n")}\n`, {
-    title: jobs.length === 1 ? jobName(first) : `${jobs.length} jobs wait for your approval`,
-    message: jobs.length === 1 ? `Waits for your approval: ${first.reason}` : jobs.map(jobName).join("; "),
-    jobId: null,
-  });
-}
-
-/** What a run ended with, for announceRunEnd. */
-export interface RunEnd {
+/** What a run ended with, for announceRunStopped. */
+export interface StoppedRun {
   dryRun: boolean;
-  applyOnly: boolean;
-  status: "finished" | "stopped";
-  stopReason: string | null;
+  stopReason: string;
   counts: { submitted: number; needsYou: number; queued: number };
 }
 
-/** A run finished or stopped: the counts, and where to look. */
-export function announceRunEnd(notifier: ChatNotifier, links: ChatLinks, end: RunEnd): void {
-  const kind = end.applyOnly ? "Apply-now run" : end.dryRun ? "Dry run" : "Run";
-  const head = end.status === "finished" ? `${kind} finished.` : `${kind} stopped${end.stopReason ? `: ${end.stopReason}` : ""}.`;
+/** A run stopped: the reason, the counts, and where to look. */
+export function announceRunStopped(notifier: ChatNotifier, links: ChatLinks, end: StoppedRun): void {
+  const head = `${end.dryRun ? "Dry run" : "Run"} stopped: ${end.stopReason}.`;
   const { submitted, needsYou, queued } = end.counts;
   const counts = `${submitted} submitted, ${needsYou} need you, ${queued} wait for approval.`;
-  notifier.post(`${head}\n${counts}\nReview: ${links.review}\n`, { title: head, message: counts, jobId: null });
+  notifier.post(`${head}\n${counts}\nDashboard: ${links.review}\n`, { title: head, message: counts, jobId: null });
 }

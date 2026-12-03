@@ -2,12 +2,12 @@
 # Otium launcher for the Mac. Everything runs as plain processes on the Mac, no
 # Docker, all listening on 127.0.0.1 only:
 #
-#   pipeline  node src/pipeline/main.ts: the pipeline MCP server (:8930/mcp, bearer token),
+#   pipeline  node src/service/main.ts: the pipeline MCP server (:8930/mcp, bearer token),
 #             its model proxy (:4100) and its redacting browser proxy (:8932). The only
 #             process that gets the model, Mailflare and vault secrets from the Keychain.
 #   browser   Playwright MCP (:8931) driving the Mac's Google Chrome with a profile of its
 #             own (runs/browser-profile): a normal Chrome window you can watch and take over.
-#   review    node src/review/main.ts: the review UI (:6090), the needs-you queue and Stop.
+#   review    node src/review/main.ts: the dashboard (:6090).
 #   Hermes    the Mac's own Hermes Agent. `up` writes its otium profile into
 #             ~/.hermes/profiles/otium (and nothing else there); Hermes reaches the
 #             pipeline with the token and Playwright only through the browser proxy.
@@ -20,18 +20,17 @@
 #       --no-fetch skips both. Then start the pipeline, the browser and the review UI,
 #       write the Hermes profile. The Mac is kept awake for as long as a run runs, at any
 #       hour; --until HH:MM keeps it awake until then as well.
-#   scripts/otium.sh run live|dry [--core]
-#       Start tonight's run through Hermes in the background (after `up`); its output goes
-#       to runs/services/hermes.log. Or start it from Hermes.app in the otium profile.
-#       --core starts it on the new core instead, in a profile of its own (otium-core).
+#   scripts/otium.sh run live|dry
+#       Start a run through Hermes in the background (after `up`); its output goes to
+#       runs/services/hermes.log. Or start it from Hermes.app in the otium profile.
 #   scripts/otium.sh nightly live|dry
 #       `up` when the stack is not running, then `run`: what the daily schedule starts.
 #   scripts/otium.sh schedule HH:MM live|dry [daily|mon,wed,fri|weekdays|weekends] | off | status
 #       Start a run by itself at HH:MM, every day or on the weekdays you name (a launchd job, dev.otium.nightly,
 #       running `nightly`). The Mac must be awake then; a run missed while it slept starts
 #       when it wakes. off removes the job; status prints it.
-#   scripts/otium.sh stop      Stop the run now, as the review UI's Stop button does:
-#       every agent tool and browser call is refused until the run is resumed.
+#   scripts/otium.sh stop      Stop the run now, as the dashboard's Stop button does:
+#       no more tasks and no browser until the run is resumed.
 #   scripts/otium.sh vault     Print the vault's accounts (site, email, password),
 #       decrypted with the Keychain key; the review UI never shows passwords.
 #   scripts/otium.sh vault set-default [--email E] | set SITE [--email E] | list
@@ -421,7 +420,6 @@ export_paths() {
     AUTOPILOT_PROFILE="$stack_data/profile/personal_profile.yml" \
     AUTOPILOT_STATE_DB="$state/state.db" \
     AUTOPILOT_BOARD_SESSIONS="$state/board-sessions.json" \
-    AUTOPILOT_SUMMARY_DIR="$state/summaries" \
     AUTOPILOT_PROOF="$state/proof" \
     AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
     AUTOPILOT_NOVNC_URL=""
@@ -430,7 +428,7 @@ export_paths() {
   return 0
 }
 
-# Arguments: the entry point (src/pipeline/main.ts, or the acceptance one), then NAME=value
+# Arguments: the entry point (src/service/main.ts, or the acceptance one), then NAME=value
 # settings for this stack.
 start_pipeline() {
   local entry="$1"; shift
@@ -474,25 +472,11 @@ start_review() {
   (
     export_paths
     export AUTOPILOT_REVIEW_LISTEN="127.0.0.1:$p_review" \
-      AUTOPILOT_HERMES_PROFILE="$profile" \
-      AUTOPILOT_HERMES_NAME="${prefix}hermes" \
-      AUTOPILOT_SERVICES_DIR="$services" \
-      AUTOPILOT_AUTO_APPLY=1 \
-      AUTOPILOT_REFRESH_COLLECTION="$([ -z "$prefix" ] && echo 1 || echo 0)" \
       AUTOPILOT_VAULT="$state/vault.age" \
       AUTOPILOT_VAULT_KEYCHAIN=1
-    # Where an agent other than Hermes (Claude Code, Antigravity CLI, Codex) started from the
-    # dashboard reaches the stack. The token is not in the review UI's environment: it reads it
-    # from the Keychain only when it starts such an agent. The acceptance stack's constant token,
-    # which protects nothing, is in a file of its own; down deletes it.
+    # Where an agent reaches the stack, for the plugins the Agents page installs.
     export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
       PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp"
-    if [ -n "$prefix" ]; then
-      (umask 077 && printf '%s' "$AUTOPILOT_PIPELINE_TOKEN" >"$services/${prefix}agent.token")
-      export AUTOPILOT_PIPELINE_TOKEN_FILE="$services/${prefix}agent.token"
-    else
-      export AUTOPILOT_PIPELINE_TOKEN_KEYCHAIN=1
-    fi
     if [ -n "$front_ports" ]; then export AUTOPILOT_ACTIVITY_FILE="$services/activity"; fi
     [ $# -gt 0 ] && export "$@"
     start_svc "${prefix}review" "$root" node src/review/main.ts
@@ -511,14 +495,14 @@ copy_skills() {
   chmod -R a-w "$dir/run"
 }
 
-# The Hermes profile for this stack, with the token in its .env (0600). Arguments, both
-# optional: the profile's name and the path of the pipeline server's tools it reaches.
+# The Hermes profile for this stack, with the token in its .env (0600). Argument, optional:
+# the profile's name.
 install_profile() {
-  local name="${1:-$profile}" path="${2:-/mcp}"
+  local name="${1:-$profile}"
   copy_skills
   (
     export AUTOPILOT_PIPELINE_TOKEN
-    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline$path" \
+    export AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" \
       PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
       AUTOPILOT_BROWSER_PROXY="127.0.0.1:$f_proxy" \
       AUTOPILOT_BROWSER_UPSTREAM="http://127.0.0.1:$p_browser" \
@@ -639,7 +623,7 @@ cmd_up() {
 
   start_browser
   wait_up browser "http://127.0.0.1:$p_browser/mcp"
-  start_pipeline src/pipeline/main.ts AUTOPILOT_CHAT_TARGET="${AUTOPILOT_CHAT_TARGET:-}"
+  start_pipeline src/service/main.ts AUTOPILOT_CHAT_TARGET="${AUTOPILOT_CHAT_TARGET:-}"
   wait_up pipeline "http://127.0.0.1:$p_pipeline/mcp"
   start_review
   wait_up review "http://127.0.0.1:$p_review/"
@@ -770,8 +754,8 @@ cmd_schedule() {
 }
 
 cmd_run() {
-  local mode="${1:-}" message core="${2:-}"
-  [ $# -le 2 ] && { [ -z "$core" ] || [ "$core" = --core ]; } || usage
+  local mode="${1:-}" message
+  [ $# -le 1 ] || usage
   case "$mode" in
     live) message="Start a live run now." ;;
     dry) message="Start a dry run now." ;;
@@ -779,20 +763,12 @@ cmd_run() {
   esac
   set_stack
   svc_pid pipeline >/dev/null || die "the pipeline is not running: otium start first"
-  local name=otium skill=otium-run
-  if [ -n "$core" ]; then
-    # A profile of its own, so the current pipeline's profile and chats stay as they are.
-    name=otium-core skill=otium-core
-    read_secrets
-    install_profile "$name" /core/mcp
-    forget_secrets
-  fi
-  start_svc hermes "$root" hermes -p "$name" chat -Q -s "$skill" -q "$message"
-  echo "Started a $mode run through Hermes; follow it in runs/services/hermes.log or the review UI."
+  start_svc hermes "$root" hermes -p "$profile" chat -Q -s otium-run -q "$message"
+  echo "Started a $mode run through Hermes; follow it in runs/services/hermes.log or the dashboard."
 }
 
 cmd_stop() {
-  (cd "$root" && AUTOPILOT_STATE_DB="$runs/state.db" AUTOPILOT_SUMMARY_DIR="$runs/summaries" node src/review/stop.ts)
+  (cd "$root" && AUTOPILOT_STATE_DB="$runs/state.db" node src/cli/main.ts stop_run)
 }
 
 # The key goes to age through a file descriptor, never argv; the entries go to this terminal only.
@@ -995,10 +971,9 @@ cmd_acceptance() {
     AUTOPILOT_NOTIFY=off
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
   # No notification reaches the user's Mac during the run, from either process.
-  start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET= \
-    AUTOPILOT_AGENT="$agent" AUTOPILOT_AGENT_MODEL="$model" AUTOPILOT_AGENT_EFFORT="$effort" AUTOPILOT_LOOP=0
+  start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET=
   wait_up acceptance-review "http://127.0.0.1:$p_review/"
-  install_profile "$profile" /core/mcp
+  install_profile "$profile"
   forget_secrets
 
   cat <<EOF
@@ -1049,16 +1024,16 @@ EOF
 acceptance_agent() {
   local message="$1" log="$2" rc_launch
   if [ "$agent" = hermes ]; then
-    (cd "$root" && hermes -p "$profile" chat -Q -s otium-core -q "$message") 2>&1 | tee "$log" || true
+    (cd "$root" && hermes -p "$profile" chat -Q -s otium-run -q "$message") 2>&1 | tee "$log" || true
     return 0
   fi
   rc_launch=0
-  (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/core/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+  (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
     AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN" \
     node src/acceptance/launch.ts --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"} --dir "$state/agent" --message "$message") 2>&1 | tee "$log" || true
   rc_launch="${PIPESTATUS[0]}"
   if [ "$rc_launch" = 3 ]; then
-    echo "Start the run in ${agent} now (the stack is up: pipeline 127.0.0.1:$f_pipeline/core/mcp, browser 127.0.0.1:$f_proxy). Say: $message"
+    echo "Start the run in ${agent} now (the stack is up: pipeline 127.0.0.1:$f_pipeline/mcp, browser 127.0.0.1:$f_proxy). Say: $message"
     if [ -t 0 ]; then read -r -p "Press Enter when the agent has finished: " _; fi
   fi
 }

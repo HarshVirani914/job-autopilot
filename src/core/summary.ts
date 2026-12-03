@@ -97,7 +97,7 @@ export function summariseWhenEnded(db: DatabaseSync, places: Places, now: () => 
     const settings = Settings.open(places.dataDir);
     let dir: string;
     try {
-      // A folder of its own: the current pipeline names its runs the same way.
+      // A folder of its own: summaries older releases left there name their runs the same way.
       dir = join(environmentOf(places, settings)["AUTOPILOT_SUMMARY_DIR"] || "runs/summaries", "core");
     } finally {
       settings.close();

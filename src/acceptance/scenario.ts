@@ -74,7 +74,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     feature: "Open check: a closed posting is skipped",
     expect: "skipped:closed",
     run: false,
-    coveredBy: "test/applying.test.ts",
+    coveredBy: "test/core-applying.test.ts",
   },
   {
     key: "greenhouse:1003",
@@ -88,7 +88,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     feature: "Endless questions hit the step cap",
     expect: "needs-you:step-cap",
     run: false,
-    coveredBy: "test/runbooks.test.ts",
+    coveredBy: "test/core-applying.test.ts",
   },
   {
     key: "personio:3001",
@@ -104,7 +104,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     feature: "A LinkedIn posting whose company page is the Greenhouse form",
     sameJobAs: "greenhouse:1001",
     run: false,
-    coveredBy: "test/boards.test.ts",
+    coveredBy: "test/core-routes.test.ts",
   },
   { key: "linkedin:4002", feature: "Easy Apply with a cover letter and a bank answer", expect: "submitted", group: "linkedin-cap" },
   {
@@ -113,7 +113,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     notChecked:
       "its apply link leads to 4002's own Easy Apply form, so which of the two jobs sends it depends on the order; the mock site needs an Easy Apply form for 4003 itself",
     run: false,
-    coveredBy: "test/landing.test.ts",
+    coveredBy: "test/core-routes.test.ts",
   },
   {
     key: "linkedin:4004",
@@ -121,7 +121,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     expect: "submitted",
     group: "linkedin-cap",
     run: false,
-    coveredBy: "test/easy-apply.test.ts",
+    coveredBy: "test/core-routes.test.ts",
   },
   ...[4010, 4011].map(
     (id): ScenarioPosting => ({ key: `linkedin:${id}`, feature: "Easy Apply used to reach the nightly cap", expect: "submitted", group: "linkedin-cap" }),
@@ -133,7 +133,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
       expect: "submitted",
       group: "linkedin-cap",
       run: false,
-      coveredBy: "test/easy-apply.test.ts",
+      coveredBy: "test/pacing.test.ts",
     }),
   ),
 
@@ -145,14 +145,14 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     expect: "submitted",
     group: "xing-stop",
     run: false,
-    coveredBy: "test/landing.test.ts",
+    coveredBy: "test/core-routes.test.ts",
   },
   {
     key: "board:5003",
     feature: "A XING posting whose apply button is the company's Greenhouse form (fake CAPTCHA)",
     sameJobAs: "greenhouse:1003",
     run: false,
-    coveredBy: "test/route.test.ts",
+    coveredBy: "test/core-routes.test.ts",
   },
   { key: "board:5004", feature: "A XING redirect to a Greenhouse form already applied to: one application per posting", expect: "skipped:duplicate" },
   {
@@ -160,7 +160,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     feature: "A XING redirect to the Personio form",
     sameJobAs: "personio:3001",
     run: false,
-    coveredBy: "test/landing.test.ts",
+    coveredBy: "test/core-routes.test.ts",
   },
   { key: "board:5006", feature: "A XING redirect to a careers page that asks for an email application", expect: "skipped:no-application", group: "xing-stop" },
   {

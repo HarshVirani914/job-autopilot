@@ -15,7 +15,7 @@ import type { PageBrowser } from "../src/applying/page.ts";
 import { openCoreDatabase } from "../src/core/db.ts";
 import { openSettings } from "../src/settings/open.ts";
 import { makeReady, MODEL_ENV } from "./core-kit.ts";
-import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
+import { NOW, PROFILE, SEARCH } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 /** A posting as an agent reads it, for the fake CV commands. */

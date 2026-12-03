@@ -1,4 +1,4 @@
-// What the new core leaves after a run: the summary it writes when a run stops or closes, and
+// What the core leaves after a run: the summary it writes when a run stops or closes, and
 // the artefacts retention deletes. The test plays the agent and reads the files.
 
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { openCoreDatabase } from "../src/core/db.ts";
 import { applyingCore, confirmationOf } from "./core-apply-kit.ts";
 import { tailoringCore, type TaskKit } from "./core-tasks-kit.ts";
-import { NOW } from "./discovery-kit.ts";
+import { NOW } from "./fixture-boards.ts";
 
 const DAY = 24 * 60;
 

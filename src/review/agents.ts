@@ -58,8 +58,8 @@ export interface LaunchSettings {
   dir: string;
   /** Needed by every agent but Hermes, whose profile already has it. */
   connection: AgentConnection | null;
-  /** The instructions themselves, for a server that hands out no runbook. */
-  runbook?: string;
+  /** The run skill's text, which every agent but Hermes is given as its instructions. */
+  runbook: string;
   /** The user's model and reasoning effort for Claude Code or Codex; empty or absent keeps the agent's own default. */
   model?: string;
   effort?: string;
@@ -85,7 +85,7 @@ export function agentLaunch(s: LaunchSettings, message: string): AgentLaunch {
     const problem = modelProblem(s.kind, model, effort);
     if (problem) throw new AgentSetupError(problem);
   }
-  const prompt = s.runbook ? `${message} Follow these instructions.\n\n${s.runbook}` : `${message} Read the runbook first: call get_runbook (skill run) on the ${PIPELINE_SERVER} server and follow it.`;
+  const prompt = `${message} Follow these instructions.\n\n${s.runbook}`;
   switch (s.kind) {
     case "claude": {
       const file = join(s.dir, "mcp.json");

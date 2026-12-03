@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-import { PipelineHarness } from "./harness.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const INSTALLER = join(root, "src/hermes/main.ts");
@@ -271,58 +270,16 @@ test("a profile needs a model: there is no built-in one, and the older AUTOPILOT
   }
 });
 
-test("without AUTOPILOT_PIPELINE_MCP_URL (development) the pipeline server is a stdio subprocess, its settings passed as references", () => {
+test("without the pipeline service's address nothing is written", () => {
   const other = mkdtempSync(join(tmpdir(), "autopilot-hermes-"));
   try {
-    const local: Record<string, string> = {
-      AUTOPILOT_APP: "/opt/autopilot",
-      PLAYWRIGHT_MCP_URL: "http://127.0.0.1:8932/mcp",
-      AUTOPILOT_BROWSER_UPSTREAM: "http://127.0.0.1:8931",
-      AUTOPILOT_MODEL_KEY: "fake-secret-provider",
-      AUTOPILOT_MODEL_MODELS: "main-model",
-      HTTPS_PROXY: "http://proxy.example:3128",
-    };
+    const { AUTOPILOT_PIPELINE_MCP_URL: _, ...local } = launcherEnv();
     const run = install(other, local);
-    assert.equal(run.status, 0, run.output);
-    const config = parse(readFileSync(join(other, "profiles/otium/config.yaml"), "utf8")) as Config;
-    const pipeline = config["mcp_servers"]["pipeline"];
-    assert.equal(pipeline["command"], "node");
-    assert.deepEqual(pipeline["args"], ["/opt/autopilot/src/pipeline/main.ts"]);
-    assert.deepEqual(pipeline["env"], { AUTOPILOT_APP: "${AUTOPILOT_APP}", AUTOPILOT_BROWSER_UPSTREAM: "${AUTOPILOT_BROWSER_UPSTREAM}", AUTOPILOT_MODEL_KEY: "${AUTOPILOT_MODEL_KEY}", AUTOPILOT_MODEL_MODELS: "${AUTOPILOT_MODEL_MODELS}", HTTPS_PROXY: "${HTTPS_PROXY}" });
-    assert.equal(config["providers"]["otium"]["base_url"], "http://127.0.0.1:4100/v1");
-    // The values live only in the profile's .env (0600), where Hermes resolves the references.
-    for (const file of files(other).filter((f) => !f.endsWith("/.env"))) assert.ok(!readFileSync(file, "utf8").includes("fake-secret-provider"));
-    const dotenv = join(other, "profiles/otium/.env");
-    assert.equal(statSync(dotenv).mode & 0o777, 0o600);
-    assert.match(readFileSync(dotenv, "utf8"), /^AUTOPILOT_MODEL_KEY=fake-secret-provider$/m);
-    assert.ok(!run.output.includes("fake-secret-provider"));
+    assert.equal(run.status, 1);
+    assert.match(run.output, /AUTOPILOT_PIPELINE_MCP_URL is not set/);
+    assert.deepEqual(files(other), []);
   } finally {
     rmSync(other, { recursive: true, force: true });
-  }
-});
-
-test("the orchestration skill drives the run only through pipeline tools", async () => {
-  const skill = readFileSync(join(root, "hermes/skills/otium-run/SKILL.md"), "utf8");
-  const pipeline = new PipelineHarness();
-  try {
-    await pipeline.start();
-    const tools = await pipeline.listToolSchemas();
-    const names = new Set(tools.map((t) => t.name));
-    const args = new Set(tools.flatMap((t) => t.args));
-    const named = [...skill.matchAll(/`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`/g)].map((m) => m[1] as string);
-    assert.ok(named.length > 20, "the skill names the tools it uses");
-    for (const name of named) {
-      // A pipeline tool, one of its arguments, or a Playwright page tool through the proxy.
-      const ok = names.has(name) || args.has(name) || (name.startsWith("browser_") && !["browser_evaluate", "browser_run_code", "browser_run_code_unsafe", "browser_install"].includes(name));
-      assert.ok(ok, `the skill names ${name}, which is not a pipeline tool or argument`);
-    }
-    for (const tool of ["start_run", "resume_run", "next_job", "gate_jobs", "next_application", "complete_phase", "flag_job"]) {
-      assert.ok(named.includes(tool), `the skill uses ${tool}`);
-    }
-    // No built-in Hermes tool that reaches the host is ever named.
-    assert.doesNotMatch(skill, /`(terminal|read_file|write_file|patch|execute_code|browser_exec|browser_cdp|computer_use|web_search|web_extract)`/);
-  } finally {
-    await pipeline.dispose();
   }
 });
 
@@ -332,7 +289,7 @@ test("no instruction the agents get forbids signing in on company portals: only 
     assert.doesNotMatch(text, /never log in anywhere/i, file);
   }
   const skill = readFileSync(new URL("../hermes/skills/otium-run/SKILL.md", import.meta.url), "utf8");
-  const brief = skill.slice(skill.indexOf("Applying brief"), skill.indexOf("Tailoring brief:")).replace(/\s*\n>?\s*/g, " ");
-  assert.match(brief, /company portal/i, "the applying brief, which is what the browser agent reads, says so itself");
-  assert.match(brief, /get_account/);
+  const applying = skill.slice(skill.indexOf("## 3. Applying"), skill.indexOf("## 4.")).replace(/\s+/g, " ");
+  assert.match(applying, /company portal that needs an account is yours/, "the applying section says so itself");
+  assert.match(applying, /get_account/);
 });

@@ -49,6 +49,16 @@ test("a staged job is applied: one clearance to submit, the proof, applied in th
   assert.deepEqual([row?.status, row?.channel], ["Submitted", "autopilot"]);
 });
 
+test("past the runbook's step cap the job gets no clearance to submit", async (t) => {
+  const { give } = await applyingCore(t);
+  const task = (await give("next_task"))["task"];
+  const on = (command: string, input: Record<string, unknown> = {}) => give(command, { task_id: task.id, ...input });
+  let counted = await on("count_step", { url: task.applyUrl });
+  for (let step = 0; step < 100 && !counted["stop"]; step++) counted = await on("count_step", { url: `${task.applyUrl}?step=${step}` });
+  assert.equal(counted["stop"], true);
+  await assert.rejects(on("ready_to_submit"), /past the step cap/);
+});
+
 test("after a clicked Submit a job that fails goes to the user, never back to be submitted again", async (t) => {
   const { give, jobId } = await applyingCore(t);
   const task = (await give("next_task"))["task"];

@@ -1,5 +1,5 @@
 # Runbook for JOIN job pages (spec user story 40a, "Runbooks per application system").
-# The browser agent receives it with every JOIN job from next_application; the pipeline
+# The browser agent receives it with every JOIN apply task; the pipeline
 # itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
@@ -41,8 +41,8 @@ demographics:
   - JOIN forms rarely ask demographic questions; look up any optional one with resolve_questions.
 
 captcha:
-  - JOIN may ask to confirm the email address with a link or code before sending. It goes to the user's own address, which the agent cannot read, so flag the job with kind login. A CAPTCHA is never solved; flag the job with kind captcha.
+  - JOIN may ask to confirm the email address with a link or code before sending. It goes to the user's own address, which the agent cannot read, so report_task needs_you (login). A CAPTCHA is never solved; report_task needs_you (captcha).
 
 notes:
-  - JOIN may offer to create a candidate account; apply without one where the form allows, and flag the job with kind login when it insists on a password-based sign-in.
-  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.
+  - JOIN may offer to create a candidate account; apply without one where the form allows, and report_task needs_you (login) when it insists on a password-based sign-in.
+  - When Submit went through but the page matches no success rule, do not click again; report_task needs_you and say it looks submitted.

@@ -1,4 +1,4 @@
-// Job portals on the new core: an agent takes the reading of a portal as a task, opens its
+// Job portals on the core: an agent takes the reading of a portal as a task, opens its
 // pages under the pacing, and what it reports is checked, filtered, scored and selected like
 // any other source's. A portal that blocks it, or is not logged in, is left aside alone.
 
@@ -11,7 +11,7 @@ import { parse, stringify } from "yaml";
 
 import { readPipeline } from "../src/acceptance/core-state.ts";
 import { startCore, type Surface } from "./core-kit.ts";
-import { PROFILE, SEARCH } from "./discovery-kit.ts";
+import { PROFILE, SEARCH } from "./fixture-boards.ts";
 
 async function done(surface: Surface, command: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> {
   const answer = await surface.give(command, input);
@@ -74,6 +74,14 @@ test("an agent reads a portal, and its postings are checked, filtered, scored an
   assert.deepEqual(listed.map((s: any) => [s.key, s.kind, s.postings]), [["linkedin", "portal", 3], ["xing", "portal", null]]);
 });
 
+test("a portal last seen signed out, at a security check, or too long ago is left out of the run", async (t) => {
+  const kit = await core(t, ["linkedin", "xing", "stepstone", "indeed"], []);
+  const seen = (status: string, hoursAgo: number) => ({ status, checkedAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString() });
+  writeFileSync(kit.sessions, JSON.stringify({ linkedin: seen("logged-out", 3), xing: seen("checkpoint", 3), stepstone: seen("logged-in", 72), indeed: seen("logged-in", 3) }));
+  const run = (await done(kit.mcp, "start_run", { dry_run: true }))["run"];
+  assert.deepEqual([...run.leftOut].sort(), ["linkedin", "stepstone", "xing"]);
+});
+
 test("a login wall pauses only the portal that showed it", async (t) => {
   const { mcp, data } = await core(t, ["linkedin", "xing"]);
   await done(mcp, "start_run", { dry_run: true });
@@ -93,7 +101,7 @@ test("a login wall pauses only the portal that showed it", async (t) => {
   assert.match(sources[first.site].why, /^stopped for 24 hours: login, it asked to sign in/);
   assert.equal(sources[second.site].state, "on");
 
-  // The pacing keeps its counts in the current pipeline's state database, which no run of it made here.
+  // The stop outlives the run that met the wall.
   await done(mcp, "stop_run");
   await done(mcp, "close_run");
   await done(mcp, "start_run", { dry_run: true });

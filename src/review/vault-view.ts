@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 
 import { AccountsError, Vault } from "../accounts/vault.ts";
-import { ReviewError } from "./morning.ts";
+import { ReviewError } from "./error.ts";
 
 export interface VaultAccess {
   /** The encrypted vault, runs/vault.age. */
@@ -111,3 +111,10 @@ export async function vaultLogin(access: VaultAccess | null, site: unknown): Pro
     return { site, email: entry.email, password: await vault.password(site) };
   });
 }
+
+/** How the user opens the vault from a terminal; it holds no secret. */
+export const VAULT_VIEW = {
+  command: "otium vault",
+  location: "runs/vault.age in the otium folder",
+  note: "The Vault page lists the accounts and shows a password when you ask, reading the key from your Keychain only then. The command decrypts it on your Mac too and prints each site's login email and password in your terminal.",
+} as const;

@@ -49,7 +49,7 @@ export async function actMorning(options: MorningOptions): Promise<MorningStep[]
     if (!res.ok) throw new Error(`${new URL(url).pathname} answered ${res.status}: ${text.slice(0, 200)}`);
     return (text === "" ? {} : JSON.parse(text)) as T;
   };
-  const give = <T>(command: string, input: Record<string, unknown> = {}): Promise<T> => post(`${review}/api/core/commands/${command}`, input);
+  const give = <T>(command: string, input: Record<string, unknown> = {}): Promise<T> => post(`${review}/api/commands/${command}`, input);
 
   // What the user opens first.
   let pending: { question: string; jobs: string[] }[] = [];

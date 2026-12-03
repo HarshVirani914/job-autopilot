@@ -1,6 +1,6 @@
-// The new core's schedule: one launchd job that starts a harness headless to work a run, on the
+// The core's schedule: one launchd job that starts a harness headless to work a run, on the
 // days and at the time the user picked. Owns the job's files and reading them back, and the
-// start's own record of how it ended; it leaves the current pipeline's job (dev.otium.nightly)
+// start's own record of how it ended; it leaves Hermes's job (dev.otium.nightly, `otium schedule`)
 // alone, never chooses a model and never holds the pipeline token.
 
 import { execFile } from "node:child_process";
@@ -15,7 +15,8 @@ export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Day = (typeof DAYS)[number];
 
 const LABEL = "dev.otium.core-run";
-const SHARED = "otium-core";
+const SKILL = "otium-run";
+const SERVER = "otium";
 
 export type Schedule = {
   harness: HeadlessHarness;
@@ -46,14 +47,14 @@ const quote = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`;
 
 /** What the harness is asked: the same words every night, naming no model. */
 function prompt(dryRun: boolean): string {
-  return `Use the ${SHARED} skill. Start ${dryRun ? "a dry run (start_run with dry_run true), so nothing is ever submitted" : "a run"} and work it until it is over or needs the user, then stop.`;
+  return `Use the ${SKILL} skill. Start ${dryRun ? "a dry run (start_run with dry_run true), so nothing is ever submitted" : "a run"} and work it until it is over or needs the user, then stop.`;
 }
 
 function commandLine(t: Target, dryRun: boolean): string[] {
   if (t.harness === "claude") {
-    return [t.command, "-p", prompt(dryRun), "--permission-mode", "dontAsk", "--allowedTools", "mcp__plugin_otium-core_otium,mcp__plugin_otium-core_browser,Skill,Read"];
+    return [t.command, "-p", prompt(dryRun), "--permission-mode", "dontAsk", "--allowedTools", "mcp__plugin_otium_otium,mcp__plugin_otium_browser,Skill,Read"];
   }
-  return [t.command, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-c", 'approval_policy="never"', "-c", `mcp_servers.${SHARED}.default_tools_approval_mode="approve"`, "-c", "mcp_servers.otium-browser.default_tools_approval_mode=\"approve\"", prompt(dryRun)];
+  return [t.command, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-c", 'approval_policy="never"', "-c", `mcp_servers.${SERVER}.default_tools_approval_mode="approve"`, "-c", "mcp_servers.otium-browser.default_tools_approval_mode=\"approve\"", prompt(dryRun)];
 }
 
 function wrapperText(t: Target, dryRun: boolean, p: ReturnType<typeof places>): string {

@@ -12,7 +12,6 @@ Everything else is here, grouped by what you are trying to do.
 | [CV tools only](setup/cv-tools.md) | You want to tailor and track applications by hand, with no pipeline, browser or model |
 | [Your own agent](setup/own-agent.md) | You want Claude Code, Codex, Antigravity CLI or OpenCode to drive a night |
 | [Local models](setup/local-models.md) | You run a model on this machine (Ollama, llama.cpp) |
-| [Keep going](setup/keep-going.md) | You want it to run in the day, again and again, until you stop it |
 | [The dashboard](dashboard.md) | You want a tour of Tonight, Needs you, Pipeline, Library and answers, History and Settings |
 | [Troubleshooting](troubleshooting.md) | Something does not work |
 | [FAQ](faq.md) | You have a question about safety, cost or how it decides |

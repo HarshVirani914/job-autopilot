@@ -132,7 +132,7 @@ export function configuredSources(places: SourcingPlaces, now: Date): Configured
 
 /** Everything a pass needs, read before anything is fetched. Throws when a setting, the profile or an old store cannot be read. */
 function prepare(db: DatabaseSync, places: SourcingPlaces, runId: string, now: () => Date) {
-  // The current pipeline still writes the tracker and its history, so the ledger takes in what is new.
+  // The tracker can be edited by hand, so the ledger takes in what is new.
   const readings = [readTracker(places.dataDir), readRunHistory(places.stateDb)];
   transaction(db, () => importOldStores({ db, who: "pipeline", reason: `before ${runId} sources`, at: now().toISOString() }, readings));
   const settings = Settings.open(places.dataDir);
