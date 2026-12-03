@@ -1,5 +1,6 @@
 // Tracker history: every application and its status, changeable from here.
 
+import { Choice } from "@/components/choice"
 import { useState } from "react"
 import { CircleCheckIcon, HistoryIcon } from "lucide-react"
 import { morning, type HistoryView } from "@/api"
@@ -25,20 +26,14 @@ function StatusPicker({ row, statuses, busy, onSet }: { row: Record<string, stri
     return <Badge variant={status === "Interviewing" || status === "Offer" ? "default" : "outline"}>{status}</Badge>
   }
   return (
-    <select
-      aria-label={`Status of ${row["company"] ?? folder}`}
-      className="h-8 rounded-md border bg-transparent px-2 text-sm disabled:opacity-50"
+    <Choice
+      label={`Status of ${row["company"] ?? folder}`}
+      size="sm"
       value={status}
       disabled={busy}
-      onChange={(e) => onSet(e.target.value)}
-    >
-      {statuses.includes(status) ? null : <option value={status}>{status}</option>}
-      {statuses.map((s) => (
-        <option key={s} value={s}>
-          {s}
-        </option>
-      ))}
-    </select>
+      onChange={onSet}
+      options={[...(statuses.includes(status) ? [] : [status]), ...statuses].map((s) => ({ value: s, label: s }))}
+    />
   )
 }
 
@@ -81,19 +76,12 @@ export function HistoryPage() {
             {data.tracker.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 <Input className="max-w-64" placeholder="Search company or role" value={filter} onChange={(e) => setFilter(e.target.value)} />
-                <select
-                  aria-label="Show status"
-                  className="h-9 rounded-md border bg-transparent px-2 text-sm"
+                <Choice
+                  label="Show status"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="">All statuses</option>
-                  {[...new Set(data.tracker.map((r) => r["status"] ?? ""))].filter(Boolean).sort().map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setStatusFilter}
+                  options={[{ value: "", label: "All statuses" }, ...[...new Set(data.tracker.map((r) => r["status"] ?? ""))].filter(Boolean).sort().map((s) => ({ value: s, label: s }))]}
+                />
               </div>
             ) : null}
             {data.tracker.length > 0 ? (

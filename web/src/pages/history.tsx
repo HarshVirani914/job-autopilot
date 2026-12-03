@@ -2,6 +2,7 @@
 // what it handed back and what it cost; under it the selected run's full summary, the
 // documents it wrote, and the employer replies read since.
 
+import { Button } from "@/components/ui/button"
 import { useState } from "react"
 
 import { control, type RunLine } from "@/api"
@@ -57,9 +58,9 @@ function Nights({ picked, onPick }: { picked: string | undefined; onPick: (id: s
             ))}
           </ol>
           {list.length > 10 ? (
-            <button type="button" className="self-start px-2 py-1.5 text-sm text-muted-foreground underline hover:text-foreground" onClick={() => setMore((m) => !m)}>
+            <Button type="button" variant="link" className="self-start text-muted-foreground" onClick={() => setMore((m) => !m)}>
               {more ? "Show the last 10" : `Show all ${list.length}`}
-            </button>
+            </Button>
           ) : null}
         </Well>
       </Frame>
@@ -74,12 +75,13 @@ function NightRow({ run, selected, onPick }: { run: RunLine; selected: boolean; 
   const kind = `${run.dryRun ? "Dry" : "Live"}${run.applyOnly ? ", apply only" : ""}${run.status !== "finished" ? `, ${run.status}` : ""}`
   return (
     <li>
-      <button
+      <Button
         type="button"
+        variant="ghost"
         aria-pressed={selected}
         onClick={onPick}
         className={cn(
-          "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-md px-3 py-2.5 text-left outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_5rem]",
+          "grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left font-normal whitespace-normal md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_5rem]",
           selected && "bg-accent",
         )}
       >
@@ -93,7 +95,7 @@ function NightRow({ run, selected, onPick }: { run: RunLine; selected: boolean; 
           {c("failed") ? <span className="text-destructive">{c("failed")} failed</span> : null}
         </span>
         <span className="text-right font-mono text-xs text-muted-foreground">{run.minutes} min</span>
-      </button>
+      </Button>
     </li>
   )
 }

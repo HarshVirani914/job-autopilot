@@ -132,13 +132,11 @@ export function App() {
         : { tone: "info", title: "Handed back", text: `The agent finishes ${jobName(item)} from the page you left it on.` }
     })
 
-  const removeJob = (item: QueueItem) => {
-    if (!window.confirm(`Remove ${jobName(item)}? The autopilot will not apply to it, now or later.`)) return
-    return act(`remove:${item.id}`, async () => {
+  const removeJob = (item: QueueItem) =>
+    act(`remove:${item.id}`, async () => {
       await api.remove(item.id)
       return { tone: "info", title: "Removed", text: `${jobName(item)} is skipped for good; no run will apply to it.` }
     })
-  }
 
   const applyNow = () =>
     act("apply-now", async () => {

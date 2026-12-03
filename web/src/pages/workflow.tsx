@@ -118,11 +118,11 @@ function AgentsNow({ board, onJob }: { board: Board; onJob: (id: string) => void
         const what = job ? `${job.company}, ${job.role}` : (a.jobId ?? `reading ${stageWords(a.site ?? "")}`)
         return (
           <li key={`${a.agent}:${a.jobId ?? a.site}`}>
-            <button type="button" onClick={() => (a.jobId ? onJob(a.jobId) : (window.location.hash = "sources"))} className="flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs hover:border-ring focus-visible:outline-2 focus-visible:outline-ring">
+            <Button type="button" variant="outline" size="sm" onClick={() => (a.jobId ? onJob(a.jobId) : (window.location.hash = "sources"))} className="rounded-full text-xs">
               <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-info motion-reduce:animate-none" />
               <span className="font-medium">{a.agent}</span>
               <span className="text-muted-foreground">{a.jobId ? `${stageWords(a.stage).toLowerCase()}: ` : ""}{what}</span>
-            </button>
+            </Button>
           </li>
         )
       })}
@@ -162,12 +162,12 @@ function JobList({ jobs, agents, onJob }: { jobs: BoardJob[]; agents: Board["age
         const agent = agents.find((a) => a.jobId === j.id)?.agent
         return (
           <li key={j.id}>
-            <button type="button" onClick={() => onJob(j.id)} className="flex w-full flex-col rounded-md border bg-background p-2 text-left text-sm hover:border-ring focus-visible:outline-2 focus-visible:outline-ring">
+            <Button type="button" variant="outline" onClick={() => onJob(j.id)} className="h-auto w-full flex-col items-start gap-0 bg-background p-2 text-left font-normal whitespace-normal">
               <span className="font-medium">{j.company}</span>
               <span className="text-muted-foreground">{j.role}</span>
               {j.why ? <span className="text-xs">{j.why}</span> : null}
               {agent ? <span className="text-xs text-info">{agent} working</span> : null}
-            </button>
+            </Button>
           </li>
         )
       })}

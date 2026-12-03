@@ -82,10 +82,10 @@ export function PipelinePage() {
   const sortBy = (key: SortKey) => setSort((s) => ({ key, down: s.key === key ? !s.down : key === "changed" }))
   const head = (key: SortKey, label: string, className?: string) => (
     <TableHead className={className} aria-sort={sort.key === key ? (sort.down ? "descending" : "ascending") : "none"}>
-      <button type="button" onClick={() => sortBy(key)} className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <Button type="button" variant="ghost" size="sm" onClick={() => sortBy(key)} className="-mx-2.5">
         {label}
-        {sort.key === key ? sort.down ? <ArrowDownIcon className="size-3.5" /> : <ArrowUpIcon className="size-3.5" /> : null}
-      </button>
+        {sort.key === key ? sort.down ? <ArrowDownIcon data-icon="inline-end" /> : <ArrowUpIcon data-icon="inline-end" /> : null}
+      </Button>
     </TableHead>
   )
 
@@ -136,9 +136,9 @@ export function PipelinePage() {
                 {shown.map((r) => (
                   <TableRow key={keyOf(r)} className="cursor-pointer" onClick={() => setOpen(r)}>
                     <TableCell className="pl-4 font-medium">
-                      <button type="button" className="text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setOpen(r)}>
+                      <Button type="button" variant="link" className="h-auto p-0 text-foreground" onClick={() => setOpen(r)}>
                         {r["company"] || "Unknown company"}
-                      </button>
+                      </Button>
                     </TableCell>
                     <TableCell className="max-w-72 truncate text-muted-foreground">{r["role"]}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>

@@ -3,6 +3,8 @@
 // (the same checks the pipeline makes), shown as a list of what would change, and saved whole or
 // not at all. A reset puts a setting back to its default.
 
+import { TimePicker } from "@/components/time-picker"
+import { Choice } from "@/components/choice"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { RotateCcwIcon, SaveIcon } from "lucide-react"
 
@@ -187,9 +189,9 @@ export function TopicsForm({ topics }: { topics: string[] }) {
                   <Control item={item} raw={raw} invalid={message !== undefined} onChange={(r) => set(item, r)} />
                   {message ? <p role="alert" className="text-xs text-destructive">{item.label} {message}</p> : null}
                   {!atDefault && (item.isSet || item.key in raws) ? (
-                    <button type="button" onClick={() => reset(item)} className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                      <RotateCcwIcon className="size-3" /> Reset to default ({show(item.default)})
-                    </button>
+                    <Button type="button" variant="ghost" size="xs" onClick={() => reset(item)} className="w-fit text-muted-foreground">
+                      <RotateCcwIcon data-icon="inline-start" /> Reset to default ({show(item.default)})
+                    </Button>
                   ) : null}
                 </SettingRow>
               )
@@ -236,22 +238,16 @@ function Control({ item, raw, invalid, onChange }: { item: SettingItem; raw: Raw
   if (k.type === "bool") return <Switch id={item.key} aria-label={item.label} checked={raw === true} onCheckedChange={onChange} />
   if (k.type === "choice")
     return (
-      <select id={item.key} value={String(raw)} onChange={(e) => onChange(e.target.value)} className="h-8 w-44 rounded-lg border border-input bg-transparent px-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30">
-        {k.options.map((o) => (
-          <option key={o} value={o}>
-            {o || "(automatic)"}
-          </option>
-        ))}
-      </select>
+      <Choice id={item.key} value={String(raw)} onChange={onChange} options={k.options.map((o) => ({ value: o, label: o || "(automatic)" }))} />
     )
   if (k.type === "json") return <Textarea id={item.key} aria-invalid={invalid} className="max-h-64 min-h-24 overflow-auto font-mono text-xs" value={String(raw)} onChange={(e) => onChange(e.target.value)} />
   if (k.type === "int" || k.type === "number") return <Input id={item.key} aria-invalid={invalid} className="w-32 font-mono" inputMode="decimal" placeholder={k.nullable ? "no limit" : undefined} value={String(raw)} onChange={(e) => onChange(e.target.value)} />
+  if (k.type === "clock") return <TimePicker id={item.key} label={item.label} value={String(raw)} onChange={onChange} />
   return (
     <Input
       id={item.key}
       aria-invalid={invalid}
-      type={k.type === "clock" ? "time" : "text"}
-      className={k.type === "clock" ? "w-32" : "max-w-md"}
+      className="max-w-md"
       placeholder={k.type === "text" ? k.placeholder : undefined}
       value={String(raw)}
       onChange={(e) => onChange(e.target.value)}

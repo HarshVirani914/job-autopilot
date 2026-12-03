@@ -5,7 +5,7 @@ import { useState } from "react"
 import { CircleCheckIcon, CircleXIcon, FlaskConicalIcon, PlayIcon, SquareIcon, ArchiveIcon, type LucideIcon } from "lucide-react"
 
 import { NoticeAlert, errorText, type Notice } from "@/components/frame"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import { Confirm } from "@/components/confirm"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { core, type Preflight, type Run } from "@/core/api"
@@ -72,24 +72,6 @@ export function RunControls({ run, onChanged }: { run: Run | null; onChanged: ()
       <NoticeAlert notice={notice} />
       {!open ? <Checklist /> : null}
     </div>
-  )
-}
-
-function Confirm({ title, about, confirm, onConfirm, children }: { title: string; about: string; confirm: string; onConfirm: () => void; children: React.ReactElement<Record<string, unknown>> }) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger render={children} />
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{about}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Not now</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{confirm}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   )
 }
 
