@@ -16,7 +16,7 @@ const scratch = (): string => mkdtempSync(join(tmpdir(), "pkg-"));
 describe("the skill source", () => {
   test("the repository's skills follow the Agent Skills standard", () => {
     assert.deepEqual(checkSkills(), []);
-    assert.deepEqual(readSkills().map((s) => s.name), ["apply", "otium-run"]);
+    assert.deepEqual(readSkills().map((s) => s.name), ["apply", "otium-core", "otium-run"]);
   });
 
   test("a wrong name, a missing description and an over-long file are each named", () => {

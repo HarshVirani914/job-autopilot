@@ -73,6 +73,8 @@ const USER_REFUSALS: [command: string, input: Record<string, unknown>][] = [
   ["remove_document_rule", { id: "x" }],
   ["set_attachments", { name: "x.pdf", order: ["x"] }],
   ["export_documents", { folder: "relative" }],
+  ["install_plugin", { harness: "nobody" }],
+  ["remove_plugin", { harness: "nobody" }],
   ["import_facts", { verbose: true }],
   ["save_fact", { path: "../outside.yml", content: "id: x", based_on: 0 }],
   ["restore_fact", { path: "stories/nobody.yml", version: 1 }],

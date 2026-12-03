@@ -7,8 +7,9 @@ description: Works a job-application run on Otium's new core - start or resume t
 
 The core owns the run: it reads the sources, selects the batch, checks postings are still
 open, gates and stages the documents by itself. You only work the tasks it hands out, and
-every step is one of its tools (MCP server `pipeline`) or a browser tool (MCP server
-`playwright`). Nobody is asked anything during a run: what needs the user waits for them in
+every step is one of Otium's tools or a browser tool of Otium's browser server (a plugin
+names the two servers `otium` and `browser`, or `otium-core` and `otium-browser`; a Hermes
+profile `pipeline` and `playwright`). Use no other browser for a job page. Nobody is asked anything during a run: what needs the user waits for them in
 the dashboard. A run may start at any hour.
 
 ## 1. Start or resume

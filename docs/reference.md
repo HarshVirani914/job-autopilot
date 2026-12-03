@@ -1453,6 +1453,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `remove_document_rule` (yours only) | `id` | Removes a rule; the document is kept |
 | `set_attachments` (yours only) | `name`, `order` | Sets the name and order of the merged PDF |
 | `export_documents` (yours only) | `folder` | Writes `documents.yml` and the newest documents into a folder, by default over your files |
+| `install_plugin` (yours only) | `harness` | Installs Otium's plugin into `claude` or `codex`, see Plugins |
+| `remove_plugin` (yours only) | `harness` | Takes that plugin out again |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
@@ -1736,6 +1738,26 @@ each has one. Without a `documents.yml`, rules can be made without an import. On
 documents and rules; `export_documents` writes them back, keeping a copy of every file it
 replaces.
 
+### Plugins
+
+`install_plugin` puts the same skills (`otium-core` and `apply`, byte for byte those in
+`hermes/skills`) and the address of the service and of the browser into Claude Code or Codex, with
+the harness's own commands. Installing again replaces the earlier install; `remove_plugin` takes
+it out. No model is chosen and the pipeline token is written nowhere.
+
+- **Claude Code**: a marketplace in `.plugins/claude` in the user data directory, added and
+  installed for your user as the plugin `otium-core`, with the servers `otium` and `browser`.
+  Each time Claude Code connects, the plugin reads the token from the Keychain item
+  `otium.pipeline-token` (macOS may ask once to allow it).
+- **Codex**: the skills are copied to `~/.agents/skills` and the servers `otium-core` and
+  `otium-browser` added with `codex mcp add`. Codex reads the token from
+  `AUTOPILOT_PIPELINE_TOKEN`, which must be set when it starts. A skill of the same name that is
+  not Otium's is not overwritten.
+
+The current pipeline's `otium` plugin is left as it is. The server's address comes from
+`AUTOPILOT_PIPELINE_MCP_URL` (default `http://127.0.0.1:8930/mcp`, of which `/core/mcp` is used)
+and the browser's from `PLAYWRIGHT_MCP_URL` (default `http://127.0.0.1:8932/mcp`).
+
 ### Job stages
 
 A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_open`,
@@ -1911,6 +1933,7 @@ that too. See [`docs/acceptance.md`](acceptance.md).
 
 Settings that the sections above do not cover. Defaults are in the code that reads them; the file header of each module only points here.
 
+- `AUTOPILOT_CLAUDE_COMMAND`, `AUTOPILOT_CODEX_COMMAND` (defaults `claude`, `codex`): the harness `install_plugin` runs.
 - `AUTOPILOT_MODEL_TIME_SCALE` (default `1`): runs the controller's clock faster, for tests.
 - `AUTOPILOT_LINKEDIN_BOARDS`, `AUTOPILOT_XING_BOARDS`, `AUTOPILOT_STEPSTONE_BOARDS`, `AUTOPILOT_INDEED_BOARDS`: replace a job board's origin in its search pages (the mock site's `/boards/{site}`).
 - `AUTOPILOT_MAIL` (`imap`, `mailflare`, `none`): chooses the mailbox when both are set (`src/accounts/mail.ts`).
