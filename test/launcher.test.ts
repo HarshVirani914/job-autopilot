@@ -583,14 +583,15 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.equal(started(run.node, "src/review/main.ts").env["AUTOPILOT_REVIEW_LISTEN"], "127.0.0.1:6091");
     const profile = started(run.node, "src/hermes/main.ts");
     assert.equal(profile.argv.at(-1), "otium-acceptance");
-    assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8940/mcp");
+    assert.equal(profile.env["AUTOPILOT_PIPELINE_MCP_URL"], "http://127.0.0.1:8940/core/mcp");
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(scratch, "board-sessions.json"), "utf8"))), ["linkedin", "xing", "stepstone", "indeed"], "the mock boards ask for no login");
 
     const hermes = run.hermes.find((h) => h.includes("chat")) ?? [];
-    assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "otium-acceptance", "chat", "-Q", "-s", "otium-run"]);
+    assert.deepEqual(hermes.slice(0, hermes.indexOf("-q")), ["-p", "otium-acceptance", "chat", "-Q", "-s", "otium-core"]);
     assert.match(hermes.at(-1) ?? "", /^Start a dry run now\./);
     const check = started(run.node, "src/acceptance/check-main.ts");
     assert.deepEqual(check.argv.slice(1), [
-      "--site", "http://127.0.0.1:4319", "--state", join(scratch, "state.db"), "--pipeline", join(scratch, "config/pipeline.yml"),
+      "--site", "http://127.0.0.1:4319", "--data", join(scratch, "data"), "--pipeline", join(scratch, "config/pipeline.yml"),
       "--review", "http://127.0.0.1:6091/", "--morning", join(scratch, "morning.json"), "--result", join(scratch, "result.json"),
       "--agent", "hermes", "--started", check.argv[check.argv.indexOf("--started") + 1] ?? "", "--model", "main-model",
       "--keep-dir", join(s.repo, "runs/acceptance-results"), "--answer", check.argv[check.argv.indexOf("--answer") + 1] ?? "",
@@ -618,7 +619,10 @@ test("acceptance runs its own processes on other ports on a scratch copy of the 
     assert.match(live.hermes.find((h) => h.includes("chat"))?.at(-1) ?? "", /^Start a live run now\./);
     // A live run goes on with the user's morning, then checks again for that stage.
     const morning = started(live.node, "src/acceptance/morning.ts");
-    assert.deepEqual(morning.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--review", "http://127.0.0.1:6091/", "--state", join(scratch, "state.db"), "--out", join(scratch, "morning.json")]);
+    assert.deepEqual(morning.argv.slice(1), ["--site", "http://127.0.0.1:4319", "--review", "http://127.0.0.1:6091/", "--data", join(scratch, "data"), "--out", join(scratch, "morning.json")]);
+    const chats = live.hermes.filter((h) => h.includes("chat"));
+    assert.equal(chats.length, 2, "the same agent is started again after the morning");
+    assert.match(chats[1]?.at(-1) ?? "", /handed back/);
     const checks = live.node.filter((c) => script(c).endsWith("src/acceptance/check-main.ts"));
     assert.deepEqual(checks.map((c) => c.argv.includes("--stage") ? c.argv[c.argv.indexOf("--stage") + 1] : "night"), ["night", "morning"]);
   } finally {

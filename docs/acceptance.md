@@ -18,9 +18,9 @@ scripts/otium.sh acceptance verify runs/acceptance-results/<result>.json   # mai
 
 `--agent hermes|claude|codex|antigravity|opencode` starts the night in that agent with the
 dashboard's own launch code ([`src/acceptance/launch.ts`](../src/acceptance/launch.ts) calls
-`agentLaunch`, so the flags, the allowed tools and the token handling are a real night's). The
-acceptance review UI is started with the same agent, model and effort, so the morning's
-apply-only run uses them too. `--model` and `--effort` apply to Claude Code and Codex (Hermes
+`agentLaunch`, so the flags, the allowed tools and the token handling are a real night's). An agent
+other than Hermes is given the text of the `otium-core` skill as its instructions. The morning's
+run uses the same agent, model and effort. `--model` and `--effort` apply to Claude Code and Codex (Hermes
 takes its model from the model endpoint); a model or effort the agent does not offer is refused before
 anything starts. Antigravity CLI and OpenCode cannot be started unattended (it would mean
 approving every tool): the launcher brings the stack up, prints what to say, and waits for you to
@@ -48,12 +48,13 @@ are the fictional user in `examples/user-data`. It:
    and the review UI (6091), so it can run next to the real processes, and writes a Hermes
    profile of its own, `otium-acceptance`.
 4. Sends Hermes one message
-   (`hermes -p otium-acceptance chat -Q -s otium-run -q "Start a dry run now. ..."`;
-   with `--live`, "Start a live run now ..."), which runs the whole night with the
-   `otium-run` skill and returns when it is done. Its answer is saved to
-   `runs/acceptance/hermes-{time}.log`. The Mac is kept awake meanwhile.
-5. Runs `acceptance-check`; a live run goes on with the user's morning (see "The morning") and
-   checks again.
+   (`hermes -p otium-acceptance chat -Q -s otium-core -q "Start a dry run now. ..."`;
+   with `--live`, "Start a live run now ..."), which works a whole run of the new core with the
+   `otium-core` skill and returns when it is done. Its answer is saved to
+   `runs/acceptance/hermes-{time}.log`. The mock boards ask for no login, so the scratch folder's
+   `board-sessions.json` marks every portal signed in. The Mac is kept awake meanwhile.
+5. Runs `acceptance-check`; a live run goes on with the user's morning (see "The morning"),
+   starts the same agent again and checks again.
 6. Writes the result record and cleans up (see "The result and what is left").
 
 Watch it in the Chrome window it opens and the review UI (`http://127.0.0.1:6091/`).
@@ -154,9 +155,10 @@ and every link on the mock pages, is on the mock site.
 
 [`src/acceptance/check.ts`](../src/acceptance/check.ts) reads the mock site's
 `/__mock/submissions`, `/__mock/events`, `/__mock/accounts` and `/__mock/mailbox`, and the
-latest run in the pipeline's state database. `acceptance-check` runs it
-(`src/acceptance/check-main.ts`) against the mock site and `runs/acceptance/state.db`,
-and exits 1 when a criterion fails.
+runs and jobs of the new core ([`src/acceptance/core-state.ts`](../src/acceptance/core-state.ts)
+reads them from `otium.db`). `acceptance-check` runs it
+(`src/acceptance/check-main.ts`) against the mock site and `runs/acceptance/data/`,
+and exits 1 when a criterion fails. The core does not meter the model, so a result names no tokens.
 
 | Criterion | Passes when |
 | --- | --- |
@@ -173,25 +175,23 @@ and exits 1 when a criterion fails.
 | `discovery-read` | every discovery session read all its sources and ended `done` |
 | `tailoring-built` | every job that reached the applying phase has a fit verdict and passed select, check-truth, build and ats-check |
 | `answers-sourced` | every recorded form value names its source; no diversity answer was written by the agent |
-| `dashboard-agrees` | the review UI's needs-you list and run summary (job counts, submitted jobs) equal the state |
-| `morning-act` (morning stage) | every step of the user's morning went through, and the agent resumed and finished both jobs |
+| `dashboard-agrees` | the jobs the dashboard's `list_needs_you` and `list_applications` give as waiting and submitted equal the state |
+| `morning-act` (morning stage) | every step of the user's morning went through, and the agent, started again, finished both jobs |
 
 ### The morning
 
 A live run does not stop at the night's verdict. [`src/acceptance/morning.ts`](../src/acceptance/morning.ts)
-acts as the user through the review UI's own API (the dashboard's backend, no clicks):
+acts as the user through the dashboard's core commands (the dashboard's backend, no clicks):
 
-1. reads the morning review (queue, summary, answers, history);
+1. reads what waits (`list_needs_you`, `list_answers`);
 2. Greenhouse 1003 (the fake CAPTCHA): solves it on the mock site (`POST /__mock/captcha-solved`;
-   the checker cannot click in the user's tab) and hands the job back with Done and a note;
-3. XING 5007 (the question no fact answers): saves an answer in `answers.yml` and hands the job back.
+   the checker cannot click in the user's tab) and hands the job back with a note (`hand_back_job`);
+3. XING 5007 (the question no fact answers): saves an answer (`save_answer`) and hands the job back.
 
-The review UI starts the same agent again for the handed-back jobs (auto apply, #104), and
-`morning.ts` waits for it. `acceptance-check --stage morning` then expects both jobs
-`submitted` (the scenario's `morning` entries), the LinkedIn cap still held, and the deferred
-Easy Apply job still waiting for the next window. The night's run is over by the morning, so
-the hand-backs are worked on in a later, apply-only run that the review UI starts; the checker
-reads every run, a job's state being the latest run's that has it.
+The script then starts the same agent again, which opens a new run carrying the handed-back jobs.
+`acceptance-check --stage morning` then expects both jobs `submitted` (the scenario's `morning`
+entries), the LinkedIn cap still held, and the deferred Easy Apply job still waiting for the next
+window. The checker reads every run, a job's state being the one it ended up in.
 
 Not in the night's scenario yet: approving a job the overnight gate queued (`morning.ts` can do it, the `approve` act, and is tested; no posting uses it). No posting of the night is
 held by the gate (the fixed inputs are made so the gate releases them), and a posting

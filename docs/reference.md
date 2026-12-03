@@ -1466,6 +1466,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
 | `retry_job` | `job_id`, `reason` | Sends a retrying job on from the stage where it stopped, as if it had never failed |
 | `hand_back_job` | `job_id`, `reason` | Gives a job that needed you back, at the stage where it stopped; the reason is your note |
+| `list_answers` | none | The answer bank, and the required questions nothing answered with the jobs that wait for each |
+| `save_answer` (yours only) | `question`, `answer` | Adds an answer to `answers.yml`; refused when one already answers the question |
 | `drop_job` | `job_id`, `reason`, `cause` | Ends a job for a reason |
 | `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
 | `wait` | `seconds` | Agents only: answers after 1 to 60 seconds, for when `next_task` has nothing yet |
@@ -1869,6 +1871,7 @@ and counts against `search.batch_size`, so sourcing fills only the free slots.
 
 A staged job gets an applying task; only one is held at a time, since there is one browser.
 `next_task` hands the runbook, the apply URL, the staged documents and the personal fields.
+On a job you handed back it also hands your note.
 `ready_to_submit` clears the single click on Submit; in a dry run it says not to click, and the
 reported job stays `staged`. `record_submission` takes the proof through the browser proxy: the
 page must be the runbook's confirmation on the job's own site. Only then does `done` take the job to
@@ -2045,10 +2048,10 @@ Settings that the sections above do not cover. Defaults are in the code that rea
 - `MOCK_MAILFLARE_MAILBOXES` (required): comma-separated addresses the key may read.
 - `AUTOPILOT_LISA_<name>`: the earlier names of the model settings, from when the author's university model was the only endpoint. Still read when the `AUTOPILOT_MODEL_<name>` one is not set.
 - `AUTOPILOT_BOARD_SESSIONS`: default `runs/board-sessions.json`. The login preflight's result; start_run stops the boards it says are signed out.
-- `acceptance-check` options (`node src/acceptance/check-main.ts`, run by `scripts/otium.sh acceptance-check`): `--site URL`; `--state PATH`; `--pipeline PATH` the acceptance pipeline.yml, for the LinkedIn cap (default `runs/acceptance/config/pipeline.yml`; the default config's cap when missing); `--review URL` the review UI, for the dashboard criterion (default `http://127.0.0.1:6091`); `--stage night|morning` (default night; morning is after `morning.ts` acted and the agent resumed); `--morning PATH` what morning.ts wrote (default `runs/acceptance/morning.json`); `--result PATH` where to write the result record, the stage's criteria merged into it; `--agent`, `--agent-version`, `--model`, `--effort`, `--commit`, `--started` what the record says ran it; `--keep-dir DIR` a folder the record is also copied to, named by date, agent and model, with the agent's final answer (`--answer FILE`) beside it. Prints one line per criterion; exits 1 when any fails.
+- `acceptance-check` options (`node src/acceptance/check-main.ts`, run by `scripts/otium.sh acceptance-check`): `--site URL`; `--data DIR` the user data directory the run wrote (default `AUTOPILOT_DATA`, else `runs/acceptance/data`); `--pipeline PATH` the acceptance pipeline.yml, for the LinkedIn cap (default `runs/acceptance/config/pipeline.yml`; the default config's cap when missing); `--review URL` the review UI, for the dashboard criterion (default `http://127.0.0.1:6091`); `--stage night|morning` (default night; morning is after `morning.ts` acted and the agent resumed); `--morning PATH` what morning.ts wrote (default `runs/acceptance/morning.json`); `--result PATH` where to write the result record, the stage's criteria merged into it; `--agent`, `--agent-version`, `--model`, `--effort`, `--commit`, `--started` what the record says ran it; `--keep-dir DIR` a folder the record is also copied to, named by date, agent and model, with the agent's final answer (`--answer FILE`) beside it. Prints one line per criterion; exits 1 when any fails.
 - `AUTOPILOT_ACCEPTANCE_DIR` (acceptance pipeline): where `src/acceptance/pipeline.ts` writes the acceptance configs; default `runs/acceptance/config`. It then points `AUTOPILOT_SEARCH`, `AUTOPILOT_PIPELINE` and `AUTOPILOT_COMPANIES` at the files it wrote and starts the pipeline server as usual. The inputs are fixed ones from the repository (the frozen `src/acceptance/fixtures/search.yml` and `examples/user-data/pipeline.yml`); the user's own search.yml and pipeline.yml are never read.
 - `launch.ts` usage: `node src/acceptance/launch.ts --agent claude --model opus --effort high --dir <folder> --message <text>`; `--check` only checks the choice. Exit codes: 0 the agent finished, 2 the choice cannot be run, 3 the agent cannot be started unattended (the instructions are printed so the user starts the night in their own agent).
-- `morning.ts` usage: `node src/acceptance/morning.ts [--review URL] [--site URL] [--state PATH] [--wait MINUTES]`. Writes its steps to `runs/acceptance/morning.json`; exits 1 when a step failed.
+- `morning.ts` usage: `node src/acceptance/morning.ts [--review URL] [--site URL] [--data DIR] [--out PATH]`. Writes its steps to `runs/acceptance/morning.json`; exits 1 when a step failed.
 - `HERMES_HOME`: Hermes home directory. Default `~/.hermes`; `otium.sh up` writes the otium profile into `profiles/otium` there.
 - `AUTOPILOT_CLOCK`: `HH:MM:SS`. Fixes "now" for the seconds-until-HH:MM calculation in `scripts/otium.sh`, for tests.
 - `AUTOPILOT_ACCEPTANCE_KEEP`: set to `1` to keep an acceptance run's scratch state, Chrome profile, service logs and Hermes profile sessions even when the run passed (a failed run keeps them anyway).
