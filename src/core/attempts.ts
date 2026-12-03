@@ -41,9 +41,11 @@ export interface Attempt {
   dryRun: string | null;
   proof: Proof | null;
   answers: Answered[];
+  /** The required questions the answer bank lacked when asked. */
+  unanswered: string[];
 }
 
-const NONE: Attempt = { task: "", steps: [], submitClickedAt: null, dryRun: null, proof: null, answers: [] };
+const NONE: Attempt = { task: "", steps: [], submitClickedAt: null, dryRun: null, proof: null, answers: [], unanswered: [] };
 
 /** What is recorded for a job, empty before anything is. */
 export function attemptOf(db: DatabaseSync, jobId: string): Attempt {

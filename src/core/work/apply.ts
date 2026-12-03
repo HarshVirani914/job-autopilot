@@ -31,6 +31,7 @@ import { Settings } from "../../settings/store.ts";
 import { errorMessage } from "../../util/error.ts";
 import type { Places } from "../command.ts";
 import { userPaths } from "../facts.ts";
+import { eventsOf } from "../events.ts";
 import { ledgerJob } from "../ledger.ts";
 import { environmentOf } from "../preflight/preflight.ts";
 import { Refusal } from "../refusal.ts";
@@ -109,6 +110,8 @@ const handed = z.strictObject({
   dryRun: z.boolean(),
   /** When Submit was clicked in an earlier attempt: then never click it again. */
   submitClickedAt: z.string().nullable(),
+  /** What the user said when they last handed the job back; follow it for this job, within the runbook. */
+  note: z.string().nullable(),
 });
 
 /** A profile or answer bank that cannot be read is a refusal with its words, not a failure of the service. */
@@ -118,6 +121,11 @@ function refusing<T>(work: () => T): T {
   } catch (error) {
     throw new Refusal(errorMessage(error));
   }
+}
+
+function handBackNote(db: DatabaseSync, jobId: string): string | null {
+  const note = eventsOf(db, { kind: "job", id: jobId }).findLast((e) => e.kind === "job_handed_back")?.reason;
+  return note === undefined || note === "no reason given" ? null : note;
 }
 
 function handOut(c: Change, task: Task, form: Form): z.infer<typeof handed> {
@@ -145,6 +153,7 @@ function handOut(c: Change, task: Task, form: Form): z.infer<typeof handed> {
     personal,
     dryRun: findRun(c.db, task.runId).dryRun,
     submitClickedAt: attemptOf(c.db, task.jobId).submitClickedAt,
+    note: handBackNote(c.db, task.jobId),
   };
 }
 
@@ -347,12 +356,15 @@ export const apply: AgentStage<Form> = {
           bank: z.array(z.strictObject({ id: z.string(), questions: z.array(z.string()), answer: z.string() })),
         }),
       },
-      (_change, _task, input, form) => {
+      (change, task, input, form) => {
         const bank = refusing(() => loadAnswers(form.paths.answersPath));
         const answers = input.questions.map(({ question, required }) => {
           const found = lookupAnswer(bank, question, required);
           return { question, required, status: found.status, answer: found.answer, source: found.source };
         });
+        const lacking = answers.filter((a) => a.required && a.status === "unknown").map((a) => a.question);
+        const attempt = current(change.db, task);
+        keepAttempt(change.db, task.jobId, { ...attempt, unanswered: [...new Set([...attempt.unanswered, ...lacking])] });
         const write = answers.filter((a) => a.status === "unknown" && !isDiversityQuestion(a.question)).map((a) => a.question);
         return { answers, write, bank: write.length === 0 ? [] : bank.map(({ id, questions, answer }) => ({ id, questions, answer })) };
       },

@@ -70,26 +70,20 @@ describe("night criteria", () => {
 });
 
 describe("dashboard criterion", () => {
-  const jobs = [job("a", "submitted"), job("b", "needs-you"), job("c", "skipped")];
-  const view: DashboardRecord = { needsYou: ["b"], counts: { submitted: 1, "needs-you": 1, skipped: 1 }, submitted: ["a"] };
+  const jobs = [job("a", "submitted"), job("b", "needs-you"), job("c", "queued"), job("d", "skipped")];
+  const view: DashboardRecord = { needsYou: ["b", "c"], submitted: ["a"] };
   const check = (v: DashboardRecord | null) => checkDashboard(record({}, jobs), v)[0];
 
   test("the same jobs on both sides pass", () => {
     assert.equal(check(view)?.status, "pass");
   });
 
-  test("a job missing from the needs-you list, a different submitted list or a different count fails", () => {
-    assert.equal(check({ ...view, needsYou: [] })?.status, "fail");
-    assert.equal(check({ ...view, submitted: [] })?.status, "fail");
-    assert.match(check({ ...view, counts: { ...view.counts, skipped: 2 } })?.detail ?? "", /skipped: summary 2, state 1/);
+  test("a job missing from what waits for the user, or a different submitted list, fails", () => {
+    assert.equal(check({ ...view, needsYou: ["b"] })?.status, "fail");
+    assert.match(check({ ...view, submitted: [] })?.detail ?? "", /submitted: the dashboard lists 0, the state has 1/);
   });
 
-  test("a job handed back for a refill is listed by the UI while the state calls it released", () => {
-    const p = record({}, [job("a", "submitted"), job("b", "released")]);
-    assert.equal(checkDashboard(p, { needsYou: ["b"], counts: { submitted: 1, released: 1 }, submitted: ["a"] })[0]?.status, "pass");
-  });
-
-  test("the criterion skips when the UI does not answer or there is no run", () => {
+  test("the criterion skips when the dashboard does not answer or there is no run", () => {
     assert.equal(check(null)?.status, "skip");
     assert.equal(checkDashboard({ run: null, jobs: [] }, view)[0]?.status, "skip");
   });

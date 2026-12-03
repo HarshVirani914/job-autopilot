@@ -5,13 +5,14 @@
 // change are the only tracker writes the review makes, and go through the tracker module. The vault is
 // not opened here: the review server never holds its key, and the UI shows how to open it on the Mac.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parse, parseDocument, isMap, isSeq } from "yaml";
+import { parse } from "yaml";
 
 import { loadAnswers, lookupAnswer } from "../answers/bank.ts";
+import { SaveError, saveAnswer as saveToBank, type SaveAnswerInput } from "../answers/save.ts";
+export type { SaveAnswerInput };
 import { promote, reject } from "../cv/provisional.ts";
 import { setStatus, Tracker, TRACKER_STATUSES, type TrackerStatus } from "../tracker/tracker.ts";
 import { StateError, type RunStore } from "../pipeline/store.ts";
@@ -222,73 +223,14 @@ export function answersView(store: RunStore, cfg: MorningConfig): AnswersView {
   return { path: cfg.answersPath, entries, pending: [...pending.values()], error };
 }
 
-export interface SaveAnswerInput {
-  question: string;
-  answer: string;
-  /** An existing entry to add the question to as a new variant; otherwise a new entry (id from the question, or this id). */
-  id?: string;
-}
-
-/**
- * Saves the user's answer to a flagged question into answers.yml: as a new variant of an
- * existing entry (the entry's answer is kept) or as a new entry. Comments and the other
- * entries stay as they are; the result must load as a valid answer bank, or nothing is
- * written. The file is rewritten in place, so links and permissions on it stay as they are.
- */
+/** The user's answer to a flagged question, saved into answers.yml; a refusal keeps its words and status. */
 export function saveAnswer(cfg: MorningConfig, input: SaveAnswerInput): { id: string; created: boolean } {
-  const question = input.question.trim();
-  const answer = input.answer.trim();
-  if (question === "") throw new ReviewError(400, "The question is empty.");
-  const entries = loadAnswers(cfg.answersPath);
-  if (lookupAnswer(entries, question, true).status === "answered") {
-    throw new ReviewError(409, `answers.yml already answers "${question}".`);
-  }
-  const doc = parseDocument(readFileSync(cfg.answersPath, "utf8"));
-  const list = doc.get("answers", true);
-  if (!isSeq(list)) throw new ReviewError(409, `${cfg.answersPath} needs an answers list.`);
-  let id = input.id?.trim() ?? "";
-  let created = false;
-  const existing = id ? list.items.find((it) => isMap(it) && it.get("id") === id) : undefined;
-  if (existing && isMap(existing)) {
-    const qs = existing.get("questions", true);
-    if (!isSeq(qs)) throw new ReviewError(409, `Entry ${id} has no questions list.`);
-    qs.add(doc.createNode(question));
-  } else {
-    if (answer === "") throw new ReviewError(400, "The answer is empty.");
-    if (!id) id = uniqueId(question, new Set(entries.map((e) => e.id)));
-    else if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new ReviewError(400, "An id is lower-case letters, digits and dashes.");
-    list.flow = false;
-    list.add(doc.createNode({ id, questions: [question], answer }));
-    created = true;
-  }
-  const text = doc.toString({ lineWidth: 0, defaultStringType: "QUOTE_DOUBLE", defaultKeyType: "PLAIN" });
-  const check = mkdtempSync(join(tmpdir(), "autopilot-answers-"));
   try {
-    writeFileSync(join(check, "answers.yml"), text);
-    loadAnswers(join(check, "answers.yml"));
+    return saveToBank(cfg.answersPath, input);
   } catch (error) {
-    throw new ReviewError(409, `Not saved: ${errorMessage(error)}`);
-  } finally {
-    rmSync(check, { recursive: true, force: true });
+    if (error instanceof SaveError) throw new ReviewError(error.status, error.message);
+    throw error;
   }
-  writeFileSync(cfg.answersPath, text);
-  return { id, created };
-}
-
-function uniqueId(question: string, taken: Set<string>): string {
-  const base =
-    question
-      .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/ß/g, "ss")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40)
-      .replace(/-+$/g, "") || "answer";
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-  return id;
 }
 
 // ---- tracker history ----

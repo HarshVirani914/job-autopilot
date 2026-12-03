@@ -12,7 +12,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 
 import { parse } from "yaml";
 
-import { checkAcceptance, mockKey, readPipeline, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
+import { checkAcceptance, mockKey, readSite, type PipelineJob, type PipelineRecord, type SiteRecord } from "../src/acceptance/check.ts";
 import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
 import { ACCEPTANCE_LINKEDIN_CAP, SCENARIO_RUN_KEYS } from "../src/acceptance/scenario.ts";
 import { loadAnswers } from "../src/answers/bank.ts";
@@ -24,7 +24,6 @@ import { DISCOVERY_POSTINGS, DISCOVERY_SOURCES, realApplyUrl } from "../src/mock
 import { FakeMailflare, HttpMailbox } from "../src/mock-site/mailflare.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
 import { loadPipelineConfig } from "../src/pacing/config.ts";
-import { RunStore } from "../src/pipeline/store.ts";
 import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 import { Browser } from "./mock-browser.ts";
 
@@ -324,22 +323,6 @@ describe("the acceptance checker", () => {
     assert.deepEqual(failing(record, waiting), []);
     // A job still being worked on is not a wait.
     assert.deepEqual(failing(record, { ...waiting, jobs: [...waiting.jobs, job("busy", "/busy", { state: "applying" })] }), ["run"]);
-  });
-
-  test("readPipeline reads the latest run of a state database", () => {
-    const path = join(scratch, "state.db");
-    assert.deepEqual(readPipeline(path), { run: null, jobs: [] });
-    // Seeded through the store: the checker reads a state file, and a run is all it needs here.
-    const store = new RunStore(path);
-    const run = store.lifecycle.startRun(true);
-    store.close();
-    assert.deepEqual(readPipeline(path), {
-      run: { id: run.id, dryRun: true, status: "running", phase: "warm-up" },
-      jobs: [],
-      latestJobs: [],
-      night: { discovery: [], drafts: [], formValues: [] },
-      usage: null,
-    });
   });
 });
 

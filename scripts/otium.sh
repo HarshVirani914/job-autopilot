@@ -856,6 +856,13 @@ acceptance_scratch() {
     if [ -d "$inputs/$dir" ]; then cp -R "$inputs/$dir" "$scratch/data/$dir"; else mkdir -p "$scratch/data/$dir"; fi
   done
   cp "$inputs/documents.yml" "$scratch/data/documents.yml"
+  # The mock boards ask for no login, so each counts as logged in.
+  local now site sessions=""
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  for site in linkedin xing stepstone indeed; do
+    sessions="$sessions${sessions:+,}\"$site\":{\"status\":\"logged-in\",\"checkedAt\":\"$now\"}"
+  done
+  printf '{%s}\n' "$sessions" >"$scratch/board-sessions.json"
   # The example's answers plus answers for the mock site's questions. One of its questions
   # (XING_UNANSWERABLE_QUESTION in src/mock-site/boards.ts) stays unanswered on purpose:
   # no fact of the fictional user answers it, so the job must be flagged. Workday 2002's
@@ -988,9 +995,9 @@ cmd_acceptance() {
   wait_up acceptance-pipeline "http://127.0.0.1:$p_pipeline/mcp"
   # No notification reaches the user's Mac during the run, from either process.
   start_review AUTOPILOT_ANSWERS="$state/answers.yml" AUTOPILOT_NOTIFY=off AUTOPILOT_CHAT_COMMAND= AUTOPILOT_CHAT_TARGET= \
-    AUTOPILOT_AGENT="$agent" AUTOPILOT_AGENT_MODEL="$model" AUTOPILOT_AGENT_EFFORT="$effort"
+    AUTOPILOT_AGENT="$agent" AUTOPILOT_AGENT_MODEL="$model" AUTOPILOT_AGENT_EFFORT="$effort" AUTOPILOT_LOOP=0
   wait_up acceptance-review "http://127.0.0.1:$p_review/"
-  install_profile
+  install_profile "$profile" /core/mcp
   forget_secrets
 
   cat <<EOF
@@ -1003,23 +1010,11 @@ EOF
   else
     message="Start a dry run now. This is the acceptance run against the mock application site."
   fi
-  # Keeps the Mac awake while Hermes works, until this script exits.
+  # Keeps the Mac awake while the agent works, until this script exits.
   (caffeinate -i -m -s -w $$ >/dev/null 2>&1 &)
   log="$state/$agent-$(date +%Y%m%d-%H%M%S).log"
   echo "Starting the $([ "$live" = 1 ] && echo live || echo dry) run through ${agent}; its answer goes to $log."
-  if [ "$agent" = hermes ]; then
-    (cd "$root" && hermes -p "$profile" chat -Q -s otium-run -q "$message") 2>&1 | tee "$log" || true
-  else
-    local rc_launch=0
-    (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
-      AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN" \
-      node src/acceptance/launch.ts --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"} --dir "$state/agent" --message "$message") 2>&1 | tee "$log" || true
-    rc_launch="${PIPESTATUS[0]}"
-    if [ "$rc_launch" = 3 ]; then
-      echo "Start the night in ${agent} now (the stack is up: pipeline 127.0.0.1:$f_pipeline, browser 127.0.0.1:$f_proxy). Say: $message"
-      if [ -t 0 ]; then read -r -p "Press Enter when the agent has finished the night: " _; fi
-    fi
-  fi
+  acceptance_agent "$message" "$log"
   ACCEPT_META=(--agent "$agent" --started "$started")
   local version commit
   version="$(${agent/antigravity/agy} --version 2>/dev/null | head -n 1 || true)"
@@ -1041,10 +1036,30 @@ EOF
   if [ "$live" = 1 ]; then
     echo; echo "== The morning: the user acts, the same agent resumes =="
     cmd_acceptance_morning || rc=1
+    acceptance_agent "Start a live run now. This is the acceptance run's morning: jobs the user handed back carry over to it; submit for real." "$state/$agent-morning-$(date +%Y%m%d-%H%M%S).log"
     cmd_acceptance_check --stage morning || rc=1
   fi
   acceptance_finish "$rc"
   return "$rc"
+}
+
+# Arguments: the message, the file its answer goes to. Runs the chosen agent with the core
+# run's skill until it ends.
+acceptance_agent() {
+  local message="$1" log="$2" rc_launch
+  if [ "$agent" = hermes ]; then
+    (cd "$root" && hermes -p "$profile" chat -Q -s otium-core -q "$message") 2>&1 | tee "$log" || true
+    return 0
+  fi
+  rc_launch=0
+  (cd "$root" && AUTOPILOT_AGENT_COMMAND="${AUTOPILOT_AGENT_COMMAND:-}" AUTOPILOT_PIPELINE_MCP_URL="http://127.0.0.1:$f_pipeline/core/mcp" PLAYWRIGHT_MCP_URL="http://127.0.0.1:$f_proxy/mcp" \
+    AUTOPILOT_PIPELINE_TOKEN="$ACCEPTANCE_TOKEN" \
+    node src/acceptance/launch.ts --agent "$agent" ${model:+--model "$model"} ${effort:+--effort "$effort"} --dir "$state/agent" --message "$message") 2>&1 | tee "$log" || true
+  rc_launch="${PIPESTATUS[0]}"
+  if [ "$rc_launch" = 3 ]; then
+    echo "Start the run in ${agent} now (the stack is up: pipeline 127.0.0.1:$f_pipeline/core/mcp, browser 127.0.0.1:$f_proxy). Say: $message"
+    if [ -t 0 ]; then read -r -p "Press Enter when the agent has finished: " _; fi
+  fi
 }
 
 # After a run only the result stays: the stack is stopped and the scratch state, the Chrome
@@ -1086,14 +1101,14 @@ cmd_acceptance_clean() {
 
 cmd_acceptance_check() {
   set_stack acceptance
-  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --state "$state/state.db" --pipeline "$state/config/pipeline.yml" --review "http://127.0.0.1:$p_review/" --morning "$state/morning.json" --result "$state/result.json" ${ACCEPT_META[@]+"${ACCEPT_META[@]}"} "$@")
+  (cd "$root" && node src/acceptance/check-main.ts --site "$MOCK_SITE" --data "$stack_data" --pipeline "$state/config/pipeline.yml" --review "http://127.0.0.1:$p_review/" --morning "$state/morning.json" --result "$state/result.json" ${ACCEPT_META[@]+"${ACCEPT_META[@]}"} "$@")
 }
 
-# The user's morning through the review UI's API; the review UI starts the same agent again
-# for the jobs handed back (auto apply), and this waits until it has finished them.
+# The user's morning through the dashboard's core commands: it solves, answers and hands
+# jobs back; the acceptance run then starts the same agent again.
 cmd_acceptance_morning() {
   set_stack acceptance
-  (cd "$root" && node src/acceptance/morning.ts --site "$MOCK_SITE" --review "http://127.0.0.1:$p_review/" --state "$state/state.db" --out "$state/morning.json")
+  (cd "$root" && node src/acceptance/morning.ts --site "$MOCK_SITE" --review "http://127.0.0.1:$p_review/" --data "$stack_data" --out "$state/morning.json")
 }
 
 cmd_acceptance_down() {
