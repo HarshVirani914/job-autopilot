@@ -9,6 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { parse, stringify } from "yaml";
 
+import { readPipeline } from "../src/acceptance/core-state.ts";
 import { startCore, type Surface } from "./core-kit.ts";
 import { PROFILE, SEARCH } from "./discovery-kit.ts";
 
@@ -74,7 +75,7 @@ test("an agent reads a portal, and its postings are checked, filtered, scored an
 });
 
 test("a login wall pauses only the portal that showed it", async (t) => {
-  const { mcp } = await core(t, ["linkedin", "xing"]);
+  const { mcp, data } = await core(t, ["linkedin", "xing"]);
   await done(mcp, "start_run", { dry_run: true });
   const first = await until("a portal to read", async () => (await done(mcp, "next_task"))["task"] ?? undefined);
   assert.equal((await mcp.give("report_portal", { task_id: first.id, outcome: "blocked" })).refused, "A blocked portal needs what blocked it and a reason.");
@@ -85,6 +86,7 @@ test("a login wall pauses only the portal that showed it", async (t) => {
   await done(mcp, "open_portal_page", { task_id: second.id, action: "search" });
   await done(mcp, "report_portal", { task_id: second.id, outcome: "done" });
   await sourced(mcp);
+  assert.deepEqual(readPipeline(data).night?.discovery, [{ sources: 1, read: 1, unread: 0, outcome: "done" }], "the acceptance checker does not count a walled portal as unread");
 
   const sources = Object.fromEntries((await done(mcp, "list_sources"))["sources"].map((s: any) => [s.key, s]));
   assert.equal(sources[first.site].state, "paused");

@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **First fixes from a real run of the new core.** The applying agent can open a job board page (`open_board_page`), which LinkedIn Easy Apply needs; the instructions say to upload before filling anything on a page.
 - **The acceptance run works the new core.** `scripts/otium.sh acceptance` gives the agent the `otium-core` skill, the checker judges the core's runs and jobs, and the morning acts through the dashboard's commands. `list_answers` and `save_answer` list and answer the questions a job waits for, and a handed-back job gives the agent your note.
 - **Confirmation mail as proof and the answers record (new core).** Every value written into a form is kept with its source and shown on the job. With no confirmation page the employer's confirmation mail proves the application, also when it arrives after the job went to you. Diversity questions are never answered in the agent's own words.
 - **Applying through job boards (new core).** A job from a job board or the Agentur für Arbeit is followed to where it is applied to before it is tailored, with the employer's own description; one with no way to apply makes room for the next. A board's own form and LinkedIn Easy Apply are submitted under the board's caps and pacing, Easy Apply only with the job's own CV on the review step, and a login wall or CAPTCHA stops that board for 24 hours.

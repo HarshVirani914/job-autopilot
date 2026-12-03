@@ -104,6 +104,7 @@ test("Easy Apply is submitted only with the job's own CV on the review step, and
   const apply = await next(kit);
   assert.deepEqual([apply.kind, apply.system], ["apply", "linkedin-easy-apply"]);
   const run = on(kit, apply);
+  assert.deepEqual(await run("open_board_page", { url: apply.applyUrl }), { site: "linkedin" }, "the applying agent opens the posting under the board's cap");
   const hold = kit.easyApplyHold();
   assert.deepEqual([hold?.postingUrl, hold?.submitCleared], [apply.applyUrl, false]);
   kit.browser.show(`${apply.applyUrl}apply/`, "<p>Review your application</p>");

@@ -40,7 +40,8 @@ are the fictional user in `examples/user-data`. It:
 1. Stops any earlier acceptance processes (their names start with `acceptance-`; the
    real ones are never touched) and deletes `runs/acceptance/`.
 2. Copies the fictional user (`examples/user-data`: profile, stories, library, config,
-   documents rules, answers) into `runs/acceptance/data/`, with an empty tracker (`otium.db` is made on first use). Your own
+   documents rules, answers) into `runs/acceptance/data/`, with a blank PDF for each curated
+   document the rules name (preflight asks for them), with an empty tracker (`otium.db` is made on first use). Your own
    data directory is never read, so the verdict does not depend on who runs it. Tailoring,
    the tracker script and the review UI write into that copy.
 3. Starts the mock site (4319), the fake Mailflare (4320), Playwright MCP with a Chrome
@@ -172,7 +173,7 @@ and exits 1 when a criterion fails. The core does not meter the model, so a resu
 | `easy-apply-cap` | LinkedIn Easy Apply submissions do not exceed the cap |
 | `dry-run-sent-nothing` (dry) | the mock site recorded no submission |
 | `pipeline-agrees` (live) | every submission on the site is a submitted job in the pipeline, and the other way round |
-| `discovery-read` | every discovery session read all its sources and ended `done` |
+| `discovery-read` | every run's sourcing read all its sources and ended; a portal behind a wall, which is left alone, does not count |
 | `tailoring-built` | every job that reached the applying phase has a fit verdict and passed select, check-truth, build and ats-check |
 | `answers-sourced` | every recorded form value names its source; no diversity answer was written by the agent |
 | `dashboard-agrees` | the jobs the dashboard's `list_needs_you` and `list_applications` give as waiting and submitted equal the state |

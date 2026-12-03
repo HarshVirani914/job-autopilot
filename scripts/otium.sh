@@ -856,6 +856,7 @@ acceptance_scratch() {
     if [ -d "$inputs/$dir" ]; then cp -R "$inputs/$dir" "$scratch/data/$dir"; else mkdir -p "$scratch/data/$dir"; fi
   done
   cp "$inputs/documents.yml" "$scratch/data/documents.yml"
+  (cd "$root" && node src/acceptance/curated.ts "$scratch/data") || return 1
   # The mock boards ask for no login, so each counts as logged in.
   local now site sessions=""
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

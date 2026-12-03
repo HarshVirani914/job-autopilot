@@ -76,7 +76,8 @@ points.
 1. A task `note` is what the user asks of you for this job: follow it, within the runbook.
    When the task shows Submit was already clicked, never click it again: look at the page,
    then `record_submission` or `report_task` needs_you.
-2. Open the apply URL in a new tab (`browser_tabs`, then `browser_navigate`). `count_step`
+2. Open the apply URL in a new tab (`browser_tabs`, then `browser_navigate`), after
+   `open_board_page` when it is on a job board, as before every board page. `count_step`
    for every page, the first included; when it says stop, report needs_you.
 3. `resolve_questions` with every screening question, worded exactly as the page shows it,
    before filling any. Use the bank's answer where there is one. For those it leaves to you,
@@ -85,8 +86,9 @@ points.
    optional one stays empty. Never make up a number, date, name, skill or experience.
    `record_form_value` for every value you write into the form, with its source; an answer of
    your own is source written. A diversity question is never written by you.
-4. Upload the staged files first (`browser_file_upload`, in the runbook's order), then take a
-   `browser_snapshot` and fill the fields: an upload may clear what was filled before it.
+4. On every page with an upload slot, upload first: before you type or select anything on that
+   page, put the staged files in with `browser_file_upload`, in the runbook's order, then take a
+   `browser_snapshot` and only then fill its fields. An upload clears what was filled before it.
 5. `ready_to_submit` right before Submit. When it says submit, click the real Submit button
    exactly once, keep the page open, `record_submission`, then `report_task` done. When it
    says this is a dry run, do not click; report done.

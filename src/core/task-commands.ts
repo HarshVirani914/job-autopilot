@@ -2,7 +2,10 @@
 // the commands each stage brings, run only for the holder of a current task. Owns those rules at
 // the command level; leases are the task module's, and the work is each stage's.
 
-import { boardsHeld, boardsOf } from "./boards.ts";
+import { applyOrigins } from "../applying/runbook.ts";
+import { siteOfUrl } from "../boards/sites.ts";
+import { Settings } from "../settings/store.ts";
+import { boardsHeld, boardsOf, useBoard } from "./boards.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
@@ -15,6 +18,7 @@ import { withTracker } from "./old-stores.ts";
 import type { CheckContext } from "./preflight/check.ts";
 import { handRead, PORTAL_COMMANDS, portalPlaces, READ_HOW, readHandedShape } from "./portal-commands.ts";
 import { claimRead } from "./portal-reads.ts";
+import { environmentOf } from "./preflight/preflight.ts";
 import { Refusal } from "./refusal.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { sourcingState } from "./sourcing-store.ts";
@@ -82,6 +86,36 @@ function toolkit<U>(stage: AgentStage<U>): Toolkit<U> {
         },
       }),
   };
+}
+
+// Following a job and applying to it both open pages on a job board, so the command belongs to
+// neither stage.
+const openBoardPage = changing({
+  name: "open_board_page",
+  title: "Open a job board page",
+  description:
+    "Call before every page you open on a job board, while following a job or applying to it: it counts the page against the board's cap and pacing, and the browser refuses a page opened without it. A page elsewhere needs no call and counts nothing.",
+  givenBy: "agent",
+  input: z.strictObject({ url: z.string().min(1), ...onTask }),
+  output: z.strictObject({ site: z.string().nullable() }),
+  before: (places) => ({ dataDir: places.dataDir, boards: boardsOf(places), origins: originsOf(places) }),
+  handle: (change, input, before) => {
+    const task = free(change, input, before.dataDir);
+    if (task.kind !== "route" && task.kind !== "apply") throw new Refusal(`Task ${task.id} is a ${task.kind} task, which opens no job board page.`);
+    const site = siteOfUrl(input.url, before.origins);
+    if (site) useBoard(before.boards, change.at, site, "view");
+    return { site };
+  },
+});
+
+/** Where the job boards are, which the settings or the environment may move. */
+function originsOf(places: Places): ReturnType<typeof applyOrigins> {
+  const settings = Settings.open(places.dataDir);
+  try {
+    return applyOrigins(environmentOf(places, settings));
+  } finally {
+    settings.close();
+  }
 }
 
 const OUTCOMES = ["done", "failed", "needs_you", "closed"] as const;
@@ -206,5 +240,6 @@ export const TASK_COMMANDS: readonly Command[] = [
     handle: (change, input, before) => report(change, free(change, input, before.dataDir), input.outcome, input.reason, before.context),
   }),
   ...PORTAL_COMMANDS,
+  openBoardPage,
   ...AGENT_STAGES.flatMap((s) => s.commands(toolkit(s))),
 ];

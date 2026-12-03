@@ -57,8 +57,12 @@ export function readPipeline(dataDir: string): PipelineRecord {
       discovery: runs.flatMap((run) => {
         const s = sourcingOf(db, run);
         if (!s) return [];
-        const unread = Math.max(0, s.sources - s.read) + s.errors.length;
-        return [{ sources: s.sources, read: s.sources - unread, unread, outcome: s.state === "done" || s.state === "batch_full" ? "done" : s.state }];
+        // A portal behind a wall is left alone, as it must be: it is not a source that failed.
+        const walled = new Set(db.prepare("SELECT site FROM core_portal_reads WHERE run = ? AND state = 'blocked'").all(Number(run.slice(4))).map((r) => r["site"]));
+        const failed = s.errors.filter((e) => !walled.has(e.board)).length;
+        const sources = s.sources - walled.size;
+        const unread = Math.max(0, s.sources - s.read) + failed;
+        return [{ sources, read: sources - unread, unread, outcome: s.state === "done" || s.state === "batch_full" ? "done" : s.state }];
       }),
       drafts: [],
       formValues: [],

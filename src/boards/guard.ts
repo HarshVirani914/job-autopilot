@@ -128,7 +128,7 @@ export function boardGuard(opts: BoardGuardOptions): BrowserGuard {
       }
       const kind = pageKind(site, url);
       if (opts.requirePermits !== false && !opts.limits.takePermit(site, kind)) {
-        return `Refused by the autopilot: ${url} is ${kind === "search" ? "a search results page" : "a job page"} on ${site}, opened only after use_site with action ${kind} for ${site} succeeded (it counts the page against tonight's ${kind === "search" ? "search-page" : "job-page"} budget and pacing, and gives one permit for one page). Call use_site first, then open the page.`;
+        return `Refused by the autopilot: ${url} is ${kind === "search" ? "a search results page" : "a job page"} on ${site}, opened only after use_site with action ${kind} for ${site} succeeded (it counts the page against tonight's ${kind === "search" ? "search-page" : "job-page"} budget and pacing, and gives one permit for one page). Call use_site first, then open the page. On the new core the command is open_board_page, or open_portal_page while reading a portal.`;
       }
       return null;
     }

@@ -16,6 +16,7 @@ import { checkAcceptance, mockKey, readSite, type PipelineJob, type PipelineReco
 import { ACCEPTANCE_MAILBOX, writeAcceptanceConfigs } from "../src/acceptance/config.ts";
 import { ACCEPTANCE_LINKEDIN_CAP, SCENARIO_RUN_KEYS } from "../src/acceptance/scenario.ts";
 import { loadAnswers } from "../src/answers/bank.ts";
+import { runPreflight } from "../src/core/preflight/preflight.ts";
 import { MailflareSource } from "../src/accounts/mailflare.ts";
 import { titlePasses } from "../src/discovery/filters.ts";
 import { loadSearch } from "../src/discovery/search.ts";
@@ -326,6 +327,30 @@ describe("the acceptance checker", () => {
   });
 });
 
+const scratchOf = (dir: string): void => {
+  const script = readFileSync(join(ROOT, "scripts/otium.sh"), "utf8");
+  const start = script.indexOf("acceptance_scratch() {");
+  const end = script.indexOf("\n}\n", start) + 3;
+  const result = spawnSync("bash", ["-c", `root="$3"\n${script.slice(start, end)}\nacceptance_scratch "$2" "$1"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch"), ROOT], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+};
+
+describe("the acceptance user", () => {
+  // A run that fails preflight spends the agent's start on nothing.
+  test("passes every preflight check on its files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "acceptance-preflight-"));
+    try {
+      scratchOf(dir);
+      const report = runPreflight({ dataDir: join(dir, "scratch/data"), env: {}, sessionsPath: join(dir, "scratch/board-sessions.json") }, new Date());
+      const files = report.checks.filter((c) => ["documents config", "curated documents", "profile", "tracker"].includes(c.name));
+      assert.deepEqual(files.map((c) => [c.name, c.ok, c.detail]), files.map((c) => [c.name, true, null]));
+      assert.equal(files.length, 4);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the acceptance answers", () => {
   // The bank refuses a question two entries share, and that stops every answer lookup of
   // the run. The acceptance entries are appended to the user's own bank, so they must not
@@ -333,11 +358,7 @@ describe("the acceptance answers", () => {
   test("appended to the shipped example bank they load without a clash", () => {
     const dir = mkdtempSync(join(tmpdir(), "acceptance-answers-"));
     try {
-      const script = readFileSync(join(ROOT, "scripts/otium.sh"), "utf8");
-      const start = script.indexOf("acceptance_scratch() {");
-      const end = script.indexOf("\n}\n", start) + 3;
-      const result = spawnSync("bash", ["-c", `${script.slice(start, end)}\nacceptance_scratch "$2" "$1"`, "bash", join(ROOT, "examples/user-data"), join(dir, "scratch")], { encoding: "utf8" });
-      assert.equal(result.status, 0, result.stderr);
+      scratchOf(dir);
       assert.doesNotThrow(() => loadAnswers(join(dir, "scratch/answers.yml")));
     } finally {
       rmSync(dir, { recursive: true, force: true });
