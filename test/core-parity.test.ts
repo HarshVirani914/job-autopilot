@@ -81,6 +81,7 @@ const USER_REFUSALS: [command: string, input: Record<string, unknown>][] = [
   ["install_plugin", { harness: "nobody" }],
   ["remove_plugin", { harness: "nobody" }],
   ["import_facts", { verbose: true }],
+  ["run_retention", { verbose: true }],
   ["save_fact", { path: "../outside.yml", content: "id: x", based_on: 0 }],
   ["restore_fact", { path: "stories/nobody.yml", version: 1 }],
   ["export_facts", { folder: "relative" }],

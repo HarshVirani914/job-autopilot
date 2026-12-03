@@ -1438,6 +1438,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `get_letter` | `job_id` | The paragraphs of a job's cover letter, and whether it may be edited |
 | `edit_letter` | `job_id`, `paragraphs`, `approve`, `reason` | Yours only: rewrites the letter of a job that waits for approval, rebuilds and checks it |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
+| `run_retention` (yours only) | none | Deletes the artefacts that are due, and says which |
 | `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
 | `list_facts` | none | The approved version of the profile and of every story card, and whether your file now says something else |
 | `get_fact` | `path`, `version` | One version's text, what it changed and every version before it |
@@ -1500,6 +1501,17 @@ the browser is held off: a run left stopped by one of them does not keep the oth
 The pipeline server posts the new core's news to the same channels, under the same silent mode:
 a job that starts to need you, jobs that wait for your approval, a run that stops (with its
 counts) and a model that stops answering, each once, also across a restart.
+
+A run of the new core that stops or closes writes `<run>.md` and `<run>.json` into `core` under
+`AUTOPILOT_SUMMARY_DIR` (default `runs/summaries`): what was applied with proof, what waits for
+you and why, what was set aside or dropped, and the minutes it took.
+
+Retention runs by itself when the pipeline starts, when a run starts and when a job ends, and
+with `run_retention` (yours only). A finished job's staged uploads and step screenshots go at
+once. Agent logs (`AUTOPILOT_LOGS`, default `runs/logs`), the drafts of skipped and closed jobs
+you did not apply to and the unselected postings go after 15 days. Sent CVs and letters, the
+confirmation screenshot and page, and the uploads of a job still open are never deleted. Each
+sweep that deletes something is logged as an event.
 
 The new core does not yet follow a job board's apply button, register or sign
 in on company portals, read verification mail or take a confirmation mail as proof. A job that
