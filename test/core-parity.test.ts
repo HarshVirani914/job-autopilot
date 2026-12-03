@@ -57,6 +57,8 @@ const REFUSALS: [setup: string[], command: string, input: Record<string, unknown
 
 /** Refusals of the commands only the user may give, so the agent tools do not have them. */
 const USER_REFUSALS: [command: string, input: Record<string, unknown>][] = [
+  ["list_job_documents", { job_id: "job-9" }],
+  ["get_job_document", { job_id: "job-9", file: "cv.pdf" }],
   ["approve_provisional", { item_id: "nobody" }],
   ["reject_provisional", { item_id: "nobody" }],
   ["save_answer", { question: "", answer: "x" }],
