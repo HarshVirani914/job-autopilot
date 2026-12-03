@@ -20,6 +20,7 @@ import { addDocument, checkNotImported, documentListShape, documentOf, exportDoc
 import { exportFacts, factDetailShape, factOf, factShape, importFacts, listFacts, restoreFact, saveFact } from "./facts.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
+import { installPlugin, PLUGIN_HARNESSES, removePlugin, targetOf, type Installed } from "./plugins.ts";
 import { remindersFor } from "./reminders.ts";
 import { askForMail, mailShape, mailState, replies, replyShape, settleReply } from "./replies.ts";
 import { environmentOf, preflightShape, refusalOf, runPreflight } from "./preflight/preflight.ts";
@@ -668,6 +669,28 @@ export const COMMANDS: readonly Command[] = [
     before: factPlaces,
     handle: (change, input, { dataDir, env }) => exportDocuments(change, dataDir, env, input.folder),
   }),
+  ...(["install_plugin", "remove_plugin"] as const).map((name) =>
+    working({
+      name,
+      title: name === "install_plugin" ? "Install a plugin" : "Remove a plugin",
+      description:
+        name === "install_plugin"
+          ? "Install Otium's skills and the service's address into Claude Code or Codex with the harness's own commands, replacing an earlier install. The pipeline token is written nowhere."
+          : "Take Otium's plugin out of Claude Code or Codex, and nothing else.",
+      givenBy: "user",
+      input: z.strictObject({ harness: z.enum(PLUGIN_HARNESSES) }),
+      output: z.strictObject({ harness: z.enum(PLUGIN_HARNESSES), folder: z.string(), steps: z.array(z.string()), notes: z.array(z.string()) }),
+      start: (_change, input, places) => {
+        const { dataDir, env } = factPlaces(places);
+        return targetOf(input.harness, dataDir, env);
+      },
+      work: (target) => (name === "install_plugin" ? installPlugin(target) : removePlugin(target)),
+      finish: (change, input, _started, result: Installed) => {
+        appendEvent(change.db, { subject: { kind: "harness", id: input.harness }, kind: name === "install_plugin" ? "plugin_installed" : "plugin_removed", who: change.who, reason: change.reason, change: { from: null, to: result.folder }, at: change.at });
+        return result;
+      },
+    }),
+  ),
   working({
     name: "export_data",
     title: "Export everything",

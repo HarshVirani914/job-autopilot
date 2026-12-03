@@ -42,6 +42,11 @@ One approved text of the profile or of a story card, as the new core keeps it. O
 approves one; none is edited or removed, and tailoring reads the newest.
 _Avoid_: revision, draft
 
+**Plugin**:
+What a harness needs to work a run: the skills and the address of the service and of the
+browser. It holds no secret and chooses no model.
+_Avoid_: package, extension
+
 **Upload rule**:
 Which document goes with an application, under which file name the employer sees, and for
 which jobs. A rule names an uploaded document or a file built for the job.

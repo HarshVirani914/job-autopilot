@@ -1,6 +1,6 @@
 ---
 name: apply
-description: The judgement rules for tailoring one job's CV and cover letter inside the otium pipeline - reading the posting into its front matter, the fit verdict, and proposing a library sentence the approved library lacks. Load it from the tailoring task of the otium-run skill; the pipeline tools do everything else.
+description: The judgement rules for tailoring one job's CV and cover letter inside the otium pipeline - reading the posting into its front matter, the fit verdict, and proposing a library sentence the approved library lacks. Load it from the tailoring task of the otium-run or otium-core skill; Otium's tools do everything else.
 ---
 
 # Apply: judgement rules for tailoring one job
