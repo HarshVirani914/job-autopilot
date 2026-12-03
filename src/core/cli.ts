@@ -1,15 +1,17 @@
 // `otium <command>`: the commands from the terminal, generated from the command list. Inputs are
-// flags (--dry-run, --reason "why", a list as JSON), results are JSON, a refusal goes to stderr with exit 1.
-// Owns turning words into a command's input; the core checks it.
+// flags (--dry-run, --reason "why", a list as JSON); results are text on a terminal and JSON in a
+// pipe or with --json; a refusal goes to stderr with exit 1. Owns turning words into input and back.
 
+import { nearest, readable } from "../cli/readable.ts";
 import { Refusal, type Core, type Described } from "./core.ts";
 
 /** Runs `otium <command> ...`, or `otium commands`; returns the exit code. */
-export async function runCoreCli(args: string[], core: Core, out: (line: string) => void, err: (line: string) => void): Promise<number> {
-  const [name, ...rest] = args;
+export async function runCoreCli(args: string[], core: Core, out: (line: string) => void, err: (line: string) => void, { tty = false } = {}): Promise<number> {
+  const [name, ...rest] = args.filter((a) => a !== "--json");
+  const text = tty && !args.includes("--json");
   const commands = core.commands("cli");
   if (name === "commands") {
-    out(JSON.stringify({ commands }));
+    out(text ? commands.map((c) => `${c.name.padEnd(24)}${c.title}`).join("\n") : JSON.stringify({ commands }));
     return 0;
   }
   const command = commands.find((c) => c.name === name);
@@ -19,11 +21,13 @@ export async function runCoreCli(args: string[], core: Core, out: (line: string)
   }
   const input = name === undefined ? null : inputFrom(rest, command);
   if (name === undefined || input === null) {
-    err(`otium commands | COMMAND [--input value ...]\nCommands: ${commands.map((c) => c.name).join(", ")}`);
+    const meant = name === undefined || command ? null : nearest(name, commands.map((c) => c.name));
+    err(`${meant ? `Did you mean ${meant}?\n` : ""}otium commands | COMMAND [--input value ...]\nCommands: ${commands.map((c) => c.name).join(", ")}`);
     return 2;
   }
   try {
-    out(JSON.stringify(await core.give(name, input, "cli")));
+    const answer = await core.give(name, input, "cli");
+    out(text ? readable(answer) : JSON.stringify(answer));
     return 0;
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;

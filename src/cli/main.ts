@@ -4,7 +4,7 @@
 // scripts/otium.sh, which stays the process manager.
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { formatChecks, runChecks } from "./checks.ts";
@@ -13,7 +13,7 @@ import { SITES, type Site } from "../boards/sites.ts";
 import { installCvSkills, removeCvSkills, SKILLS_HOMES, skillsFolder, type SkillsHome } from "../agents/cv-skills.ts";
 import { runCoreCli } from "../core/cli.ts";
 import { COMMANDS } from "../core/commands.ts";
-import { openCore } from "../core/core.ts";
+import { openCore, type Core } from "../core/core.ts";
 import { runCvCommand } from "../cv/main.ts";
 import { loadContext, type Context } from "./context.ts";
 import { runLogin } from "./login.ts";
@@ -23,6 +23,8 @@ import { Cancelled, clackPrompter } from "./prompter.ts";
 import { macSystem } from "./system.ts";
 import { runMenubar } from "./menubar.ts";
 import { runQuiet } from "./quiet.ts";
+import { nearest } from "./readable.ts";
+import { runSession } from "./session-terminal.ts";
 import { runSecrets } from "./secrets.ts";
 import { Secrets } from "../secrets/secrets.ts";
 import { runSettings } from "./settings.ts";
@@ -36,7 +38,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
 const REVIEW_URL = "http://127.0.0.1:6090";
 
-const HELP = `otium: finds jobs, tailors your CV and applies overnight.
+const HELP = `otium: finds jobs, tailors your CV and applies for you.
+
+  otium                on a terminal: the run, what needs you, and a prompt to act on it
 
 Setup
   init [step]          guided setup; run again to change anything
@@ -48,8 +52,8 @@ Setup
                        (--check: only look, wait for nobody). Run it before a night.
 
 Every day
-  start [--no-fetch]   start the services (pipeline, browser, dashboard)
-  run dry|live         start tonight's run (dry stops before every Submit)
+  start [--no-fetch]   start the services (agent tools, browser, dashboard)
+  run dry|live         start a run now (dry stops before every Submit)
   run stop             stop the running run now
   schedule HH:MM dry|live [daily|weekdays|mon,wed,fri] | off
                        start a run by itself at that time, every day or on the days you name (launchd)
@@ -58,8 +62,9 @@ Every day
   settings list|get|set|reset|history|import|export
                        every setting Otium keeps, as the dashboard's Settings page shows them
   commands | COMMAND [--input value]
-                       everything the dashboard does, as JSON: get_status, start_run,
-                       list_needs_you, approve_job, ... (COMMAND --help shows its inputs)
+                       everything the dashboard does: get_status, start_run,
+                       list_needs_you, approve_job, ... (COMMAND --help shows its inputs;
+                       text on a terminal, JSON in a pipe or with --json)
   secrets status|set|delete|rotate
                        the keys and passwords in your Keychain (stored or missing, never shown)
   status               which services run
@@ -176,15 +181,19 @@ function skills(args: string[], home: string): number {
   return 0;
 }
 
-/** One of the core's commands, given from the terminal. */
-async function coreCommand({ env, paths }: Context, args: string[]): Promise<number> {
-  const core = openCore(paths.dataDir, undefined, {
+function cliCore({ env, paths }: Context): Core {
+  return openCore(paths.dataDir, undefined, {
     stateDb: env["AUTOPILOT_STATE_DB"] ?? join(ROOT, "runs", "state.db"),
     env: { ...env, AUTOPILOT_DOCUMENTS_CONFIG: paths.documentsConfigPath, AUTOPILOT_DOCUMENTS: paths.documentsDir, AUTOPILOT_PROFILE: paths.profilePath },
     boardSessions: env["AUTOPILOT_BOARD_SESSIONS"] ?? join(ROOT, "runs", "board-sessions.json"),
   });
+}
+
+/** One of the core's commands, given from the terminal. */
+async function coreCommand(ctx: Context, args: string[]): Promise<number> {
+  const core = cliCore(ctx);
   try {
-    const code = await runCoreCli(args, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`));
+    const code = await runCoreCli(args, core, (line) => process.stdout.write(`${line}\n`), (line) => process.stderr.write(`${line}\n`), { tty: process.stdout.isTTY === true });
     // The process exits at once, which would cut off a long answer still waiting in a pipe.
     await new Promise((resolve) => process.stdout.write("", resolve));
     return code;
@@ -193,14 +202,39 @@ async function coreCommand({ env, paths }: Context, args: string[]): Promise<num
   }
 }
 
+const colored = (): boolean => process.stdout.isTTY === true && !process.env["NO_COLOR"];
+
+/** Plain `otium`: the session for someone set up and at a terminal, else the first steps. */
+async function home(ctx: Context): Promise<number> {
+  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true || !ctx.system.exists(resolve(ROOT, ctx.paths.dataDir))) {
+    process.stdout.write(splash({ version, stack: stackState(ctx), columns: process.stdout.columns, color: colored() }));
+    return 0;
+  }
+  const core = cliCore(ctx);
+  try {
+    return await runSession({
+      version,
+      core,
+      services: () => stackState(ctx),
+      launch: (args) => ctx.system.interactive(process.execPath, [fileURLToPath(import.meta.url), ...args]),
+      openUrl: async (url) => void (await ctx.system.interactive("open", [url])),
+      color: colored(),
+    });
+  } finally {
+    core.close();
+  }
+}
+
+/** The words `otium` takes besides the core's commands, for suggesting one that was mistyped. */
+const WORDS = ["init", "setup", "doctor", "settings", "secrets", "quiet", "menubar", "update", "login", "cv", "tracker", "skills", "start", "stop", "run", "status", "open", "schedule", "vault", "on-demand", "acceptance", "help", "commands"];
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   const system = macSystem();
   const ctx = () => loadContext(ROOT, system, process.env);
   switch (command) {
     case undefined:
-      process.stdout.write(splash({ version, stack: stackState(ctx()), columns: process.stdout.columns, color: process.stdout.isTTY === true && !process.env["NO_COLOR"] }));
-      return 0;
+      return home(ctx());
     case "help":
     case "--help":
     case "-h":
@@ -283,7 +317,8 @@ async function main(argv: string[]): Promise<number> {
       return launcher([command, ...rest]);
     default:
       if (command === "commands" || COMMANDS.some((c) => c.name === command)) return coreCommand(ctx(), [command, ...rest]);
-      process.stderr.write(`There is no command ${command}.\n\nRun \`otium help\` for the list.\n`);
+      const meant = nearest(command, [...WORDS, ...COMMANDS.map((c) => c.name)]);
+      process.stderr.write(`There is no command ${command}.${meant ? ` Did you mean otium ${meant}?` : ""}\n\nRun \`otium help\` for the list.\n`);
       return 2;
   }
 }

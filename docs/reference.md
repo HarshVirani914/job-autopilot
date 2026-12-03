@@ -1404,7 +1404,25 @@ inputs, results and refusal messages.
 |---|---|---|
 | Agent tools | `tools/list` on `http://127.0.0.1:8930/mcp` (the pipeline's bearer token; HTTP only) | `tools/call` |
 | Dashboard API | `GET /api/commands` | `POST /api/commands/<name>` with the input as a JSON body; a refusal answers 409 |
-| Terminal | `otium commands` | `otium <name> --dry-run --reason "..."`; JSON out, a refusal on stderr with exit 1 |
+| Terminal | `otium commands` | `otium <name> --dry-run --reason "..."`; text on a terminal, JSON in a pipe or with `--json`; a refusal on stderr with exit 1 |
+
+### The terminal session
+
+Plain `otium` on a terminal, once the user data directory exists, opens a session: the services,
+the newest run, how far its jobs are, which agent works on which, and the jobs that need you,
+numbered. In a pipe, or before setup, it prints the first steps instead.
+
+| Typed | Effect |
+|---|---|
+| `a 1`, `s 1`, `h 1`, `o 1` (or `/approve`, `/skip`, `/back`, `/open`) | Approve, skip, hand back or open the posting of the job listed as 1; a job id works too, and words after it are kept as the reason |
+| Enter, `/status` | Draws the screen again |
+| `/run dry`, `/run live`, `/stop`, `/resume` | Starts, stops or resumes a run |
+| `/start`, `/down`, `/doctor`, `/login`, `/init` | The same as `otium start`, `stop`, `doctor`, `login`, `init` |
+| `/<command> [--input value]` | Any command below |
+| `/dashboard`, `/help`, `/quit` | Opens the dashboard, lists what can be typed, leaves (the services keep running) |
+
+Tab completes slash commands. While the session is open, a run that changes state, a job that
+comes to need you and a submitted application are said above the prompt.
 
 | Command | Input | Effect |
 |---|---|---|

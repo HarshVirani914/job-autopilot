@@ -12,6 +12,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **A terminal session.** Plain `otium` on a terminal now shows the run and the jobs that need you, and takes `a 1`, `s 1`, `h 1`, `o 1` and slash commands with Tab completion. `otium <command>` prints text on a terminal and JSON in a pipe or with `--json`, and a mistyped command is answered with the nearest name.
 - **Fixes from the first live acceptance run of the new core.** A job board posting that leads to a page another job already applies on is dropped as a repeat, also when that job came straight from the company's board, so one posting is applied to once. A portal's account mail (verification, password reset) no longer moves an application to `Replied`. The Workday instructions say to press Upload before filling the page.
 - **First fixes from a real run of the new core.** The applying agent can open a job board page (`open_board_page`), which LinkedIn Easy Apply needs; the instructions say to upload before filling anything on a page.
 - **The acceptance run works the new core.** `scripts/otium.sh acceptance` gives the agent the `otium-core` skill, the checker judges the core's runs and jobs, and the morning acts through the dashboard's commands. `list_answers` and `save_answer` list and answer the questions a job waits for, and a handed-back job gives the agent your note.
