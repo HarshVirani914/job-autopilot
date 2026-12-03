@@ -32,7 +32,8 @@ success:
 step_cap: 15
 
 # On My Experience an upload clears every field filled on that step: upload the CV and
-# the cover letter first, then fill school and degree, then Save and Continue.
+# the cover letter first (choose them, press Upload where the page has that button, and
+# wait until they are listed), then fill school and degree, then Save and Continue.
 upload_order:
   - resume
   - cover_letter
@@ -55,6 +56,7 @@ captcha:
   - Account creation can show a CAPTCHA. Never solve it; flag the job with kind captcha.
 
 notes:
+  - On My Experience choose the CV and cover letter and press Upload, where the page has that button, before typing anything there; fields filled before the upload are lost.
   - Applying needs an account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
   - Progress is saved per account and job, so after a restart, sign in again and continue at the first open step; steps cannot be skipped.
   - Autofill with Resume fills My Experience from the CV; check every entry it made, or choose Apply Manually.

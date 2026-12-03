@@ -1732,7 +1732,8 @@ back and removes the budgets.
 The service that has the mailbox (the pipeline server, with the settings of
 [mail](setup/mail.md)) reads it every 30 minutes, and at once after `read_replies`. It opens only
 mail to the account address, the reserve or your profile's email, from a sender that can be an
-employer of an application of the last 90 days, and each mail once. A rejection moves the
+employer of an application of the last 90 days, and each mail once. A mail whose subject is about a
+portal account (verifying an address, a code, a password reset) answers no application. A rejection moves the
 application to `Rejected`, an interview invite to `Interviewing`, another reply from the employer
 to `Replied`; a confirmation changes nothing, and so does a mail that would move an application
 backwards or that is older than one already applied. An offer is not read from mail: set it

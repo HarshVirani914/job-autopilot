@@ -7,8 +7,9 @@ import { z } from "zod";
 
 import { applicationPageKind, BOARD_FORM, EASY_APPLY, LINKEDIN_POSTING_PATH, noFormYet, samePage } from "../../applying/classify-page.ts";
 import { capturePage, type PageBrowser } from "../../applying/page.ts";
-import { applyOrigins, ApplyingError, findRunbook, GENERIC } from "../../applying/runbook.ts";
-import { siteOfUrl } from "../../boards/sites.ts";
+import { namesPosting, samePostingIds } from "../../applying/portal.ts";
+import { applyOrigins, ApplyingError, findRunbook, GENERIC, rewrite } from "../../applying/runbook.ts";
+import { siteOfUrl, withOrigin } from "../../boards/sites.ts";
 import { htmlToText } from "../../discovery/text.ts";
 import { WARNING_KINDS } from "../../pacing/config.ts";
 import { Settings } from "../../settings/store.ts";
@@ -17,7 +18,7 @@ import type { Places } from "../command.ts";
 import { environmentOf } from "../preflight/preflight.ts";
 import { Refusal } from "../refusal.ts";
 import type { Change } from "../runs.ts";
-import { countRoutePage, keepDescription, keepRoute, needsRoute, routedElsewhere, routeOf } from "../routes.ts";
+import { appliedElsewhere, countRoutePage, keepDescription, keepRoute, needsRoute, routeOf } from "../routes.ts";
 import { postingOfJob } from "../sourcing-store.ts";
 import { dropJob, park } from "../stages.ts";
 import type { Task } from "../tasks.ts";
@@ -93,6 +94,19 @@ function described(c: Change, task: Task, page: { url: string; html: string }): 
   return { status: "page", url: page.url, system: null, detail: "Description kept. Go on to the application form and record it with outcome found." };
 }
 
+/** Another job of the ledger that already stands for the application page `url`; its links are read as the browser would open them. */
+function twinOf(c: Change, task: Task, user: Following, url: string, portal: boolean): string | null {
+  // A company portal's shared page names no posting, so two jobs on it are not one.
+  if (portal && new URL(url).pathname.endsWith(".jsf") && !namesPosting(url)) return null;
+  return appliedElsewhere(c.db, task.jobId, (other) => {
+    if (!URL.canParse(other.url)) return false;
+    const runbook = findRunbook(user.runbooksDir, other.source, other.url);
+    const board = siteOfUrl(other.url, user.origins);
+    const page = runbook ? rewrite(user.origins, runbook, other.url) : board ? withOrigin(board, other.url, user.origins) : other.url;
+    return samePage(page, url) && (!portal || samePostingIds(page, url));
+  });
+}
+
 function found(c: Change, task: Task, user: Following, page: { url: string; html: string }): Answer {
   const site = siteOfUrl(page.url, user.origins);
   const rules = { runbooksDir: user.runbooksDir, origins: user.origins };
@@ -118,7 +132,7 @@ function found(c: Change, task: Task, user: Following, page: { url: string; html
     url = `${new URL(url).origin}${posting?.[1] ?? ""}/`;
   }
   const system = kind === "linkedin-easy-apply" ? EASY_APPLY : kind === "board-form" ? BOARD_FORM : (runbook?.system ?? GENERIC);
-  const twin = routedElsewhere(c.db, task.jobId, (other) => samePage(other, url));
+  const twin = twinOf(c, task, user, url, system === GENERIC);
   if (twin) return drop(c, task, "skipped", `${url} is the application page of ${twin}; one application per posting`, "duplicate");
   keepRoute(c.db, task.jobId, { system, url, site: system === EASY_APPLY || system === BOARD_FORM ? site : null });
   return { status: "found", url, system, detail: "Recorded. Report the task done." };

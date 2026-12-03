@@ -10,7 +10,7 @@ import { NO_MAILBOX, type Mail, type MailSource } from "../accounts/mail.ts";
 import { loadApplicationDetails } from "../answers/personal.ts";
 import { fromSender, loadRunbook } from "../applying/runbook.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
-import { classifyReply, REPLY_CLASSES, type ReplyClass } from "../replies/classify.ts";
+import { classifyReply, isAccountMail, REPLY_CLASSES, type ReplyClass } from "../replies/classify.ts";
 import { domainNamesCompany, key, matchApplication, type Sent } from "../replies/match.ts";
 import { Settings } from "../settings/store.ts";
 import { withTracker } from "./old-stores.ts";
@@ -234,6 +234,8 @@ async function fetchMail(db: DatabaseSync, mailbox: Mailbox, sent: Waited[], add
 }
 
 function take(c: Change, sent: Waited[], mail: Mail): void {
+  // A portal's account mail comes before any application there, and its sender's name can hold another company's.
+  if (isAccountMail(mail.subject)) return record(c.db, mail, "other", null, [], "noted");
   const { class: kind, conflict } = classifyReply(mail.subject, mail.text);
   const match = matchApplication(sent, new Map(sent.map((a) => [key(a), a.senders])), mail);
   const among = match.app ? [match.app] : (match.among ?? []);

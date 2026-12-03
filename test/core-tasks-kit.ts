@@ -57,14 +57,14 @@ export interface TaskKit {
   reopen(): void;
 }
 
-export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"]; vault?: CoreOptions["vault"]; mail?: CoreOptions["mail"]; portal?: { site: "linkedin" | "xing"; postings: Record<string, unknown>[] } } = {}): Promise<TaskKit> {
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"]; vault?: CoreOptions["vault"]; mail?: CoreOptions["mail"]; portal?: { site: "linkedin" | "xing"; postings: Record<string, unknown>[]; alsoRead?: { system: string; board: string }[] } } = {}): Promise<TaskKit> {
   const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
   const data = join(dir, "data");
   makeReady(data);
   const greenhouse = new FixtureServer();
   const search = join(dir, "search.yml");
   const { portal } = options;
-  const read = portal ? { sources: [], job_boards: { sites: [portal.site], keywords: ["AI Engineer"], location: "Deutschland" } } : { sources: [{ system: "greenhouse", board: "scored" }] };
+  const read = portal ? { sources: portal.alsoRead ?? [], job_boards: { sites: [portal.site], keywords: ["AI Engineer"], location: "Deutschland" } } : { sources: [{ system: "greenhouse", board: "scored" }] };
   writeFileSync(search, stringify({ ...(parse(readFileSync(SEARCH, "utf8")) as Record<string, unknown>), ...read, batch_size: options.batch ?? 2 }));
   if (portal) writeFileSync(join(dir, "board-sessions.json"), JSON.stringify({ [portal.site]: { status: "logged-in", checkedAt: NOW } }));
   const env: Record<string, string> = {

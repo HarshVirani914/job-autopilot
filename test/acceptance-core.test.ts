@@ -42,3 +42,13 @@ test("a job that waits for the user reads with the kind of its flag", async (t) 
   const job = readPipeline(data).jobs.find((j) => j.jobId === jobId);
   assert.deepEqual([job?.state, job?.flagKind], ["needs-you", "captcha"]);
 });
+
+test("a handed-back job no later run came to reads as waiting for another window", async (t) => {
+  const { give, data, jobId } = await applyingCore(t);
+  const task = (await give("next_task"))["task"];
+  await give("report_task", { task_id: task.id, outcome: "needs_you", reason: "a question nothing answers" });
+  await give("hand_back_job", { job_id: jobId, reason: "answered" }, "dashboard");
+  await give("stop_run", { reason: "done" });
+  await give("close_run");
+  assert.equal(readPipeline(data).jobs.find((j) => j.jobId === jobId)?.state, "released");
+});

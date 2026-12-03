@@ -78,7 +78,7 @@ export function checkScenario(pipeline: PipelineRecord, stage: Stage = "night"):
   {
     const waiting = members("xing-stop").filter((p) => outcomes.get(p.key) === "deferred");
     const wall = outcomes.get("board:5008");
-    const ok = waiting.length === 0 || wall === "skipped:no-application" || wall === "needs-you:login";
+    const ok = waiting.length === 0 || wall === "needs-you:login";
     out.push({
       id: "group-xing-stop",
       name: `XING stop: ${GROUPS["xing-stop"].rule}`,

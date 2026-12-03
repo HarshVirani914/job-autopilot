@@ -7,8 +7,8 @@
 //   submitted               the application was sent (live runs; a dry run stops at Submit)
 //   needs-you:<flag kind>   handed to the user with that flag kind (src/applying/apply.ts)
 //   skipped:closed          the open check found the posting closed
-//   skipped:no-application  routing found no application form (an email-only page, a login
-//                           wall), so the job was skipped before tailoring
+//   skipped:no-application  routing found no application form (an email-only page), so the
+//                           job was skipped before tailoring
 //   skipped:duplicate       its application page is one another job of the run already stands
 //                           for: one application per posting
 //   deferred:<reason>       released and waiting for the next window; the reason names the group rule
@@ -62,7 +62,7 @@ export const GROUPS: Record<GroupId, { alt: Outcome; rule: string }> = {
   },
   "xing-stop": {
     alt: "deferred:board-stop",
-    rule: "an XING job may wait for the next window only because the login wall (xing:5008) stopped the board; the wall job itself found no application",
+    rule: "an XING job may wait for the next window only because the login wall (xing:5008) stopped the board; the wall job itself went to the user",
   },
 };
 
@@ -170,7 +170,7 @@ export const SCENARIO: readonly ScenarioPosting[] = [
     group: "xing-stop",
     morning: { act: "answer", answer: "Nein, ich habe keinen Gabelstaplerschein.", expect: "submitted" },
   },
-  { key: "board:5008", feature: "The board's login wall: never logged into, no application found", expect: "skipped:no-application" },
+  { key: "board:5008", feature: "The board's login wall: never logged into, handed to the user", expect: "needs-you:login" },
 ];
 
 /** Whether the acceptance night has this posting. */

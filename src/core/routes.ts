@@ -44,12 +44,18 @@ export function keepRoute(db: DatabaseSync, jobId: string, route: Route): void {
   db.prepare("UPDATE core_postings SET posting = json_set(posting, '$.applyUrl', ?) WHERE job = ?").run(route.url, numberOf(jobId));
 }
 
-/** Another job still under way that is applied to on this page, if any. */
-export function routedElsewhere(db: DatabaseSync, jobId: string, same: (url: string) => boolean): string | null {
+/** Another job still under way that is applied to on this page, if any: by its route, or by what its posting links to. */
+export function appliedElsewhere(db: DatabaseSync, jobId: string, same: (page: { source: string; url: string }) => boolean): string | null {
   const rows = db
-    .prepare("SELECT r.job, r.url FROM core_routes r JOIN core_jobs j ON j.number = r.job WHERE r.url IS NOT NULL AND r.job <> ? AND j.state NOT IN ('skipped', 'closed')")
-    .all(numberOf(jobId)) as { job: number; url: string }[];
-  const twin = rows.find((r) => same(r.url));
+    .prepare(
+      `SELECT j.number AS job, '' AS source, r.url AS url FROM core_routes r JOIN core_jobs j ON j.number = r.job
+       WHERE r.url IS NOT NULL AND j.number <> ?1 AND j.state NOT IN ('skipped', 'closed')
+       UNION ALL
+       SELECT j.number, json_extract(p.posting, '$.source'), json_extract(p.posting, '$.applyUrl') FROM core_postings p JOIN core_jobs j ON j.number = p.job
+       WHERE j.number <> ?1 AND j.state NOT IN ('skipped', 'closed')`,
+    )
+    .all(numberOf(jobId)) as { job: number; source: string; url: string }[];
+  const twin = rows.find(same);
   return twin ? `job-${twin.job}` : null;
 }
 
