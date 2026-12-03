@@ -15,7 +15,11 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { core, type HarnessRow } from "@/core/api"
+import { core, type HarnessRow, type ScheduleRow } from "@/core/api"
+import { Choice } from "@/components/choice"
+import { TimePicker } from "@/components/time-picker"
+import { Switch } from "@/components/ui/switch"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { usePoll } from "@/lib/use-poll"
 
 const MARKS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = { claude: ClaudeCodeMark, codex: CodexMark, opencode: OpenCodeMark, hermes: BotIcon }
@@ -53,6 +57,85 @@ export function AgentsPage() {
           <HarnessCard key={h.harness} h={h} busy={busy === h.harness} checked={checked[h.harness]} act={(work) => act(h.harness, work)} onChecked={(c) => setChecked((all) => ({ ...all, [h.harness]: c }))} />
         ))}
       </div>
+      {list.data ? <SchedulePanel harnesses={list.data.harnesses} act={act} /> : null}
+    </div>
+  )
+}
+
+const WEEK = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]] as const
+
+/** Which harness starts a run by itself, on which days and when; launchd does the starting. */
+function SchedulePanel({ harnesses, act }: { harnesses: HarnessRow[]; act: (harness: string, work: () => Promise<string | void>) => Promise<void> }) {
+  const schedule = usePoll(core.schedule, 15000)
+  const ready = harnesses.filter((h) => h.installable && h.found && h.installed)
+  const now = schedule.data?.schedule ?? null
+  const [harness, setHarness] = useState("")
+  const [days, setDays] = useState<string[]>(["mon", "tue", "wed", "thu", "fri"])
+  const [time, setTime] = useState("22:30")
+  const [dry, setDry] = useState(true)
+  const chosen = harness || now?.harness || ready[0]?.harness || ""
+  const change = (work: () => Promise<string | void>) => act("schedule", async () => { const said = await work(); await schedule.refresh(); return said })
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Start a run by itself</CardTitle>
+        <CardDescription>macOS starts the agent you pick on the days and at the time you choose, and the agent works a run. Your Mac must be awake then. The current pipeline's own schedule is not touched.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 text-sm">
+        {now ? <Current now={now} /> : <p className="text-muted-foreground">No run starts by itself.</p>}
+        {ready.length === 0 ? (
+          <p className="text-muted-foreground">Install the plugin into Claude Code or Codex above first.</p>
+        ) : (
+          <div className="flex flex-wrap items-end gap-4">
+            <Choice id="schedule-agent" label="Agent" className="w-40" value={chosen} options={ready.map((h) => ({ value: h.harness, label: h.label }))} onChange={setHarness} />
+            <ToggleGroup multiple value={days} onValueChange={(v: string[]) => setDays(v)} variant="outline" aria-label="Days">
+              {WEEK.map(([id, label]) => <ToggleGroupItem key={id} value={id} className="aria-pressed:bg-primary aria-pressed:text-primary-foreground">{label}</ToggleGroupItem>)}
+            </ToggleGroup>
+            <TimePicker id="schedule-time" label="Start time" value={time} onChange={setTime} />
+            <label className="flex items-center gap-2">
+              <Switch checked={dry} onCheckedChange={setDry} aria-label="Dry run" />
+              Dry run, nothing is submitted
+            </label>
+          </div>
+        )}
+      </CardContent>
+      <CardFooter className="flex flex-wrap gap-2">
+        {ready.length > 0 ? (
+          <Button disabled={days.length === 0 || !chosen} onClick={() => void change(async () => { await core.setSchedule({ harness: chosen, days, time, dry_run: dry }); return `A ${dry ? "dry " : ""}run starts ${days.join(", ")} at ${time}.` })}>
+            {now ? "Change the schedule" : "Set the schedule"}
+          </Button>
+        ) : null}
+        {now ? (
+          <Confirm title="Stop starting runs by itself?" about="Removes the job from launchd. Runs you start yourself are not affected." confirm="Remove" onConfirm={() => void change(async () => { await core.removeSchedule(); return "No run starts by itself now." })}>
+            <Button variant="outline">Remove</Button>
+          </Confirm>
+        ) : null}
+      </CardFooter>
+    </Card>
+  )
+}
+
+function Current({ now }: { now: ScheduleRow }) {
+  const last = now.lastStart
+  return (
+    <div className="flex flex-col gap-2">
+      <p>
+        <span className="font-medium">{now.harness === "claude" ? "Claude Code" : "Codex"}</span> starts a {now.dryRun ? "dry " : ""}run on {now.days.join(", ")} at {now.time}.
+      </p>
+      {last ? (
+        last.ok ? (
+          <p className="text-muted-foreground">Last start {clock(last.at)}: the agent ended normally.</p>
+        ) : (
+          <Alert variant="destructive">
+            <AlertTitle>The last start failed ({clock(last.at)}, exit {last.exit})</AlertTitle>
+            <AlertDescription>
+              <pre className="max-h-48 overflow-auto text-xs whitespace-pre-wrap">{last.log || "It wrote nothing to its log."}</pre>
+            </AlertDescription>
+          </Alert>
+        )
+      ) : (
+        <p className="text-muted-foreground">It has not started yet.</p>
+      )}
     </div>
   )
 }

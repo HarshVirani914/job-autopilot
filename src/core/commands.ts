@@ -20,6 +20,7 @@ import { addDocument, checkNotImported, documentListShape, documentOf, exportDoc
 import { exportFacts, factDetailShape, factOf, factShape, importFacts, listFacts, restoreFact, saveFact } from "./facts.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
+import { DAYS, readSchedule, removeSchedule, setSchedule, type Schedule } from "./schedule.ts";
 import { HARNESSES, harnessConnects, listHarnesses } from "./harnesses.ts";
 import { installPlugin, PLUGIN_HARNESSES, removePlugin, targetOf, type Installed } from "./plugins.ts";
 import { remindersFor } from "./reminders.ts";
@@ -83,6 +84,17 @@ function factPlaces(places: Places): { dataDir: string; env: Record<string, stri
     settings.close();
   }
 }
+
+const scheduleShape = z.strictObject({
+  harness: z.enum(PLUGIN_HARNESSES),
+  days: z.array(z.enum(DAYS)),
+  time: z.string(),
+  dryRun: z.boolean(),
+  wrapper: z.string(),
+  lastStart: z.strictObject({ at: z.string(), ok: z.boolean(), exit: z.number().int(), log: z.string() }).nullable(),
+});
+
+const describeSchedule = (s: Schedule): string => `${s.harness} ${s.dryRun ? "dry" : "live"} ${s.days.join(",")} ${s.time}`;
 
 export const COMMANDS: readonly Command[] = [
   changing({
@@ -669,6 +681,54 @@ export const COMMANDS: readonly Command[] = [
     output: z.strictObject({ folder: z.string(), written: z.array(z.string()), backups: z.array(z.string()) }),
     before: factPlaces,
     handle: (change, input, { dataDir, env }) => exportDocuments(change, dataDir, env, input.folder),
+  }),
+  reading({
+    name: "get_schedule",
+    title: "Schedule",
+    description: "The schedule that starts a harness headless to work a run: which harness, the days, the time, whether it is a dry run, and how the last start ended with its log.",
+    givenBy: "user",
+    input: z.strictObject({}),
+    output: z.strictObject({ schedule: scheduleShape.nullable() }),
+    handle: (_db, _input, places) => {
+      const { dataDir, env } = factPlaces(places);
+      return { schedule: readSchedule(dataDir, env) };
+    },
+  }),
+  working({
+    name: "set_schedule",
+    title: "Set the schedule",
+    description: "Have launchd start a harness headless on the chosen days at a time to work a run, replacing an earlier schedule of this kind. The current pipeline's schedule is left alone. A dry run submits nothing and is the default.",
+    givenBy: "user",
+    input: z.strictObject({
+      harness: z.enum(PLUGIN_HARNESSES),
+      days: z.array(z.enum(DAYS)).min(1),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "time is HH:MM, this Mac's time."),
+      dry_run: z.boolean().default(true),
+    }),
+    output: z.strictObject({ schedule: scheduleShape }),
+    start: (_change, input, places) => {
+      const { dataDir, env } = factPlaces(places);
+      return { target: targetOf(input.harness, dataDir, env), days: input.days, time: input.time, dryRun: input.dry_run, was: readSchedule(dataDir, env) };
+    },
+    work: ({ target, days, time, dryRun }) => setSchedule(target, days, time, dryRun),
+    finish: (change, _input, started, schedule: Schedule) => {
+      appendEvent(change.db, { subject: { kind: "schedule", id: "core" }, kind: "schedule_set", who: change.who, reason: change.reason, change: { from: started.was ? describeSchedule(started.was) : null, to: describeSchedule(schedule) }, at: change.at });
+      return { schedule };
+    },
+  }),
+  working({
+    name: "remove_schedule",
+    title: "Remove the schedule",
+    description: "Unload and delete the schedule that starts a harness headless. The current pipeline's schedule is left alone.",
+    givenBy: "user",
+    input: z.strictObject({}),
+    output: z.strictObject({ removed: scheduleShape }),
+    start: (_change, _input, places) => factPlaces(places),
+    work: ({ dataDir, env }) => removeSchedule(dataDir, env),
+    finish: (change, _input, _started, was: Schedule) => {
+      appendEvent(change.db, { subject: { kind: "schedule", id: "core" }, kind: "schedule_removed", who: change.who, reason: change.reason, change: { from: describeSchedule(was), to: "none" }, at: change.at });
+      return { removed: was };
+    },
   }),
   reading({
     name: "list_harnesses",

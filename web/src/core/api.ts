@@ -277,6 +277,9 @@ export const core = {
   installPlugin: (harness: string) => give<{ folder: string; steps: string[]; notes: string[] }>("install_plugin", { harness }),
   removePlugin: (harness: string) => give<{ folder: string; steps: string[]; notes: string[] }>("remove_plugin", { harness }),
   checkHarness: (harness: string) => give<{ connects: boolean | null; said: string }>("check_harness", { harness }),
+  schedule: () => give<{ schedule: ScheduleRow | null }>("get_schedule"),
+  setSchedule: (s: { harness: string; days: string[]; time: string; dry_run: boolean }) => give<{ schedule: ScheduleRow }>("set_schedule", s),
+  removeSchedule: () => give("remove_schedule"),
   exportDocuments: () => give<{ folder: string; written: string[]; backups: string[] }>("export_documents"),
 }
 
@@ -290,4 +293,13 @@ export type HarnessRow = {
   lastRun: { at: string; kind: string; who: string } | null
   ownBrowsers: string[]
   note: string
+}
+
+export type ScheduleRow = {
+  harness: "claude" | "codex"
+  days: string[]
+  time: string
+  dryRun: boolean
+  wrapper: string
+  lastStart: { at: string; ok: boolean; exit: number; log: string } | null
 }
