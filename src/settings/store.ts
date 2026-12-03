@@ -119,7 +119,10 @@ export class Settings implements SettingsReader {
   #rows(): Map<string, { value: unknown; updatedAt: string }> {
     const rows = this.#db.prepare("SELECT key, value, updated_at FROM settings").all() as { key: string; value: string; updated_at: string }[];
     const out = new Map<string, { value: unknown; updatedAt: string }>();
-    for (const r of rows) if (definition(r.key)) out.set(r.key, { value: JSON.parse(r.value), updatedAt: r.updated_at });
+    for (const r of rows) {
+      const def = definition(r.key);
+      if (def) out.set(r.key, { value: upgraded(def, JSON.parse(r.value)), updatedAt: r.updated_at });
+    }
     return out;
   }
 
@@ -127,7 +130,7 @@ export class Settings implements SettingsReader {
   get(key: string): unknown {
     const def = mustDefine(key);
     const row = this.#db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
-    return row ? JSON.parse(row.value) : def.default;
+    return row ? upgraded(def, JSON.parse(row.value)) : def.default;
   }
 
   /** Every setting with its effective value, in the order of the definitions. */
@@ -175,7 +178,7 @@ export class Settings implements SettingsReader {
         problems.push({ key, message: "is no setting." });
         continue;
       }
-      const checked = normalise(def, raw);
+      const checked = normalise(def, upgraded(def, raw));
       if (!checked.ok) problems.push({ key, message: checked.message });
       else {
         after.set(key, checked.value);
@@ -271,6 +274,8 @@ export class Settings implements SettingsReader {
     this.#db.prepare("INSERT INTO settings_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value").run(name, value);
   }
 }
+
+const upgraded = (def: SettingDef, value: unknown): unknown => def.upgrade?.(value) ?? value;
 
 function mustDefine(key: string): SettingDef {
   const def = definition(key);
