@@ -1497,7 +1497,11 @@ and a `run` without `--core` drive the current pipeline.
 Both pipelines share the one browser. Of their latest runs, the one changed last says whether
 the browser is held off: a run left stopped by one of them does not keep the other's agent out.
 
-The new core does not yet read the job boards or follow their apply buttons, register or sign
+The pipeline server posts the new core's news to the same channels, under the same silent mode:
+a job that starts to need you, jobs that wait for your approval, a run that stops (with its
+counts) and a model that stops answering, each once, also across a restart.
+
+The new core does not yet follow a job board's apply button, register or sign
 in on company portals, read verification mail or take a confirmation mail as proof. A job that
 needs one of these waits for the user.
 
@@ -1883,7 +1887,7 @@ the repository root (gitignored; [`examples/autopilot.env`](../examples/autopilo
 the format), which the launcher reads for whatever the environment leaves unset, so an
 on-demand start by launchd gets them too.
 
-The Mac is kept awake, at any hour, for as long as a run runs (`up --until HH:MM` holds it longer): the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
+The Mac is kept awake, at any hour, for as long as a run of either pipeline runs (`up --until HH:MM` holds it longer): the pipeline holds `caffeinate` (`AUTOPILOT_KEEP_AWAKE`, `src/pipeline/awake.ts`)
 from the run's start or resume until it finishes or is stopped, or the stack goes down.
 A run that hangs while running keeps the Mac awake until it is stopped. This works on
 power only, and does not stop the sleep that closing the lid causes.
@@ -1967,7 +1971,7 @@ Settings that the sections above do not cover. Defaults are in the code that rea
 - `AUTOPILOT_LINKEDIN_BOARDS`, `AUTOPILOT_XING_BOARDS`, `AUTOPILOT_STEPSTONE_BOARDS`, `AUTOPILOT_INDEED_BOARDS`: replace a job board's origin in its search pages (the mock site's `/boards/{site}`).
 - `AUTOPILOT_MAIL` (`imap`, `mailflare`, `none`): chooses the mailbox when both are set (`src/accounts/mail.ts`).
 - `AUTOPILOT_NOVNC_URL` (default: no noVNC link, since Chrome runs on the Mac) and `AUTOPILOT_REVIEW_URL` (default `http://127.0.0.1:6090/`): the links the message carries. While the user holds a tab (review UI Resolve) or after the run was stopped, the browser proxy refuses every call.
-- `AUTOPILOT_KEEP_AWAKE=1` (set by the launcher): while the latest run is running, the pipeline holds `caffeinate` (`src/pipeline/awake.ts`), whatever the hour, and lets go when the run finishes or is stopped. `-w` ties it to the pipeline, so `down` or a crash lets the Mac sleep too. `-s` holds only on AC power.
+- `AUTOPILOT_KEEP_AWAKE=1` (set by the launcher): while the latest run of either pipeline is running, the pipeline server holds `caffeinate` (`src/pipeline/awake.ts`), whatever the hour, and lets go when the run finishes or is stopped. `-w` ties it to the pipeline, so `down` or a crash lets the Mac sleep too. `-s` holds only on AC power.
 - `AUTOPILOT_ACTIVITY_FILE`: touched by every request a local server answers (at most every 30 seconds per process), so the stack counts as in use.
 - `AUTOPILOT_KEEP_FOCUS=1` (set by the launcher on the Mac): gives the focus back to the app the user was in whenever an agent browser call brought Chrome to the front.
 - `AUTOPILOT_CLOSE_TABS=0`: keeps every browser tab when a run ends. By default the tabs no job needs any more are closed (the needs-you and applying ones stay), to keep Chrome's memory down.

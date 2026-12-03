@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { parse, stringify } from "yaml";
 
-import { openCore, type Core, type ModelWatch, type Who } from "../src/core/core.ts";
+import { openCore, type Core, type CoreOptions, type ModelWatch, type Who } from "../src/core/core.ts";
 import type { PageBrowser } from "../src/applying/page.ts";
 import { openCoreDatabase } from "../src/core/db.ts";
 import { openSettings } from "../src/settings/open.ts";
@@ -55,7 +55,7 @@ export interface TaskKit {
   reopen(): void;
 }
 
-export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch } = {}): Promise<TaskKit> {
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"] } = {}): Promise<TaskKit> {
   const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
   const data = join(dir, "data");
   makeReady(data);
@@ -78,7 +78,7 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
   };
   openSettings(env, dir).close();
   let clock = Date.parse(NOW);
-  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), boardSessions: join(dir, "board-sessions.json"), browser: options.browser, model: options.model });
+  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), boardSessions: join(dir, "board-sessions.json"), browser: options.browser, model: options.model, notify: options.notify });
   let core = open();
   t.after(async () => {
     core.close();
