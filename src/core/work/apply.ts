@@ -4,6 +4,8 @@
 // the staged documents and the open page; job moves, leases and the browser itself are not its
 // business.
 
+import { loadPipelineConfig } from "../../pacing/config.ts";
+import { accountCommands, type Accounts } from "./accounts.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -35,6 +37,7 @@ interface Form {
   proofDir: string;
   origins: Partial<Record<string, string>>;
   browser: PageBrowser | null;
+  accounts: Accounts;
 }
 
 function formPlaces(places: Places): Form {
@@ -48,6 +51,9 @@ function formPlaces(places: Places): Form {
       proofDir: env["AUTOPILOT_PROOF"] || "runs/proof",
       origins: applyOrigins(env),
       browser: places.browser ?? null,
+      accounts: places.accounts
+        ? { vault: places.accounts.vault, browser: places.browser ?? null, mail: places.accounts.mail?.source ?? null, mailFrom: places.accounts.mail?.senders ?? {}, addresses: ((a) => () => a)(loadPipelineConfig(settings).accounts) }
+        : null,
     };
   } finally {
     settings.close();
@@ -231,7 +237,7 @@ export const apply: AgentStage<Form> = {
   reaches: "applied",
   claimedAs: "applying",
   exclusive: true,
-  how: "Apply it in the browser by its runbook: count_step for every page, resolve_questions for screening questions, ready_to_submit right before the one click on Submit, then record_submission on the confirmation page. A closed posting is reported closed, and anything only the user can do (a CAPTCHA, a login, a question nothing answers) needs_you.",
+  how: "Apply it in the browser by its runbook: count_step for every page, resolve_questions for screening questions, ready_to_submit right before the one click on Submit, then record_submission on the confirmation page. A company portal's sign-up or sign-in is yours (get_account, fill_password, account_outcome, get_verification). A closed posting is reported closed, and anything only the user can do (a CAPTCHA, a job board's login, a question nothing answers) needs_you.",
   handed,
   read: formPlaces,
   handOut,
@@ -242,6 +248,10 @@ export const apply: AgentStage<Form> = {
     return at ? `Submit was clicked at ${at}: check whether the application went through` : null;
   },
   commands: (kit) => [
+    ...accountCommands(kit, (change, task, form) => {
+      const { runbook, applyUrl } = target(change.db, task, form);
+      return { accounts: form.accounts, job: { runbook, belongs: (host) => belongs({ applyUrl }, runbook, host) } };
+    }),
     kit.quick(
       {
         name: "count_step",

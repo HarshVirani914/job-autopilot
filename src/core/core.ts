@@ -5,6 +5,7 @@
 import type { Mailbox } from "./replies.ts";
 import { z } from "zod";
 
+import type { Vault } from "../accounts/vault.ts";
 import type { PageBrowser } from "../applying/page.ts";
 import type { Command } from "./command.ts";
 import { COMMANDS } from "./commands.ts";
@@ -59,6 +60,8 @@ export interface CoreOptions {
   browser?: PageBrowser | undefined;
   /** The mailbox replies are read from; only the service that has its password gives one. */
   mail?: Mailbox | undefined;
+  /** The portals' passwords; only the service that has the vault's key gives them. */
+  vault?: Vault | undefined;
   /** Whether the model answers; without it a run is never paused. */
   model?: ModelWatch | undefined;
   /** Where the user is told what happens while they are away; only the process that orchestrates gives one. */
@@ -74,6 +77,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
     sessionsPath: options.boardSessions ?? "runs/board-sessions.json",
     collectedPath: options.collected ?? "runs/collected/collected.json.gz",
     browser: options.browser,
+    accounts: options.vault ? { vault: options.vault, mail: options.mail } : undefined,
   };
   const db = openCoreDatabase(dataDir);
   return {

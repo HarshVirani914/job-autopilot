@@ -2,6 +2,8 @@
 // changes state, one that only reads, one with slow work between two changes); the commands
 // themselves are listed elsewhere.
 
+import type { Vault } from "../accounts/vault.ts";
+import type { Mailbox } from "./replies.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 
@@ -10,7 +12,11 @@ import type { Change } from "./runs.ts";
 import type { SourcingPlaces } from "./sourcing.ts";
 
 /** Where the files a command reads outside the core's tables are, and the agent's browser. */
-export type Places = SourcingPlaces & { browser?: PageBrowser | undefined };
+export type Places = SourcingPlaces & {
+  browser?: PageBrowser | undefined;
+  /** The portals' passwords and the mailbox their verification mail comes to; only the service has them. */
+  accounts?: { vault: Vault; mail: Mailbox | undefined } | undefined;
+};
 
 /** The user's surfaces (dashboard, CLI), agents, or both. */
 export type GivenBy = "user" | "agent" | "both";
