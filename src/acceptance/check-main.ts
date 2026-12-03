@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { DEFAULT_PIPELINE_CONFIG, loadPipelineConfig } from "../pacing/config.ts";
-import { checkAcceptance, formatTable, readPipeline, readSite } from "./check.ts";
+import { checkAcceptance, formatTable, readSite } from "./check.ts";
+import { readPipeline } from "./core-state.ts";
 import { mergeResult, readResult, resultFileName, writeResult } from "./result.ts";
 import { checkDashboard, readDashboard } from "./check-dashboard.ts";
 import { checkMorningAct } from "./check-morning.ts";
@@ -16,18 +17,18 @@ import { checkNight } from "./check-night.ts";
 import { checkScenario } from "./check-scenario.ts";
 
 const { values } = parseArgs({
-  options: { site: { type: "string" }, state: { type: "string" }, pipeline: { type: "string" }, review: { type: "string" }, stage: { type: "string" }, morning: { type: "string" },
+  options: { site: { type: "string" }, data: { type: "string" }, pipeline: { type: "string" }, review: { type: "string" }, stage: { type: "string" }, morning: { type: "string" },
     result: { type: "string" }, agent: { type: "string" }, "agent-version": { type: "string" }, model: { type: "string" }, effort: { type: "string" }, commit: { type: "string" }, started: { type: "string" },
     "keep-dir": { type: "string" }, answer: { type: "string" },
   },
 });
 const site = values.site ?? process.env["MOCK_SITE_URL"] ?? "http://127.0.0.1:4319";
-const state = values.state ?? process.env["AUTOPILOT_STATE_DB"] ?? "runs/state.db";
+const data = values.data ?? process.env["AUTOPILOT_DATA"] ?? "runs/acceptance/data";
 const pipelinePath = values.pipeline ?? "runs/acceptance/config/pipeline.yml";
 const config = existsSync(pipelinePath) ? loadPipelineConfig(pipelinePath) : DEFAULT_PIPELINE_CONFIG;
 
 const stage = values.stage === "morning" ? "morning" : "night";
-const pipeline = readPipeline(state);
+const pipeline = readPipeline(data);
 const criteria = [
   ...checkAcceptance(await readSite(site), pipeline, { linkedinCap: config.caps.linkedin.apply ?? Infinity, stage }),
   ...checkScenario(pipeline, stage),

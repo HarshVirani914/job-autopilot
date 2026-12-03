@@ -10,7 +10,7 @@ import type { MorningStep } from "./morning.ts";
 /** Reads the record morning.ts wrote; fails when it is missing, unreadable, empty or holds a failed step. */
 export function checkMorningAct(path: string): Criterion {
   const id = "morning-act";
-  const name = "The user's morning: read the review, solved, answered, handed back, the agent resumed";
+  const name = "The user's morning: read what waits, solved, answered, handed back";
   if (!existsSync(path)) return { id, name, status: "fail", detail: `${path} is missing: run morning.ts first` };
   let steps: MorningStep[];
   try {

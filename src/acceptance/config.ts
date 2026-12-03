@@ -56,6 +56,8 @@ export function acceptanceSearch(realYaml: string): Doc {
     keywords: keywords.slice(0, 1).length > 0 ? keywords.slice(0, 1) : ["Werkstudent KI"],
     location: typeof boards["location"] === "string" ? boards["location"] : "Deutschland",
   };
+  // The mock night judges the agent, not the match: every tailored job goes on.
+  doc["match"] = { apply_from: 0, ask_from: 0, gap_tolerance: 100 };
   return doc;
 }
 
@@ -65,6 +67,8 @@ export function acceptancePipeline(realYaml: string): Doc {
   doc["caps"] = { ...caps, linkedin: { ...record(caps["linkedin"]), applications: ACCEPTANCE_LINKEDIN_CAP } };
   doc["pacing"] = { min_gap_seconds: 5, max_gap_seconds: 15 };
   doc["accounts"] = { address: ACCEPTANCE_MAILBOX, reserve: null };
+  // Nobody is there to say yes at night, and the morning approves nothing the scenario does not name.
+  doc["approval"] = { new_system: "apply", ask_band: "apply", new_text: "apply", watch_list: "apply", company_system: "apply", company_page: "apply", always: false };
   return doc;
 }
 

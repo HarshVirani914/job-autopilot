@@ -14,6 +14,7 @@ import { Settings } from "../settings/store.ts";
 
 import { boardOf, boardShape } from "./board.ts";
 import { carryOver } from "./carry.ts";
+import { ANSWER_COMMANDS } from "./answer-commands.ts";
 import { changing, reading, working, type Command, type Places } from "./command.ts";
 import { appendEvent, eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
@@ -98,6 +99,7 @@ const scheduleShape = z.strictObject({
 const describeSchedule = (s: Schedule): string => `${s.harness} ${s.dryRun ? "dry" : "live"} ${s.days.join(",")} ${s.time}`;
 
 export const COMMANDS: readonly Command[] = [
+  ...ANSWER_COMMANDS,
   changing({
     name: "start_run",
     title: "Start run",

@@ -73,7 +73,8 @@ The task gives the apply URL, the staged documents, the personal fields and the 
 runbook. Follow the runbook: its upload order, step cap, Submit-button rules and CAPTCHA
 points.
 
-1. When the task shows Submit was already clicked, never click it again: look at the page,
+1. A task `note` is what the user asks of you for this job: follow it, within the runbook.
+   When the task shows Submit was already clicked, never click it again: look at the page,
    then `record_submission` or `report_task` needs_you.
 2. Open the apply URL in a new tab (`browser_tabs`, then `browser_navigate`). `count_step`
    for every page, the first included; when it says stop, report needs_you.
