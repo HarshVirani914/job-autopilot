@@ -1,4 +1,4 @@
-// One job of the new core in a side sheet: where it stands, what can be done with it, the path
+// One job in a side sheet: where it stands, what can be done with it, the path
 // it took through the stages with what each took in and produced, and every event on it.
 
 import { ChevronRightIcon } from "lucide-react"
@@ -9,6 +9,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Skeleton } from "@/components/ui/skeleton"
 import { core, type Event, type JobRecord } from "@/core/api"
 import { JobActions } from "@/core/job-actions"
+import { JobDocuments } from "@/core/job-documents"
 import { MatchBreakdown, matchOf } from "@/core/match"
 import { PostingLink } from "@/core/posting-link"
 import { stageWords } from "@/core/words"
@@ -33,6 +34,7 @@ export function JobDetail({ jobId }: { jobId: string }) {
       </div>
       <JobActions record={record.data} onDone={record.refresh} />
       {match ? <MatchBreakdown match={match} /> : null}
+      <JobDocuments jobId={jobId} />
       <section className="flex flex-col gap-2">
         <h3 className="font-medium">Path</h3>
         <Timeline value={stages.length}>

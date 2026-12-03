@@ -1,4 +1,4 @@
-// What the new core tells the user: a job that starts to need them, a run that stops and a
+// What the core tells the user: a job that starts to need them, a run that stops and a
 // model that stops answering, each once, however often the core is reopened. The test plays
 // the agent and collects what the core hands its host to tell.
 

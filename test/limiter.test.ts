@@ -6,21 +6,16 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 
-import { DiscoveryKit } from "./discovery-kit.ts";
+import { SourceKit } from "./source-kit.ts";
 
-const kit = new DiscoveryKit();
+const kit = new SourceKit();
 before(() => kit.before());
 after(() => kit.after());
 afterEach(() => kit.afterEach());
 
-async function inDiscovery(): Promise<void> {
-  await kit.startServer();
-  await kit.startInDiscovery();
-}
-
 test("Retry-After sets the wait, capped at max_delay_ms", async () => {
   kit.fixtures.script("acme", { status: 429, retryAfter: 1 });
-  await inDiscovery();
+  kit.startRun();
   const [acme] = await kit.discover("acme");
   assert.deepEqual([acme?.found, acme?.error], [9, null]);
   const [first, second] = kit.fixtures.log;
@@ -31,7 +26,7 @@ test("Retry-After sets the wait, capped at max_delay_ms", async () => {
 
 test("a challenge page on 403 is a bot wall: no retry, and the host stops", async () => {
   kit.fixtures.script("acme", { status: 403, wall: true });
-  await inDiscovery();
+  kit.startRun();
   const [acme, again] = await kit.discover("acme", "acme");
   assert.match(acme?.error ?? "", /^bot wall at 127\.0\.0\.1:\d+: Cloudflare challenge \(HTTP 403\)$/);
   assert.match(again?.error ?? "", /stopped for this run after a bot wall$/);
@@ -39,20 +34,19 @@ test("a challenge page on 403 is a bot wall: no retry, and the host stops", asyn
 });
 
 test("a stopped host stays stopped for later calls in the run, and opens again in the next run", async () => {
-  await inDiscovery();
+  kit.startRun();
   await kit.discover("wall");
   const [later] = await kit.discover("acme");
   assert.match(later?.error ?? "", /stopped for this run after a bot wall$/);
   assert.equal(kit.fixtures.requests.length, 1);
 
-  await kit.finishRun();
-  await kit.startInDiscovery();
+  kit.startRun();
   const [nextRun] = await kit.discover("acme");
   assert.deepEqual([nextRun?.found, nextRun?.error], [9, null]);
 });
 
 test("a bot wall on one host leaves the other hosts open", async () => {
-  await inDiscovery();
+  kit.startRun();
   const [wall, lever] = await kit.discoverFrom({ system: "greenhouse", board: "wall" }, { system: "lever", board: "acme" });
   assert.match(wall?.error ?? "", /^bot wall/);
   assert.deepEqual([lever?.found, lever?.error], [3, null]);
@@ -61,7 +55,7 @@ test("a bot wall on one host leaves the other hosts open", async () => {
 test("a bot wall in the middle of a board keeps the error and stops the host", async () => {
   // The listing answers; the first detail request meets the wall.
   kit.servers.smartrecruiters.script("acme", "file", { status: 403, wall: true });
-  await inDiscovery();
+  kit.startRun();
   const [acme, after] = await kit.discoverFrom(
     { system: "smartrecruiters", board: "acme" },
     { system: "smartrecruiters", board: "paged" },
@@ -73,7 +67,7 @@ test("a bot wall in the middle of a board keeps the error and stops the host", a
 
 test("requests to one host keep to the concurrency and requests-per-second limits", async () => {
   kit.servers.smartrecruiters.delayMs = 50;
-  await inDiscovery();
+  kit.startRun();
   const [paged] = await kit.discoverFrom({ system: "smartrecruiters", board: "paged" });
   assert.equal(paged?.found, 105);
 
@@ -90,7 +84,7 @@ test("requests to one host keep to the concurrency and requests-per-second limit
 test("boards on different hosts are read at once, boards on one host in turn", async () => {
   kit.servers.greenhouse.delayMs = 150;
   kit.servers.lever.delayMs = 150;
-  await inDiscovery();
+  kit.startRun();
   const reports = await kit.discoverFrom(
     { system: "greenhouse", board: "acme" },
     { system: "greenhouse", board: "paged" },

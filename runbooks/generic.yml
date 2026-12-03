@@ -1,8 +1,7 @@
 # Runbook for an application page no other runbook covers (#107): a company's own careers
-# form or an ATS the autopilot has not met yet. classify_landing chooses it when the page
-# the apply button opens has an application form; next_application chooses it for a job
-# whose system has no runbook. Being general, it is careful: anything it cannot do from the
-# tools' answers flags the job for the user.
+# form or an ATS the autopilot has not met yet. An apply task names it for a job whose
+# system has no runbook. Being general, it is careful: anything it cannot do from the
+# tools' answers hands the job to the user.
 
 system: generic
 hosts: []
@@ -12,7 +11,7 @@ closed:
 
 # The usual confirmation addresses, as a whole path segment or a query flag. A form that confirms on the same URL
 # counts by its wording (page_text) once the form is gone; otherwise, after the one Submit
-# click, flag the job with kind unknown-page and say what the page shows. Submit is never
+# click, report_task needs_you and say what the page shows. Submit is never
 # clicked again (job.submitClickedAt).
 success:
   page_text: true
@@ -36,11 +35,11 @@ demographics:
   - An optional question about gender, disability or origin is looked up with resolve_questions like any other; one the answer bank does not cover is answered "Prefer not to say" by rule.
 
 captcha:
-  - A CAPTCHA, a "verify you are human" check or any other bot check is never solved. Flag the job with kind captcha and leave its tab open, so the user can solve it and press Continue. When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, flag again.
+  - A CAPTCHA, a "verify you are human" check or any other bot check is never solved. Leave its tab open and report_task needs_you (captcha), so the user can solve it and hand the job back. When the user has solved it and handed the job back, the check shows as completed, so carry on to Submit. If it still asks, report needs_you again.
 
 notes:
-  - Read the whole page first (browser_snapshot). Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from the user's facts (source written); flag the job only for a required question nothing you were given answers.
+  - Read the whole page first (browser_snapshot). Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from the user's facts (source written); report needs_you only for a required question nothing you were given answers.
   - Fill only what the job's personal fields, the answer bank, the staged documents and the answers you wrote from them answer, and record every value with record_form_value.
-  - "A company portal that asks for an account (Taleo, Avature, a company's own candidate portal): call get_account for the email to sign in or register with (the dedicated mailbox address, never the user's own). exists true: sign in. exists false: register a new account, never use \"forgot password\". Click into each password field and call fill_password (never type a password yourself); verify the account with the link or code get_verification returns (mail from the portal's own domain). If the site refuses the address, call use_reserve_address and register again. Signing in and registering there is your job, never the user's. Flag the job with kind login only when the account was made and still cannot get in (no verification mail within about ten minutes, a phone code); flag kind apply-by-hand when the portal has no registration with email and password at all (only a social login such as Google, LinkedIn or Apple)."
+  - "A company portal that asks for an account (Taleo, Avature, a company's own candidate portal): call get_account for the email to sign in or register with (the dedicated mailbox address, never the user's own). exists true: sign in. exists false: register a new account, never use \"forgot password\". Click into each password field and call fill_password (never type a password yourself); verify the account with the link or code get_verification returns (mail from the portal's own domain). If the site refuses the address, call use_reserve_address and register again. Signing in and registering there is your job, never the user's. report_task needs_you (login) only when the account was made and still cannot get in (no verification mail within about ten minutes, a phone code); report_task needs_you (apply by hand) when the portal has no registration with email and password at all (only a social login such as Google, LinkedIn or Apple)."
   - The cover letter may be a text field; paste staging.letter.text there. A form with one attachments slot takes the merged Anlagen PDF.
-  - A page that only shows an email address or a phone number to apply through is not a form; flag the job with kind unknown-page and the address.
+  - A page that only shows an email address or a phone number to apply through is not a form; report_task needs_you with the address.

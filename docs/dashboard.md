@@ -10,9 +10,11 @@ The sidebar groups the pages; Past runs, Your facts and Settings fold open to th
 foot it says whether the services answer and what the run is doing. Stop everything with `otium stop` or
 the menu bar item (the dashboard cannot stop the services it is served by).
 
+> The table below describes the dashboard of the first pipeline and is due for a rewrite.
+
 | Section | Page | What it is for |
 | --- | --- | --- |
-| Run | **Run** | Where the run is: its phases as a stepper with the time each took, and its jobs split by outcome and listed. Start a dry or live night, stop or resume it, set the daily schedule, and turn on **Keep going** ([guide](setup/keep-going.md)). Until the model, mailbox, agent, job titles and job-board logins are in place it opens with a **Get ready** checklist that says what is missing and how to fix it. |
+| Run | **Run** | Where the run is: its phases as a stepper with the time each took, and its jobs split by outcome and listed. Start a dry or live night, stop or resume it, and set the daily schedule. Until the model, mailbox, agent, job titles and job-board logins are in place it opens with a **Get ready** checklist that says what is missing and how to fix it. |
 | Run | **Needs you** | Jobs the agent handed back: a CAPTCHA, a login, a question your answers do not cover, or critical new text. **Resolve** opens the job's tab in the agent's Chrome; **Done** hands it back with an optional note and the agent finishes it; **Remove** drops it. |
 | Jobs | **Pipeline** | Every application in your tracker as a table. The bar on top splits them by status and filters them; a column header sorts; the status of a row changes from the row; open one for the documents that were sent. |
 | Jobs | **Held for approval** | Drafted jobs the overnight gate held until you approve them. |

@@ -4,7 +4,7 @@
 
 import { BookOpenTextIcon, BotIcon, BriefcaseIcon, ChevronRightIcon, HistoryIcon, InboxIcon, MoonStarIcon, RadarIcon, SlidersHorizontalIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
 
-import type { LiveStatus } from "@/api"
+import type { Run } from "@/core/api"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   Sidebar,
@@ -23,7 +23,6 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { GROUPS, ROUTES, type Route } from "@/routes"
-import { PHASE_WORDS } from "@/pages/tonight"
 
 const ICONS: Record<string, LucideIcon> = {
   workflow: WorkflowIcon,
@@ -31,12 +30,11 @@ const ICONS: Record<string, LucideIcon> = {
   agents: BotIcon,
   sources: RadarIcon,
   applications: BriefcaseIcon,
-  "Current pipeline": HistoryIcon,
   "Profile and documents": BookOpenTextIcon,
   Settings: SlidersHorizontalIcon,
 }
 
-export function AppSidebar({ route, needsYou, status, unreachable }: { route: Route; needsYou: number; status: LiveStatus | null; unreachable: boolean }) {
+export function AppSidebar({ route, needsYou, run, unreachable }: { route: Route; needsYou: number; run: Run | null | undefined; unreachable: boolean }) {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -100,13 +98,7 @@ export function AppSidebar({ route, needsYou, status, unreachable }: { route: Ro
         <SidebarGroup className="mt-auto">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={route.view === "settings" && route.tab === "agent"} tooltip="Agent" render={<a href="#settings/agent" />}>
-                <BotIcon />
-                <span>Agent</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton isActive={route.view === "settings" && route.tab !== "agent"} tooltip="Settings" render={<a href="#settings" aria-current={route.view === "settings" ? "page" : undefined} />}>
+              <SidebarMenuButton isActive={route.view === "settings"} tooltip="Settings" render={<a href="#settings" aria-current={route.view === "settings" ? "page" : undefined} />}>
                 <SlidersHorizontalIcon />
                 <span>Settings</span>
               </SidebarMenuButton>
@@ -115,7 +107,7 @@ export function AppSidebar({ route, needsYou, status, unreachable }: { route: Ro
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        <ServicesLine status={status} unreachable={unreachable} />
+        <ServicesLine run={run} unreachable={unreachable} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
@@ -123,10 +115,10 @@ export function AppSidebar({ route, needsYou, status, unreachable }: { route: Ro
 }
 
 /** Whether the services answer, and what the run is doing; stopping them is otium stop or the menu bar item. */
-function ServicesLine({ status, unreachable }: { status: LiveStatus | null; unreachable: boolean }) {
-  const run = status?.run
-  const state = unreachable ? "Services not answering" : !status ? "Checking the services" : run?.status === "running" ? `Run in progress: ${(PHASE_WORDS[run.phase] ?? run.phase).toLowerCase()}` : "Services running, no night"
-  const tone = unreachable ? "bg-destructive" : !status ? "bg-muted-foreground" : run?.status === "running" ? "bg-primary animate-pulse motion-reduce:animate-none" : "bg-success"
+function ServicesLine({ run, unreachable }: { run: Run | null | undefined; unreachable: boolean }) {
+  const running = run?.status === "running"
+  const state = unreachable ? "Services not answering" : run === undefined ? "Checking the services" : running ? (run.paused ? "Run paused: the model is unreachable" : "Run in progress") : run?.status === "stopped" ? "Services running, a run is stopped" : "Services running, no run"
+  const tone = unreachable ? "bg-destructive" : run === undefined ? "bg-muted-foreground" : running ? "bg-primary animate-pulse motion-reduce:animate-none" : "bg-success"
   return (
     <div className="flex flex-col gap-1 rounded-md border bg-card px-2.5 py-2 text-xs group-data-[collapsible=icon]:hidden" role="status">
       <span className="flex items-center gap-2 font-medium">

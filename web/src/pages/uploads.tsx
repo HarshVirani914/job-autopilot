@@ -1,5 +1,5 @@
 // Documents: the PDFs sent with applications and the rules saying which go with which job, as
-// the new core keeps them. Owns the page; the commands check every file and rule.
+// the core keeps them. Owns the page; the commands check every file and rule.
 
 import { useRef, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, DownloadIcon, ExternalLinkIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"

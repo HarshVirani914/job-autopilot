@@ -11,7 +11,7 @@ import { sourceReadShape, type Source } from "../src/core/sources/source.ts";
 import { DEFAULT_APIS } from "../src/discovery/adapters.ts";
 import { HostLimiter } from "../src/discovery/limiter.ts";
 import type { AdapterContext, SourceApis, Source as System } from "../src/discovery/posting.ts";
-import { NOW, SYSTEMS } from "./discovery-kit.ts";
+import { NOW, SYSTEMS } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 const server = new FixtureServer();

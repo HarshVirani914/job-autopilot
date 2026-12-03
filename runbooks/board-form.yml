@@ -1,12 +1,12 @@
-# Generic runbook for a job board's own application form on XING, StepStone or Indeed
-# (issue #68). A board posting gets it only when classify_landing finds that its apply
-# button opened the board's own form; a button that leads to an ATS or a company page
-# gets that page's runbook instead. Never LinkedIn: its Easy Apply has its own runbook
+# Generic runbook for a job board's own application form on XING, StepStone or Indeed.
+# A board posting gets it only when the route check finds that its apply button opened the
+# board's own form; a button that leads to an ATS or a company page gets that page's
+# runbook instead. Never LinkedIn: its Easy Apply has its own runbook
 # (linkedin-easy-apply).
 #
-# It names no hosts: the job's apply URL is the form page classify_landing read, and the
-# proof is taken only on that host. Every application under it counts against the
-# board's nightly cap (XING 5, StepStone 10, Indeed 10) and its pacing at ready_to_submit.
+# It names no hosts: the job's apply URL is the form page, and the proof is taken only on
+# that host. Every application under it counts against the board's cap and pacing at
+# ready_to_submit.
 # Checked against: the mock site's XING form (/boards/xing/jobs/{slug}/apply). Not yet
 # checked against the live boards: the confirmation URLs below are guesses.
 
@@ -30,16 +30,16 @@ upload_order:
 submit_button:
   - Click only the visible submit button of the application form ("Bewerbung absenden", "Bewerbung senden", "Submit application").
   - Ignore hidden or aria-hidden duplicates.
-  - Call ready_to_submit right before clicking, and click at most once. It counts the application against the board's nightly cap; when it is refused, flag nothing and leave the job (next_application).
+  - Call ready_to_submit right before clicking, and click at most once. It counts the application against the board's nightly cap; when it is refused, report nothing more and go on with your next task.
 
 demographics:
   - An optional question about gender, disability or origin is looked up with resolve_questions like any other; one the answer bank does not cover is answered "Prefer not to say" by rule.
 
 captcha:
-  - A CAPTCHA, security check or verification prompt on a board means the board is watching. Never solve it; call report_site_warning for the board and flag the job with kind captcha.
+  - A CAPTCHA, security check or verification prompt on a board means the board is watching. Never solve it; call report_board_block for the board and report_task needs_you (captcha).
 
 notes:
-  - Fill only what the job's personal fields, the answer bank (resolve_questions, lookup_answer), the staged documents and the answers you wrote from them answer. Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from the user's facts (source written); flag the job only for a required question nothing you were given answers.
+  - Fill only what the job's personal fields, the answer bank (resolve_questions), the staged documents and the answers you wrote from them answer. Before filling anything, call resolve_questions with every question on the form; the questions it leaves to you are written from the user's facts (source written); report needs_you only for a required question nothing you were given answers.
   - Fields the board fills in from the profile are checked against the personal fields; a different value is replaced by the personal field's value and recorded with record_form_value.
   - Never log in and never edit the board profile.
   - The cover letter may be a text field ("Anschreiben", "Nachricht"); paste staging.letter.text there.

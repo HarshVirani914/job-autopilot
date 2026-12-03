@@ -1,6 +1,5 @@
-// Who may use the browser while both pipelines share one service: a running run on the new core
-// has it whatever the current pipeline's last run was left as, and a stopped core run keeps the
-// agent off it. Driven through the agent tools and the browser proxy.
+// Who may use the browser: the agent has it while a run is running, and a stopped run keeps it
+// off the pages. Driven through the agent tools and the browser proxy.
 
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
@@ -12,7 +11,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { generateX25519Identity } from "age-encryption";
 
-import { tempDir } from "./applying-kit.ts";
+import { tempDir } from "./temp.ts";
 import { startCore } from "./core-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
 
@@ -24,7 +23,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-test("a run on the new core has the browser although the current pipeline's last run is stopped, and loses it when stopped", async (t) => {
+test("a running run has the browser, and loses it when stopped", async (t) => {
   const fake = new FakeBrowser();
   await fake.start();
   t.after(() => fake.close());
@@ -45,10 +44,6 @@ test("a run on the new core has the browser although the current pipeline's last
     const res = (await browser.callTool({ name: "browser_navigate", arguments: { url: "https://jobs.example.test/1" } })) as CallToolResult;
     return res.isError ? res.content.map((c) => (c.type === "text" ? c.text : "")).join("\n") : null;
   };
-
-  assert.equal((await kit.pipeline.call("start_run", { dry_run: true })).isError, false);
-  assert.equal((await kit.pipeline.call("stop_run", { reason: "the user stopped it" })).isError, false);
-  assert.match((await open()) ?? "", /is stopped.*do not use the browser/);
 
   assert.equal((await kit.mcp.give("start_run", { dry_run: true })).refused, null);
   assert.equal(await open(), null);

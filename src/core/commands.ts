@@ -15,6 +15,8 @@ import { Settings } from "../settings/store.ts";
 import { boardOf, boardShape } from "./board.ts";
 import { carryOver } from "./carry.ts";
 import { ANSWER_COMMANDS } from "./answer-commands.ts";
+import { JOB_DOCUMENT_COMMANDS } from "./job-documents.ts";
+import { PROVISIONAL_COMMANDS } from "./provisional-commands.ts";
 import { changing, reading, working, type Command, type Places } from "./command.ts";
 import { appendEvent, eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
@@ -100,6 +102,8 @@ const describeSchedule = (s: Schedule): string => `${s.harness} ${s.dryRun ? "dr
 
 export const COMMANDS: readonly Command[] = [
   ...ANSWER_COMMANDS,
+  ...PROVISIONAL_COMMANDS,
+  ...JOB_DOCUMENT_COMMANDS,
   changing({
     name: "start_run",
     title: "Start run",
@@ -700,7 +704,7 @@ export const COMMANDS: readonly Command[] = [
   working({
     name: "set_schedule",
     title: "Set the schedule",
-    description: "Have launchd start a harness headless on the chosen days at a time to work a run, replacing an earlier schedule of this kind. The current pipeline's schedule is left alone. A dry run submits nothing and is the default.",
+    description: "Have launchd start a harness headless on the chosen days at a time to work a run, replacing an earlier schedule of this kind. Hermes's schedule (otium schedule) is separate and left alone. A dry run submits nothing and is the default.",
     givenBy: "user",
     input: z.strictObject({
       harness: z.enum(HEADLESS_HARNESSES),
@@ -722,7 +726,7 @@ export const COMMANDS: readonly Command[] = [
   working({
     name: "remove_schedule",
     title: "Remove the schedule",
-    description: "Unload and delete the schedule that starts a harness headless. The current pipeline's schedule is left alone.",
+    description: "Unload and delete the schedule that starts a harness headless. Hermes's schedule (otium schedule) is separate and left alone.",
     givenBy: "user",
     input: z.strictObject({}),
     output: z.strictObject({ removed: scheduleShape }),

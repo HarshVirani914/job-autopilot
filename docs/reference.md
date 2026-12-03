@@ -140,7 +140,7 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 | `search.job_boards.keywords` | (none) | Searches. What to search for on each board, one search per entry. Empty reads no board. |
 | `search.job_boards.location` | Deutschland | Place. Where the boards search. |
 | `search.job_boards.posted_within_days` | 7 | Posted within (days). How old a posting may be on the boards. |
-| `search.job_boards.searches` | [] | Saved searches (new core). The searches the new core reads per portal: a list of { site, keywords, location, on }. Until set, every search above on every board. Edit them on the Sources page. |
+| `search.job_boards.searches` | [] | Saved searches. The searches read on each portal: a list of { site, keywords, location, on }. Until set, every search above on every board. Edit them on the Sources page. |
 | `search.route_board_jobs` | false | Follow board jobs to the employer. Selection follows each top board job to its application form first, so only jobs that can be applied to are tailored. |
 
 ### Company boards
@@ -195,7 +195,7 @@ Defaults are those of a store with nothing set. Topics are the dashboard's.
 | `search.match.ask_from` | 60 | Ask from this match (%). A job from here up to the apply band waits for your yes. |
 | `search.match.gap_tolerance` | 2 | Must-haves a job may miss. A job missing more than this is never applied to without asking. |
 
-These settings are the new core's. Outside what you search for (titles, excluded words,
+Outside what you search for (titles, excluded words,
 freshness), only a dealbreaker rejects a posting there; a start date rejects nothing.
 
 A tailored job's match is its must-have coverage (a partially covered one counts half), the
@@ -244,12 +244,12 @@ decides by it:
 | `pipeline.approval.company_page` | apply | Route: company's own page. A job applied for on a page no runbook covers. |
 | `pipeline.approval.always` | off | Ask before every application. |
 
-The new core's switches. Each case is `apply` (the job goes on), `ask` (it waits for your yes)
+The gate's switches. Each case is `apply` (the job goes on), `ask` (it waits for your yes)
 or `never` (Otium never applies; the job is yours to apply by hand, or to drop). The strictest
 matching switch wins and the job says which case it was. A new system is asked about once the
 documents are staged; the other cases right after tailoring. A change also holds jobs already
 staged. Only you can change these: agents read settings. Jobs on job boards are always applied
-to by hand in the new core. `pipeline.approval.new_system` was an on/off setting: on reads as
+to by hand. `pipeline.approval.new_system` was an on/off setting: on reads as
 `ask`, off as `apply`.
 
 ### Caps and pacing
@@ -316,6 +316,10 @@ to by hand in the new core. `pipeline.approval.new_system` was an on/off setting
 
 
 ## Pipeline MCP server
+
+> The sections from here to "Hermes adapter" describe the first pipeline, which has been
+> removed. Today's commands are in [The core's commands](#the-cores-commands); these
+> sections are due for a rewrite.
 
 A TypeScript (strict) MCP server that owns the run state. Agents drive a run only
 through its tools:
@@ -568,7 +572,7 @@ runs directly through Node's type stripping, with no build step.
 ```bash
 nvm use
 npm install
-npm run pipeline      # MCP server on stdio (AUTOPILOT_PIPELINE_LISTEN: Streamable HTTP, below)
+npm run service       # the pipeline service over HTTP (needs AUTOPILOT_PIPELINE_TOKEN)
 npm run collect -- collect --out out/collected.json.gz   # one collection, as the workflow runs it
 npm run typecheck     # tsc --noEmit
 npm test              # node --test, driving the server as an MCP client
@@ -1393,16 +1397,14 @@ same way:
 
 ## The core's commands
 
-The new core stands beside the current pipeline and does not change it. It has one command
-list, and each surface is generated from it, with the same inputs, results and refusal messages.
-The separate names (`otium core`, `/core/mcp`, `/api/core`) are temporary: at the end of the
-rework, when the current pipeline is removed, these commands become the main CLI commands.
+The pipeline has one command list, and each surface is generated from it, with the same
+inputs, results and refusal messages.
 
 | Surface | Commands | Giving one |
 |---|---|---|
-| Agent tools | `tools/list` on `http://127.0.0.1:8930/core/mcp` (the pipeline's bearer token; HTTP only) | `tools/call` |
-| Dashboard API | `GET /api/core/commands` | `POST /api/core/commands/<name>` with the input as a JSON body; a refusal answers 409 |
-| Terminal | `otium core commands` | `otium core <name> --dry-run --reason "..."`; JSON out, a refusal on stderr with exit 1 |
+| Agent tools | `tools/list` on `http://127.0.0.1:8930/mcp` (the pipeline's bearer token; HTTP only) | `tools/call` |
+| Dashboard API | `GET /api/commands` | `POST /api/commands/<name>` with the input as a JSON body; a refusal answers 409 |
+| Terminal | `otium commands` | `otium <name> --dry-run --reason "..."`; JSON out, a refusal on stderr with exit 1 |
 
 | Command | Input | Effect |
 |---|---|---|
@@ -1495,20 +1497,14 @@ database refuses to edit or delete an event.
 
 ### Running it
 
-`scripts/otium.sh run dry --core` (or `live --core`), after `up`, starts a run on the new core
-instead of the current pipeline. It writes the Hermes profile `otium-core`, whose `pipeline`
-tools are `/core/mcp`, and starts Hermes with the `otium-core` skill
-(`hermes/skills/otium-core`). The `otium` profile, the schedule, the dashboard's start buttons
-and a `run` without `--core` drive the current pipeline.
+`scripts/otium.sh run dry` (or `live`), after `up`, starts a run: it has Hermes, in the `otium`
+profile, follow the `otium-run` skill (`hermes/skills/otium-run`).
 
-Both pipelines share the one browser. Of their latest runs, the one changed last says whether
-the browser is held off: a run left stopped by one of them does not keep the other's agent out.
-
-The pipeline server posts the new core's news to the same channels, under the same silent mode:
+The pipeline service posts its news to your notification channels, under silent mode:
 a job that starts to need you, jobs that wait for your approval, a run that stops (with its
 counts) and a model that stops answering, each once, also across a restart.
 
-A run of the new core that stops or closes writes `<run>.md` and `<run>.json` into `core` under
+A run that stops or closes writes `<run>.md` and `<run>.json` into `core` under
 `AUTOPILOT_SUMMARY_DIR` (default `runs/summaries`): what was applied with proof, what waits for
 you and why, what was set aside or dropped, and the minutes it took.
 
@@ -1519,11 +1515,10 @@ you did not apply to and the unselected postings go after 15 days. Sent CVs and 
 confirmation screenshot and page, and the uploads of a job still open are never deleted. Each
 sweep that deletes something is logged as an event.
 
-On a company portal that needs an account the applying agent of the new core makes it with the
+On a company portal that needs an account the applying agent makes it with the
 account address (`pipeline.accounts.address`), has the vaulted password typed and reads the
 verification link or code, on the job's own site only (`get_account`, `fill_password`,
-`account_outcome`, `use_reserve_address`, `get_verification`; the same vault, mailbox and rules
-as the current pipeline). No command returns a password.
+`account_outcome`, `use_reserve_address`, `get_verification`). No command returns a password.
 
 A job found on a job board or by the Agentur für Arbeit gets a route task before it is
 tailored: an agent follows it in the browser to where it is applied to, and the employer's own
@@ -1627,20 +1622,18 @@ The ledger keeps one entry per role you have been in touch with, in `otium.db`. 
 same by its posting's web address, or by company and role as discovery matches them, so a board
 that spells a company differently does not make a second entry.
 
-`import_ledger` reads the tracker (every row, archived ones too) and, from the current pipeline's
+`import_ledger` reads the tracker (every row, archived ones too) and, from the first pipeline's
 state database (`AUTOPILOT_STATE_DB`), the jobs a live run submitted, handed to you or released,
 and every job whose Submit was clicked. It reports the rows read and stored per store. A store is
 marked as replaced only when it was found and every row read is in the ledger; otherwise the
 report names the rows left out and why. Repeating the import adds no duplicates, and takes over
-statuses the tracker changed since. Neither old store is changed, and the current pipeline goes on
-using them.
+statuses the tracker changed since. Neither store is changed.
 
-`add_application` also writes the application to the tracker, so that runs of the current
-pipeline skip the role.
+`add_application` also writes the application to the tracker, which stays your full record.
 
 ### Live run
 
-The dashboard's home, **Live run**, draws the newest run of the new core as a graph: the sources on
+The dashboard's home, **Live run**, draws the newest run as a graph: the sources on
 the left, then each stage with the number of postings (sourced, scored) or jobs standing there, and
 the side states under them. Each line between stages shows how many jobs of the batch have come
 along it. While an agent works for a stage, a light runs round it, a dot travels the line into it
@@ -1652,22 +1645,20 @@ stage.
 
 The page starts a dry or a live run (a live one asks first), stops, resumes and closes it, and,
 while no run is open, shows the preflight checklist. All of it goes through the core's commands.
-The current pipeline's run is under **Current pipeline** in the sidebar.
 
 **Sources** shows, for the newest run, how many sources were read, what each gave and took of the
 batch, and the boards that could not be read. Which sources are read is set under Settings.
 
 ### Needs you and Applications
 
-The dashboard's **Needs you** page lists the jobs of the new core that wait for you above the
-current pipeline's, each with Approve or Hand back (with a note) and Skip: the commands
+The dashboard's **Needs you** page lists the jobs that wait for you, each with Approve or Hand back (with a note) and Skip: the commands
 `approve_job`, `hand_back_job` and `skip_job`.
 
 **Applications** is the tracker view of the ledger: every entry that is `Submitted`, `Applied`,
 `Replied`, `Interviewing`, `Offer`, `Rejected`, `Ghosted` or `Withdrawn`, yours and Otium's.
 `update_application` sets a status (all of these but `Submitted`), contacts, notes, a follow-up
 date and a deadline; each thing that changes is an event, and the status and note are written to the tracker too.
-Read the tracker (`import_ledger`) takes in what the current pipeline wrote since. The list is
+Read the tracker (`import_ledger`) takes in what was written into the tracker since. The list is
 searched and filtered by status and by who applied. An application is due, and listed under
 **Due now**, when its follow-up date has come (`follow_up`), when its deadline is within 3 days or
 past (`deadline`), or when it is still `Submitted` or `Applied`, has no follow-up date and
@@ -1716,7 +1707,7 @@ set has cannot be removed, only switched off.
 A batch is divided between three kinds of source: job portals, the Agentur für Arbeit and company
 boards (your own, those of the settings and the collected set). Selection first fills each kind's
 share with its best fresh jobs, then gives the slots a kind could not fill to the next best jobs of
-any kind. Only the kinds a run reads divide the batch, in proportion: while the new core reads no
+any kind. Only the kinds a run reads divide the batch, in proportion: while a run reads no
 portal, the other two split it. Early selection stays within a kind's share, so a kind read fast
 cannot take another's slots. A **budget** is the most fresh postings (those that pass the ledger
 and the filters) a run takes from a kind; once spent, the kind's other sources are not read and
@@ -1762,10 +1753,10 @@ CSV a value that a spreadsheet would run as a formula starts with `'`; the JSON 
 
 `import_facts` takes `profile/personal_profile.yml` and every `stories/*.yml` of the user data
 directory into `otium.db` as approved versions. Repeating it adds nothing for a file that says
-what is approved, and it changes no file. From the first import on, the new core reads the
+what is approved, and it changes no file. From the first import on, a run reads the
 approved versions: its checks, sourcing, tailoring and answers see them whatever your files say.
 For CV commands they are laid out under `.approved/` in the user data directory, with the rest of
-the directory linked beside them. The current pipeline keeps reading your files.
+the directory linked beside them.
 
 Only you change a fact, on the **Profile and stories** page or with `save_fact` and
 `restore_fact`. A text that cannot be read, or one edited from a version that has moved on, is
@@ -1778,9 +1769,9 @@ changes nothing until you import again; the page marks it as differing.
 
 `import_documents` takes `documents.yml` and every PDF its rules name from the documents folder
 into `otium.db`, once; a named file that is missing or cannot be used is listed. From then on the
-new core's preflight and staging read the kept rules and the newest version of each document,
+preflight and staging read the kept rules and the newest version of each document,
 copied into `.approved-documents/` in the user data directory, and editing the files by hand
-changes nothing there. The current pipeline keeps reading your files.
+changes nothing there.
 
 Upload and assign them on the **Documents** page. Only a PDF of at most 10 MB that can be merged
 is taken. A replaced document keeps its earlier versions, each of which can be opened and taken
@@ -1791,16 +1782,16 @@ replaces.
 
 ### Plugins
 
-`install_plugin` puts the same skills (`otium-core` and `apply`, byte for byte those in
+`install_plugin` puts the same skills (`otium-run` and `apply`, byte for byte those in
 `hermes/skills`) and the address of the service and of the browser into Claude Code or Codex, with
 the harness's own commands. Installing again replaces the earlier install; `remove_plugin` takes
 it out. No model is chosen and the pipeline token is written nowhere.
 
 - **Claude Code**: a marketplace in `.plugins/claude` in the user data directory, added and
-  installed for your user as the plugin `otium-core`, with the servers `otium` and `browser`.
+  installed for your user as the plugin `otium`, with the servers `otium` and `browser`.
   Each time Claude Code connects, the plugin reads the token from the Keychain item
   `otium.pipeline-token` (macOS may ask once to allow it).
-- **Codex**: the skills are copied to `~/.agents/skills` and the servers `otium-core` and
+- **Codex**: the skills are copied to `~/.agents/skills` and the servers `otium` and
   `otium-browser` added with `codex mcp add`. Codex reads the token from
   `AUTOPILOT_PIPELINE_TOKEN`, which must be set when it starts. A skill of the same name that is
   not Otium's is not overwritten.
@@ -1810,22 +1801,22 @@ whether the plugin is installed (from the install event and the files it put the
 agent last gave a command (from the events, by the client name it connected with), a warning
 when it has a browser tool of its own (read from its config, never written) and a button to
 install, check the connection or remove, each after a confirmation. Hermes is listed
-but set up as before, by `scripts/otium.sh run --core`.
+but set up by `scripts/otium.sh up`.
 
 - **OpenCode**: the same skills in `~/.agents/skills`, which it shares with Codex (removing one
   keeps them for the other). Otium shows the entry for your `opencode.json` and never writes
   that file. OpenCode cannot be scheduled.
 
-The current pipeline's `otium` plugin is left as it is. The server's address comes from
-`AUTOPILOT_PIPELINE_MCP_URL` (default `http://127.0.0.1:8930/mcp`, of which `/core/mcp` is used)
+The server's address comes from
+`AUTOPILOT_PIPELINE_MCP_URL` (default `http://127.0.0.1:8930/mcp`, of which `/mcp` is used)
 and the browser's from `PLAYWRIGHT_MCP_URL` (default `http://127.0.0.1:8932/mcp`).
 
 ### Schedule
 
 `set_schedule`, or the Agents page, has launchd start Claude Code or Codex headless on the chosen
 days at a time (this Mac's time) to work a run: a dry run unless `dry_run` is false. It is the
-launchd job `dev.otium.core-run`; the current pipeline's `dev.otium.nightly` is not read or
-changed. Install the plugin into the harness first. No model is chosen: the harness uses its own.
+launchd job `dev.otium.core-run`; a Hermes schedule set with `otium schedule`
+(`dev.otium.nightly`) is separate and not read or changed. Install the plugin into the harness first. No model is chosen: the harness uses its own.
 
 launchd runs a small script in `.schedule` in the user data directory, which reads the pipeline
 token from the Keychain, starts the harness and records how it ended. The output goes to
@@ -1985,12 +1976,6 @@ pipeline, the model proxy and the browser proxy refuse any request from a web pa
 as in DNS rebinding), so no site open in a browser on the Mac can use them. What Docker added and this setup does not have: a network
 allowlist for the pipeline and a Chrome that cannot see the Mac's files.
 
-### Keep going (a loop in the day)
-
-The review UI's **Keep going** runs live again and again with random pauses until you stop it,
-for a computer that stays on while you are out: [`docs/setup/keep-going.md`](setup/keep-going.md).
-A run started from the dashboard reads the newest collected set first.
-
 ## Acceptance run
 
 `scripts/otium.sh acceptance [--live]` runs Hermes against the mock application site
@@ -2023,7 +2008,7 @@ Settings that the sections above do not cover. Defaults are in the code that rea
 - `AUTOPILOT_GUARD_KEY`: no default. The key of the collection leak check (src/collect/guard.ts). At least 32 characters; in GitHub Actions it is the secret `COLLECTION_GUARD_KEY`, given only to the leak check step. `collect check` and `collect guard` hash personal terms with it and fail without it.
 - `PLAYWRIGHT_MCP_URL`: required, no default. Playwright MCP as the pipeline's browser proxy serves it. Refused unless it is `AUTOPILOT_BROWSER_PROXY`, and refused over HTTP unless it is on the pipeline's host.
 - `AUTOPILOT_MODEL_URL`: the model base URL in full; used instead of `AUTOPILOT_MODEL_PROXY`.
-- `AUTOPILOT_PIPELINE_MCP_URL`: the pipeline server over HTTP, with the bearer token in `AUTOPILOT_PIPELINE_TOKEN`, which must then be set (the launcher's way). Unset: Hermes starts the pipeline as a stdio subprocess (development).
+- `AUTOPILOT_PIPELINE_MCP_URL`: the pipeline server over HTTP, with the bearer token in `AUTOPILOT_PIPELINE_TOKEN`, which must then be set (the launcher's way). The installer refuses without it.
 - Hermes adapter: `AUTOPILOT_APP`: default this checkout. Where this repository is installed; the pipeline server and the orchestration skill are there.
 - Hermes adapter: `AUTOPILOT_RUN_SKILLS`: default `hermes/skills` in the app. The skills folder with the orchestration and apply skills; the launcher passes a read-only copy, `runs/hermes-skills/run`.
 - Review UI: `AUTOPILOT_REVIEW_LISTEN`: default `127.0.0.1:6090`. Where it listens, `host:port`; port 0 picks a free one.

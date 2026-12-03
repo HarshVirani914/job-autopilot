@@ -1,34 +1,17 @@
 // Settings: one page for everything a user may change, in sections down a list on the left. Each
 // section saves to Otium's settings through a validated route, so a refused change saves nothing.
-// Most sections are drawn from the settings' own definitions (settings-topics.tsx); the agent,
-// model and mailbox have pages of their own. Secrets are written to the Keychain and never shown again.
+// Most sections are drawn from the settings' own definitions (settings-topics.tsx); the model
+// and mailbox have pages of their own. Secrets are written to the Keychain and never shown again.
 
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { SuggestInput } from "@/components/suggest-input"
-import { useEffect, useState, type ComponentType, type SVGProps } from "react"
-import { FeatherIcon } from "lucide-react"
-
-import { control, type AgentKind, type SettingsView } from "@/api"
-import { AntigravityMark, ClaudeCodeMark, CodexMark } from "@/components/agent-icons"
-import { NoticeAlert, PageHeader, errorText, type Notice } from "@/components/frame"
+import { PageHeader } from "@/components/frame"
 import { ChangesPage } from "@/pages/settings-changes"
 import { SecretsPage } from "@/pages/settings-secrets"
 import { TopicsForm } from "@/pages/settings-topics"
 import { MailPage } from "@/pages/mail-settings"
-import { OwnAgent } from "@/pages/own-agent"
 import { ModelPage } from "@/pages/model-settings"
-import { VaultPage } from "@/morning/vault"
+import { VaultPage } from "@/core/vault"
 import { SETTINGS_SECTIONS } from "@/routes"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldContent, FieldTitle } from "@/components/ui/field"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Separator } from "@/components/ui/separator"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "cn"
-import { usePoll } from "@/lib/use-poll"
-
-const AGENT_MARKS: Record<AgentKind, ComponentType<SVGProps<SVGSVGElement>>> = { hermes: FeatherIcon, claude: ClaudeCodeMark, antigravity: AntigravityMark, codex: CodexMark }
 
 export function SettingsPage({ tab }: { tab?: string }) {
   const kind = SETTINGS_SECTIONS.some((x) => x.id === tab) ? tab! : "search"
@@ -58,7 +41,6 @@ export function SettingsPage({ tab }: { tab?: string }) {
             <p className="text-sm text-muted-foreground">{section.about}</p>
           </div>
           {section.topics ? <TopicsForm key={kind} topics={section.topics} /> : null}
-          {kind === "agent" ? <AgentPage /> : null}
           {kind === "model" ? <ModelPage /> : null}
           {kind === "mailbox" ? <MailPage /> : null}
           {kind === "vault" ? <VaultPage /> : null}
@@ -69,114 +51,3 @@ export function SettingsPage({ tab }: { tab?: string }) {
     </div>
   )
 }
-
-function AgentPage() {
-  const settings = usePoll(control.settings, 0)
-  const s = settings.data
-  if (!s) return settings.error ? <NoticeAlert notice={{ tone: "error", title: "Could not load the settings", text: settings.error }} /> : <Skeleton className="h-48" />
-  return (
-    <div className="max-w-3xl">
-      <AgentFrame agent={s.agent} onSaved={settings.refresh} />
-    </div>
-  )
-}
-
-/**
- * Which agent harness a start from the dashboard runs in, and how to start a run from an
- * agent's own app instead. Either way the pipeline owns the run, so every page here shows it.
- */
-function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved: () => Promise<void> }) {
-  const [notice, setNotice] = useState<Notice>(null)
-  const [saving, setSaving] = useState(false)
-  const pick = async (kind: AgentKind) => {
-    if (kind === agent.kind) return
-    setSaving(true)
-    try {
-      await control.saveSettings({ agent: kind })
-      setNotice({ tone: "info", title: "Agent changed", text: `Start, Resume and Apply now run in ${agent.choices.find((c) => c.kind === kind)?.label ?? kind} from now on.` })
-    } catch (e) {
-      setNotice({ tone: "error", title: "The agent did not change", text: errorText(e) })
-    } finally {
-      setSaving(false)
-      await onSaved()
-    }
-  }
-  const [model, setModel] = useState(agent.model)
-  useEffect(() => setModel(agent.model), [agent.model])
-  const saveModel = async (change: { agentModel?: string; agentEffort?: string }) => {
-    setSaving(true)
-    try {
-      await control.saveSettings(change)
-      setNotice({ tone: "info", title: "Saved", text: "The next start from the dashboard passes this to the agent." })
-    } catch (e) {
-      setNotice({ tone: "error", title: "Not saved", text: errorText(e) })
-    } finally {
-      setSaving(false)
-      await onSaved()
-    }
-  }
-  const current = agent.choices.find((c) => c.kind === agent.kind)
-  return (
-    <div className="flex flex-col gap-4 text-sm">
-        <NoticeAlert notice={notice} />
-        <FieldGroup className="gap-3">
-          <Field>
-            <FieldLabel id="agent-label">Which agent does the work</FieldLabel>
-            <FieldDescription>Start, Resume and Apply on this dashboard run in the one you pick. It takes effect at the next start, no restart needed.</FieldDescription>
-            <RadioGroup aria-labelledby="agent-label" className="grid gap-2 sm:grid-cols-2" value={agent.kind} disabled={saving} onValueChange={(kind) => void pick(kind as typeof agent.kind)}>
-              {agent.choices.map((c) => {
-                const on = c.kind === agent.kind
-                const missing = !c.installed && !on
-                const Mark = AGENT_MARKS[c.kind]
-                return (
-                  <FieldLabel key={c.kind} htmlFor={`agent-${c.kind}`}>
-                    <Field orientation="horizontal" data-disabled={saving || missing}>
-                      <FieldContent>
-                        <FieldTitle className="w-full">
-                          <Mark className="size-5 shrink-0" />
-                          {c.label}
-                          {on ? <Badge>In use</Badge> : missing ? <Badge variant="outline">Not on this Mac</Badge> : null}
-                        </FieldTitle>
-                        <FieldDescription className="text-xs">{c.note}</FieldDescription>
-                      </FieldContent>
-                      <RadioGroupItem id={`agent-${c.kind}`} value={c.kind} disabled={saving || missing} />
-                    </Field>
-                  </FieldLabel>
-                )
-              })}
-            </RadioGroup>
-            {agent.kind !== "hermes" && !agent.connected ? (
-              <FieldDescription>The stack has not given this page the pipeline's address yet: restart it with otium start.</FieldDescription>
-            ) : null}
-          </Field>
-          {agent.options ? (
-            <>
-              <Field>
-                <FieldLabel htmlFor="agent-model">Model</FieldLabel>
-                <div className="flex gap-2">
-                  <SuggestInput id="agent-model" value={model} suggestions={agent.options.models} placeholder="the agent's own default" onChange={setModel} disabled={saving} />
-                  <Button variant="outline" disabled={saving || model === agent.model} onClick={() => void saveModel({ agentModel: model })}>Save</Button>
-                </div>
-                <FieldDescription>Leave empty to keep the model you set in {current?.label}. Type a full model id if it is not in the list.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel>Reasoning effort</FieldLabel>
-                <ToggleGroup value={[agent.effort]} onValueChange={(v: string[]) => void saveModel({ agentEffort: v[0] ?? "" })} variant="outline" aria-label="Reasoning effort" disabled={saving} className="flex-wrap">
-                  <ToggleGroupItem value="">Default</ToggleGroupItem>
-                  {agent.options.efforts.map((e) => <ToggleGroupItem key={e} value={e}>{e}</ToggleGroupItem>)}
-                </ToggleGroup>
-                <FieldDescription>Only the values {current?.label} documents. A higher effort thinks longer and uses more of your quota.</FieldDescription>
-              </Field>
-            </>
-          ) : agent.kind === "hermes" ? (
-            <FieldDescription>Hermes uses the model set under Model on this page (the endpoint's own list).</FieldDescription>
-          ) : null}
-        </FieldGroup>
-        <Separator />
-        <OwnAgent agent={agent} />
-    </div>
-  )
-}
-
-
-/** The last part of a path: the file a setting lives in, with the full path on hover. */

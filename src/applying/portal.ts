@@ -1,6 +1,6 @@
 // A company portal's sign-in is the agent's job, not the user's: it makes the candidate
 // account with the dedicated address (get_account, fill_password, get_verification). The
-// rules classify_landing, next_application and flag_job share for it are here.
+// rules the route and apply stages share for it are here.
 
 import { siteOfUrl, type SiteOrigins } from "../boards/sites.ts";
 import { findRunbook, GENERIC, loadRunbook } from "./runbook.ts";

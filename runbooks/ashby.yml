@@ -1,5 +1,5 @@
 # Runbook for Ashby-hosted job boards (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every Ashby job from next_application;
+# system"). The browser agent receives it with every Ashby apply task;
 # the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
@@ -43,9 +43,9 @@ demographics:
   - Some boards add an optional survey (gender, race, veteran status, disability) after the form questions. Look each question up with resolve_questions and pick the form's equivalent, such as "Decline to self-identify" when it says prefer not to say.
 
 captcha:
-  - Ashby runs an invisible reCAPTCHA and spam check on Submit. When a challenge appears, never solve it; when the page says the application was flagged as spam or could not be submitted, never retry. Either way, flag the job with kind captcha.
+  - Ashby runs an invisible reCAPTCHA and spam check on Submit. When a challenge appears, never solve it; when the page says the application was flagged as spam or could not be submitted, never retry. Either way, report_task needs_you (captcha).
 
 notes:
   - Location fields are autocomplete inputs; type the city and pick the matching suggestion.
   - Yes/No questions are button pairs, not radio inputs.
-  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.
+  - When Submit went through but the page matches no success rule, do not click again; report_task needs_you and say it looks submitted.

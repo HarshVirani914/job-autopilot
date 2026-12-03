@@ -1,4 +1,4 @@
-// A job found on a job board in the new core: an agent follows it to where it is applied to
+// A job found on a job board in the core: an agent follows it to where it is applied to
 // before it is tailored, a job with no way to apply makes room for the next, and a board's own
 // form and Easy Apply are applied to under the board's cap. The browser is a fake.
 

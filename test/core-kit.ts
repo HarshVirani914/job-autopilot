@@ -1,6 +1,6 @@
-// Drives the new core through its three surfaces as their users do: the agent tools over MCP
-// on the real pipeline server, the dashboard's HTTP API on the real review process and
-// `otium core` on the real CLI, all over one user data directory.
+// Drives the core through its three surfaces as their users do: the agent tools over MCP
+// on the real service, the dashboard's HTTP API on the real review process and
+// `otium <command>` on the real CLI, all over one user data directory.
 
 import { execFile } from "node:child_process";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
@@ -78,7 +78,7 @@ const NO_BOARDS = Object.fromEntries(
 );
 
 export async function startCore(t: TestContext, options: Options = {}): Promise<Kit> {
-  const pipeline = new PipelineHarness({}, { transport: "http" });
+  const pipeline = new PipelineHarness();
   const data = join(pipeline.dir, "data");
   makeReady(data);
   options.seed?.(data);
@@ -112,7 +112,7 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
 
   const client = new Client({ name: AGENT, version: "0.0.0" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL("/core/mcp", pipeline.url), {
+    new StreamableHTTPClientTransport(new URL(pipeline.url ?? ""), {
       requestInit: { headers: { Authorization: `Bearer ${pipeline.token}` } },
     }),
   );
@@ -135,16 +135,16 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
   const http: Surface = {
     name: "http",
     async commands() {
-      return (await review.json<{ commands: Described[] }>("/api/core/commands")).commands;
+      return (await review.json<{ commands: Described[] }>("/api/commands")).commands;
     },
     async give(command, input = {}) {
-      const res = await review.post(`/api/core/commands/${command}`, input);
+      const res = await review.post(`/api/commands/${command}`, input);
       return res.status === 200 ? { refused: null, data: res.data } : { refused: String(res.data["error"]), data: {} };
     },
   };
   const run = (args: string[]) =>
     new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-      execFile(process.execPath, [CLI, "core", ...args], { env: { PATH: process.env["PATH"] ?? "", ...env } }, (error, stdout, stderr) => {
+      execFile(process.execPath, [CLI, ...args], { env: { PATH: process.env["PATH"] ?? "", ...env } }, (error, stdout, stderr) => {
         resolve({ code: error ? Number(error.code) : 0, stdout, stderr });
       });
     });
@@ -156,7 +156,7 @@ export async function startCore(t: TestContext, options: Options = {}): Promise<
     async give(command, input = {}) {
       const flags = Object.entries(input).map(([k, v]) => `--${k.replaceAll("_", "-")}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
       const res = await run([command, ...flags]);
-      return res.code === 0 ? { refused: null, data: JSON.parse(res.stdout) } : { refused: res.stderr.trim(), data: {} };
+      return res.code === 0 ? { refused: null, data: JSON.parse(res.stdout) } : { refused: res.stderr.trim().split("\n\n")[0] ?? "", data: {} };
     },
   };
   return { mcp, http, cli, all: [mcp, http, cli], data, sessions, collected: env.AUTOPILOT_COLLECTED, pipeline };

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Downloads the newest collected set the Collect workflow made into
-# runs/collected/collected.json.gz, for the nightly run's run_discovery.
+# runs/collected/collected.json.gz, for a run's sourcing.
 #
 # Runs on the host before the run starts, with the user's own gh login, so no GitHub
 # token reaches the processes the agents use. GitHub starts scheduled runs late or

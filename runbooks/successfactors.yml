@@ -1,6 +1,6 @@
 # Runbook for SAP SuccessFactors career sites (spec user story 40a, "Runbooks per
-# application system"). The browser agent receives it with every SuccessFactors job from
-# next_application; the pipeline itself uses closed, success and step_cap. Discovery has
+# application system"). The browser agent receives it with every SuccessFactors apply task;
+# the pipeline itself uses closed, success and step_cap. Discovery has
 # no SuccessFactors adapter, so this runbook is picked by the apply URL's host, for
 # postings found through the registry or the Bundesagentur.
 #
@@ -17,7 +17,7 @@ hosts:
   - "*.sapsf.eu"
 
 # A closed posting answers 404, or 200 with "This job is no longer available"; the second
-# is not caught here, so the browser sees it and flags the job.
+# is not caught here, so the browser sees it and reports needs_you.
 closed:
   statuses: [404, 410]
 
@@ -47,7 +47,7 @@ submit_button:
 
 demographics:
   - Some sites ask optional gender, disability or diversity questions; look each up with resolve_questions and pick the form's equivalent of the answer.
-  - The data privacy statement must be accepted before applying; accept it only when it covers processing this application's data, and flag the job with kind unknown-question otherwise.
+  - The data privacy statement must be accepted before applying; accept it only when it covers processing this application's data, and report_task needs_you otherwise.
 
 # Who sends the account verification mail; get_verification reads mail from these only.
 # Not yet checked against live mail.
@@ -56,9 +56,9 @@ mail_from:
   - "@successfactors.com"
 
 captcha:
-  - Account creation and sign-in can show a CAPTCHA. Never solve it; flag the job with kind captcha.
+  - Account creation and sign-in can show a CAPTCHA. Never solve it; report_task needs_you (captcha).
 
 notes:
-  - Applying needs a candidate account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
+  - Applying needs a candidate account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is report_task needs_you (login).
   - Fields are often marked required only after Submit; read the page after every Save for error messages.
-  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.
+  - When Submit went through but the page matches no success rule, do not click again; report_task needs_you and say it looks submitted.

@@ -43,7 +43,7 @@ export const LINKEDIN_WARNING = /unusual\s+activity|ungewöhnliche\s+aktivität|
 
 /**
  * What an application page found in selection is, from its URL and HTML, by the
- * same rules classify_landing uses; null when the page has no application form yet. A
+ * same rules the route stage uses; null when the page has no application form yet. A
  * login wall counts as found: it is where the job is applied to, and applying flags it.
  */
 export function applicationPageKind(rules: PageRules, boardOrigins: SiteOrigins | undefined, url: string, html: string): "runbook" | "board-form" | "linkedin-easy-apply" | "form" | "login-wall" | null {

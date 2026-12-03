@@ -1,4 +1,4 @@
-// The browser proxy as the agent meets it: the real pipeline server in front of a fake
+// The browser proxy as the agent meets it: the real service in front of a fake
 // Playwright MCP. Checked: clicks are judged by what the page shows at that moment and
 // refused when that cannot be told, every action answers with the page it led to, the
 // agent can write no file through the browser, and a human check (CAPTCHA) is neither
@@ -17,8 +17,8 @@ import { Encrypter, generateX25519Identity, identityToRecipient } from "age-encr
 import { writeFileSync } from "node:fs";
 import { stringify } from "yaml";
 
-import { tempDir } from "./applying-kit.ts";
-import { DiscoveryKit } from "./discovery-kit.ts";
+import { tempDir } from "./temp.ts";
+import { startCore } from "./core-kit.ts";
 import { FakeBrowser } from "./fake-browser.ts";
 
 // Made at run time, so no password-like literal sits in the repository (GitGuardian).
@@ -26,21 +26,11 @@ const PASSWORD = `test-${randomBytes(10).toString("hex")}`;
 const LINKEDIN = "https://www.linkedin.com/jobs/view/4002/";
 const PORTAL = "https://careers.example.com/apply";
 
-const kit = new DiscoveryKit();
 const fake = new FakeBrowser();
 
-before(async () => {
-  await kit.before();
-  await fake.start();
-});
-after(async () => {
-  await fake.close();
-  await kit.after();
-});
-afterEach(async () => {
-  fake.reset();
-  await kit.afterEach();
-});
+before(() => fake.start());
+after(() => fake.close());
+afterEach(() => fake.reset());
 
 interface Result {
   isError: boolean;
@@ -61,13 +51,13 @@ async function agent(t: TestContext, url: string, tree?: string) {
   // No tool stores a known password (fill_password makes a random one), so the vault is seeded.
   const sites = { "careers.example.com": { email: "jobs@example.com", password: PASSWORD, created: "2026-11-01T00:00:00.000Z" } };
   writeFileSync(join(root, "vault.age"), await encrypter.encrypt(stringify({ sites })));
-  await kit.startServer({
+  await startCore(t, { env: {
     AUTOPILOT_STAGING: join(root, "staging"),
     AUTOPILOT_VAULT: join(root, "vault.age"),
     AUTOPILOT_VAULT_KEY: key,
     AUTOPILOT_BROWSER_UPSTREAM: fake.origin,
     AUTOPILOT_BROWSER_PROXY: `127.0.0.1:${port}`,
-  });
+  } });
   const client = new Client({ name: "agent", version: "0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   t.after(() => client.close());
@@ -263,7 +253,7 @@ describe("human checks are the user's", () => {
   for (const [kind, tree] of CHECKS) {
     test(`${kind}: not clicked or typed into, not photographed, and the agent is told to flag it`, async (t) => {
       const { call } = await agent(t, PORTAL, `${tree}\n- button "Weiter" [ref=e9]`);
-      assert.match((await call("browser_snapshot")).text, /flag_job.*captcha/);
+      assert.match((await call("browser_snapshot")).text, /report_task needs_you/);
       for (const [name, args] of [
         ["browser_click", { target: "f1e2", element: "the box" }],
         ["browser_type", { target: "f1e2", text: "AB12" }],
@@ -273,7 +263,7 @@ describe("human checks are the user's", () => {
       ] as const) {
         const res = await call(name, args);
         assert.equal(res.isError, true, name);
-        assert.match(res.text, /flag_job.*captcha/, name);
+        assert.match(res.text, /report_task needs_you/, name);
       }
       assert.deepEqual([fake.clicked, fake.typed, fake.screenshots], [[], [], []]);
     });
@@ -289,7 +279,7 @@ describe("human checks are the user's", () => {
     fake.challenge = true;
     const res = await call("browser_take_screenshot");
     assert.equal(res.isError, true);
-    assert.match(res.text, /flag_job.*captcha/);
+    assert.match(res.text, /report_task needs_you/);
     assert.deepEqual(fake.screenshots, []);
   });
 

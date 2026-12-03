@@ -1,4 +1,4 @@
-// Preflight on the new core: what refuses a run start, what only leaves a portal out of the
+// Preflight on the core: what refuses a run start, what only leaves a portal out of the
 // run, and that the agent tools, the dashboard's HTTP API and the CLI answer with one
 // checklist.
 

@@ -1,11 +1,11 @@
 # Runbook for Workday career sites (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every Workday job from next_application;
+# system"). The browser agent receives it with every Workday apply task;
 # the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
 # Checked against: the mock site's Workday 2001 flow (account and email verification,
 # upload order, review page versus success page) and 2002 (step cap), through the
-# pipeline tools (test/runbooks.test.ts). Not yet checked against a live submission.
+# success page (test/runbooks.test.ts). Not yet checked against a live submission.
 
 system: workday
 hosts:
@@ -13,7 +13,7 @@ hosts:
   - "*.myworkdaysite.com"
 
 # A closed posting answers 404, or 200 with "The page you are looking for doesn't exist";
-# the second is not caught here, so the browser sees it and flags the job.
+# the second is not caught here, so the browser sees it and reports needs_you.
 closed:
   statuses: [404, 410]
 
@@ -45,7 +45,7 @@ submit_button:
 
 demographics:
   - The Voluntary Disclosures (and, on some sites, Self Identify) step asks gender, ethnicity, veteran status and disability. Look each up with resolve_questions and pick the form's equivalent, such as "I do not wish to answer" when it says prefer not to say.
-  - The same step usually has a required terms checkbox; tick it only when it consents to processing this application's data, and flag the job with kind unknown-question otherwise.
+  - The same step usually has a required terms checkbox; tick it only when it consents to processing this application's data, and report_task needs_you otherwise.
 
 # Who sends the account verification mail; get_verification reads mail from these only.
 # Tenants send from their own address on myworkday.com. Not yet checked against live mail.
@@ -53,10 +53,10 @@ mail_from:
   - "@myworkday.com"
 
 captcha:
-  - Account creation can show a CAPTCHA. Never solve it; flag the job with kind captcha.
+  - Account creation can show a CAPTCHA. Never solve it; report_task needs_you (captcha).
 
 notes:
   - On My Experience choose the CV and cover letter and press Upload, where the page has that button, before typing anything there; fields filled before the upload are lost.
-  - Applying needs an account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is flagged with kind login.
+  - Applying needs an account per company site. Call get_account for the email to sign up or sign in with (the dedicated mailbox address, never the user's own), click into each password field and call fill_password (never type a password yourself), and verify the account with the link or code get_verification returns. If the site refuses the address, call use_reserve_address and sign up again. A login wall that needs anything else is report_task needs_you (login).
   - Progress is saved per account and job, so after a restart, sign in again and continue at the first open step; steps cannot be skipped.
   - Autofill with Resume fills My Experience from the CV; check every entry it made, or choose Apply Manually.

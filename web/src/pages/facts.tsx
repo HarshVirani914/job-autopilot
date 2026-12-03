@@ -1,4 +1,4 @@
-// Profile and stories: the facts every application is written from, as the new core keeps
+// Profile and stories: the facts every application is written from, as the core keeps
 // them. Owns the list, the import and the export; one fact is edited in core/facts.
 
 import { useState } from "react"

@@ -1,4 +1,4 @@
-// Scoring on the new core: only a dealbreaker rejects, every other job gets a match percentage
+// Scoring on the core: only a dealbreaker rejects, every other job gets a match percentage
 // and its band decides at the gate, and a fit check cannot skip a job without naming a
 // dealbreaker. The test gives commands and reads what they show.
 
@@ -13,7 +13,7 @@ import { parseSearch } from "../src/discovery/search.ts";
 import { FAKE_CV, readyToStage, setSetting } from "./core-apply-kit.ts";
 import { FRONT_MATTER, tailoringCore } from "./core-tasks-kit.ts";
 import { startCore, type Surface } from "./core-kit.ts";
-import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
+import { NOW, PROFILE, SEARCH } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 async function done(surface: Surface, command: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> {

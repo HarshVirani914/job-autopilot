@@ -145,7 +145,7 @@ export interface ByHand {
 
 /**
  * Adds an application the user made themselves; refused when the ledger has the role. It is
- * written to the tracker as well, which is what runs of the current pipeline skip by.
+ * written to the tracker as well, so that it stays the full record of what the user applied to.
  */
 export function addByHand(c: Change, application: ByHand): LedgerJob {
   const number = addNew(c, application, application.status, "manual");

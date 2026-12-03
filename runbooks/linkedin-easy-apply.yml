@@ -1,13 +1,12 @@
-# Runbook for LinkedIn's Easy Apply (issue #71). A LinkedIn posting gets it only when
-# classify_landing finds that Easy Apply is its only way to apply: a posting that links to
-# the company's website or an ATS is applied to there instead, the employer's own channel.
+# Runbook for LinkedIn's Easy Apply. A LinkedIn posting gets it only when the route check
+# finds that Easy Apply is its only way to apply: a posting that links to the company's
+# website or an ATS is applied to there instead, the employer's own channel.
 #
-# It names no hosts: the job's apply URL is the posting page classify_landing read, and
-# the proof is taken only on that host. The browser proxy lets the agent act on LinkedIn
-# only inside this posting's Easy Apply modal while the job is applied to: everything
-# else there (other postings, messaging, connections, the profile, the search box) stays
-# refused. Every application counts against LinkedIn's nightly cap (5) and its pacing
-# (20 to 60 s) at ready_to_submit; the 40 job-page views a night still apply.
+# It names no hosts: the job's apply URL is the posting page, and the proof is taken only
+# on that host. The browser proxy lets the agent act on LinkedIn only inside this
+# posting's Easy Apply modal while the job is applied to: everything else there (other
+# postings, messaging, connections, the profile, the search box) stays refused. Every
+# application counts against LinkedIn's cap and pacing at ready_to_submit.
 # Checked against: the mock site's Easy Apply modal (/boards/linkedin/jobs/view/{id}/apply/).
 # Not yet checked against the live LinkedIn modal: the success URL below is a guess.
 
@@ -18,7 +17,7 @@ closed:
   statuses: [404, 410]
 
 # LinkedIn's page after Submit. The modal's own "Your application was sent" view does not
-# count: when the URL does not move to /post-apply/, flag the job (unknown-page, "looks
+# count: when the URL does not move to /post-apply/, report_task needs_you ("looks
 # submitted") and never click Submit again.
 success:
   url_pattern: "/jobs/view/[^/]+/post-apply(/|\\?|$)"
@@ -32,19 +31,19 @@ upload_order:
 
 submit_button:
   - Click only the visible "Submit application" button inside the Easy Apply modal; ignore hidden or aria-hidden duplicates.
-  - Call ready_to_submit on the review step right before clicking, and click at most once. It reads the review step and is refused unless it shows the job's tailored CV; it counts the application against LinkedIn's nightly cap and pacing. When it is refused as too soon, wait the seconds it names and call it again; at the cap or after a stop, flag nothing and leave the job (next_application).
+  - Call ready_to_submit on the review step right before clicking, and click at most once. It reads the review step and is refused unless it shows the job's tailored CV; it counts the application against LinkedIn's nightly cap and pacing. When it is refused as too soon, wait the seconds it names and call it again; at the cap or after a stop, report nothing more and go on with your next task.
 
 demographics:
   - An optional question about gender, disability or origin is looked up with resolve_questions like any other; one the answer bank does not cover is answered "Prefer not to say" by rule.
 
 captcha:
-  - A CAPTCHA, security check, "unusual activity" notice or any warning on LinkedIn means it is watching. Never solve it; flag the job with kind captcha (that stops LinkedIn for the night) and leave LinkedIn alone until the next night.
-  - A login or sign-in prompt means the session is gone. Never log in; flag the job with kind login (LinkedIn stops for the night).
+  - A CAPTCHA, security check, "unusual activity" notice or any warning on LinkedIn means it is watching. Never solve it; call report_board_block for LinkedIn (that stops LinkedIn for a day), report_task needs_you (captcha) and leave LinkedIn alone.
+  - A login or sign-in prompt means the session is gone. Never log in; call report_board_block for LinkedIn (that stops LinkedIn for a day) and report_task needs_you (login).
 
 notes:
-  - Classify first. Call classify_landing on the posting's own /jobs/view/{id}/ page before clicking anything; the browser refuses the Easy Apply button until then. Then click Easy Apply on that posting only.
+  - Open the posting's own /jobs/view/{id}/ page, after open_board_page, and click Easy Apply on that posting only; the browser refuses it anywhere else.
   - Contact step. Fill or correct first name, last name, email and phone from the job's personal fields; LinkedIn prefills them from the profile, so replace a different value with the personal field's and record it with record_form_value.
   - Résumé step. Upload the job's own staged CV (staging.documents id cv) with browser_file_upload, and never pick a CV LinkedIn has stored, even when it is ticked. Where the modal asks for a cover letter, upload the staged letter (id cover-letter) or paste staging.letter.text into a text field.
-  - Screening questions. Before filling anything on a questions page, call resolve_questions with every question on it; the questions it leaves to you are written from the user's facts (source written); flag the job only for a required question nothing you were given answers, with its text, and submit nothing.
+  - Screening questions. Before filling anything on a questions page, call resolve_questions with every question on it; the questions it leaves to you are written from the user's facts (source written); report needs_you only for a required question nothing you were given answers, with its text, and submit nothing.
   - Review step. Check every value against what you recorded, and that the résumé shown is the staged CV's file name, then ready_to_submit.
   - Untick "Follow {company}" when the modal shows it. Never message the poster, connect with anyone, or edit the profile.

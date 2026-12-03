@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { AGENT_TOOLS } from "../src/accounts/browser-proxy.ts";
 import { openCore } from "../src/core/core.ts";
 
-const SKILL = new URL("../hermes/skills/otium-core/SKILL.md", import.meta.url);
+const SKILL = new URL("../hermes/skills/otium-run/SKILL.md", import.meta.url);
 
 test("every tool the core run skill names is one the agent has", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "otium-skill-"));

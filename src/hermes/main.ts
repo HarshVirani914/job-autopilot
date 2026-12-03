@@ -19,14 +19,6 @@ import { checkJobProfile, jobProfile, PROFILE_NAME, referencedVariables, type Pi
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "../..");
 
-/** Variables the pipeline server reads, besides every AUTOPILOT_* and MAILFLARE_* one. */
-const PIPELINE_PASSTHROUGH = [
-  "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy", "NODE_USE_ENV_PROXY",
-  "PLAYWRIGHT_BROWSERS_PATH", "TZ",
-  // For `hermes send`, the out-of-window needs-you message (AUTOPILOT_CHAT_TARGET).
-  "HERMES_HOME",
-];
-
 const HEADER = "# Written by otium (src/hermes/main.ts) at every scripts/otium.sh up;\n# edit the generator, not this file.\n";
 
 class InstallError extends Error {}
@@ -39,20 +31,9 @@ function install(home: string, profile: string, env: NodeJS.ProcessEnv): string[
 
   const app = env["AUTOPILOT_APP"] || repo;
   const pipelineUrl = env["AUTOPILOT_PIPELINE_MCP_URL"];
-  if (pipelineUrl && !env["AUTOPILOT_PIPELINE_TOKEN"]) {
-    throw new InstallError("AUTOPILOT_PIPELINE_MCP_URL is set but AUTOPILOT_PIPELINE_TOKEN is not: the pipeline refuses every call without it");
-  }
-  const pipeline: PipelineServer = pipelineUrl
-    ? { transport: "http", url: pipelineUrl, tokenEnv: "AUTOPILOT_PIPELINE_TOKEN" }
-    : {
-        transport: "stdio",
-        command: "node",
-        args: [join(app, "src/pipeline/main.ts")],
-        env: [
-          ...Object.keys(env).filter((n) => n.startsWith("AUTOPILOT_") || n.startsWith("MAILFLARE_")).sort(),
-          ...PIPELINE_PASSTHROUGH.filter((n) => n in env),
-        ],
-      };
+  if (!pipelineUrl) throw new InstallError("AUTOPILOT_PIPELINE_MCP_URL is not set: Hermes reaches the pipeline service over HTTP");
+  if (!env["AUTOPILOT_PIPELINE_TOKEN"]) throw new InstallError("AUTOPILOT_PIPELINE_TOKEN is not set: the pipeline refuses every call without it");
+  const pipeline: PipelineServer = { url: pipelineUrl, tokenEnv: "AUTOPILOT_PIPELINE_TOKEN" };
 
   // Read-only copies the launcher makes: Hermes edits skills in external_dirs in place where it can.
   const skillDirs = [env["AUTOPILOT_RUN_SKILLS"] || join(app, "hermes/skills")];

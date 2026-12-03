@@ -1,6 +1,6 @@
-// The schedule of the new core: a launchd job that starts a harness headless to work a run.
+// The schedule of the core: a launchd job that starts a harness headless to work a run.
 // launchctl, the launch agents folder and the harnesses are stand-ins, so nothing of the
-// user's real launch agents or harnesses is touched, and the current pipeline's own schedule
+// user's real launch agents or harnesses is touched, and Hermes's own schedule
 // is checked to be left as it was.
 
 import assert from "node:assert/strict";
@@ -50,7 +50,7 @@ async function done(surface: Surface, command: string, input: Record<string, unk
   return answer.data;
 }
 
-test("the schedule is set, shown and removed, and the current pipeline's schedule is left alone", async (t) => {
+test("the schedule is set, shown and removed, and Hermes's schedule is left alone", async (t) => {
   const m = machine(t);
   const { http, cli } = await startCore(t, { env: m.env });
   assert.equal((await done(http, "get_schedule"))["schedule"], null);
@@ -89,7 +89,7 @@ test("what launchd starts calls the harness headless with no model chosen, and a
   };
   run();
   const called = m.harness();
-  assert.match(called, /-p .*otium-core/);
+  assert.match(called, /-p .*otium-run/);
   assert.match(called, /dry run/i);
   assert.ok(!/--model|-m /.test(called), called);
   const good = (await done(http, "get_schedule"))["schedule"].lastStart;

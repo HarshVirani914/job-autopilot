@@ -12,7 +12,7 @@ import { parse, stringify } from "yaml";
 import { writeCollectedSet, type CollectedBoard } from "../src/collect/set.ts";
 import { normalised, type Source } from "../src/discovery/posting.ts";
 import { startCore, type Kit, type Surface } from "./core-kit.ts";
-import { NOW, PROFILE, SEARCH } from "./discovery-kit.ts";
+import { NOW, PROFILE, SEARCH } from "./fixture-boards.ts";
 import { FixtureServer } from "./fixture-server.ts";
 
 async function done(surface: Surface, command: string, input: Record<string, unknown> = {}): Promise<Record<string, any>> {

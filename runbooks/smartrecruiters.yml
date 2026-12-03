@@ -1,6 +1,6 @@
 # Runbook for SmartRecruiters job ads (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every SmartRecruiters job from
-# next_application; the pipeline itself uses closed, success and step_cap.
+# system"). The browser agent receives it with every SmartRecruiters apply task;
+# the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
 # Checked against: the success and Submit rules are checked against the mock site's
@@ -44,9 +44,9 @@ demographics:
   - Some companies add screening and diversity questions after the profile; look each up with resolve_questions and pick the form's equivalent of the answer.
 
 captcha:
-  - The application may show a reCAPTCHA or a bot check. Never solve it; flag the job with kind captcha.
+  - The application may show a reCAPTCHA or a bot check. Never solve it; report_task needs_you (captcha).
 
 notes:
   - Never use Apply with LinkedIn or Apply with Indeed, which need a login; fill the form instead.
   - The cover letter is often a text box (Message to the hiring team); paste staging.letter.text there.
-  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.
+  - When Submit went through but the page matches no success rule, do not click again; report_task needs_you and say it looks submitted.

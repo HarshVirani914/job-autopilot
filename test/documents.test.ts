@@ -1,178 +1,71 @@
-// Document staging per job. For a released job, stage_documents copies the uploads documents.yml picks
-// for its role type and language into the job's staging folder (the only files the browser ever
-// receives), merges them into one Anlagen PDF in the configured order, and returns the approved
-// letter text for portals with a text field. Only the built CV and letter of the job's own application
-// folder and curated copies from the documents folder are ever staged.
+// Staging one application's uploads: the files documents.yml picks for a role type and language
+// are copied into the job's staging folder (the only files the browser ever receives), merged into
+// one Anlagen PDF in the configured order, with the approved letter as text for portals with a text
+// field. Only the built CV and letter of the job's own application folder and curated copies from
+// the documents folder are ever staged.
 
 import assert from "node:assert/strict";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, afterEach, before, describe, test, type TestContext } from "node:test";
-
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test, type TestContext } from "node:test";
 
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFString, type PDFObject, type PDFRef } from "pdf-lib";
 
-import { DiscoveryKit } from "./discovery-kit.ts";
-import type { ToolResult } from "./harness.ts";
+import { stageFiles, type StagedJob, type Staging } from "../src/documents/stage-files.ts";
+import { fakePdf } from "./fake-pdf.ts";
+import { tempDir } from "./temp.ts";
 
-const RESUMES = new URL("./fixtures/resumes/", import.meta.url).pathname;
 const DOCUMENTS = new URL("./fixtures/documents/", import.meta.url).pathname;
 const DOCUMENTS_CONFIG = new URL("./fixtures/documents.yml", import.meta.url).pathname;
-const NODE_MODULES = new URL("../node_modules", import.meta.url).pathname;
+const APP = "AcmeRobotics_WerkstudentMachineLearning";
 
-const kit = new DiscoveryKit();
-before(() => kit.before());
-after(() => kit.after());
-afterEach(() => kit.afterEach());
-
-interface StagedDocument {
-  id: string;
-  name: string;
-  path: string;
-  from: "application" | "documents";
-  source: string;
-  language: string | null;
-  pages: number;
-  bytes: number;
-}
-
-interface Staging {
-  jobId: string;
-  folder: string;
-  language: string;
-  roleType: string;
-  documents: StagedDocument[];
-  skipped: { id: string; reason: string }[];
-  warnings: string[];
-  anlagen: { name: string; path: string; pages: number; order: string[] };
-  letter: {
-    language: string;
-    salutation: string;
-    paragraphs: string[];
-    closing: string;
-    signature: string;
-    text: string;
-  } | null;
-}
+const LETTERS = {
+  en: { salutation: "Dear Sir or Madam,", body: ["Your posting for &lt;ML&gt; engineers &amp; your\n  <strong>agent platform</strong> caught my eye.", "I can start on 29 November 2026."], closing: "Kind regards," },
+  de: { salutation: "Sehr geehrte Damen und Herren,", body: ["Ihre Ausschreibung &amp; Ihr <strong>KI-Team</strong> haben mich überzeugt.", "Ich kann ab sofort starten."], closing: "Mit freundlichen Grüßen" },
+};
 
 interface Setup {
-  resumes: string;
+  data: string;
+  appDir: string;
   documents: string;
   staging: string;
   config: string;
 }
 
-function tempDir(t: TestContext, prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
-
-/** Copies of the Resumes fixture, the documents folder and documents.yml, and an empty staging root. */
-function setup(t: TestContext): Setup {
-  const resumes = tempDir(t, "autopilot-resumes-");
-  cpSync(RESUMES, resumes, { recursive: true });
-  symlinkSync(NODE_MODULES, join(resumes, "node_modules"));
-  const root = tempDir(t, "autopilot-docs-");
-  const documents = join(root, "documents");
+/** The documents folder, documents.yml, a built application and an empty staging root. */
+function setup(t: TestContext, language: "en" | "de" = "en"): Setup {
+  const data = tempDir(t, "autopilot-docs-");
+  const documents = join(data, "documents");
   cpSync(DOCUMENTS, documents, { recursive: true });
-  const config = join(root, "documents.yml");
+  const config = join(data, "documents.yml");
   cpSync(DOCUMENTS_CONFIG, config);
-  const staging = join(root, "staging");
-  return { resumes, documents, staging, config };
+  const appDir = join(data, "applications", APP);
+  mkdirSync(appDir, { recursive: true });
+  writeFileSync(join(appDir, "cv.pdf"), fakePdf("cv"));
+  writeFileSync(join(appDir, "cover-letter.pdf"), fakePdf("cover-letter"));
+  const letter = LETTERS[language];
+  writeFileSync(
+    join(appDir, "cover-letter.html"),
+    `<!doctype html><html lang="${language}"><body><main>
+<p class="letter-salutation">${letter.salutation}</p>
+<div class="letter-body">${letter.body.map((p) => `<p>${p}</p>`).join("\n")}</div>
+<p class="letter-closing">${letter.closing}</p>
+<p class="letter-signature">Alex Muster</p>
+</main></body></html>`,
+  );
+  return { data, appDir, documents, staging: join(data, "staging"), config };
 }
 
-/** Starts a run and brings it to phase tailoring with the top `limit` acme jobs selected. */
-async function tailoring(t: TestContext, opts: { limit?: number; dryRun?: boolean } = {}): Promise<Setup> {
-  const s = setup(t);
-  await kit.startServer({
-    AUTOPILOT_RESUMES: s.resumes,
-    AUTOPILOT_DOCUMENTS: s.documents,
-    AUTOPILOT_DOCUMENTS_CONFIG: s.config,
-    AUTOPILOT_STAGING: s.staging,
-  });
-  await kit.ok("start_run", { dry_run: opts.dryRun ?? false });
-  await kit.ok("complete_phase", { phase: "warm-up" });
-  await kit.discover("acme");
-  await kit.ok("complete_phase", { phase: "discovery" });
-  await kit.ok("select_jobs", { limit: opts.limit ?? 1 });
-  await kit.ok("complete_phase", { phase: "selection" });
-  return s;
+function stage(s: Setup, job: Partial<StagedJob> = {}): Promise<Staging> {
+  return stageFiles(
+    { configPath: s.config, documentsDir: s.documents, stagingDir: s.staging, dataDir: s.data },
+    { jobId: "job-1", app: APP, language: "en", roleType: "werkstudent", coverLetter: true, ...job },
+  );
 }
 
-interface DraftPlan {
-  roleType?: "werkstudent" | "internship" | "full-time";
-  postingLanguage?: "en" | "de";
-  coverLetter?: boolean;
-  verdict?: "apply" | "skip";
-}
-
-/** Hands out the next job and drafts it through every cv command; returns its id. */
-async function draft(agent: string, plan: DraftPlan = {}): Promise<string> {
-  const handed = (await kit.ok("next_job", { agent }))["job"] as { id: string } | null;
-  assert.ok(handed, "a job was handed out");
-  const id = handed.id;
-  await kit.ok("record_job_posting", {
-    agent,
-    job_id: id,
-    ...(plan.coverLetter === false ? { cover_letter: false } : {}),
-    front_matter: {
-      city: "Nuremberg",
-      work_mode: "hybrid",
-      role_type: plan.roleType ?? "werkstudent",
-      hours_per_week: 20,
-      start: "asap",
-      duration_months: null,
-      german_required: "B2",
-      english_required: "C1",
-      posting_language: plan.postingLanguage ?? "en",
-      must_haves: ["Python experience"],
-      nice_to_haves: [],
-      responsibilities: ["Build ML pipelines"],
-      screener: { who: "Tech lead", worries: ["Python on day one?"] },
-      contact: null,
-    },
-  });
-  await cvOk(agent, id, "fit");
-  await kit.ok("record_fit", { agent, job_id: id, judgements: [], verdict: plan.verdict ?? "apply", reason: "Python covered." });
-  for (const command of ["select", "check-truth", "build", "ats-check"]) await cvOk(agent, id, command);
-  await kit.ok("finish_draft", { agent, job_id: id, outcome: "drafted" });
-  return id;
-}
-
-/** Drafts one job and gates it; with an apply verdict it is released. */
-async function released(plan: DraftPlan = {}): Promise<string> {
-  const id = await draft("agent-1", plan);
-  await kit.ok("gate_jobs");
-  return id;
-}
-
-async function cvOk(agent: string, jobId: string, command: string): Promise<void> {
-  const res = await kit.h.call("run_cv", { agent, job_id: jobId, command });
-  assert.equal(res.isError, false, res.text);
-  assert.equal(res.data["ok"], true, `${command}: ${String(res.data["stderr"])}`);
-}
-
-async function stage(jobId: string): Promise<Staging> {
-  return (await kit.ok("stage_documents", { job_id: jobId })) as unknown as Staging;
-}
-
-function refused(res: ToolResult, pattern: RegExp): void {
-  assert.equal(res.isError, true, `expected a refusal, got ${res.text}`);
-  assert.match(res.text, pattern);
+function edit(s: Setup, from: string, to: string): void {
+  writeFileSync(s.config, readFileSync(s.config, "utf8").replace(from, to));
 }
 
 /** The marker the fake PDFs draw on each page, page by page. */
@@ -267,16 +160,14 @@ function filesIn(dir: string): string[] {
   return existsSync(dir) ? readdirSync(dir).sort() : [];
 }
 
-describe("stage_documents", () => {
+describe("staging", () => {
   test("stages the CV, letter and curated documents for an English Werkstudent job, never the certificates", async (t) => {
-    const s = await tailoring(t);
-    const id = await released();
-
-    const staged = await stage(id);
-    assert.equal(staged.jobId, id);
+    const s = setup(t);
+    const staged = await stage(s);
+    assert.equal(staged.jobId, "job-1");
     assert.equal(staged.language, "en");
     assert.equal(staged.roleType, "werkstudent");
-    // The browser container reads the folder as another user.
+    // The browser reads the folder as it may run as another user.
     assert.equal(statSync(staged.folder).mode & 0o055, 0o055);
     assert.deepEqual(
       staged.documents.map((d) => [d.id, d.name, d.from, d.source, d.language, d.pages]),
@@ -292,10 +183,10 @@ describe("stage_documents", () => {
     assert.deepEqual(staged.skipped, []);
 
     // Each staged file is a copy of its source, in the job's own folder.
-    assert.equal(staged.folder, join(s.staging, id));
+    assert.equal(staged.folder, join(s.staging, "job-1"));
     for (const d of staged.documents) {
       assert.equal(d.path, join(staged.folder, d.name));
-      const source = d.from === "application" ? join(s.resumes, d.source) : join(s.documents, d.source);
+      const source = d.from === "application" ? join(s.data, d.source) : join(s.documents, d.source);
       assert.deepEqual(readFileSync(d.path), readFileSync(source), d.id);
       assert.equal(d.bytes, readFileSync(source).length);
     }
@@ -314,8 +205,7 @@ describe("stage_documents", () => {
   });
 
   test("merges every staged document into one Anlagen PDF in the configured order", async (t) => {
-    await tailoring(t);
-    const staged = await stage(await released());
+    const staged = await stage(setup(t));
 
     assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "techstaunch-letter", "deans-list", "transcript", "enrollment"]);
     assert.equal(staged.anlagen.name, "Alex_Muster_Attachments.pdf");
@@ -333,8 +223,7 @@ describe("stage_documents", () => {
   });
 
   test("returns the approved letter text for portals with a text field", async (t) => {
-    await tailoring(t);
-    const staged = await stage(await released());
+    const staged = await stage(setup(t));
 
     assert.deepEqual(staged.letter, {
       language: "en",
@@ -351,8 +240,7 @@ describe("stage_documents", () => {
   });
 
   test("a German full-time posting gets the German variants and no enrollment certificate", async (t) => {
-    await tailoring(t);
-    const staged = await stage(await released({ roleType: "full-time", postingLanguage: "de" }));
+    const staged = await stage(setup(t, "de"), { roleType: "full-time", language: "de" });
 
     assert.equal(staged.language, "de");
     assert.deepEqual(
@@ -383,8 +271,7 @@ describe("stage_documents", () => {
   });
 
   test("a job whose form takes no cover letter stages no letter and has no letter text", async (t) => {
-    await tailoring(t);
-    const staged = await stage(await released({ coverLetter: false }));
+    const staged = await stage(setup(t), { coverLetter: false });
 
     assert.deepEqual(staged.documents.map((d) => d.id), ["cv", "transcript", "enrollment", "deans-list", "techstaunch-letter"]);
     assert.deepEqual(staged.skipped, [{ id: "cover-letter", reason: "the job takes no cover letter" }]);
@@ -393,76 +280,54 @@ describe("stage_documents", () => {
   });
 
   test("staging again replaces the job's folder, so nothing stale is left", async (t) => {
-    await tailoring(t);
-    const id = await released();
-    const first = await stage(id);
+    const s = setup(t);
+    const first = await stage(s);
     writeFileSync(join(first.folder, "stale.pdf"), "%PDF-1.7 stale\n");
 
-    const second = await stage(id);
+    const second = await stage(s);
     assert.deepEqual(second, first);
     assert.equal(existsSync(join(first.folder, "stale.pdf")), false);
   });
 
-  test("a dry run stages documents too", async (t) => {
-    await tailoring(t, { dryRun: true });
-    const staged = await stage(await released());
-    assert.equal(staged.documents.length, 6);
-  });
-
-  test("refuses a job that is not released", async (t) => {
-    const s = await tailoring(t, { limit: 2 });
-    const queued = await draft("agent-1", { verdict: "skip" });
-    await kit.ok("gate_jobs");
-    const drafting = ((await kit.ok("next_job", { agent: "agent-2" }))["job"] as { id: string }).id;
-
-    refused(await kit.h.call("stage_documents", { job_id: queued }), /is queued.*released/);
-    refused(await kit.h.call("stage_documents", { job_id: drafting }), /is drafting.*released/);
-    refused(await kit.h.call("stage_documents", { job_id: "job-unknown" }), /job-unknown/);
-    assert.deepEqual(filesIn(s.staging), []);
-  });
-
   describe("only curated copies from the documents folder", () => {
     test("refuses a rule whose file lies outside the documents folder", async (t) => {
-      const s = await tailoring(t);
+      const s = setup(t);
       const outside = join(s.documents, "..", "secrets");
       mkdirSync(outside);
       cpSync(join(DOCUMENTS, "deans-list.pdf"), join(outside, "passport.pdf"));
-      writeFileSync(s.config, readFileSync(s.config, "utf8").replace("file: deans-list.pdf", "file: ../secrets/passport.pdf"));
-      const id = await released();
+      edit(s, "file: deans-list.pdf", "file: ../secrets/passport.pdf");
 
-      refused(await kit.h.call("stage_documents", { job_id: id }), /deans-list.*\.\.\/secrets\/passport\.pdf.*outside the documents folder/);
+      await assert.rejects(stage(s), /deans-list.*\.\.\/secrets\/passport\.pdf.*outside the documents folder/);
       assert.deepEqual(filesIn(s.staging), [], "nothing is staged");
     });
 
     test("refuses an absolute path", async (t) => {
-      const s = await tailoring(t);
-      writeFileSync(s.config, readFileSync(s.config, "utf8").replace("file: deans-list.pdf", `file: ${join(DOCUMENTS, "deans-list.pdf")}`));
-      const id = await released();
+      const s = setup(t);
+      edit(s, "file: deans-list.pdf", `file: ${join(DOCUMENTS, "deans-list.pdf")}`);
 
-      refused(await kit.h.call("stage_documents", { job_id: id }), /deans-list.*outside the documents folder/);
+      await assert.rejects(stage(s), /deans-list.*outside the documents folder/);
       assert.deepEqual(filesIn(s.staging), []);
     });
 
     test("refuses a link in the documents folder that points outside it", async (t) => {
-      const s = await tailoring(t);
+      const s = setup(t);
       const outside = tempDir(t, "autopilot-outside-");
       cpSync(join(DOCUMENTS, "deans-list.pdf"), join(outside, "residence-permit.pdf"));
       rmSync(join(s.documents, "deans-list.pdf"));
       symlinkSync(join(outside, "residence-permit.pdf"), join(s.documents, "deans-list.pdf"));
-      const id = await released();
 
-      refused(await kit.h.call("stage_documents", { job_id: id }), /deans-list\.pdf.*outside the documents folder/);
+      await assert.rejects(stage(s), /deans-list\.pdf.*outside the documents folder/);
       assert.deepEqual(filesIn(s.staging), []);
     });
 
     for (const cipher of ["rc4", "aes128"] as const) {
-      test(`stages and merges an owner-encrypted (${cipher}) PDF, which opens without a password (#83)`, async (t) => {
-        const s = await tailoring(t);
+      test(`stages and merges an owner-encrypted (${cipher}) PDF, which opens without a password`, async (t) => {
+        const s = setup(t);
         const original = readFileSync(join(s.documents, "enrollment.pdf"));
         const encrypted = await ownerEncrypted(original, cipher);
         writeFileSync(join(s.documents, "enrollment.pdf"), encrypted);
         await assert.rejects(PDFDocument.load(encrypted), /encrypted/, "the fixture is encrypted");
-        const staged = await stage(await released());
+        const staged = await stage(s);
 
         assert.deepEqual(staged.warnings, []);
         assert.ok(staged.anlagen.order.includes("enrollment"));
@@ -474,11 +339,11 @@ describe("stage_documents", () => {
       });
     }
 
-    test("leaves out an encrypted curated PDF that needs a password, with a warning (#78)", async (t) => {
-      const s = await tailoring(t);
+    test("leaves out an encrypted curated PDF that needs a password, with a warning", async (t) => {
+      const s = setup(t);
       const original = readFileSync(join(s.documents, "enrollment.pdf"));
       writeFileSync(join(s.documents, "enrollment.pdf"), await ownerEncrypted(original, "rc4", true));
-      const staged = await stage(await released());
+      const staged = await stage(s);
       assert.deepEqual(staged.skipped, [{ id: "enrollment", reason: "enrollment.pdf cannot be read as a PDF" }]);
       assert.deepEqual(staged.warnings, [
         "Document enrollment: enrollment.pdf is encrypted and cannot be merged (it needs a password to open); put an unencrypted copy in the documents folder; left out of the upload.",
@@ -487,52 +352,49 @@ describe("stage_documents", () => {
     });
 
     test("leaves out a missing curated document with a warning, refuses a CV that is missing, and refuses a file that is not a PDF", async (t) => {
-      const s = await tailoring(t);
-      const id = await released();
+      const s = setup(t);
       rmSync(join(s.documents, "enrollment.pdf"));
-      const staged = await stage(id);
+      const staged = await stage(s);
       assert.deepEqual(staged.documents.map((d) => d.id), ["cv", "cover-letter", "transcript", "deans-list", "techstaunch-letter"]);
       assert.deepEqual(staged.skipped, [{ id: "enrollment", reason: "enrollment.pdf is not in the documents folder" }]);
       assert.deepEqual(staged.warnings, ["Document enrollment: enrollment.pdf is not found in the documents folder; left out of the upload."]);
       assert.ok(!staged.anlagen.order.includes("enrollment"));
 
-      const cv = join(s.resumes, "applications", "AcmeRobotics_WerkstudentMachineLearning", "cv.pdf");
+      const cv = join(s.appDir, "cv.pdf");
       const cvBytes = readFileSync(cv);
       rmSync(cv);
-      refused(await kit.h.call("stage_documents", { job_id: id }), /cv.*cv\.pdf.*not found in the application folder/);
+      await assert.rejects(stage(s), /cv.*cv\.pdf.*not found in the application folder/);
       writeFileSync(cv, cvBytes);
 
       cpSync(join(DOCUMENTS, "enrollment.pdf"), join(s.documents, "enrollment.pdf"));
       writeFileSync(join(s.documents, "enrollment.pdf"), "a scan, not a PDF");
-      const notPdf = await stage(id);
-      assert.deepEqual(notPdf.skipped, [{ id: "enrollment", reason: "enrollment.pdf cannot be read as a PDF" }], "#78: a curated file is left out");
+      const notPdf = await stage(s);
+      assert.deepEqual(notPdf.skipped, [{ id: "enrollment", reason: "enrollment.pdf cannot be read as a PDF" }], "a curated file is left out");
       assert.deepEqual(notPdf.warnings, ["Document enrollment: enrollment.pdf is not a PDF; left out of the upload."]);
 
       writeFileSync(cv, "a scan, not a PDF");
-      refused(await kit.h.call("stage_documents", { job_id: id }), /cv.*cv\.pdf.*not a PDF/);
-      assert.deepEqual(filesIn(s.staging), [id], "the refusal leaves only the earlier staging");
+      await assert.rejects(stage(s), /cv.*cv\.pdf.*not a PDF/);
+      assert.deepEqual(filesIn(s.staging), ["job-1"], "the refusal leaves only the earlier staging");
     });
   });
 
   describe("documents.yml", () => {
     test("refuses a merged order that leaves a document out, so none is dropped", async (t) => {
-      const s = await tailoring(t);
-      writeFileSync(s.config, readFileSync(s.config, "utf8").replace(", enrollment]", "]"));
-      const id = await released();
+      const s = setup(t);
+      edit(s, ", enrollment]", "]");
 
-      refused(await kit.h.call("stage_documents", { job_id: id }), /documents\.yml.*order.*enrollment/);
+      await assert.rejects(stage(s), /documents\.yml.*order.*enrollment/);
     });
 
     test("refuses an upload name with a path in it", async (t) => {
-      const s = await tailoring(t);
-      writeFileSync(s.config, readFileSync(s.config, "utf8").replace("name: Deans_List_Certificate.pdf", "name: ../Deans.pdf"));
-      const id = await released();
+      const s = setup(t);
+      edit(s, "name: Deans_List_Certificate.pdf", "name: ../Deans.pdf");
 
-      refused(await kit.h.call("stage_documents", { job_id: id }), /documents\.yml.*deans-list.*name/);
+      await assert.rejects(stage(s), /documents\.yml.*deans-list.*name/);
     });
 
     test("the example documents.yml stages every document in its order, and nothing else", async (t) => {
-      const s = await tailoring(t);
+      const s = setup(t);
       cpSync(new URL("../examples/user-data/documents.yml", import.meta.url).pathname, s.config);
       rmSync(s.documents, { recursive: true });
       mkdirSync(s.documents);
@@ -543,7 +405,7 @@ describe("stage_documents", () => {
       ] as const) {
         cpSync(join(DOCUMENTS, from), join(s.documents, file));
       }
-      const staged = await stage(await released());
+      const staged = await stage(s);
 
       assert.deepEqual(staged.anlagen.order, ["cover-letter", "cv", "transcript", "enrollment"]);
       assert.equal(staged.documents.length, 4);

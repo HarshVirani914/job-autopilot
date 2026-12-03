@@ -1,4 +1,4 @@
-// Sources: what the newest run of the new core read, gave and failed on, and every source with
+// Sources: what the newest run read, gave and failed on, and every source with
 // its switch. Which boards and searches exist is set under Settings.
 
 import { NoticeAlert, PageHeader } from "@/components/frame"

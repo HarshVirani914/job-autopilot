@@ -1,4 +1,4 @@
-// Tasks and leases on the new core: who holds a job's task, what becomes of a lease that runs
+// Tasks and leases on the core: who holds a job's task, what becomes of a lease that runs
 // out, and when a task is refused. The test plays agents by giving commands.
 
 import assert from "node:assert/strict";

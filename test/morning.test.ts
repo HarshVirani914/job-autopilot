@@ -41,7 +41,7 @@ function stubReview(opts: { questions?: string[]; failHandBack?: boolean } = {})
   const fetchStub: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.origin !== REVIEW) return fetch(input, init);
-    const command = url.pathname.replace("/api/core/commands/", "");
+    const command = url.pathname.replace("/api/commands/", "");
     calls.push({ command, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
     if (command === "list_needs_you") return json({ jobs: [{}, {}] });

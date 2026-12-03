@@ -73,7 +73,7 @@ export function sweep(c: Change, folders: Folders): Retention {
     removeIfEmpty(folders.proof, run.path);
   }
 
-  // The folder is shared with the current pipeline, whose jobs are named otherwise.
+  // Only folders named as the ledger names jobs are its own to remove.
   for (const entry of listDir(folders.staging)) {
     if (!/^job-\d+$/.test(entry.name)) continue;
     const due = ended(entry.name) || (!states.has(entry.name) && entry.mtimeMs < cutoffMs);

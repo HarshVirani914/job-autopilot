@@ -1,4 +1,4 @@
-// The new core's commands as the dashboard gives them: the same names, inputs and refusals as
+// The core's commands as the dashboard gives them: the same names, inputs and refusals as
 // the CLI's and the agents'. Only the fields the dashboard shows are typed.
 
 import { post } from "@/api"
@@ -221,11 +221,28 @@ export interface DocumentList {
   missing: { rule: string; file: string }[]
 }
 
+export interface ProvisionalItem {
+  id: string
+  kind: string
+  for_app: string
+  story: string | null
+  en: string | null
+  de: string | null
+  sources: string[]
+  critical: boolean
+  proposed: string | null
+}
+
+export interface Answers {
+  answers: { id: string; questions: string[]; answer: string }[]
+  pending: { question: string; jobs: string[] }[]
+}
+
 export type RunCommand = "stop_run" | "resume_run" | "close_run"
 export type JobCommand = "approve_job" | "skip_job" | "hand_back_job" | "retry_job"
 export const DROP_CAUSES = ["other", "already_applied", "posting_closed", "no_way_to_apply", "duplicate"] as const
 
-const give = <T>(command: string, input: object = {}) => post<T>(`/api/core/commands/${command}`, input)
+const give = <T>(command: string, input: object = {}) => post<T>(`/api/commands/${command}`, input)
 const noted = (note: string) => (note.trim() ? { reason: note.trim() } : {})
 
 export const core = {
@@ -280,6 +297,13 @@ export const core = {
   schedule: () => give<{ schedule: ScheduleRow | null }>("get_schedule"),
   setSchedule: (s: { harness: string; days: string[]; time: string; dry_run: boolean }) => give<{ schedule: ScheduleRow }>("set_schedule", s),
   removeSchedule: () => give("remove_schedule"),
+  provisional: () => give<{ items: ProvisionalItem[] }>("list_provisional"),
+  approveProvisional: (id: string, edits: { en?: string; de?: string }) => give<{ file: string }>("approve_provisional", { item_id: id, ...edits }),
+  rejectProvisional: (id: string) => give("reject_provisional", { item_id: id }),
+  answers: () => give<Answers>("list_answers"),
+  saveAnswer: (question: string, answer: string, id: string) => give<{ id: string; created: boolean }>("save_answer", { question, answer, ...(id ? { id } : {}) }),
+  jobDocuments: (jobId: string) => give<{ files: { file: string; bytes: number }[] }>("list_job_documents", { job_id: jobId }),
+  jobDocument: (jobId: string, file: string) => give<{ content: string }>("get_job_document", { job_id: jobId, file }),
   exportDocuments: () => give<{ folder: string; written: string[]; backups: string[] }>("export_documents"),
 }
 

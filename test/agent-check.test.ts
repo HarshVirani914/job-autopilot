@@ -135,7 +135,7 @@ describe("the free check of the agent", () => {
     assert.equal(checks.find((c) => c.label === "MCP servers"), undefined);
   });
 
-  test("Claude Code: our server connected passes, listed but failed fails, not listed means the dashboard supplies it", async () => {
+  test("Claude Code: our server connected passes, listed but failed fails, not listed means the plugin supplies it", async () => {
     const env = { AUTOPILOT_AGENT: "claude" };
     const ok = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "otium: http://127.0.0.1:8930/mcp - ✔ Connected\n" } } }).ctx, { online: false });
     assert.equal(by(ok, "MCP servers").status, "ok");
@@ -144,8 +144,8 @@ describe("the free check of the agent", () => {
     assert.equal(by(bad, "MCP servers").status, "fail");
     const none = await agentChecks(rig({ env, lists: { "claude mcp list": { stdout: "claude.ai Figma: https://mcp.figma.com/mcp - ✔ Connected\n" } } }).ctx, { online: false });
     assert.equal(by(none, "MCP servers").status, "ok");
-    assert.match(by(none, "MCP servers").detail ?? "", /at each start from the dashboard/);
-    assert.equal(by(none, "Runbook").status, "ok");
+    assert.match(by(none, "MCP servers").detail ?? "", /from the Otium plugin/);
+    assert.equal(by(none, "Run skill").status, "ok");
   });
 
   test("the model must be one the endpoint lists; offline it is not looked up", async () => {

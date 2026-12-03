@@ -5,7 +5,7 @@
 import { DEFINITIONS, definition, TOPICS, type Kind } from "../settings/definitions.ts";
 import { SettingsError, type Change } from "../settings/store.ts";
 import type { ControlConfig } from "./control-config.ts";
-import { ReviewError } from "./morning.ts";
+import { ReviewError } from "./error.ts";
 
 export interface SettingItem {
   key: string;

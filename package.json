@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=2 \"test/**/*.test.ts\"",
     "test:ci": "node --test \"test/**/*.test.ts\"",
-    "pipeline": "node src/pipeline/main.ts",
+    "service": "node src/service/main.ts",
     "collect": "node src/collect/main.ts",
     "mock-site": "node src/mock-site/main.ts",
     "review": "node src/review/main.ts",

@@ -1,4 +1,4 @@
-// Live run, the dashboard's home: the newest run of the new core as a live graph of sources
+// Live run, the dashboard's home: the newest run as a live graph of sources
 // and stages, or as columns of jobs, with what each agent is doing now and the run's controls.
 // Open a stage for its jobs and a job for its path, history and decisions.
 
@@ -66,9 +66,9 @@ export function WorkflowPage() {
       {data && !data.run ? (
         <Empty className="flex-none border">
           <EmptyHeader>
-            <EmptyTitle>The new core has not run yet</EmptyTitle>
+            <EmptyTitle>No run yet</EmptyTitle>
             <EmptyDescription>
-              Start a run here or from your agent. The current pipeline's run is on <a href="#run">Run</a>.
+              Start a run here or from your agent.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

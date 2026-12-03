@@ -1,15 +1,14 @@
-// The login preflight: the loop that waits while the user signs in (no browser: a fake page),
-// and what a stored result does to the night (the real pipeline server).
+// `otium login`: the loop that waits while the user signs in, driven with a fake page, and the
+// result it stores.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach, before, describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
 
 import { ACCOUNT_URL, readSessions, type PageSnapshot } from "../src/boards/session.ts";
 import { runLogin, type BoardPage } from "../src/cli/login.ts";
-import { DiscoveryKit } from "./discovery-kit.ts";
 
 /** A page the test steers: what the board shows now, and what each `goto` shows. */
 class FakePage implements BoardPage {
@@ -137,45 +136,5 @@ describe("otium login", () => {
     const results = await runLogin(["linkedin"], deps(page, f).deps, { waitMs: 2000, pollMs: 1000, checkOnly: true });
     assert.equal(results[0]?.status, "checkpoint");
     assert.equal(readSessions(f).linkedin?.status, "checkpoint");
-  });
-});
-
-describe("what the stored result does to a night", () => {
-  const kit = new DiscoveryKit();
-  before(() => kit.before());
-  after(() => kit.after());
-  afterEach(() => kit.afterEach());
-
-  function sessions(entries: Record<string, { status: string; hoursAgo: number }>): string {
-    const dir = mkdtempSync(join(tmpdir(), "autopilot-sessions-"));
-    const path = join(dir, "board-sessions.json");
-    const now = Date.parse("2026-11-15T12:00:00.000Z");
-    writeFileSync(path, JSON.stringify(Object.fromEntries(Object.entries(entries).map(([site, e]) => [site, { status: e.status, checkedAt: new Date(now - e.hoursAgo * 3_600_000).toISOString() }]))));
-    return path;
-  }
-
-  test("start_run stops the boards that were signed out or at a security check, and only those", async () => {
-    const path = sessions({ linkedin: { status: "logged-out", hoursAgo: 3 }, xing: { status: "checkpoint", hoursAgo: 3 }, stepstone: { status: "logged-in", hoursAgo: 3 } });
-    await kit.startServer({ AUTOPILOT_BOARD_SESSIONS: path });
-    await kit.startInDiscovery();
-    const sites = (await kit.ok("get_board_searches"))["sites"] as { site: string; stopped: { kind: string; detail: string } | null; searches: unknown[] }[];
-    const by = (s: string) => sites.find((x) => x.site === s);
-    assert.equal(by("linkedin")?.stopped?.kind, "login");
-    assert.match(by("linkedin")?.stopped?.detail ?? "", /signed out when checked \d+ h ago; sign in with otium login/);
-    assert.equal(by("xing")?.stopped?.kind, "checkpoint");
-    assert.equal(by("stepstone")?.stopped, null);
-    assert.equal(by("indeed")?.stopped, null);
-    assert.deepEqual(by("linkedin")?.searches, [], "a stopped board has no searches");
-    const refused = await kit.h.call("use_site", { site: "linkedin", action: "view" });
-    assert.equal(refused.isError, true);
-    assert.match(refused.text, /linkedin is stopped for 24 hours/);
-  });
-
-  test("a result older than two days, or none, stops nothing", async () => {
-    const path = sessions({ linkedin: { status: "logged-out", hoursAgo: 72 } });
-    await kit.startServer({ AUTOPILOT_BOARD_SESSIONS: path });
-    await kit.startInDiscovery();
-    const sites = (await kit.ok("get_board_searches"))["sites"] as { stopped: unknown }[];
-    assert.ok(sites.every((s) => s.stopped === null));
   });
 });

@@ -33,7 +33,7 @@ export function ruleReasons(draft: Gated): string[] {
 /** The reasons what was built may not go out unattended, whatever the fit: its checks and its new text. */
 export function checkReasons(draft: Gated): string[] {
   const reasons: string[] = [];
-  // finish_draft already demands both checks passed; the gate does not trust that alone.
+  // Tailoring already demands both checks passed; the gate does not trust that alone.
   const latest = new Map(draft.commands.map((c) => [c.command, c]));
   const truth = latest.get("check-truth");
   const report = truth?.truth ?? null;

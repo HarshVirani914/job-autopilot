@@ -1,9 +1,7 @@
-// Runbooks for the application systems. Every runbook in runbooks/
-// must define the required rules, and the mock application site's flows confirm
-// them: no runbook takes the Workday review page or the hidden duplicate Submit's
-// thank-you page for a submission, the Workday and Personio runbooks recognise their
-// success pages, and a Workday job goes through the pipeline tools with its runbook
-// (review page refused, submission recorded after the review page's Submit, step cap).
+// Runbooks for the application systems. Every runbook in runbooks/ must define the required
+// rules, and the mock application site's flows confirm them: no runbook takes the Workday review
+// page or the hidden duplicate Submit's thank-you page for a submission, and the Workday and
+// Personio runbooks recognise their success pages.
 
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
@@ -11,8 +9,6 @@ import { after, afterEach, before, describe, test } from "node:test";
 
 import { findRunbook, GENERIC, isSuccess, loadRunbook, type Runbook } from "../src/applying/runbook.ts";
 import { startMockSite, type MockSite } from "../src/mock-site/server.ts";
-import { applyingRun, refused, type Handed } from "./applying-kit.ts";
-import { DiscoveryKit, idIn } from "./discovery-kit.ts";
 import { Browser } from "./mock-browser.ts";
 
 const RUNBOOKS = new URL("../runbooks/", import.meta.url).pathname;
@@ -22,20 +18,12 @@ const BOARD_FORM = "board-form";
 /** LinkedIn's Easy Apply: it covers no host either. */
 const EASY_APPLY = "linkedin-easy-apply";
 
-const kit = new DiscoveryKit();
 let site: MockSite;
 before(async () => {
-  await kit.before();
   site = await startMockSite();
 });
-after(async () => {
-  await site.close();
-  await kit.after();
-});
-afterEach(async () => {
-  site.reset();
-  await kit.afterEach();
-});
+after(() => site.close());
+afterEach(() => site.reset());
 
 function runbook(system: string): Runbook {
   const loaded = loadRunbook(RUNBOOKS, system);
@@ -122,7 +110,7 @@ describe("runbook files", () => {
     assert.deepEqual(files.sort(), [...SYSTEMS, BOARD_FORM, EASY_APPLY, GENERIC].sort());
   });
 
-  test("generic (#107): covers no host, never solves a bot check, and counts only a whole confirmation segment or flag as success", () => {
+  test("generic: covers no host, never solves a bot check, and counts only a whole confirmation segment or flag as success", () => {
     const rb = runbook(GENERIC);
     assert.deepEqual(rb.hosts, []);
     // A portal's account and verification, then a five-step wizard, need Workday's room.
@@ -290,101 +278,7 @@ describe("runbooks against the mock site", () => {
   });
 });
 
-describe("a Workday job through the pipeline", () => {
-  const sourceId = (n: string, slug: string): string => `mockcorp.wd3.myworkdayjobs.com/job/Nuremberg/${slug}_${n}`;
-  const JOB_2001 = idIn("workday", sourceId("2001", "Working-Student-AI-Engineering"));
-  const JOB_2002 = idIn("workday", sourceId("2002", "Werkstudent-Machine-Learning"));
-
-  function workdayRun(t: Parameters<typeof applyingRun>[0]) {
-    return applyingRun(t, kit, {
-      env: { AUTOPILOT_WORKDAY_BOARDS: `${site.url}/workday/mockcorp` },
-      discover: () => kit.discoverFrom({ system: "workday", board: "https://mockcorp.wd3.myworkdayjobs.com/External" }),
-      jobs: 2,
-    });
-  }
-
-  async function handedOut(jobId: string): Promise<Handed> {
-    for (;;) {
-      const handed = (await kit.ok("next_application", { agent: "browser" })) as unknown as Handed;
-      assert.ok(handed.job, `job ${jobId} was handed out`);
-      if (handed.job.id === jobId) return handed;
-      await kit.ok("flag_job", { agent: "browser", job_id: handed.job.id, kind: "error", detail: "not this test's job" });
-    }
-  }
-
-  test("the review page is refused as proof; the page after its Submit is recorded", async (t) => {
-    const { browser: agent } = await workdayRun(t);
-    const handed = await handedOut(JOB_2001);
-    assert.ok(handed.job && handed.runbook);
-    assert.equal(handed.job.system, "workday");
-    assert.equal(handed.runbook.system, "workday");
-    assert.equal(handed.job.applyUrl, `${site.url}${WORKDAY}/job/2001/apply`);
-    assert.equal(handed.job.openCheck?.status, "open");
-    assert.deepEqual(handed.runbook.uploadOrder, ["resume", "cover_letter"]);
-
-    const jobId = handed.job.id;
-    const apply = `${WORKDAY}/job/2001/apply`;
-    const browser = new Browser(site.url);
-    const pages = [...(await workdaySignIn(browser, apply)), ...(await workdayToReview(browser, apply))];
-    for (const url of pages) {
-      const step = await kit.ok("record_step", { agent: "browser", job_id: jobId, url: `${site.url}${url}` });
-      assert.equal(step["stop"], false, `step ${url} is within the cap`);
-    }
-    await kit.ok("ready_to_submit", { agent: "browser", job_id: jobId });
-
-    // An agent that takes the review page's "Thank you!" for the confirmation is refused.
-    const review = await browser.get(`${apply}/review`);
-    await agent.show(`${site.url}${apply}/review`, review.body);
-    refused(
-      await kit.h.call("record_submission", { agent: "browser", job_id: jobId }),
-      /not workday's confirmation.*not proof/,
-    );
-    assert.equal(site.recorder.submissions.length, 0, "the review page submitted nothing");
-
-    // The one Submit click on the review page.
-    const submit = await browser.post(`${apply}/review`, {});
-    const final = await browser.get(submit.location ?? "");
-    await agent.show(`${site.url}${submit.location}`, final.body);
-    const res = await kit.ok("record_submission", { agent: "browser", job_id: jobId });
-    assert.equal(res["state"], "submitted");
-    assert.equal(res["by"], "url");
-    assert.equal(site.recorder.submissions.length, 1);
-    assert.deepEqual(
-      site.recorder.submissions[0]?.files.map((f) => f.field),
-      ["resume", "cover_letter"],
-    );
-  });
-
-  test("a questions step that never ends is cut off by the Workday step cap", async (t) => {
-    await workdayRun(t);
-    const handed = await handedOut(JOB_2002);
-    assert.ok(handed.job && handed.runbook);
-    const apply = `${WORKDAY}/job/2002/apply`;
-    const browser = new Browser(site.url);
-    const pages = await workdaySignIn(browser, apply);
-    await browser.post(`${apply}/my-information`, INFORMATION);
-    pages.push(`${apply}/my-information`);
-    let stopped = false;
-    for (let n = 1; n <= 30 && !stopped; n++) {
-      const page = await browser.get(`${apply}/application-questions`);
-      assert.match(page.body, new RegExp(`Additional question ${n}:`));
-      await browser.post(`${apply}/application-questions`, { answer: `answer ${n}` });
-      pages.push(`${apply}/application-questions`);
-      while (pages.length > 0 && !stopped) {
-        const url = pages.shift() as string;
-        const step = await kit.ok("record_step", { agent: "browser", job_id: handed.job.id, url: `${site.url}${url}` });
-        stopped = step["stop"] === true;
-      }
-    }
-    assert.ok(stopped, "the step cap stopped the job");
-    const job = (await kit.jobs()).get(handed.job.id);
-    assert.equal(job?.state, "needs-you");
-    assert.match(job?.reason ?? "", new RegExp(`^step-cap: step cap ${handed.runbook.stepCap} exceeded`));
-    assert.equal(site.recorder.submissions.length, 0);
-  });
-});
-
-test("every shipped runbook loads: a broken one stops select_jobs for the whole night", () => {
+test("every shipped runbook loads: a broken one stops every job of its system", () => {
   const files = readdirSync(RUNBOOKS).filter((f) => f.endsWith(".yml")).map((f) => f.slice(0, -4));
   assert.ok(files.length > 0);
   for (const system of files) assert.doesNotThrow(() => loadRunbook(RUNBOOKS, system), `runbooks/${system}.yml`);

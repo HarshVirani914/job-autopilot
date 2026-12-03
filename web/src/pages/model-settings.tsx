@@ -92,7 +92,6 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
       await refresh()
     })
 
-  const needsHermes = s.agent.kind !== "hermes"
   const ready = /^https?:\/\//.test(api) && main.trim() !== ""
   return (
     <form
@@ -102,11 +101,6 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
         void save()
       }}
     >
-      {needsHermes ? (
-        <p className="text-sm text-muted-foreground">
-          Your agent is {s.agent.label}, which uses the model of your own account. These settings only matter if you also start runs in Hermes.
-        </p>
-      ) : null}
       <Frame title="Endpoint" aside={<span className="font-mono text-xs">{s.model.api ? "set" : "not set"}</span>}>
         <Well>
           <FieldGroup>

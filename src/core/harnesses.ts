@@ -67,7 +67,7 @@ export function skillsStillUsed(db: DatabaseSync, removing: PluginHarness, env: 
 function installedBy(db: DatabaseSync, harness: PluginHarness, home: string, dataDir: string): boolean {
   const last = db.prepare("SELECT kind FROM core_events WHERE subject_kind = 'harness' AND subject_id = ? ORDER BY id DESC LIMIT 1").get(harness) as { kind: string } | undefined;
   if (last?.kind !== "plugin_installed") return false;
-  return existsSync(harness === "claude" ? join(dataDir, ".plugins", "claude", "plugin", ".mcp.json") : join(home, ".agents", "skills", "otium-core", "SKILL.md"));
+  return existsSync(harness === "claude" ? join(dataDir, ".plugins", "claude", "plugin", ".mcp.json") : join(home, ".agents", "skills", "otium-run", "SKILL.md"));
 }
 
 function lastRunOf(db: DatabaseSync, harness: Harness): HarnessRow["lastRun"] {
@@ -92,7 +92,7 @@ export function listHarnesses(db: DatabaseSync, dataDir: string, env: Env): Harn
       installed: installable ? installedBy(db, harness, home, dataDir) : false,
       lastRun: lastRunOf(db, harness),
       ownBrowsers: ownBrowsers(harness, home),
-      note: harness === "hermes" ? "Hermes gets Otium's tools and skills from its profile: scripts/otium.sh run --core writes it." : harness === "opencode" ? "Installing copies the skills; you add Otium's two servers to your opencode.json yourself." : "",
+      note: harness === "hermes" ? "Hermes gets Otium's tools and skills from its profile: otium start writes it." : harness === "opencode" ? "Installing copies the skills; you add Otium's two servers to your opencode.json yourself." : "",
     };
   });
 }
@@ -102,7 +102,7 @@ export function harnessConnects(t: Target): Promise<{ connects: boolean | null; 
   if (t.harness !== "claude") return Promise.resolve({ connects: null, said: `${HARNESS_LABELS[t.harness]} connects when it starts; there is nothing to ask beforehand.` });
   return new Promise((done) => {
     execFile(t.command, ["mcp", "list"], { env: t.env as NodeJS.ProcessEnv, cwd: t.dataDir, timeout: 90_000 }, (error, stdout, stderr) => {
-      const line = `${stdout}\n${stderr}`.split("\n").find((l) => l.includes("otium-core:otium"));
+      const line = `${stdout}\n${stderr}`.split("\n").find((l) => l.includes("otium:otium"));
       if (!line) return done({ connects: false, said: error ? error.message.split("\n")[0] ?? "claude mcp list failed" : "Claude Code does not list Otium's server: install the plugin first." });
       done({ connects: line.includes("✔"), said: line.replace(/^.*?\) - /, "").trim() });
     });

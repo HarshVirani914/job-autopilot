@@ -35,10 +35,11 @@ const MCP_RESULT_CHARS = 100_000;
 /** Seconds Hermes waits for one pipeline tool call: a cv command may run 300 s and a wait 60 s, Hermes's own deadline is 420 s. */
 const PIPELINE_TIMEOUT = 400;
 
-/** How Hermes reaches the pipeline server: a stdio subprocess (development), or its own process over HTTP (the launcher). */
-export type PipelineServer =
-  | { transport: "stdio"; command: string; args: string[]; env: string[] }
-  | { transport: "http"; url: string; tokenEnv: string };
+/** How Hermes reaches the pipeline server: its own process over HTTP, with the bearer token named by an environment variable. */
+export interface PipelineServer {
+  url: string;
+  tokenEnv: string;
+}
 
 export interface JobProfileOptions {
   pipeline: PipelineServer;
@@ -146,17 +147,7 @@ export function referencedVariables(config: Config): string[] {
 }
 
 function pipelineServer(p: PipelineServer): Config {
-  if (p.transport === "http") {
-    return { url: p.url, headers: { Authorization: `Bearer \${${p.tokenEnv}}` }, timeout: PIPELINE_TIMEOUT };
-  }
-  // A stdio server gets only the variables listed here (and Hermes's safe defaults). Each is a
-  // reference Hermes resolves from its own environment, so no value is written to the file.
-  return {
-    command: p.command,
-    args: p.args,
-    env: Object.fromEntries(p.env.map((name) => [name, `\${${name}}`])),
-    timeout: PIPELINE_TIMEOUT,
-  };
+  return { url: p.url, headers: { Authorization: `Bearer \${${p.tokenEnv}}` }, timeout: PIPELINE_TIMEOUT };
 }
 
 /**

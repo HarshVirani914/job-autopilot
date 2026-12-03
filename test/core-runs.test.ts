@@ -1,4 +1,4 @@
-// Run control on the new core: start, stop, resume and close, the refusals and the events,
+// Run control on the core: start, stop, resume and close, the refusals and the events,
 // given through the agent tools, the dashboard's HTTP API and the CLI.
 
 import assert from "node:assert/strict";

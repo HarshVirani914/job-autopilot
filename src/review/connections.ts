@@ -10,7 +10,7 @@ import { SettingsError, type Edit } from "../settings/store.ts";
 import { loadPipelineConfig } from "../pacing/config.ts";
 import { errorMessage } from "../util/error.ts";
 import { settingsEnv, type ControlConfig } from "./control-config.ts";
-import { ReviewError } from "./morning.ts";
+import { ReviewError } from "./error.ts";
 
 const system = (cfg: ControlConfig): System => cfg.system ?? macSystem();
 

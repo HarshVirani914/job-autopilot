@@ -1,5 +1,5 @@
 # Runbook for Recruitee career sites (spec user story 40a, "Runbooks per application
-# system"). The browser agent receives it with every Recruitee job from next_application;
+# system"). The browser agent receives it with every Recruitee apply task;
 # the pipeline itself uses closed, success and step_cap.
 #
 # The format is modelled on the site notes the AIHawk project published; no text was copied.
@@ -40,8 +40,8 @@ demographics:
   - Optional diversity questions are looked up with resolve_questions; pick the form's equivalent of the answer.
 
 captcha:
-  - Some sites run a reCAPTCHA on Submit. When a challenge appears, never solve it; flag the job with kind captcha.
+  - Some sites run a reCAPTCHA on Submit. When a challenge appears, never solve it; report_task needs_you (captcha).
 
 notes:
   - The cover letter slot may be a text field; paste staging.letter.text there.
-  - When Submit went through but the page matches no success rule, do not click again; flag the job with kind unknown-page and say it looks submitted.
+  - When Submit went through but the page matches no success rule, do not click again; report_task needs_you and say it looks submitted.

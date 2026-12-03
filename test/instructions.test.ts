@@ -1,16 +1,18 @@
 // What the agents are told must not contradict itself. The skills, their references and the
 // runbooks are one body of instructions, and an agent that meets two rules for the same
 // situation guesses. These tests keep the structure that prevents that: the apply skill is
-// written for the pipeline (no manual steps to skip), every tool a skill names exists, every
-// file it links exists, and a standing decision has one owner.
+// written for the pipeline (no manual steps to skip), every tool the instructions name exists,
+// every file a skill links exists, and a standing decision has one owner.
 
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { PipelineHarness } from "./harness.ts";
+import { AGENT_TOOLS } from "../src/accounts/browser-proxy.ts";
+import { openCore } from "../src/core/core.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string): string => readFileSync(join(root, path), "utf8");
@@ -21,27 +23,43 @@ const APPLY = `${SKILLS}/apply/SKILL.md`;
 const referenceFiles = (): string[] => readdirSync(join(root, SKILLS, "apply/references")).map((f) => `${SKILLS}/apply/references/${f}`);
 const runbookFiles = (): string[] => readdirSync(join(root, "runbooks")).map((f) => `runbooks/${f}`);
 
-test("the apply skill and its references name only tools the pipeline has, and no step an agent here cannot do", async () => {
-  const pipeline = new PipelineHarness();
-  try {
-    await pipeline.start();
-    const tools = await pipeline.listToolSchemas();
-    const names = new Set(tools.map((t) => t.name));
-    const args = new Set(tools.flatMap((t) => t.args));
-    for (const file of [APPLY, ...referenceFiles()]) {
-      const text = read(file);
-      for (const [, name] of text.matchAll(/`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`/g)) {
-        // A pipeline tool or one of its arguments, or a field of the files they write (front matter, library items).
-        const field = /^(front_matter|for_app|work_mode|role_type|internship_kind|hours_per_week|duration_months|german_required|english_required|posting_language|cv_lang|cover_letter|send_date|start_date|company_website|job_id|last_name|must_haves|nice_to_haves|letter_company)$/.test(name as string);
-        assert.ok(names.has(name as string) || args.has(name as string) || field, `${file} names ${name}, which is not a pipeline tool or argument`);
-      }
-      // The manual workflow's steps: an agent in the pipeline has no way to do them.
-      assert.doesNotMatch(text, /node (src\/)?cv\//, `${file} tells the agent to run a command; the pipeline's tools run them`);
-      assert.doesNotMatch(text, /HARD STOP|Wait for (their|the user)|Show the user|Ask the user|ask the user/, `${file} sends the agent to a person; nobody is asked while tailoring`);
-      assert.doesNotMatch(text, /\b(create|save|write) `?(applications|library)\//i, `${file} tells the agent to write files; it has no file tools`);
+/** The tools an agent has, and the names of their inputs. */
+function offered(t: TestContext): { names: Set<string>; args: Set<string> } {
+  const dir = mkdtempSync(join(tmpdir(), "otium-instructions-"));
+  const core = openCore(dir);
+  t.after(() => {
+    core.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const commands = core.commands("agent:test");
+  return {
+    names: new Set([...commands.map((c) => c.name), ...AGENT_TOOLS]),
+    args: new Set(commands.flatMap((c) => Object.keys((c.input["properties"] ?? {}) as object))),
+  };
+}
+
+test("the apply skill and its references name only tools the agent has, and no step it cannot do", (t) => {
+  const { names, args } = offered(t);
+  for (const file of [APPLY, ...referenceFiles()]) {
+    const text = read(file);
+    for (const [, name] of text.matchAll(/`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`/g)) {
+      // A tool or one of its inputs, or a field of the files the pipeline writes (front matter, library items).
+      const field = /^(front_matter|for_app|work_mode|role_type|internship_kind|hours_per_week|duration_months|german_required|english_required|posting_language|cv_lang|cover_letter|send_date|start_date|company_website|job_id|last_name|must_haves|nice_to_haves|letter_company|after_story|mandatory_internship|what_i_did|job_posting)$/.test(name as string);
+      assert.ok(names.has(name as string) || args.has(name as string) || field, `${file} names ${name}, which is not a tool or input`);
     }
-  } finally {
-    await pipeline.dispose();
+    // The manual workflow's steps: an agent in a run has no way to do them.
+    assert.doesNotMatch(text, /node (src\/)?cv\//, `${file} tells the agent to run a command; the pipeline's tools run them`);
+    assert.doesNotMatch(text, /HARD STOP|Wait for (their|the user)|Show the user|Ask the user|ask the user/, `${file} sends the agent to a person; nobody is asked while tailoring`);
+    assert.doesNotMatch(text, /\b(create|save|write) `?(applications|library)\//i, `${file} tells the agent to write files; it has no file tools`);
+  }
+});
+
+test("every tool a runbook tells the agent to call is one it has", (t) => {
+  const { names } = offered(t);
+  for (const file of runbookFiles()) {
+    const rules = read(file).split("\n").filter((line) => !line.startsWith("#")).join("\n");
+    for (const [, name] of rules.matchAll(/\b[Cc]all ([a-z]+(?:_[a-z]+)+)/g)) assert.ok(names.has(name as string), `${file} tells the agent to call ${name}`);
+    assert.doesNotMatch(rules, /next_application|flag_job|classify_landing|report_site_warning|lookup_answer|get_personal_field/, `${file} names a tool the agent does not have`);
   }
 });
 
@@ -79,31 +97,10 @@ test("a standing decision has one owner: consents live in the run skill and the 
   }
 });
 
-test("waiting is one rule: the run skill's Waiting section owns what each wait reason means", () => {
-  const run = read(RUN);
-  const waiting = run.slice(run.indexOf("## Waiting"), run.indexOf("For a quick look at a run"));
-  assert.match(waiting, /`upstream`[\s\S]*ask again at once/, "upstream: ask again at once");
-  assert.match(waiting, /`model-down`[\s\S]*`wait`\s+tool/, "the other reasons use the wait tool");
-  // No other place tells the agent what to do about a wait reason.
-  const elsewhere = run.slice(0, run.indexOf("## Waiting")) + run.slice(run.indexOf("For a quick look at a run"));
-  assert.doesNotMatch(elsewhere, /ask `next_(job|application)` again at once/, "the briefs point to Waiting instead of restating it");
-  assert.doesNotMatch(elsewhere, /wait `wait\.retryAfterSeconds`/, "the briefs point to Waiting instead of restating it");
-});
-
-test("a human check has one owner: the run skill's Human checks section", () => {
-  const run = read(RUN);
-  const section = run.slice(run.indexOf("## Human checks"), run.indexOf("## Waiting"));
-  assert.match(section, /Bundesagentur/);
-  assert.match(section, /kind\s+`captcha`/);
-  // The other mentions point at it; none restates a different rule for the same check.
-  const rest = run.replace(section, "");
-  assert.doesNotMatch(rest, /A CAPTCHA or security check is never solved: search/, "the routing step restates the rule");
-  assert.doesNotMatch(rest, /flag it with kind `captcha` and leave the tab open/, "the applying intro restates the rule");
-});
-
-test("the refusal the browser gives on a human check says what the skill's Human checks section says", () => {
-  const refusal = read("src/accounts/human-check.ts");
-  assert.match(refusal, /On the application form itself, call flag_job with kind captcha/);
-  assert.match(refusal, /In the way to the form[^"]*employer's own careers site/);
-  assert.doesNotMatch(refusal, /While applying, call flag_job/, "the old split (applying vs following) flags Bundesagentur postings the skill says to search first");
+test("the refusal the browser gives on a human check says what the run skill says", () => {
+  for (const [what, text] of [["the refusal", read("src/accounts/human-check.ts")], ["the run skill", read(RUN).replace(/\s+/g, " ")]] as const) {
+    assert.match(text, /needs_you/, what);
+    assert.match(text, /[Ii]n the way to the form[^."]*employer's own careers (site|page)/, what);
+    assert.match(text, /never solve|is the user's to solve/i, what);
+  }
 });

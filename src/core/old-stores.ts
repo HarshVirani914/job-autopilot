@@ -1,7 +1,7 @@
-// Reading the two stores the ledger takes over from: the tracker's rows and what earlier runs
-// of the current pipeline did. Read only, and outside the core's transaction, since the
+// Reading the two stores the ledger takes over from: the tracker's rows and what the runs
+// of the removed pipeline left behind. Read only, and outside the core's transaction, since the
 // tracker opens the database itself. The run history is read straight from its file, so the
-// core does not depend on the run store that is to be removed.
+// core does not depend on the code that wrote it.
 
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -72,7 +72,7 @@ SELECT j.run_id, j.job_id, j.state, j.updated_at, p.company, p.title, p.apply_ur
 
 const HISTORY_STATUS: Record<string, TrackerStatus> = { submitted: "Submitted", released: "Queued" };
 
-/** What earlier runs did with jobs, from the current pipeline's state database. */
+/** What the removed pipeline's runs did with jobs, from its tables in the state database. */
 export function readRunHistory(stateDb: string): Reading {
   const reading: Reading = { source: "run_history", found: existsSync(stateDb), rows: [], unstored: [] };
   if (!reading.found) return reading;

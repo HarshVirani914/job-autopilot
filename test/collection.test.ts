@@ -1,6 +1,6 @@
 // The scheduled collection. The collector and the leak check are driven through their command line
-// (npm run collect), the way the workflow runs them, and read through the set file they write; the
-// nightly merge is driven through run_discovery of the pipeline server.
+// (npm run collect), the way the workflow runs them, and read through the set file they write; which
+// boards a run then takes from the set is asked of the sources it would read.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -11,9 +11,13 @@ import { after, afterEach, before, describe, test, type TestContext } from "node
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 
-import { COMPANIES, DiscoveryKit, NOW, SEARCH, expectedId, type BoardView } from "./discovery-kit.ts";
+import { loadCollection } from "../src/collect/set.ts";
+import { runSources } from "../src/core/sources/list.ts";
+import { loadSearch } from "../src/discovery/search.ts";
+import { COMPANIES, expectedId, NOW, SEARCH } from "./fixture-boards.ts";
+import { SourceKit } from "./source-kit.ts";
 
-const kit = new DiscoveryKit();
+const kit = new SourceKit();
 before(() => kit.before());
 after(() => kit.after());
 afterEach(() => kit.afterEach());
@@ -36,12 +40,6 @@ interface CollectedSet {
   collectedAt: string;
   boards: { system: string; board: string; company: string | null; error: string | null; postings: CollectedPosting[] }[];
   discovered: { system: string; board: string; company: string | null }[];
-}
-
-interface Collection {
-  status: string;
-  collectedAt: string | null;
-  detail: string | null;
 }
 
 function tempDir(t: TestContext): string {
@@ -345,124 +343,44 @@ describe("leak check", () => {
   });
 });
 
-describe("nightly merge in run_discovery", () => {
-  async function discoverDefault(collected: string): Promise<{ collection: Collection; boards: BoardView[] }> {
-    await kit.startServer({ AUTOPILOT_COLLECTED: collected });
-    await kit.startInDiscovery();
-    const data = await kit.ok("run_discovery");
-    return { collection: data["collection"] as Collection, boards: data["boards"] as (BoardView & { origin: string })[] };
-  }
+describe("a run's use of the set", () => {
+  /** What a run starting at NOW would read, given the set at `path`. */
+  const planned = (path: string) => {
+    const { status, detail, set } = loadCollection(path, new Date(NOW));
+    return { status, detail, sources: runSources(loadSearch(SEARCH), [], set).map((s) => [s.board, s.origin]) };
+  };
 
-  test("a fresh set is used: its boards are not read again and keep the collection's times", async (t) => {
-    const dir = tempDir(t);
-    const path = join(dir, "set.json.gz");
-    // Six hours before the run.
+  test("a fresh set is read in place of its boards", async (t) => {
+    const path = join(tempDir(t), "set.json.gz");
     await collect(path, "2026-11-15T14:00:00.000Z");
-    kit.fixtures.reset();
-
-    const { collection, boards } = await discoverDefault(path);
-    assert.deepEqual(collection, { status: "fresh", collectedAt: "2026-11-15T14:00:00.000Z", detail: null });
-    const [acme] = boards as (BoardView & { origin: string })[];
-    assert.deepEqual([acme?.origin, acme?.found, acme?.added], ["collected", 9, 9]);
-    assert.deepEqual(kit.fixtures.requests, []);
-
-    const job = await kit.job("7001001");
-    assert.deepEqual([job.firstSeen, job.lastSeen], ["2026-11-15T14:00:00.000Z", "2026-11-15T14:00:00.000Z"]);
-    // Filtered and scored as if read now.
-    assert.equal((await kit.job("7001003")).state, "filtered");
-    assert.ok(job.score !== null);
+    const run = planned(path);
+    assert.deepEqual([run.status, run.sources], ["fresh", [["acme", "collected"]]]);
   });
 
-  test("a set more than 12 hours old is not used; every board is read now", async (t) => {
+  test("a set more than 12 hours old, a missing one and an invalid one leave every board to be read now", async (t) => {
     const dir = tempDir(t);
-    const path = join(dir, "set.json.gz");
-    await collect(path, "2026-11-15T07:59:00.000Z");
-    kit.fixtures.reset();
+    const old = join(dir, "old.json.gz");
+    await collect(old, "2026-11-15T07:59:00.000Z");
+    const stale = planned(old);
+    assert.deepEqual([stale.status, stale.sources], ["stale", [["acme", "read"]]]);
+    assert.match(stale.detail ?? "", /12\.0 hours ago, more than 12/);
 
-    const { collection, boards } = await discoverDefault(path);
-    assert.equal(collection.status, "stale");
-    assert.equal(collection.collectedAt, "2026-11-15T07:59:00.000Z");
-    assert.match(collection.detail ?? "", /12\.0 hours ago, more than 12/);
-    assert.equal((boards[0] as BoardView & { origin: string }).origin, "local");
-    assert.ok(kit.fixtures.requests.length > 0);
-    const job = await kit.job("7001001");
-    assert.equal(job.firstSeen, NOW);
-  });
-
-  test("a missing or invalid set falls back to reading every board now", async (t) => {
-    const dir = tempDir(t);
-    const missing = await discoverDefault(join(dir, "none.json.gz"));
-    assert.equal(missing.collection.status, "missing");
-    assert.equal((missing.boards[0] as BoardView & { origin: string }).origin, "local");
-    await kit.afterEach();
+    const missing = planned(join(dir, "none.json.gz"));
+    assert.deepEqual([missing.status, missing.sources], ["missing", [["acme", "read"]]]);
 
     const invalid = join(dir, "invalid.json.gz");
     writeSet(invalid, { version: 1, boards: "nope" });
-    const res = await discoverDefault(invalid);
-    assert.equal(res.collection.status, "invalid");
-    assert.match(res.collection.detail ?? "", /is not a collected set/);
-    assert.equal((res.boards[0] as BoardView & { origin: string }).origin, "local");
+    const res = planned(invalid);
+    assert.deepEqual([res.status, res.sources], ["invalid", [["acme", "read"]]]);
+    assert.match(res.detail ?? "", /is not a collected set/);
   });
 
   test("a board the collection failed to read is read now", async (t) => {
-    const dir = tempDir(t);
-    const path = join(dir, "set.json.gz");
+    const path = join(tempDir(t), "set.json.gz");
     kit.fixtures.script("acme", { status: 500 });
     const set = await collect(path, "2026-11-15T14:00:00.000Z");
     assert.notEqual(board(set, "greenhouse", "acme").error, null);
-    kit.fixtures.reset();
-
-    const { collection, boards } = await discoverDefault(path);
-    assert.equal(collection.status, "fresh");
-    const [acme] = boards as (BoardView & { origin: string })[];
-    assert.deepEqual([acme?.origin, acme?.found, acme?.error], ["local", 9, null]);
-    assert.ok(kit.fixtures.requests.length > 0);
-  });
-
-  test("the next night merges its newer set: first seen kept, changes and removals found", async (t) => {
-    const dir = tempDir(t);
-    const search = join(dir, "search.yml");
-    writeFileSync(search, readFileSync(SEARCH, "utf8").replace("{ system: greenhouse, board: acme }", "{ system: greenhouse, board: churn }"));
-    const env = { AUTOPILOT_SEARCH: search };
-    const path = join(dir, "set.json.gz");
-    const NIGHT_1 = "2026-11-15T14:00:00.000Z";
-    const NIGHT_2 = "2026-11-16T14:00:00.000Z";
-
-    await collect(path, NIGHT_1, env);
-    await kit.startServer({ AUTOPILOT_COLLECTED: path, ...env });
-    await kit.startInDiscovery();
-    await kit.ok("run_discovery");
-    await kit.finishRun();
-
-    kit.fixtures.serve("churn", "churn.v2");
-    await collect(path, NIGHT_2, env, path);
-    kit.fixtures.requests.length = 0;
-    await kit.restartAt("2026-11-16T20:00:00.000Z");
-    await kit.startInDiscovery();
-    const data = await kit.ok("run_discovery");
-    assert.equal((data["collection"] as Collection).status, "fresh");
-    const [churn] = data["boards"] as (BoardView & { origin: string })[];
-    assert.deepEqual([churn?.origin, churn?.removed], ["collected", [expectedId("9503")]]);
-    assert.deepEqual(kit.fixtures.requests, []);
-
-    const all = await kit.jobs();
-    const seen = (id: string): unknown => {
-      const j = all.get(expectedId(id));
-      return j && [j.change, j.firstSeen, j.lastSeen];
-    };
-    assert.deepEqual(seen("9501"), ["changed", NIGHT_1, NIGHT_2]);
-    assert.deepEqual(seen("9505"), ["unchanged", NIGHT_1, NIGHT_2]);
-    assert.deepEqual(seen("9504"), ["new", NIGHT_2, NIGHT_2]);
-  });
-
-  test("given sources are read now and the set is not used", async (t) => {
-    const dir = tempDir(t);
-    const path = join(dir, "set.json.gz");
-    await collect(path, "2026-11-15T14:00:00.000Z");
-    await kit.startServer({ AUTOPILOT_COLLECTED: path });
-    await kit.startInDiscovery();
-    const data = await kit.ok("run_discovery", { sources: [{ system: "greenhouse", board: "acme" }] });
-    assert.deepEqual(data["collection"], { status: "not-used", collectedAt: null, detail: "sources were given" });
-    assert.equal((data["boards"] as (BoardView & { origin: string })[])[0]?.origin, "local");
+    const run = planned(path);
+    assert.deepEqual([run.status, run.sources], ["fresh", [["acme", "read"]]]);
   });
 });

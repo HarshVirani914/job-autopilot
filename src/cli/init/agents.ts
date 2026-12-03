@@ -72,7 +72,7 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
   // 2. Which agents get Otium.
   const candidates = INSTALLABLE.filter(installed);
   if (candidates.length === 0) {
-    p.log("info", "No Claude Code, Codex, Antigravity CLI or OpenCode found, so there is nothing to install into. Connect an agent by hand with the commands in Settings > Agent.");
+    p.log("info", "No Claude Code, Codex, Antigravity CLI or OpenCode found, so there is nothing to install into. Connect an agent by hand with the commands on the dashboard's Agents page.");
   } else {
     const options: Choice<DetectedKind>[] = candidates.map((k) => ({
       value: k,
@@ -87,11 +87,11 @@ export async function stepAgents(w: AgentsStepEnv): Promise<void> {
   // 3. Using it from the agent itself.
   p.note(
     [
-      "Start a night from any agent that has Otium, with your own model and settings:",
+      "Start a run from any agent that has Otium, with your own model and settings:",
       "  1. start the services:  otium start",
-      "  2. open the agent and say: \"Start tonight's dry run with Otium.\"",
-      "     It reads how from the pipeline's own instructions (the get_runbook tool).",
-      "  3. watch it in the dashboard (otium open); decide there or in the agent.",
+      "  2. open the agent and say: \"Start a dry run with Otium.\"",
+      "     It reads how from the otium-run skill that comes with Otium.",
+      "  3. watch it in the dashboard (otium open); what needs you waits there.",
       "The agent asks before using its own tools as it normally does; only an unattended",
       "start needs Hermes, Claude Code or Codex. Details: docs/setup/own-agent.md",
     ].join("\n"),
