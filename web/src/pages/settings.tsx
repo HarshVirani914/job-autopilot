@@ -3,6 +3,8 @@
 // Most sections are drawn from the settings' own definitions (settings-topics.tsx); the agent,
 // model and mailbox have pages of their own. Secrets are written to the Keychain and never shown again.
 
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { SuggestInput } from "@/components/suggest-input"
 import { useEffect, useState, type ComponentType, type SVGProps } from "react"
 import { FeatherIcon } from "lucide-react"
 
@@ -19,8 +21,7 @@ import { VaultPage } from "@/morning/vault"
 import { SETTINGS_SECTIONS } from "@/routes"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldContent, FieldTitle } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -122,36 +123,28 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
           <Field>
             <FieldLabel id="agent-label">Which agent does the work</FieldLabel>
             <FieldDescription>Start, Resume and Apply on this dashboard run in the one you pick. It takes effect at the next start, no restart needed.</FieldDescription>
-            <div role="radiogroup" aria-labelledby="agent-label" className="grid gap-2 sm:grid-cols-2">
+            <RadioGroup aria-labelledby="agent-label" className="grid gap-2 sm:grid-cols-2" value={agent.kind} disabled={saving} onValueChange={(kind) => void pick(kind as typeof agent.kind)}>
               {agent.choices.map((c) => {
                 const on = c.kind === agent.kind
                 const missing = !c.installed && !on
+                const Mark = AGENT_MARKS[c.kind]
                 return (
-                  <button
-                    key={c.kind}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    disabled={saving || missing}
-                    onClick={() => void pick(c.kind)}
-                    className={cn(
-                      "flex cursor-pointer flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
-                      on ? "border-primary bg-primary/5" : "hover:bg-muted",
-                    )}
-                  >
-                    <span className="flex w-full items-center gap-2 font-medium">
-                      {(() => {
-                        const Mark = AGENT_MARKS[c.kind]
-                        return <Mark className="size-5 shrink-0" />
-                      })()}
-                      {c.label}
-                      {on ? <Badge className="ml-auto">In use</Badge> : missing ? <Badge variant="outline" className="ml-auto">Not on this Mac</Badge> : null}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{c.note}</span>
-                  </button>
+                  <FieldLabel key={c.kind} htmlFor={`agent-${c.kind}`}>
+                    <Field orientation="horizontal" data-disabled={saving || missing}>
+                      <FieldContent>
+                        <FieldTitle className="w-full">
+                          <Mark className="size-5 shrink-0" />
+                          {c.label}
+                          {on ? <Badge>In use</Badge> : missing ? <Badge variant="outline">Not on this Mac</Badge> : null}
+                        </FieldTitle>
+                        <FieldDescription className="text-xs">{c.note}</FieldDescription>
+                      </FieldContent>
+                      <RadioGroupItem id={`agent-${c.kind}`} value={c.kind} disabled={saving || missing} />
+                    </Field>
+                  </FieldLabel>
                 )
               })}
-            </div>
+            </RadioGroup>
             {agent.kind !== "hermes" && !agent.connected ? (
               <FieldDescription>The stack has not given this page the pipeline's address yet: restart it with otium start.</FieldDescription>
             ) : null}
@@ -161,8 +154,7 @@ function AgentFrame({ agent, onSaved }: { agent: SettingsView["agent"]; onSaved:
               <Field>
                 <FieldLabel htmlFor="agent-model">Model</FieldLabel>
                 <div className="flex gap-2">
-                  <Input id="agent-model" list="agent-models" value={model} placeholder="the agent's own default" onChange={(e) => setModel(e.target.value)} disabled={saving} />
-                  <datalist id="agent-models">{agent.options.models.map((m) => <option key={m} value={m} />)}</datalist>
+                  <SuggestInput id="agent-model" value={model} suggestions={agent.options.models} placeholder="the agent's own default" onChange={setModel} disabled={saving} />
                   <Button variant="outline" disabled={saving || model === agent.model} onClick={() => void saveModel({ agentModel: model })}>Save</Button>
                 </div>
                 <FieldDescription>Leave empty to keep the model you set in {current?.label}. Type a full model id if it is not in the list.</FieldDescription>

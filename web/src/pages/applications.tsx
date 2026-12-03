@@ -2,6 +2,7 @@
 // Otium, searched and filtered, with those that are due marked; open a row to record what
 // happened since, the contacts, notes, follow-up date and deadline. Everything can be exported.
 
+import { DatePicker } from "@/components/date-picker"
 import { useState } from "react"
 import { DownloadIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 
@@ -145,7 +146,7 @@ export function ApplicationsPage() {
               {shown.map((a) => (
                 <TableRow key={a.id} className="cursor-pointer" onClick={() => setOpenId(a.id)}>
                   <TableCell className="pl-4 font-medium">
-                    <button type="button" className="text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setOpenId(a.id)}>{a.company}</button>
+                    <Button type="button" variant="link" className="h-auto p-0 text-foreground" onClick={() => setOpenId(a.id)}>{a.company}</Button>
                   </TableCell>
                   <TableCell className="max-w-72 truncate text-muted-foreground">{a.role}</TableCell>
                   <TableCell>{label(a.status)}</TableCell>
@@ -215,11 +216,11 @@ function EditForm({ application, busy, onSave, notice }: { application: Applicat
         </Field>
         <Field>
           <FieldLabel htmlFor="follow-up">Follow up on</FieldLabel>
-          <Input id="follow-up" type="date" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
+          <DatePicker id="follow-up" value={followUp} onChange={setFollowUp} />
         </Field>
         <Field>
           <FieldLabel htmlFor="deadline">Deadline</FieldLabel>
-          <Input id="deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          <DatePicker id="deadline" value={deadline} onChange={setDeadline} />
         </Field>
         <Field>
           <FieldLabel htmlFor="contacts">Contacts</FieldLabel>

@@ -2,6 +2,8 @@
 // when the next run starts. Start a dry or live run, stop it, resume it, or set the
 // daily schedule, all without a terminal.
 
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { TimePicker } from "@/components/time-picker"
 import { useState } from "react"
 import { InboxIcon, MoonStarIcon, PlayIcon, RotateCwIcon, SquareIcon } from "lucide-react"
 
@@ -337,16 +339,16 @@ function RunPanel({ t, run }: { t: TonightView; run: NonNullable<TonightView["ru
           <>
             <DistributionBar showValues segments={counts.map((c) => ({ name: c.label, value: c.value, color: c.ink }))} />
             <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-sm">
-                <tbody className="divide-y">
+              <Table>
+                <TableBody>
                   {t.slots.map((s) => {
                     const o = outcomeOf(s.state)
                     return (
-                      <tr key={s.id} className="h-10">
-                        <td className="w-10 min-w-10 pl-3">
+                      <TableRow key={s.id} className="h-10">
+                        <TableCell className="w-10 min-w-10 pl-3">
                           <OutcomeMark outcome={o} />
-                        </td>
-                        <td className="w-full max-w-0 truncate pr-3">
+                        </TableCell>
+                        <TableCell className="w-full max-w-0 truncate pr-3">
                           {s.state === "needs-you" ? (
                             <a href={`#job=${encodeURIComponent(s.id)}`} className="underline-offset-4 hover:underline">
                               {jobLabel(s)}
@@ -354,14 +356,14 @@ function RunPanel({ t, run }: { t: TonightView; run: NonNullable<TonightView["ru
                           ) : (
                             jobLabel(s)
                           )}
-                        </td>
-                        <td className="hidden pr-6 whitespace-nowrap text-muted-foreground sm:table-cell">{o.label}</td>
-                        <td className="pr-3 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">{clock(s.updatedAt)}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="hidden pr-6 whitespace-nowrap text-muted-foreground sm:table-cell">{o.label}</TableCell>
+                        <TableCell className="pr-3 text-right font-mono text-xs whitespace-nowrap text-muted-foreground">{clock(s.updatedAt)}</TableCell>
+                      </TableRow>
                     )
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </>
         ) : (
@@ -428,9 +430,9 @@ function NextNight({ t, onSaved, onError, refresh }: { t: TonightView; onSaved: 
         )}
         <FieldGroup className="gap-3">
           <div className="flex flex-wrap items-end gap-3">
-            <Field className="w-28">
+            <Field className="w-auto">
               <FieldLabel htmlFor="schedule-time">Time</FieldLabel>
-              <Input id="schedule-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+              <TimePicker id="schedule-time" label="Time" value={time} onChange={setTime} />
             </Field>
             <ToggleGroup value={[mode]} onValueChange={(v: string[]) => v[0] && setMode(v[0] as RunMode)} variant="outline" aria-label="Kind of run">
               <ToggleGroupItem value="dry">Dry</ToggleGroupItem>
@@ -439,7 +441,7 @@ function NextNight({ t, onSaved, onError, refresh }: { t: TonightView; onSaved: 
           </div>
           <Field>
             <FieldLabel id="schedule-days">Days</FieldLabel>
-            <ToggleGroup multiple value={days} onValueChange={(v: string[]) => setDays(WEEKDAYS.filter((d) => v.includes(d)))} variant="outline" aria-labelledby="schedule-days">
+            <ToggleGroup multiple className="flex-wrap" value={days} onValueChange={(v: string[]) => setDays(WEEKDAYS.filter((d) => v.includes(d)))} variant="outline" aria-labelledby="schedule-days">
               {WEEKDAYS.map((d) => (
                 <ToggleGroupItem key={d} value={d}>
                   {DAY_LABELS[d]}

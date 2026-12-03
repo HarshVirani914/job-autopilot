@@ -1,5 +1,6 @@
 // Answers: unanswered screening questions and the user's saved answers.
 
+import { SuggestInput } from "@/components/suggest-input"
 import { useState } from "react"
 import { CheckIcon, MessageSquareTextIcon, OctagonXIcon } from "lucide-react"
 import { morning, type AnswersView } from "@/api"
@@ -7,7 +8,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { useLoad, useAction, NoticeAlert, LoadState, Nothing, name } from "@/morning/shared"
@@ -83,15 +83,10 @@ function AnswerCard(props: {
           </Field>
           <Field>
             <FieldLabel htmlFor={`id-${props.question}`}>Entry id (optional)</FieldLabel>
-            <Input id={`id-${props.question}`} value={id} onChange={(e) => setId(e.target.value)} list="answer-ids" />
+            <SuggestInput id={`id-${props.question}`} value={id} onChange={setId} suggestions={props.entries} />
             <FieldDescription>
               {known ? "Saved as another wording of this entry, with its answer." : "Leave empty for a new entry named after the question."}
             </FieldDescription>
-            <datalist id="answer-ids">
-              {props.entries.map((e) => (
-                <option key={e} value={e} />
-              ))}
-            </datalist>
           </Field>
         </FieldGroup>
       </CardContent>

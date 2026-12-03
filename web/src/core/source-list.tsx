@@ -1,6 +1,7 @@
 // Every source a run may read, grouped by kind: whether it is on, what the last read gave and
 // the switch. Owns that list on the Sources page.
 
+import { Confirm } from "@/components/confirm"
 import { useState } from "react"
 import { TrashIcon } from "lucide-react"
 
@@ -48,7 +49,6 @@ export function SourceList() {
   }
 
   const remove = async (key: string) => {
-    if (!window.confirm(`Remove ${key} from your boards? Runs will no longer read it.`)) return
     setBusy(key)
     try {
       await core.removeBoard(key)
@@ -96,9 +96,11 @@ export function SourceList() {
                       <TableCell className="text-right font-mono">{s.postings ?? "—"}</TableCell>
                       <TableCell className="pr-4 text-right">
                         {s.removable ? (
-                          <Button size="icon-sm" variant="ghost" aria-label={`Remove ${stageWords(s.system)} ${s.board}`} disabled={busy === s.key} onClick={() => void remove(s.key)} className="mr-2 align-middle">
-                            <TrashIcon />
-                          </Button>
+                          <Confirm title={`Remove ${s.key} from your boards?`} about="Runs will no longer read it." confirm="Remove" onConfirm={() => void remove(s.key)}>
+                            <Button size="icon-sm" variant="ghost" aria-label={`Remove ${stageWords(s.system)} ${s.board}`} disabled={busy === s.key} className="mr-2 align-middle">
+                              <TrashIcon />
+                            </Button>
+                          </Confirm>
                         ) : null}
                         <Switch aria-label={`Read ${stageWords(s.system)}${s.kind === "portal" ? "" : ` ${s.board}`}`} checked={s.state === "on"} disabled={busy === s.key} onCheckedChange={(on) => void set(s.key, on)} />
                       </TableCell>

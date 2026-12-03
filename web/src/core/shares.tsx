@@ -9,6 +9,9 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input"
 import { usePoll } from "@/lib/use-poll"
 
+// The browser draws its own arrows on a number box; the figure is typed.
+const NO_SPINNER = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+
 const NAMES: Record<ShareKind, string> = { portals: "Job portals", agency: "Agentur für Arbeit", company_boards: "Company boards" }
 
 export function Shares() {
@@ -59,8 +62,8 @@ export function Shares() {
             {shares.map((s) => (
               <div key={s.kind} className="contents">
                 <span className="font-medium">{NAMES[s.kind]}</span>
-                <Input type="number" min={0} max={100} required aria-label={`Share of ${NAMES[s.kind]}`} value={value(s, "share")} onChange={(e) => type(`${s.kind}.share`, e.target.value)} />
-                <Input type="number" min={1} placeholder="No limit" aria-label={`Budget of ${NAMES[s.kind]}`} value={value(s, "budget")} onChange={(e) => type(`${s.kind}.budget`, e.target.value)} />
+                <Input type="number" className={NO_SPINNER} min={0} max={100} required aria-label={`Share of ${NAMES[s.kind]}`} value={value(s, "share")} onChange={(e) => type(`${s.kind}.share`, e.target.value)} />
+                <Input type="number" className={NO_SPINNER} min={1} placeholder="No limit" aria-label={`Budget of ${NAMES[s.kind]}`} value={value(s, "budget")} onChange={(e) => type(`${s.kind}.budget`, e.target.value)} />
               </div>
             ))}
           </div>

@@ -2,6 +2,7 @@
 // Load the endpoint's own list of models, test one with a real call, then save. The key is write
 // only: it goes to the Keychain and the page never shows it again.
 
+import { SuggestInput } from "@/components/suggest-input"
 import { useEffect, useState } from "react"
 import { CheckCircle2Icon, DownloadIcon, SaveIcon, ZapIcon } from "lucide-react"
 
@@ -142,8 +143,7 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="model-main">Main model</FieldLabel>
-              <Input id="model-main" list="model-main-list" placeholder="the model that reads pages and fills forms" value={main} onChange={(e) => setMain(e.target.value)} />
-              <datalist id="model-main-list">{available.map((m) => <option key={m} value={m} />)}</datalist>
+              <SuggestInput id="model-main" placeholder="the model that reads pages and fills forms" value={main} onChange={setMain} suggestions={available} />
               <FieldDescription>Reads job pages and fills the forms. Best quality you can afford.</FieldDescription>
             </Field>
             <Field>
@@ -153,8 +153,7 @@ function ModelForm({ s, keyStored, refresh }: { s: SettingsView; keyStored: bool
             </Field>
             <Field>
               <FieldLabel htmlFor="model-vision">Screenshot model</FieldLabel>
-              <Input id="model-vision" list="model-vision-list" placeholder="none: screenshots are not read" value={vision} onChange={(e) => setVision(e.target.value)} />
-              <datalist id="model-vision-list">{available.map((m) => <option key={m} value={m} />)}</datalist>
+              <SuggestInput id="model-vision" placeholder="none: screenshots are not read" value={vision} onChange={setVision} suggestions={available} />
               <FieldDescription>Must accept images. Used when a page can only be understood by looking at it.</FieldDescription>
             </Field>
           </FieldGroup>

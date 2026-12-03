@@ -2,6 +2,7 @@
 // here goes to the Keychain and is never shown again. Rotating the pipeline token says the Hermes
 // gateway must restart once.
 
+import { Confirm } from "@/components/confirm"
 import { useState } from "react"
 import { KeyRoundIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 
@@ -84,10 +85,12 @@ function SecretRow({ secret, onStore, onForget, onRotate }: { secret: SecretView
           </Button>
         ) : null}
         {secret.status === "stored" && secret.id !== "vault-key" ? (
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => window.confirm(`Forget the ${secret.label.toLowerCase()}? It is removed from your Keychain.`) && void run(onForget)}>
-            <Trash2Icon data-icon="inline-start" />
-            Forget
-          </Button>
+          <Confirm title={`Forget the ${secret.label.toLowerCase()}?`} about="It is removed from your Keychain." confirm="Forget" onConfirm={() => void run(onForget)}>
+            <Button type="button" variant="ghost" disabled={busy}>
+              <Trash2Icon data-icon="inline-start" />
+              Forget
+            </Button>
+          </Confirm>
         ) : null}
       </div>
     </li>

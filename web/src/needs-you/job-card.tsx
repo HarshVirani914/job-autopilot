@@ -1,5 +1,6 @@
 // A job that needs the user: its card with the reason, the actions, and the loading placeholder.
 
+import { Confirm } from "@/components/confirm"
 import { useState } from "react"
 import { CircleCheckIcon, ExternalLinkIcon, HandIcon, MonitorIcon, Trash2Icon } from "lucide-react"
 import { api, type Queue, type QueueItem } from "@/api"
@@ -137,10 +138,12 @@ export function JobCard(props: {
                 Resolve
               </Button>
             )}
-            <Button variant="ghost" className="mr-auto" onClick={props.onRemove} disabled={busy !== null}>
-              {busy === `remove:${item.id}` ? <Spinner data-icon="inline-start" /> : <Trash2Icon data-icon="inline-start" />}
-              Remove
-            </Button>
+            <Confirm title={`Remove ${jobName(item)}?`} about="The autopilot will not apply to it, now or later." confirm="Remove" onConfirm={props.onRemove}>
+              <Button variant="ghost" className="mr-auto" disabled={busy !== null}>
+                {busy === `remove:${item.id}` ? <Spinner data-icon="inline-start" /> : <Trash2Icon data-icon="inline-start" />}
+                Remove
+              </Button>
+            </Confirm>
             <Button onClick={() => props.onDone(note)} disabled={busy !== null}>
               {busy === `done:${item.id}` ? <Spinner data-icon="inline-start" /> : <CircleCheckIcon data-icon="inline-start" />}
               Done
@@ -149,10 +152,12 @@ export function JobCard(props: {
         </>
       ) : (
         <CardFooter className="justify-end gap-2">
-          <Button variant="ghost" onClick={props.onRemove} disabled={busy !== null}>
-            {busy === `remove:${item.id}` ? <Spinner data-icon="inline-start" /> : <Trash2Icon data-icon="inline-start" />}
-            Remove
-          </Button>
+          <Confirm title={`Remove ${jobName(item)}?`} about="The autopilot will not apply to it, now or later." confirm="Remove" onConfirm={props.onRemove}>
+            <Button variant="ghost" disabled={busy !== null}>
+              {busy === `remove:${item.id}` ? <Spinner data-icon="inline-start" /> : <Trash2Icon data-icon="inline-start" />}
+              Remove
+            </Button>
+          </Confirm>
         </CardFooter>
       )}
     </Card>
