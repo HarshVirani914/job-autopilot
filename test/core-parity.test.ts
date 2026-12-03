@@ -110,6 +110,7 @@ const AGENT_REFUSALS: [command: string, input: Record<string, unknown>][] = [
   ["open_board_page", { task_id: "task-9", url: "https://example.test" }],
   ["record_route", { task_id: "task-9", outcome: "found" }],
   ["report_board_block", { task_id: "task-9", block: "login", detail: "x" }],
+  ["record_form_value", { task_id: "task-9", field: "x", value: "y", required: false, source: "answers" }],
   ["count_step", { task_id: "task-9", url: "https://example.test" }],
   ["resolve_questions", { task_id: "task-9" }],
   ["ready_to_submit", { task_id: "task-9" }],

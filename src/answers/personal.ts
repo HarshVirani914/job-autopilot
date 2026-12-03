@@ -59,7 +59,8 @@ export type PersonalField = (typeof PERSONAL_FIELDS)[number];
 export const FORM_LANGS = ["en", "de"] as const;
 export type FormLang = (typeof FORM_LANGS)[number];
 
-export type RoleType = (typeof JD_ENUMS.roleType)[number];
+export const ROLE_TYPES = JD_ENUMS.roleType;
+export type RoleType = (typeof ROLE_TYPES)[number];
 
 /** The salary_expectation key for each role type the profile has an expectation for. */
 const SALARY_KEYS: Partial<Record<RoleType, string>> = {

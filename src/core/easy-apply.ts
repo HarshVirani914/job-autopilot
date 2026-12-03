@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { EASY_APPLY } from "../applying/classify-page.ts";
 import type { EasyApplyHold } from "../boards/guard.ts";
 import { readStaging } from "../documents/stage-files.ts";
+import { attemptOf } from "./attempts.ts";
 import { routeOf } from "./routes.ts";
 import { latestRun } from "./runs.ts";
 
@@ -18,9 +19,7 @@ export function easyApplyHold(db: DatabaseSync, stagingDir: string): EasyApplyHo
   const jobId = `job-${held.job}`;
   const route = routeOf(db, jobId);
   if (route?.system !== EASY_APPLY) return null;
-  const row = db.prepare("SELECT attempt FROM core_applications WHERE job = ?").get(held.job) as { attempt: string | null } | undefined;
-  const clicked = row?.attempt ? (JSON.parse(row.attempt) as { submitClickedAt: string | null }).submitClickedAt : null;
   const staging = readStaging({ stagingDir }, jobId);
   const uploads = staging ? [...staging.documents.map((d) => d.path), staging.anlagen.path] : [];
-  return { postingUrl: route.url, uploads, submitCleared: clicked !== null };
+  return { postingUrl: route.url, uploads, submitCleared: attemptOf(db, jobId).submitClickedAt !== null };
 }
