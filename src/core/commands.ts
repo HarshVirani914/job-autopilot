@@ -16,6 +16,7 @@ import { carryOver } from "./carry.ts";
 import { changing, reading, working, type Command, type Places } from "./command.ts";
 import { appendEvent, eventShape, eventsOf } from "./events.ts";
 import { checkFolder, exportTables, writeExport } from "./export.ts";
+import { addDocument, checkNotImported, documentListShape, documentOf, exportDocuments, importDocuments, incoming, listDocuments, pagesOf, perLanguageShape, readForImport, removeRule, restoreDocument, setAttachments, setRule } from "./documents.ts";
 import { exportFacts, factDetailShape, factOf, factShape, importFacts, listFacts, restoreFact, saveFact } from "./facts.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
@@ -69,7 +70,9 @@ function onJob(name: string, title: string, description: string, act: (change: C
 
 const factPath = z.string().trim().min(1).max(300).describe("profile/personal_profile.yml, or a story card as stories/<name>.yml.");
 
-/** Where the user's facts are, with the environment the settings give. */
+const documentFile = z.string().trim().min(1).max(200).describe("The document's file name, as list_documents gives it.");
+
+/** Where the user's facts and documents are, with the environment the settings give. */
 function factPlaces(places: Places): { dataDir: string; env: Record<string, string | undefined> } {
   const settings = Settings.open(places.dataDir);
   try {
@@ -556,6 +559,114 @@ export const COMMANDS: readonly Command[] = [
     output: z.strictObject({ folder: z.string(), written: z.array(z.string()), backups: z.array(z.string()) }),
     before: factPlaces,
     handle: (change, input, { dataDir, env }) => exportFacts(change, dataDir, env, input.folder),
+  }),
+  working({
+    name: "import_documents",
+    title: "Import documents",
+    description: "Take in documents.yml and the PDFs it names, once. No file is changed; a named file that is missing or cannot be used is listed.",
+    givenBy: "user",
+    input: z.strictObject({}),
+    output: z.strictObject({ added: z.array(z.string()), skipped: z.array(z.strictObject({ file: z.string(), why: z.string() })) }),
+    start: (change, _input, places) => {
+      checkNotImported(change.db);
+      return factPlaces(places);
+    },
+    work: ({ dataDir, env }) => readForImport(dataDir, env),
+    finish: (change, _input, _started, read) => importDocuments(change, read),
+  }),
+  reading({
+    name: "list_documents",
+    title: "Documents",
+    description: "The upload rules, the documents kept for them with every version, and the rules whose document is missing.",
+    givenBy: "both",
+    input: z.strictObject({}),
+    output: documentListShape,
+    handle: (db) => listDocuments(db),
+  }),
+  working({
+    name: "upload_document",
+    title: "Upload a document",
+    description: "Keep a PDF of at most 10 MB as the next version of a document: its content as base64, or the path of a file on this computer.",
+    givenBy: "user",
+    input: z.strictObject({ file: z.string().trim().min(1).max(200).optional(), content: z.string().max(15_000_000).optional(), path: z.string().trim().min(1).max(1000).optional() }),
+    output: z.strictObject({ file: z.string(), version: z.number().int(), pages: z.number().int(), bytes: z.number().int() }),
+    start: (_change, input) => incoming(input),
+    work: async ({ file, content }) => ({ file, content, pages: await pagesOf(file, content) }),
+    finish: (change, _input, _started, read) => addDocument(change, read.file, read.content, read.pages, "uploaded"),
+  }),
+  reading({
+    name: "get_document",
+    title: "Open a document",
+    description: "One version of a kept document, as base64.",
+    givenBy: "user",
+    input: z.strictObject({ file: documentFile, version: z.number().int().positive().optional() }),
+    output: z.strictObject({ file: z.string(), version: z.number().int(), content: z.string() }),
+    handle: (db, input) => documentOf(db, input.file, input.version),
+  }),
+  changing({
+    name: "restore_document",
+    title: "Restore a document",
+    description: "Take an earlier version of a document into use again, as a new version.",
+    givenBy: "user",
+    input: z.strictObject({ file: documentFile, version: z.number().int().positive() }),
+    output: z.strictObject({ file: z.string(), version: z.number().int(), pages: z.number().int(), bytes: z.number().int() }),
+    handle: (change, input) => restoreDocument(change, input.file, input.version),
+  }),
+  changing({
+    name: "set_document_rule",
+    title: "Set an upload rule",
+    description: "Add a rule saying which document goes with an application and under which name, or replace the rule of the same id.",
+    givenBy: "user",
+    input: z.strictObject({
+      id: z.string().trim().min(1).max(60),
+      from: z.enum(["documents", "application"]).optional().describe("application: a file built for each job. Left out: an uploaded document."),
+      file: perLanguageShape.describe("The document, or one per language as {en, de}."),
+      name: perLanguageShape.describe("The file name the employer sees."),
+      role_types: z.array(z.string()).optional().describe("Only for these role types; left out, for every job."),
+      cover_letter: z.boolean().optional().describe("Only for a job that takes a cover letter."),
+    }),
+    output: documentListShape,
+    before: factPlaces,
+    handle: (change, input, { dataDir, env }) => {
+      setRule(change, dataDir, env, input);
+      return listDocuments(change.db);
+    },
+  }),
+  changing({
+    name: "remove_document_rule",
+    title: "Remove an upload rule",
+    description: "Remove a rule. The document it named is kept.",
+    givenBy: "user",
+    input: z.strictObject({ id: z.string().trim().min(1).max(60) }),
+    output: documentListShape,
+    before: factPlaces,
+    handle: (change, input, { dataDir, env }) => {
+      removeRule(change, dataDir, env, input.id);
+      return listDocuments(change.db);
+    },
+  }),
+  changing({
+    name: "set_attachments",
+    title: "Set the merged PDF",
+    description: "Set the name of the merged PDF for a portal with one upload slot, and the order of the rules in it.",
+    givenBy: "user",
+    input: z.strictObject({ name: perLanguageShape, order: z.array(z.string()).min(1) }),
+    output: documentListShape,
+    before: factPlaces,
+    handle: (change, input, { dataDir, env }) => {
+      setAttachments(change, dataDir, env, input.name, input.order);
+      return listDocuments(change.db);
+    },
+  }),
+  changing({
+    name: "export_documents",
+    title: "Export documents",
+    description: "Write documents.yml and the newest documents into a folder, by default over those of the user data directory. A file that is replaced is kept beside it.",
+    givenBy: "user",
+    input: z.strictObject({ folder: z.string().trim().min(1).max(1000).optional().describe("An absolute path; without one, the user data directory.") }),
+    output: z.strictObject({ folder: z.string(), written: z.array(z.string()), backups: z.array(z.string()) }),
+    before: factPlaces,
+    handle: (change, input, { dataDir, env }) => exportDocuments(change, dataDir, env, input.folder),
   }),
   working({
     name: "export_data",

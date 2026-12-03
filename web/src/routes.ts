@@ -2,7 +2,7 @@
 // link or a reload keeps the page; the review UI's older hashes still lead to the page that
 // now holds them. One route is one screen: no page splits itself into tabs.
 
-export type Route = { id: string; view: "workflow" | "run" | "needs-you" | "sources" | "applications" | "facts" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
+export type Route = { id: string; view: "workflow" | "run" | "needs-you" | "sources" | "applications" | "facts" | "uploads" | "pipeline" | "library" | "history" | "settings"; tab?: string; label: string; group: string }
 
 export const ROUTES: Route[] = [
   { id: "workflow", view: "workflow", label: "Live run", group: "Run" },
@@ -12,7 +12,8 @@ export const ROUTES: Route[] = [
   { id: "facts", view: "facts", label: "Profile and stories", group: "Profile and documents" },
   { id: "answers", view: "library", tab: "answers", label: "Answers", group: "Profile and documents" },
   { id: "library-text", view: "library", tab: "provisional", label: "New library text", group: "Profile and documents" },
-  { id: "documents", view: "history", tab: "documents", label: "Documents", group: "Profile and documents" },
+  { id: "uploads", view: "uploads", label: "Documents", group: "Profile and documents" },
+  { id: "documents", view: "history", tab: "documents", label: "Written for jobs", group: "Profile and documents" },
   { id: "run", view: "run", label: "Run", group: "Current pipeline" },
   { id: "pipeline", view: "pipeline", label: "Pipeline", group: "Current pipeline" },
   { id: "approve", view: "library", tab: "queued", label: "Held for approval", group: "Current pipeline" },
