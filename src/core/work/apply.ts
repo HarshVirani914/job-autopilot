@@ -319,7 +319,7 @@ export const apply: AgentStage<Form> = {
   reaches: "applied",
   claimedAs: "applying",
   exclusive: true,
-  how: "Apply it in the browser by its runbook: count_step for every page, resolve_questions for screening questions, record_form_value for every value written, ready_to_submit right before the one click on Submit, then record_submission on the confirmation page. A company portal's sign-up or sign-in is yours (get_account, fill_password, account_outcome, get_verification). A closed posting is reported closed, and anything only the user can do (a CAPTCHA, a job board's login, a question nothing answers) needs_you.",
+  how: "Apply it in the browser by its runbook: open_board_page before every page you open on a job board, count_step for every page, resolve_questions for screening questions, record_form_value for every value written, ready_to_submit right before the one click on Submit, then record_submission on the confirmation page. A company portal's sign-up or sign-in is yours (get_account, fill_password, account_outcome, get_verification). A closed posting is reported closed, and anything only the user can do (a CAPTCHA, a job board's login, a question nothing answers) needs_you.",
   handed,
   read: formPlaces,
   handOut,

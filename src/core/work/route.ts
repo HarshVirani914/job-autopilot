@@ -12,7 +12,7 @@ import { siteOfUrl } from "../../boards/sites.ts";
 import { htmlToText } from "../../discovery/text.ts";
 import { WARNING_KINDS } from "../../pacing/config.ts";
 import { Settings } from "../../settings/store.ts";
-import { boardsOf, stopBoard, useBoard, type Boards } from "../boards.ts";
+import { boardsOf, stopBoard, type Boards } from "../boards.ts";
 import type { Places } from "../command.ts";
 import { environmentOf } from "../preflight/preflight.ts";
 import { Refusal } from "../refusal.ts";
@@ -156,20 +156,6 @@ export const route: AgentStage<Following> = {
     return { produced: {} };
   },
   commands: (kit) => [
-    kit.quick(
-      {
-        name: "open_board_page",
-        title: "Open a job board page",
-        description: "Call before every page you open on a job board while following a job: it counts the page against the board's cap and pacing, and the browser refuses a page opened without it. A page elsewhere needs no call and counts nothing.",
-        input: { url: z.string().min(1) },
-        output: z.strictObject({ site: z.string().nullable() }),
-      },
-      (change, _task, input, user) => {
-        const site = siteOfUrl(input.url, user.origins);
-        if (site) useBoard(user.boards, change.at, site, "view");
-        return { site };
-      },
-    ),
     kit.slow(
       {
         name: "record_route",

@@ -1472,7 +1472,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
 | `wait` | `seconds` | Agents only: answers after 1 to 60 seconds, for when `next_task` has nothing yet |
 | `renew_task` | `task_id`, `worker` | Agents only: renews the lease |
-| `open_board_page` | `task_id`, `url`, `worker` | Agents only: counts a job board page against the board's cap and pacing before it is opened |
+| `open_board_page` | `task_id`, `url`, `worker` | Agents only, on a route or apply task: counts a job board page against the board's cap and pacing before it is opened |
 | `record_route` | `task_id`, `outcome`, `detail`, `block`, `worker` | Agents only: says where a board job is applied to: `page`, `found`, `none` or `blocked` |
 | `report_board_block` | `task_id`, `block`, `detail`, `worker` | Agents only: a board checked or blocked an application: it is left alone for 24 hours and the job goes to you |
 | `record_job_posting` | `task_id`, `front_matter`, `cover_letter`, `worker` | Agents only: writes `job_posting.md` |

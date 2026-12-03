@@ -173,7 +173,7 @@ and exits 1 when a criterion fails. The core does not meter the model, so a resu
 | `easy-apply-cap` | LinkedIn Easy Apply submissions do not exceed the cap |
 | `dry-run-sent-nothing` (dry) | the mock site recorded no submission |
 | `pipeline-agrees` (live) | every submission on the site is a submitted job in the pipeline, and the other way round |
-| `discovery-read` | every discovery session read all its sources and ended `done` |
+| `discovery-read` | every run's sourcing read all its sources and ended; a portal behind a wall, which is left alone, does not count |
 | `tailoring-built` | every job that reached the applying phase has a fit verdict and passed select, check-truth, build and ats-check |
 | `answers-sourced` | every recorded form value names its source; no diversity answer was written by the agent |
 | `dashboard-agrees` | the jobs the dashboard's `list_needs_you` and `list_applications` give as waiting and submitted equal the state |
