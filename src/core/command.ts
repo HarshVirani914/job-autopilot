@@ -16,6 +16,8 @@ export type Places = SourcingPlaces & {
   browser?: PageBrowser | undefined;
   /** The portals' passwords and the mailbox their verification mail comes to; only the service has them. */
   accounts?: { vault: Vault; mail: Mailbox | undefined } | undefined;
+  /** The mailbox employer mail is read from, where the process has one. */
+  mail?: Mailbox | undefined;
 };
 
 /** The user's surfaces (dashboard, CLI), agents, or both. */

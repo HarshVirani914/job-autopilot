@@ -16,14 +16,18 @@ import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
-import { loadAnswers, lookupAnswer } from "../../answers/bank.ts";
-import { loadApplicationDetails, PERSONAL_FIELDS, personalField, type FormLang, type RoleType } from "../../answers/personal.ts";
+import { isDiversityQuestion, loadAnswers, lookupAnswer, normalise } from "../../answers/bank.ts";
+import { FORM_LANGS, loadApplicationDetails, PERSONAL_FIELDS, personalField, ROLE_TYPES, type FormLang, type RoleType } from "../../answers/personal.ts";
+import { resolveValue, VALUE_SOURCES, type WrittenValue } from "../../answers/resolve.ts";
+import type { Mail } from "../../accounts/mail.ts";
+import { confirmationMail } from "../../replies/confirmation.ts";
+import { answerShape, attemptOf, keepAttempt, proofShape, type Answered, type Attempt, type Proof } from "../attempts.ts";
+import { addressesOf, keepConfirmation, readMails, trackSent, type Mailbox } from "../replies.ts";
 import { capturePage, belongs, decodePng, type PageBrowser } from "../../applying/page.ts";
 import { ApplyingError, applyOrigins, describeSuccess, GENERIC, isSuccess, loadRunbook, rewrite, type Runbook } from "../../applying/runbook.ts";
 import { type DataPaths } from "../../config/data-dir.ts";
 import { readStaging } from "../../documents/stage-files.ts";
 import { Settings } from "../../settings/store.ts";
-import { recordSubmitted } from "../../tracker/tracker.ts";
 import { errorMessage } from "../../util/error.ts";
 import type { Places } from "../command.ts";
 import { userPaths } from "../facts.ts";
@@ -44,6 +48,9 @@ interface Form {
   browser: PageBrowser | null;
   accounts: Accounts;
   boards: Boards;
+  mail: Mailbox | null;
+  /** The addresses employer mail is read from, looked up when asked. */
+  addresses: () => string[];
 }
 
 function formPlaces(places: Places): Form {
@@ -58,6 +65,8 @@ function formPlaces(places: Places): Form {
       origins: applyOrigins(env),
       browser: places.browser ?? null,
       boards: boardsOf(places),
+      mail: places.mail ?? null,
+      addresses: () => addressesOf(places, new Date()),
       accounts: places.accounts
         ? { vault: places.accounts.vault, browser: places.browser ?? null, mail: places.accounts.mail?.source ?? null, mailFrom: places.accounts.mail?.senders ?? {}, addresses: ((a) => () => a)(loadPipelineConfig(settings).accounts) }
         : null,
@@ -65,28 +74,6 @@ function formPlaces(places: Places): Form {
   } finally {
     settings.close();
   }
-}
-
-/** What applying to a job recorded; it outlives a task, so that a clicked Submit is never forgotten. */
-interface Attempt {
-  /** The task the counted pages belong to; another task counts afresh. */
-  task: string;
-  steps: string[];
-  submitClickedAt: string | null;
-  /** The run whose dry run stopped before Submit. */
-  dryRun: string | null;
-  proof: { by: string; url: string; screenshot: string; page: string } | null;
-}
-
-const NONE: Attempt = { task: "", steps: [], submitClickedAt: null, dryRun: null, proof: null };
-
-function attemptOf(db: DatabaseSync, jobId: string): Attempt {
-  const row = db.prepare("SELECT attempt FROM core_applications WHERE job = ?").get(Number(jobId.slice(4))) as { attempt: string | null } | undefined;
-  return row?.attempt ? (JSON.parse(row.attempt) as Attempt) : NONE;
-}
-
-function keep(db: DatabaseSync, jobId: string, attempt: Attempt): void {
-  db.prepare("UPDATE core_applications SET attempt = ? WHERE job = ?").run(JSON.stringify(attempt), Number(jobId.slice(4)));
 }
 
 function current(db: DatabaseSync, task: Task): Attempt {
@@ -165,8 +152,29 @@ function countStep(c: Change, task: Task, form: Form, url: string): { steps: num
   const { runbook } = target(c.db, task, form);
   const attempt = current(c.db, task);
   const steps = [...attempt.steps, url];
-  keep(c.db, task.jobId, { ...attempt, steps });
+  keepAttempt(c.db, task.jobId, { ...attempt, steps });
   return { steps: steps.length, stepCap: runbook.stepCap, stop: steps.length > runbook.stepCap };
+}
+
+/** Records one value written into the form; refused when its source does not back it. */
+function recordValue(c: Change, task: Task, form: Form, value: WrittenValue): Answered {
+  if (isDiversityQuestion(value.field) && value.source !== "answers" && value.source !== "rule") {
+    throw new Refusal(`"${value.field}" is a diversity question, which only the user's answer bank or the rule answers; when it is required and the bank has nothing, report the task needs_you.`);
+  }
+  const resolved = refusing(() => resolveValue(form.paths, value));
+  const answered: Answered = {
+    field: value.field,
+    value: value.value,
+    required: value.required,
+    source: value.source,
+    ref: resolved.ref,
+    confidence: resolved.confidence,
+    resolved: resolved.resolved,
+    matchesResolved: resolved.resolved === null ? null : normalise(resolved.resolved) === normalise(value.value),
+  };
+  const attempt = current(c.db, task);
+  keepAttempt(c.db, task.jobId, { ...attempt, answers: [...attempt.answers.filter((a) => a.field !== value.field), answered] });
+  return answered;
 }
 
 type Clearance = { submit: boolean; dryRun: boolean; submitClickedAt: string | null };
@@ -202,13 +210,13 @@ async function review(started: ReturnType<typeof startReview>): Promise<Form> {
 function clearToSubmit(c: Change, task: Task, form: Form): Clearance {
   const attempt = mayClear(c, task, form);
   if (findRun(c.db, task.runId).dryRun) {
-    keep(c.db, task.jobId, { ...attempt, dryRun: task.runId });
+    keepAttempt(c.db, task.jobId, { ...attempt, dryRun: task.runId });
     return { submit: false, dryRun: true, submitClickedAt: null };
   }
   // An application made on a board counts against its cap and pacing before the click.
   const site = routeOf(c.db, task.jobId)?.site;
   if (site) useBoard(form.boards, c.at, site, "apply");
-  keep(c.db, task.jobId, { ...attempt, submitClickedAt: c.at });
+  keepAttempt(c.db, task.jobId, { ...attempt, submitClickedAt: c.at });
   return { submit: true, dryRun: false, submitClickedAt: c.at };
 }
 
@@ -218,24 +226,57 @@ interface Proving {
   applyUrl: string;
   folder: string;
   jobId: string;
+  company: string;
+  submitted: Date;
+  now: Date;
+  mail: Mailbox | null;
+  addresses: string[];
+  /** Mails read before, which are never opened again. */
+  read: Set<string>;
 }
 
 function startProof(c: Change, task: Task, form: Form): Proving {
-  if (!attemptOf(c.db, task.jobId).submitClickedAt) throw new Refusal(`Job ${task.jobId} was never cleared to submit; call ready_to_submit before clicking Submit.`);
+  const { submitClickedAt } = attemptOf(c.db, task.jobId);
+  if (!submitClickedAt) throw new Refusal(`Job ${task.jobId} was never cleared to submit; call ready_to_submit before clicking Submit.`);
   if (!form.browser) throw new Refusal("The browser proxy is not configured (AUTOPILOT_BROWSER_UPSTREAM), so no proof can be taken.");
   const { runbook, applyUrl } = target(c.db, task, form);
-  return { browser: form.browser, runbook, applyUrl, folder: resolve(form.proofDir, "core", task.runId, task.jobId), jobId: task.jobId };
+  return {
+    browser: form.browser,
+    runbook,
+    applyUrl,
+    folder: resolve(form.proofDir, "core", task.runId, task.jobId),
+    jobId: task.jobId,
+    company: ledgerJob(c.db, task.jobId).company,
+    submitted: new Date(submitClickedAt),
+    now: new Date(c.at),
+    mail: form.mail,
+    addresses: form.mail ? form.addresses() : [],
+    read: readMails(c.db),
+  };
+}
+
+/** The employer's confirmation mail since Submit, for a page that is not the system's confirmation. */
+async function mailProof(p: Proving): Promise<Mail | null> {
+  if (!p.mail?.source || p.addresses.length === 0) return null;
+  const senders = p.mail.senders[p.runbook.system] ?? p.runbook.mailFrom ?? [];
+  try {
+    return await confirmationMail(p.mail.source, { company: p.company, applyUrl: p.applyUrl, senders }, { addresses: p.addresses, since: p.submitted, until: p.now, skip: (id) => p.read.has(id) });
+  } catch (error) {
+    throw new Refusal(`The mailbox could not be read for a confirmation mail: ${errorMessage(error)}`);
+  }
 }
 
 /** Takes the proof through the agent's own browser session, since a model cannot reproduce a page or a screenshot byte for byte. */
-async function takeProof(p: Proving): Promise<{ by: string; url: string; screenshot: string; page: string }> {
+async function takeProof(p: Proving): Promise<Proof> {
   try {
     const page = await capturePage(p.browser);
     const host = URL.canParse(page.url) ? new URL(page.url).host.toLowerCase() : "";
     if (!belongs(p, p.runbook, host)) throw new Refusal(`The page open in the browser (${host || page.url}) is not on job ${p.jobId}'s site; proof is taken only there.`);
     const success = isSuccess(p.runbook, page.url, page.html);
-    if (!success.success || success.by === null) {
-      throw new Refusal(`${page.url} is not ${p.runbook.system}'s confirmation (${describeSuccess(p.runbook)}). If the submission did not go through, report the task needs_you with what the page shows.`);
+    const shown = success.success ? success.by : null;
+    const mail = shown === null ? await mailProof(p) : null;
+    if (shown === null && !mail) {
+      throw new Refusal(`${page.url} is not ${p.runbook.system}'s confirmation (${describeSuccess(p.runbook)}), and no confirmation mail from the employer has arrived since Submit. Mail can take a few minutes: wait about two and call record_submission again, for up to ten minutes. If the submission did not go through, or no mail comes, report the task needs_you with what the page shows.`);
     }
     const shot = await p.browser.callTool("browser_take_screenshot", { type: "png", fullPage: true }, { redact: false });
     if (shot.isError || !shot.images[0]) throw new Refusal("The browser gave no screenshot of the page.");
@@ -245,7 +286,7 @@ async function takeProof(p: Proving): Promise<{ by: string; url: string; screens
     const html = join(p.folder, "confirmation.html");
     writeFileSync(screenshot, png);
     writeFileSync(html, page.html);
-    return { by: success.by, url: page.url, screenshot, page: html };
+    return { by: shown ?? "mail", url: page.url, screenshot, page: html, mail: mail && { id: mail.id, from: mail.from, receivedAt: mail.receivedAt } };
   } catch (error) {
     if (error instanceof ApplyingError) throw new Refusal(error.message);
     throw error;
@@ -257,11 +298,8 @@ function finish(c: Change, task: Task): { produced: Record<string, unknown>; bac
   const attempt = attemptOf(c.db, task.jobId);
   if (attempt.dryRun === task.runId) return { produced: {}, back: "dry run: stopped before Submit" };
   if (!attempt.proof) throw new Refusal(`Job ${task.jobId} is not applied yet: ${attempt.submitClickedAt ? "record_submission has recorded no proof" : "ready_to_submit has not cleared it"}.`);
-  const { company, role, url } = ledgerJob(c.db, task.jobId);
-  const row = c.db.prepare("SELECT folder, fit FROM core_applications WHERE job = ?").get(Number(task.jobId.slice(4))) as { folder: string; fit: string | null };
-  const verdict = row.fit ? ((JSON.parse(row.fit) as { verdict?: string }).verdict ?? null) : null;
-  recordSubmitted(c.db, { company, role, url, folder: `applications/${row.folder}`, verdict, note: `Submitted by autopilot; proof: ${attempt.proof.screenshot}` });
-  return { produced: { system: staged(c.db, task.jobId).system, submitClickedAt: attempt.submitClickedAt, proof: attempt.proof } };
+  trackSent(c.db, task.jobId, attempt.proof);
+  return { produced: { system: staged(c.db, task.jobId).system, submitClickedAt: attempt.submitClickedAt, proof: attempt.proof, answers: attempt.answers } };
 }
 
 const question = z.strictObject({ question: z.string().min(1), required: z.boolean() });
@@ -272,7 +310,7 @@ export const apply: AgentStage<Form> = {
   reaches: "applied",
   claimedAs: "applying",
   exclusive: true,
-  how: "Apply it in the browser by its runbook: count_step for every page, resolve_questions for screening questions, ready_to_submit right before the one click on Submit, then record_submission on the confirmation page. A company portal's sign-up or sign-in is yours (get_account, fill_password, account_outcome, get_verification). A closed posting is reported closed, and anything only the user can do (a CAPTCHA, a job board's login, a question nothing answers) needs_you.",
+  how: "Apply it in the browser by its runbook: count_step for every page, resolve_questions for screening questions, record_form_value for every value written, ready_to_submit right before the one click on Submit, then record_submission on the confirmation page. A company portal's sign-up or sign-in is yours (get_account, fill_password, account_outcome, get_verification). A closed posting is reported closed, and anything only the user can do (a CAPTCHA, a job board's login, a question nothing answers) needs_you.",
   handed,
   read: formPlaces,
   handOut,
@@ -301,7 +339,7 @@ export const apply: AgentStage<Form> = {
       {
         name: "resolve_questions",
         title: "Answer screening questions",
-        description: "Look up every screening question the form shows in the answer bank. Those it has no wording for come back in write, with the bank: answer them from the user's facts, and report needs_you only when a required one has nothing behind it.",
+        description: "Look up every screening question the form shows in the answer bank. Those it has no wording for come back in write, with the bank: answer them from the user's facts, and report needs_you only when a required one has nothing behind it. A required diversity question the bank lacks is the user's: needs_you.",
         input: { questions: z.array(question).min(1) },
         output: z.strictObject({
           answers: z.array(z.strictObject({ question: z.string(), required: z.boolean(), status: z.string(), answer: z.string().nullable(), source: z.string().nullable() })),
@@ -315,9 +353,29 @@ export const apply: AgentStage<Form> = {
           const found = lookupAnswer(bank, question, required);
           return { question, required, status: found.status, answer: found.answer, source: found.source };
         });
-        const write = answers.filter((a) => a.status === "unknown").map((a) => a.question);
+        const write = answers.filter((a) => a.status === "unknown" && !isDiversityQuestion(a.question)).map((a) => a.question);
         return { answers, write, bank: write.length === 0 ? [] : bank.map(({ id, questions, answer }) => ({ id, questions, answer })) };
       },
+    ),
+    kit.quick(
+      {
+        name: "record_form_value",
+        title: "Record a form value",
+        description: "Record every value you write into the form, with its source: answers (field is the question), profile (give profile_field), rule (an optional diversity question), story or document (give ref and confidence), written (your own answer to a question the bank lacks; give ref and confidence). A diversity question is only ever answers or rule.",
+        input: {
+          field: z.string().trim().min(1),
+          value: z.string().min(1),
+          required: z.boolean(),
+          source: z.enum(VALUE_SOURCES),
+          profile_field: z.enum(PERSONAL_FIELDS).optional(),
+          lang: z.enum(FORM_LANGS).optional(),
+          role_type: z.enum(ROLE_TYPES).optional(),
+          ref: z.string().min(1).optional(),
+          confidence: z.number().min(0).max(1).optional(),
+        },
+        output: answerShape,
+      },
+      (change, task, { profile_field, role_type, ...input }, form) => recordValue(change, task, form, { ...input, profileField: profile_field, roleType: role_type }),
     ),
     kit.slow(
       {
@@ -355,12 +413,16 @@ export const apply: AgentStage<Form> = {
         title: "Record the submission",
         description: "On the page shown after Submit: the pipeline reads it and takes the proof when it is the system's confirmation. Then report the task done.",
         input: {},
-        output: z.strictObject({ by: z.string(), url: z.string(), screenshot: z.string(), page: z.string() }),
+        output: proofShape,
       },
       {
         start: (change, task, form) => startProof(change, task, form),
         work: takeProof,
-        record: (change, task, proof) => keep(change.db, task.jobId, { ...attemptOf(change.db, task.jobId), proof }),
+        record: (change, task, proof) => {
+          keepAttempt(change.db, task.jobId, { ...attemptOf(change.db, task.jobId), proof });
+          if (proof.mail) keepConfirmation(change.db, task.jobId, proof.mail);
+          return proof;
+        },
       },
     ),
   ],

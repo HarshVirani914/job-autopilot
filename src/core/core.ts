@@ -81,6 +81,7 @@ export function openCore(dataDir: string, now: () => Date = () => new Date(), op
     sessionsPath: options.boardSessions ?? "runs/board-sessions.json",
     collectedPath: options.collected ?? "runs/collected/collected.json.gz",
     browser: options.browser,
+    mail: options.mail,
     accounts: options.vault ? { vault: options.vault, mail: options.mail } : undefined,
   };
   const db = openCoreDatabase(dataDir);

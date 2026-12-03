@@ -16,6 +16,10 @@ import { Settings } from "../settings/store.ts";
 import { withTracker } from "./old-stores.ts";
 import { transaction } from "./db.ts";
 import { appliedAt, applications, ledgerJob, updateApplication, type LedgerJob } from "./ledger.ts";
+import { attemptOf, keepAttempt, type Proof } from "./attempts.ts";
+import { routeOf } from "./routes.ts";
+import { advance, handBackJob, retryAgain } from "./stages.ts";
+import { recordSubmitted } from "../tracker/tracker.ts";
 import { checkContext } from "./causes.ts";
 import { Refusal } from "./refusal.ts";
 import type { Change } from "./runs.ts";
@@ -101,10 +105,51 @@ function move(c: Change, id: string, mail: { id: string; receivedAt: string; cla
   return true;
 }
 
-function record(c: Change, mail: Mail, kind: ReplyClass, job: string | null, candidates: string[], outcome: CoreReply["outcome"]): void {
-  c.db
+function record(db: DatabaseSync, mail: { id: string; from: string; receivedAt: string }, kind: ReplyClass, job: string | null, candidates: string[], outcome: CoreReply["outcome"]): void {
+  db
     .prepare("INSERT OR IGNORE INTO core_replies (id, received_at, sender, class, job, candidates, outcome) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(mail.id, mail.receivedAt, mail.from, kind, job === null ? null : Number(job.slice(4)), JSON.stringify(candidates), outcome);
+}
+
+/** The ids of the mails read before, which are never opened again. */
+export const readMails = (db: DatabaseSync): Set<string> => new Set((db.prepare("SELECT id FROM core_replies").all() as { id: string }[]).map((r) => r.id));
+
+/** Keeps the mail that proved an application as its reply. */
+export function keepConfirmation(db: DatabaseSync, jobId: string, mail: { id: string; from: string; receivedAt: string }): void {
+  record(db, mail, "confirmation", jobId, [], "noted");
+}
+
+/** Writes a sent application to the tracker. */
+export function trackSent(db: DatabaseSync, jobId: string, proof: Proof): void {
+  const { company, role, url } = ledgerJob(db, jobId);
+  const row = db.prepare("SELECT folder, fit FROM core_applications WHERE job = ? ORDER BY run DESC LIMIT 1").get(Number(jobId.slice(4))) as { folder: string; fit: string | null };
+  const verdict = row.fit ? ((JSON.parse(row.fit) as { verdict?: string }).verdict ?? null) : null;
+  const how = proof.screenshot ?? `confirmation mail from ${proof.mail?.from}`;
+  recordSubmitted(db, { company, role, url, folder: `applications/${row.folder}`, verdict, note: `Submitted by autopilot; proof: ${how}` });
+}
+
+/** The jobs whose Submit was clicked and that nothing confirms yet, waiting for the user or another try. */
+function unproven(db: DatabaseSync): { id: string; submittedAt: string; state: string }[] {
+  const rows = db.prepare("SELECT number, state FROM core_jobs WHERE state IN ('needs_you', 'retrying') AND stopped_at = 'applying'").all() as { number: number; state: string }[];
+  return rows.flatMap((r) => {
+    const { submitClickedAt, proof } = attemptOf(db, `job-${r.number}`);
+    return submitClickedAt && !proof ? [{ id: `job-${r.number}`, submittedAt: submitClickedAt, state: r.state }] : [];
+  });
+}
+
+/** Records a job nothing confirmed as applied, by the employer's mail. False when it is not such a job. */
+function confirm(c: Change, jobId: string, mail: { id: string; from: string; receivedAt: string }): boolean {
+  const job = unproven(c.db).find((j) => j.id === jobId);
+  if (!job) return false;
+  const change: Change = { ...c, reason: `confirmation mail ${mail.id}` };
+  const attempt = attemptOf(c.db, jobId);
+  const proof: Proof = { by: "mail", url: "", screenshot: null, page: null, mail: { id: mail.id, from: mail.from, receivedAt: mail.receivedAt } };
+  keepAttempt(c.db, jobId, { ...attempt, proof });
+  if (job.state === "retrying") retryAgain(change, jobId);
+  else handBackJob(change, jobId);
+  advance(change, jobId, "applied", { produced: { submitClickedAt: attempt.submitClickedAt, proof, answers: attempt.answers } });
+  trackSent(c.db, jobId, proof);
+  return true;
 }
 
 /** Places a reply the user was asked about on an application, or on none. Refused when it asks nothing. */
@@ -114,14 +159,15 @@ export function settleReply(c: Change, replyId: string, jobId: string | null): C
   if (row.outcome !== "to_confirm") throw new Refusal(`Reply ${replyId} waits for nothing: it is ${row.outcome}.`);
   if (jobId !== null) {
     ledgerJob(c.db, jobId);
-    move(c, jobId, { id: row.id, receivedAt: row.received_at, class: row.class });
+    const mail = { id: row.id, from: row.sender, receivedAt: row.received_at };
+    if (row.class !== "confirmation" || !confirm(c, jobId, mail)) move(c, jobId, { ...mail, class: row.class });
   }
   c.db.prepare("UPDATE core_replies SET job = ?, outcome = ? WHERE id = ?").run(jobId === null ? null : Number(jobId.slice(4)), jobId === null ? "dismissed" : "confirmed", replyId);
   return toReply(c.db, c.db.prepare("SELECT * FROM core_replies WHERE id = ?").get(replyId) as Row);
 }
 
 /** The addresses employer mail is read from: the account address, the reserve and the user's own. */
-function addressesOf(places: SourcingPlaces, now: Date): string[] {
+export function addressesOf(places: SourcingPlaces, now: Date): string[] {
   const settings = Settings.open(places.dataDir);
   try {
     const { address, reserve } = loadPipelineConfig(settings).accounts;
@@ -138,18 +184,21 @@ function addressesOf(places: SourcingPlaces, now: Date): string[] {
   }
 }
 
-type Waited = Sent & { job: LedgerJob; senders: string[] };
+type Waited = Sent & { job: LedgerJob; senders: string[]; unconfirmed: boolean };
 
 function waited(db: DatabaseSync, places: SourcingPlaces, mailbox: Mailbox, now: Date): Waited[] {
   const runbooks = places.env["AUTOPILOT_RUNBOOKS"] || "runbooks";
   const earliest = new Date(now.getTime() - WINDOW_DAYS * 86_400_000).toISOString();
-  return applications(db, { today: now.toISOString().slice(0, 10), followUpDays: 1 })
+  const expected = (job: LedgerJob, submittedAt: string, unconfirmed: boolean): Waited => {
+    const url = routeOf(db, job.id)?.url ?? job.url;
+    const system = url ? systemOf(runbooks, "", url) : "";
+    const senders = mailbox.senders[system] ?? (system ? loadRunbook(runbooks, system)?.mailFrom : undefined) ?? [];
+    return { runId: "core", jobId: job.id, company: job.company, role: job.role, applyUrl: url, submittedAt, job, senders, unconfirmed };
+  };
+  const sent = applications(db, { today: now.toISOString().slice(0, 10), followUpDays: 1 })
     .filter((job) => RANK[job.status] !== undefined)
-    .map((job) => {
-      const system = job.url ? systemOf(runbooks, "", job.url) : "";
-      const senders = mailbox.senders[system] ?? (system ? loadRunbook(runbooks, system)?.mailFrom : undefined) ?? [];
-      return { runId: "core", jobId: job.id, company: job.company, role: job.role, applyUrl: job.url, submittedAt: appliedAt(db, job), job, senders };
-    })
+    .map((job) => expected(job, appliedAt(db, job), false));
+  return [...sent, ...unproven(db).map((j) => expected(ledgerJob(db, j.id), j.submittedAt, true))]
     .filter((a) => a.submittedAt >= earliest)
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
 }
@@ -189,10 +238,12 @@ function take(c: Change, sent: Waited[], mail: Mail): void {
   const match = matchApplication(sent, new Map(sent.map((a) => [key(a), a.senders])), mail);
   const among = match.app ? [match.app] : (match.among ?? []);
   // A mail that reads two ways, or fits several applications, is the user's to place.
-  if (conflict || match.ambiguous) return record(c, mail, kind, null, among.map((a) => a.jobId), among.length > 0 ? "to_confirm" : "noted");
-  if (!match.app) return record(c, mail, kind, null, [], "noted");
-  const moved = move(c, match.app.jobId, { id: mail.id, receivedAt: mail.receivedAt, class: kind });
-  record(c, mail, kind, match.app.jobId, [], moved ? "applied" : "noted");
+  if (conflict || match.ambiguous) return record(c.db, mail, kind, null, among.map((a) => a.jobId), among.length > 0 ? "to_confirm" : "noted");
+  if (!match.app) return record(c.db, mail, kind, null, [], "noted");
+  // A mail about an application nothing confirmed yet decides no tracker status: only its confirmation records it.
+  const unconfirmed = sent.find((a) => a.jobId === match.app?.jobId)?.unconfirmed;
+  const moved = unconfirmed ? kind === "confirmation" && confirm(c, match.app.jobId, mail) : move(c, match.app.jobId, { id: mail.id, receivedAt: mail.receivedAt, class: kind });
+  record(c.db, mail, kind, match.app.jobId, [], moved ? "applied" : "noted");
 }
 
 /** Reads the mailbox when a read was asked for or the last one is old; a failure is kept to show the user. */

@@ -1480,6 +1480,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `propose_provisional` | `task_id`, `item`, `critical`, `worker` | Agents only: adds a sentence for this application to the library |
 | `count_step` | `task_id`, `url`, `worker` | Agents only: counts a page of the application against the runbook's step cap |
 | `resolve_questions` | `task_id`, `questions`, `worker` | Agents only: answers screening questions from the answer bank |
+| `record_form_value` | `task_id`, `field`, `value`, `required`, `source`, `profile_field`, `lang`, `role_type`, `ref`, `confidence`, `worker` | Agents only: records a value written into the form, with where it came from |
 | `ready_to_submit` | `task_id`, `worker` | Agents only: the one clearance to click Submit |
 | `record_submission` | `task_id`, `worker` | Agents only: takes the proof from the confirmation page |
 | `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying, see Failures), `needs_you` or `closed` (the posting is gone) |
@@ -1534,8 +1535,14 @@ not during a portal read, under the board's application cap. On Easy Apply `read
 first reads the review step and is refused unless it shows the job's own CV, and the browser
 lets an agent act on that posting and upload that job's files alone.
 
-The new core does not yet take a confirmation mail as proof. A job that needs it waits for the
-user.
+Every value an agent writes into a form is recorded with its source (`record_form_value`):
+bank, profile and rule values are looked up again, and one written by the agent names what it
+rests on. A diversity question is answered only by your answer bank or the "Prefer not to say"
+rule; a required one the bank lacks waits for you. `get_job` shows the answers and the proof.
+
+Where no confirmation page comes, the employer's confirmation mail since the Submit click is the
+proof: `record_submission` takes it, and a mail that arrives later records a job that was
+waiting for you as applied.
 
 ### Preflight
 

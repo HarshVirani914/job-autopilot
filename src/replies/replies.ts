@@ -24,7 +24,8 @@ import { setStatus, type ReplyStatus } from "../tracker/tracker.ts";
 import type { Reply, ReplyTracker, RunStore, SentApplication } from "../pipeline/store.ts";
 import { loadApplicationDetails } from "../answers/personal.ts";
 import { classifyReply } from "./classify.ts";
-import { domainNamesCompany, key, leadingWord, matchApplication, nameCore, senderIsTenant } from "./match.ts";
+import { confirmationMail } from "./confirmation.ts";
+import { domainNamesCompany, key, matchApplication, nameCore, senderIsTenant } from "./match.ts";
 
 export { matchApplication, nameCore };
 
@@ -157,44 +158,27 @@ export interface PendingApplication {
  */
 export async function findConfirmation(store: RunStore, deps: RepliesDeps, app: PendingApplication, since: Date): Promise<Mail | null> {
   if (!deps.mail) return null;
-  const senders = atsSenders(deps, app.system);
-  const core = nameCore(app.company);
-  const fits = (address: string): boolean => fromSender(senders, address) || domainNamesCompany(address, app.company);
-  const { primary: address, optional } = mailboxes(deps);
-  for (const to of [address, ...optional]) {
-    let mails: Mail[];
-    try {
-      mails = await deps.mail.find({ to, since, until: deps.now(), from: fits, skip: (id) => store.replies.hasReply(id) });
-    } catch (error) {
-      if (to === address) throw error;
-      continue;
-    }
-    for (const mail of mails) {
-      const text = nameCore(`${mail.subject} ${mail.text}`);
-      const lead = leadingWord(app.company);
-      const named =
-        domainNamesCompany(mail.from, app.company) ||
-        (core.length >= 3 && text.includes(core)) ||
-        (lead !== null && text.includes(lead)) ||
-        senderIsTenant(mail.from, app.applyUrl);
-      if (!named || classifyReply(mail.subject, mail.text).class !== "confirmation") continue;
-      store.replies.addReply({
-        id: mail.id,
-        receivedAt: mail.receivedAt,
-        from: mail.from,
-        class: "confirmation",
-        runId: app.runId,
-        jobId: app.jobId,
-        company: app.company,
-        role: app.role,
-        needsReview: false,
-        tracker: { status: "none", to: null, error: null },
-        screenshotDeleted: false,
-      });
-      return mail;
-    }
-  }
-  return null;
+  const { primary, optional } = mailboxes(deps);
+  const mail = await confirmationMail(
+    deps.mail,
+    { company: app.company, applyUrl: app.applyUrl, senders: atsSenders(deps, app.system) },
+    { addresses: [primary, ...optional], since, until: deps.now(), skip: (id) => store.replies.hasReply(id) },
+  );
+  if (!mail) return null;
+  store.replies.addReply({
+    id: mail.id,
+    receivedAt: mail.receivedAt,
+    from: mail.from,
+    class: "confirmation",
+    runId: app.runId,
+    jobId: app.jobId,
+    company: app.company,
+    role: app.role,
+    needsReview: false,
+    tracker: { status: "none", to: null, error: null },
+    screenshotDeleted: false,
+  });
+  return mail;
 }
 
 function record(
