@@ -10,7 +10,7 @@ import { loadCollection } from "../collect/set.ts";
 import { dataPaths } from "../config/data-dir.ts";
 import { apisFromEnv, boardHost } from "../discovery/adapters.ts";
 import { mergeKey } from "../discovery/dedupe.ts";
-import { hardFilterReason, titlePasses } from "../discovery/filters.ts";
+import { rejectionReason, titlePasses } from "../discovery/filters.ts";
 import { HostLimiter } from "../discovery/limiter.ts";
 import { loadPipelineConfig, type Site } from "../pacing/config.ts";
 import { SiteLimits } from "../pacing/limits.ts";
@@ -301,7 +301,7 @@ function takeIn(pass: Pass, postings: SourcedPosting[]): void {
       store.keepPosting(db, runId, { posting, outcome: "known", reason: repeats(job), jobId: job.id });
       continue;
     }
-    const filtered = hardFilterReason(posting, logistics, search, at);
+    const filtered = rejectionReason(posting, logistics, search, at);
     if (filtered) {
       store.keepPosting(db, runId, { posting, outcome: "filtered", reason: filtered });
       continue;

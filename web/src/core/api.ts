@@ -148,6 +148,16 @@ export interface Event {
   at: string
 }
 
+export interface Match {
+  percent: number
+  band: "apply" | "ask" | "skip"
+  mustHaves: { percent: number; weight: number; have: string[]; partially: string[]; missing: string[] }
+  roleType: { percent: number; weight: number; type: string }
+  angle: { percent: number; weight: number; angle: string | null }
+  tolerance: number
+  withinTolerance: boolean
+}
+
 export interface JobRecord {
   job: Application
   progress: { state: string; why: string | null; approval: "asked" | "given" | null } | null

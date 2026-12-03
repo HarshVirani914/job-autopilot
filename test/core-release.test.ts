@@ -60,7 +60,7 @@ test("a released job is staged into its upload folder, without asking when its s
   appliedBefore(data, "greenhouse");
   const record = await settle(jobId, "staged");
   assert.deepEqual(stagesOf(record).slice(-2), ["gated", "staged"]);
-  assert.deepEqual(record["stages"].at(-2).produced, { released: true, reasons: [] });
+  assert.deepEqual(record["stages"].at(-2).produced, { released: true, reasons: [], match: record["stages"].at(-2).produced.match });
   const produced = record["stages"].at(-1).produced;
   assert.equal(produced.system, "greenhouse");
   assert.equal(produced.folder, join(env["AUTOPILOT_STAGING"] as string, jobId));
@@ -73,7 +73,7 @@ test("a job the gate holds waits in needs you with the reasons, and goes on to s
   appliedBefore(data, "greenhouse");
   const held = await settle(jobId, "needs_you");
   assert.deepEqual([held["progress"].stoppedAt, held["progress"].approval, held["job"].status], ["gated", "asked", "NeedsYou"]);
-  assert.match(held["progress"].why, /^approve: .*missing must-haves: Kubernetes in production/);
+  assert.match(held["progress"].why, /^approve: match \d+% is in the ask band .*missing must-haves: Kubernetes in production/);
   await assert.rejects(give("hand_back_job", { job_id: jobId }), { message: `Job ${jobId} waits for your approval. Approve or skip it.` });
   await give("approve_job", { job_id: jobId }, "dashboard");
   assert.equal((await settle(jobId, "staged"))["progress"].approval, "given");
