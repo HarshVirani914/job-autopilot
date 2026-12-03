@@ -2,7 +2,7 @@
 // preflight check, so that what a run needs to start and what a parked job waits for cannot
 // disagree. Owns naming a cause and telling when it is fixed.
 
-import { dataPaths } from "../config/data-dir.ts";
+import { userPaths } from "./facts.ts";
 import { Settings } from "../settings/store.ts";
 import { curatedDocuments } from "./preflight/curated-documents.ts";
 import { documentsConfig } from "./preflight/documents-config.ts";
@@ -22,7 +22,7 @@ export function checkContext(places: PreflightPlaces, now: Date): CheckContext {
   const settings = Settings.open(places.dataDir);
   try {
     const env = environmentOf(places, settings);
-    return { paths: dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" }), env, sessionsPath: places.sessionsPath, now };
+    return { paths: userPaths(places.dataDir, env), env, sessionsPath: places.sessionsPath, now };
   } finally {
     settings.close();
   }

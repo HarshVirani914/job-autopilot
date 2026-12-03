@@ -8,7 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { YAMLParseError } from "yaml";
 import { z } from "zod";
 
-import { dataPaths, type DataPaths } from "../../config/data-dir.ts";
+import type { DataPaths } from "../../config/data-dir.ts";
 import { activeDealbreakers, DEALBREAKER_WORDS, DEALBREAKERS, type Dealbreaker } from "../../discovery/filters.ts";
 import { loadLogistics, type Logistics } from "../../discovery/logistics.ts";
 import { loadSkills, ProfileSkillsError } from "../../discovery/scoring.ts";
@@ -22,6 +22,7 @@ import { readLetter, writeLetter, type Paragraph } from "../../tailoring/letter.
 import { appendItem, classify, ITEM_KINDS, loadLibrary, ProvisionalError, validate, type Classification, type ProposedItem } from "../../tailoring/provisional.ts";
 import { errorMessage } from "../../util/error.ts";
 import type { Places } from "../command.ts";
+import { userPaths } from "../facts.ts";
 import { environmentOf } from "../preflight/preflight.ts";
 import { Refusal } from "../refusal.ts";
 import { findRun, type Change } from "../runs.ts";
@@ -46,8 +47,8 @@ export function applyingPlaces(places: Places): Applying {
   const settings = Settings.open(places.dataDir);
   try {
     const env = environmentOf(places, settings);
-    const paths = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
-    const runner: CvRunner = { dataDir: paths.dataDir, node: process.execPath, cvScript: env["AUTOPILOT_CV_SCRIPT"] || CV_SCRIPT, timeoutMs: CV_TIMEOUT_MS };
+    const { cvDir, ...paths } = userPaths(places.dataDir, env);
+    const runner: CvRunner = { dataDir: cvDir, node: process.execPath, cvScript: env["AUTOPILOT_CV_SCRIPT"] || CV_SCRIPT, timeoutMs: CV_TIMEOUT_MS };
     return { paths, logistics: loadLogistics(paths.profilePath), search: loadSearch(settings), runner, stagingDir: env["AUTOPILOT_STAGING"] || "runs/staging" };
   } catch (error) {
     throw new Refusal(errorMessage(error));

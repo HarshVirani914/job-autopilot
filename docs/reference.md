@@ -1439,6 +1439,12 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `edit_letter` | `job_id`, `paragraphs`, `approve`, `reason` | Yours only: rewrites the letter of a job that waits for approval, rebuilds and checks it |
 | `add_application` | `company`, `role`, `url`, `status`, `reason` | Adds an application you made yourself; refused when the ledger has the role |
 | `export_data` | `folder` | Writes the ledger, the events and the tracker to a folder as JSON and CSV |
+| `list_facts` | none | The approved version of the profile and of every story card, and whether your file now says something else |
+| `get_fact` | `path`, `version` | One version's text, what it changed and every version before it |
+| `import_facts` (yours only) | none | Takes in the profile and every story card as approved versions |
+| `save_fact` (yours only) | `path`, `content`, `based_on`, `note` | Approves a new text as the next version |
+| `restore_fact` (yours only) | `path`, `version` | Approves an earlier version's text again |
+| `export_facts` (yours only) | `folder` | Writes the approved versions into a folder, by default over your files |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
@@ -1460,7 +1466,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `report_task` | `task_id`, `outcome`, `reason`, `worker` | Agents only: closes the task: `done`, `failed` (retrying, see Failures), `needs_you` or `closed` (the posting is gone) |
 
 Every input is optional, except `company` and `role` of `add_application`, `job_id` of `update_application`, `job_id` of the job
-commands, `reason` of `drop_job` and what a task command works on. A command that changes
+commands, `reason` of `drop_job`, what a fact command works on and what a task command works on. A command that changes
 something appends an event for each change to `otium.db`:
 who gave it (`dashboard`, `cli` or `agent:<client name>`), what changed, why and when. The
 database refuses to edit or delete an event.
@@ -1690,6 +1696,22 @@ event and tracker row, archived ones too. `folder` is an absolute path to a new 
 that nothing is overwritten; without it a new folder under `exports/` in the user data directory is
 used. The files are readable by you only, and hold nothing of the settings or the Keychain. In the
 CSV a value that a spreadsheet would run as a formula starts with `'`; the JSON has it as it is.
+
+### Profile and stories
+
+`import_facts` takes `profile/personal_profile.yml` and every `stories/*.yml` of the user data
+directory into `otium.db` as approved versions. Repeating it adds nothing for a file that says
+what is approved, and it changes no file. From the first import on, the new core reads the
+approved versions: its checks, sourcing, tailoring and answers see them whatever your files say.
+For CV commands they are laid out under `.approved/` in the user data directory, with the rest of
+the directory linked beside them. The current pipeline keeps reading your files.
+
+Only you change a fact, on the **Profile and stories** page or with `save_fact` and
+`restore_fact`. A text that cannot be read, or one edited from a version that has moved on, is
+refused. An agent can read the facts and propose a sentence for one application
+(`propose_provisional`); it cannot write a fact. `export_facts` writes the approved versions back;
+a file it replaces is copied beside it as `<name>.before-export-<time>`. Editing a file by hand
+changes nothing until you import again; the page marks it as differing.
 
 ### Job stages
 

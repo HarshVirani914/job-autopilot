@@ -2,8 +2,8 @@
 // running them into one checklist and wording the refusal; each check is a file of its own.
 
 import { z } from "zod";
+import { userPaths } from "../facts.ts";
 
-import { dataPaths } from "../../config/data-dir.ts";
 import { Settings } from "../../settings/store.ts";
 import { errorMessage } from "../../util/error.ts";
 import type { Check, CheckContext } from "./check.ts";
@@ -56,7 +56,7 @@ export function runPreflight(places: PreflightPlaces, now: Date): Preflight {
   try {
     const env = environmentOf(places, settings);
     const context: CheckContext = {
-      paths: dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" }),
+      paths: userPaths(places.dataDir, env),
       env,
       sessionsPath: places.sessionsPath,
       now,

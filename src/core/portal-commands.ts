@@ -11,11 +11,11 @@ import { loadLogistics, type Logistics } from "../discovery/logistics.ts";
 import { normalised, stableId } from "../discovery/posting.ts";
 import { loadSkills } from "../discovery/scoring.ts";
 import { loadSearch, type SearchConfig } from "../discovery/search.ts";
-import { dataPaths } from "../config/data-dir.ts";
 import { loadPipelineConfig, WARNING_KINDS, type PipelineConfig } from "../pacing/config.ts";
 import { PacingError, SiteLimits, type SiteView } from "../pacing/limits.ts";
 import { Settings } from "../settings/store.ts";
 import { changing, type Command, type Places } from "./command.ts";
+import { userPaths } from "./facts.ts";
 import { ledgerMatcher } from "./ledger.ts";
 import { savedSearches, type SavedSearch } from "./portal-searches.ts";
 import { closeRead, heldRead, type PortalRead } from "./portal-reads.ts";
@@ -43,7 +43,7 @@ export function portalPlaces(places: Places): PortalPlaces {
   const settings = Settings.open(places.dataDir);
   try {
     const env = environmentOf(places, settings);
-    const { profilePath } = dataPaths({ ...env, AUTOPILOT_DATA: places.dataDir, AUTOPILOT_RESUMES: "" });
+    const { profilePath } = userPaths(places.dataDir, env);
     return {
       search: loadSearch(settings),
       logistics: loadLogistics(profilePath),
