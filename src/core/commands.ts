@@ -3,6 +3,7 @@
 // them with the same inputs and refusals. Owns names, schemas and who may give each; the
 // work is in the module a handler calls.
 
+import { artefactFolders, retentionShape, sweep } from "./retention.ts";
 import { join, resolve } from "node:path";
 
 import { z } from "zod";
@@ -807,6 +808,16 @@ export const COMMANDS: readonly Command[] = [
       return { folder, files, ledger, events, tracker };
     },
     finish: (_change, _input, _started, result) => result,
+  }),
+  changing({
+    name: "run_retention",
+    title: "Delete old artefacts",
+    description: "Delete what retention says is due: what finished jobs left on the way now, and agent logs, unsent drafts and unselected postings after 15 days. Sent documents and proof of submission stay. The pipeline does this by itself too.",
+    givenBy: "user",
+    input: z.strictObject({ reason }),
+    output: retentionShape,
+    before: (places) => artefactFolders(places),
+    handle: (change, _input, folders) => sweep(change, folders),
   }),
   ...TASK_COMMANDS,
 ];

@@ -6,15 +6,16 @@
 // it once its confirmation mail is matched) and the confirmation page.
 //
 // Deletion happens only under four known artefact folders (proof, staging, agent logs, the
-// applications folder). A path is resolved first and refused when it is not inside
-// its folder, and a link is never followed: it is removed itself, its target is not.
+// applications folder), by the rule of files.ts.
 
-import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { lstatSync } from "node:fs";
+import { basename, join } from "node:path";
 
 import type { RunStore } from "../pipeline/store.ts";
+import { listDir, remove, removeIfEmpty, RETENTION_DAYS, sweepTree } from "./files.ts";
 
-export const RETENTION_DAYS = 15;
+export { defaultLogsDir, RETENTION_DAYS } from "./files.ts";
+
 const DAY_MS = 86_400_000;
 
 /** Files of a proof folder that retention never deletes: see the header. */
@@ -30,8 +31,6 @@ export interface RetentionConfig {
   /** The user data directory's applications folder, where drafts live. */
   applicationsDir: string;
 }
-
-export const defaultLogsDir = "runs/logs";
 
 export const RETENTION_KINDS = ["step-artefact", "staging", "agent-log", "failed-draft", "unselected-job"] as const;
 export type RetentionKind = (typeof RETENTION_KINDS)[number];
@@ -62,7 +61,7 @@ export function runRetention(store: RunStore, config: RetentionConfig, now: Date
       deleted.push({ kind: "staging", path: entry.path });
     }
   }
-  sweepTree(config.logsDir, cutoffMs, deleted);
+  for (const path of sweepTree(config.logsDir, cutoffMs)) deleted.push({ kind: "agent-log", path });
 
   const sent = new Set(store.proof.sentApplications().map((a) => a.folder));
   for (const draft of store.retention.failedDrafts(cutoff)) {
@@ -122,81 +121,5 @@ function sweepProof(config: RetentionConfig, cutoffMs: number, finished: Set<str
       removeIfEmpty(config.proofDir, job.path);
     }
     removeIfEmpty(config.proofDir, run.path);
-  }
-}
-
-/** Every file under the agent log folder older than the cutoff; emptied folders go too. */
-function sweepTree(root: string, cutoffMs: number, deleted: Deletion[]): void {
-  const visit = (dir: string): void => {
-    for (const entry of listDir(dir)) {
-      if (entry.directory) {
-        visit(entry.path);
-        removeIfEmpty(root, entry.path);
-      } else if (entry.mtimeMs < cutoffMs && remove(root, entry.path)) {
-        deleted.push({ kind: "agent-log", path: entry.path });
-      }
-    }
-  };
-  visit(root);
-}
-
-interface Entry {
-  name: string;
-  path: string;
-  /** A real folder; a link to one is not a folder here, so it is never entered. */
-  directory: boolean;
-  mtimeMs: number;
-}
-
-function listDir(dir: string): Entry[] {
-  const base = resolve(dir);
-  let names: string[];
-  try {
-    names = readdirSync(base);
-  } catch {
-    return [];
-  }
-  const entries: Entry[] = [];
-  for (const name of names) {
-    const path = join(base, name);
-    try {
-      const stat = lstatSync(path);
-      entries.push({ name, path, directory: stat.isDirectory(), mtimeMs: stat.mtimeMs });
-    } catch {
-      // Gone since the listing.
-    }
-  }
-  return entries;
-}
-
-/**
- * Deletes `target` if it lies inside `root`: both are resolved first, the target's parent
- * is resolved through links too, and a link at `target` is removed without touching what
- * it points at. Returns whether something was deleted.
- */
-function remove(root: string, target: string): boolean {
-  const base = resolve(root);
-  const path = resolve(target);
-  if (!path.startsWith(base + sep)) return false;
-  try {
-    lstatSync(path);
-    const parent = realpathSync(dirname(path));
-    const real = realpathSync(base);
-    if (parent !== real && !parent.startsWith(real + sep)) return false;
-  } catch {
-    return false;
-  }
-  rmSync(path, { recursive: true, force: true });
-  return true;
-}
-
-function removeIfEmpty(root: string, dir: string): void {
-  const base = resolve(root);
-  const path = resolve(dir);
-  if (!path.startsWith(base + sep)) return;
-  try {
-    if (lstatSync(path).isDirectory() && readdirSync(path).length === 0) rmdirSync(path);
-  } catch {
-    // Not empty, or gone.
   }
 }
