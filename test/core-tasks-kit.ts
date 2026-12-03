@@ -55,7 +55,7 @@ export interface TaskKit {
   reopen(): void;
 }
 
-export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"] } = {}): Promise<TaskKit> {
+export async function tailoringCore(t: TestContext, options: { batch?: number; env?: Record<string, string>; browser?: PageBrowser; model?: ModelWatch; notify?: CoreOptions["notify"]; vault?: CoreOptions["vault"]; mail?: CoreOptions["mail"] } = {}): Promise<TaskKit> {
   const dir = mkdtempSync(join(tmpdir(), "otium-tasks-"));
   const data = join(dir, "data");
   makeReady(data);
@@ -78,7 +78,7 @@ export async function tailoringCore(t: TestContext, options: { batch?: number; e
   };
   openSettings(env, dir).close();
   let clock = Date.parse(NOW);
-  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), boardSessions: join(dir, "board-sessions.json"), browser: options.browser, model: options.model, notify: options.notify });
+  const open = (): Core => openCore(data, () => new Date(clock), { env, stateDb: join(dir, "state.db"), collected: join(dir, "collected.json.gz"), boardSessions: join(dir, "board-sessions.json"), browser: options.browser, model: options.model, notify: options.notify, vault: options.vault, mail: options.mail });
   let core = open();
   t.after(async () => {
     core.close();

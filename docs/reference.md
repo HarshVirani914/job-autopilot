@@ -1513,9 +1513,14 @@ you did not apply to and the unselected postings go after 15 days. Sent CVs and 
 confirmation screenshot and page, and the uploads of a job still open are never deleted. Each
 sweep that deletes something is logged as an event.
 
-The new core does not yet follow a job board's apply button, register or sign
-in on company portals, read verification mail or take a confirmation mail as proof. A job that
-needs one of these waits for the user.
+On a company portal that needs an account the applying agent of the new core makes it with the
+account address (`pipeline.accounts.address`), has the vaulted password typed and reads the
+verification link or code, on the job's own site only (`get_account`, `fill_password`,
+`account_outcome`, `use_reserve_address`, `get_verification`; the same vault, mailbox and rules
+as the current pipeline). No command returns a password.
+
+The new core does not yet follow a job board's apply button or take a confirmation mail as
+proof. A job that needs one of these waits for the user.
 
 ### Preflight
 

@@ -8,6 +8,7 @@ Releases are tagged `vX.Y.Z` (the `create-otium` installer has its own `create-o
 
 ### Added
 
+- **Portal accounts (new core).** On a company portal that needs an account, the applying agent registers or signs in with your account address, has the vaulted password typed without seeing it and reads the verification link or code, on that job's site only. A job board's login is still yours.
 - **Run summary and retention (new core).** A run that stops or closes writes what was applied with proof, what waits for you, what was dropped and how long it took (`runs/summaries/core`). What a finished job left on the way goes at once, and agent logs, unsent drafts and unselected postings after 15 days; sent documents and proof stay (`run_retention`, yours; the pipeline also does it by itself).
 - **Notifications and keep-awake (new core).** A job that starts to need you, jobs waiting for your approval, a stopped run with its counts and a model that stops answering are told once each, on your chosen channel and under silent mode; the Mac is kept awake while a run of the new core runs.
 - **OpenCode too (new core).** `install_plugin` copies the same skills for OpenCode and shows the entry for its `opencode.json`, which is not written.
