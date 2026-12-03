@@ -12,10 +12,13 @@ import { join, resolve } from "node:path";
 import { findCommand, realPlatform } from "../agents/platform.ts";
 import { Refusal } from "./refusal.ts";
 
-export const PLUGIN_HARNESSES = ["claude", "codex"] as const;
+export const PLUGIN_HARNESSES = ["claude", "codex", "opencode"] as const;
+/** The harnesses Otium can also start headless. */
+export const HEADLESS_HARNESSES = ["claude", "codex"] as const;
+export type HeadlessHarness = (typeof HEADLESS_HARNESSES)[number];
 export type PluginHarness = (typeof PLUGIN_HARNESSES)[number];
 
-export const HARNESS_LABELS: Record<PluginHarness, string> = { claude: "Claude Code", codex: "Codex" };
+export const HARNESS_LABELS: Record<PluginHarness, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
 
 /** The name of the plugin, of its marketplace and of Otium's server as a harness lists it. */
 const NAME = "otium-core";
@@ -38,7 +41,7 @@ export type Target = { harness: PluginHarness; command: string; home: string; en
 export function targetOf(harness: PluginHarness, dataDir: string, env: Env): Target {
   const full: Env = { ...process.env, ...env };
   const home = full["HOME"] || homedir();
-  const named = full[harness === "claude" ? "AUTOPILOT_CLAUDE_COMMAND" : "AUTOPILOT_CODEX_COMMAND"] || harness;
+  const named = full[`AUTOPILOT_${harness.toUpperCase()}_COMMAND`] || harness;
   const command = findCommand(realPlatform(full, home), named);
   if (!command) throw new Refusal(`${HARNESS_LABELS[harness]} is not found on this computer (looked for ${named}). Install it, then try again.`);
   const pipeline = full["AUTOPILOT_PIPELINE_MCP_URL"] || "http://127.0.0.1:8930/mcp";
@@ -127,13 +130,18 @@ export async function installPlugin(t: Target): Promise<Installed> {
   const folder = skillsHome(t);
   writeSkills(folder);
   steps.push(`copied the skills ${SKILLS.join(" and ")} to ${folder}`);
+  if (t.harness === "opencode") {
+    // OpenCode's config differs between its versions and is the user's file, so it is shown, not written.
+    const entry = { mcp: { [NAME]: { type: "remote", url: t.urls.core, headers: { Authorization: `Bearer {env:${TOKEN_ENV}}` } }, [BROWSER_NAME]: { type: "remote", url: t.urls.browser } } };
+    return { harness: t.harness, folder, steps, notes: [`Add this to ~/.config/opencode/opencode.json and set ${TOKEN_ENV} where OpenCode starts (the Keychain item otium.pipeline-token): ${JSON.stringify(entry)}`] };
+  }
   await run(["mcp", "add", NAME, "--url", t.urls.core, "--bearer-token-env-var", TOKEN_ENV]);
   await run(["mcp", "add", BROWSER_NAME, "--url", t.urls.browser]);
   return { harness: t.harness, folder, steps, notes: [`Codex reads the token from ${TOKEN_ENV}. Start it so: ${TOKEN_ENV}="$(security find-generic-password -s otium.pipeline-token -w)" codex`] };
 }
 
-/** Takes out what `installPlugin` put in, and nothing else. */
-export async function removePlugin(t: Target): Promise<Installed> {
+/** Takes out what `installPlugin` put in, and nothing else; `keepSkills` leaves the shared skills folder to another harness that uses it. */
+export async function removePlugin(t: Target, keepSkills = false): Promise<Installed> {
   const steps: string[] = [];
   const run = runner(t, steps);
   if (t.harness === "claude") {
@@ -143,12 +151,15 @@ export async function removePlugin(t: Target): Promise<Installed> {
     return { harness: t.harness, folder, steps, notes: [] };
   }
   const folder = skillsHome(t);
-  await run(["mcp", "remove", NAME], ABSENT);
-  await run(["mcp", "remove", BROWSER_NAME], ABSENT);
-  for (const skill of SKILLS) {
+  if (t.harness === "codex") {
+    await run(["mcp", "remove", NAME], ABSENT);
+    await run(["mcp", "remove", BROWSER_NAME], ABSENT);
+  }
+  const notes = t.harness === "opencode" ? [`Take the ${NAME} and ${BROWSER_NAME} entries out of your opencode.json.`] : [];
+  for (const skill of keepSkills ? [] : SKILLS) {
     if (!ours(join(folder, skill))) continue;
     rmSync(join(folder, skill), { recursive: true, force: true });
     steps.push(`removed the skill ${skill} from ${folder}`);
   }
-  return { harness: t.harness, folder, steps, notes: [] };
+  return { harness: t.harness, folder, steps, notes };
 }

@@ -1453,7 +1453,7 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `remove_document_rule` (yours only) | `id` | Removes a rule; the document is kept |
 | `set_attachments` (yours only) | `name`, `order` | Sets the name and order of the merged PDF |
 | `export_documents` (yours only) | `folder` | Writes `documents.yml` and the newest documents into a folder, by default over your files |
-| `install_plugin` (yours only) | `harness` | Installs Otium's plugin into `claude` or `codex`, see Plugins |
+| `install_plugin` (yours only) | `harness` | Installs Otium's plugin into `claude`, `codex` or `opencode`, see Plugins |
 | `remove_plugin` (yours only) | `harness` | Takes that plugin out again |
 | `list_harnesses` (yours only) | none | Claude Code, Codex, OpenCode and Hermes: found on this Mac, plugin installed, last command from events, own browser tools |
 | `check_harness` (yours only) | `harness` | Asks Claude Code whether the plugin connects; Codex cannot be asked |
@@ -1763,9 +1763,12 @@ The **Agents** page lists Claude Code, Codex, OpenCode and Hermes that are found
 whether the plugin is installed (from the install event and the files it put there), when the
 agent last gave a command (from the events, by the client name it connected with), a warning
 when it has a browser tool of its own (read from its config, never written) and a button to
-install, check the connection or remove, each after a confirmation. OpenCode and Hermes are
-listed but set up as before: Hermes by `scripts/otium.sh run --core`, OpenCode in its
-`opencode.json`.
+install, check the connection or remove, each after a confirmation. Hermes is listed
+but set up as before, by `scripts/otium.sh run --core`.
+
+- **OpenCode**: the same skills in `~/.agents/skills`, which it shares with Codex (removing one
+  keeps them for the other). Otium shows the entry for your `opencode.json` and never writes
+  that file. OpenCode cannot be scheduled.
 
 The current pipeline's `otium` plugin is left as it is. The server's address comes from
 `AUTOPILOT_PIPELINE_MCP_URL` (default `http://127.0.0.1:8930/mcp`, of which `/core/mcp` is used)

@@ -53,6 +53,7 @@ test("each harness is listed with whether it is here, whether the plugin is in i
   assert.equal(row(first, "claude").lastRun, null);
   assert.equal(row(first, "hermes").found, false);
   assert.equal(row(first, "hermes").installable, false);
+  assert.equal(row(first, "opencode").installable, true);
 
   await done(http, "install_plugin", { harness: "claude" });
   assert.equal(row(await done(http, "list_harnesses"), "claude").installed, true);

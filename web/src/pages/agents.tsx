@@ -24,6 +24,12 @@ import { usePoll } from "@/lib/use-poll"
 
 const MARKS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = { claude: ClaudeCodeMark, codex: CodexMark, opencode: OpenCodeMark, hermes: BotIcon }
 
+const ABOUT: Record<string, string> = {
+  claude: "Adds the plugin otium-core with Claude Code's own commands. Nothing else of Claude Code is changed.",
+  codex: "Copies the skills otium-core and apply to ~/.agents/skills and adds two servers with codex mcp add. Nothing else of Codex is changed.",
+  opencode: "Copies the skills otium-core and apply to ~/.agents/skills and shows the entry to add to your opencode.json, which Otium does not write.",
+}
+
 const KINDS: Record<string, string> = { run_started: "started a run", run_stopped: "stopped a run", run_resumed: "resumed a run", run_closed: "closed a run" }
 
 export function AgentsPage() {
@@ -67,7 +73,7 @@ const WEEK = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["
 /** Which harness starts a run by itself, on which days and when; launchd does the starting. */
 function SchedulePanel({ harnesses, act }: { harnesses: HarnessRow[]; act: (harness: string, work: () => Promise<string | void>) => Promise<void> }) {
   const schedule = usePoll(core.schedule, 15000)
-  const ready = harnesses.filter((h) => h.installable && h.found && h.installed)
+  const ready = harnesses.filter((h) => (h.harness === "claude" || h.harness === "codex") && h.found && h.installed)
   const now = schedule.data?.schedule ?? null
   const [harness, setHarness] = useState("")
   const [days, setDays] = useState<string[]>(["mon", "tue", "wed", "thu", "fri"])
@@ -172,7 +178,7 @@ function HarnessCard({ h, busy, checked, act, onChecked }: { h: HarnessRow; busy
         <CardFooter className="flex flex-wrap gap-2">
           <Confirm
             title={`${h.installed ? "Install again into" : "Install into"} ${h.label}?`}
-            about={h.harness === "claude" ? "Adds the plugin otium-core with Claude Code's own commands. Nothing else of Claude Code is changed." : "Copies the skills otium-core and apply to ~/.agents/skills and adds two servers with codex mcp add. Nothing else of Codex is changed."}
+            about={ABOUT[h.harness] ?? ""}
             confirm={h.installed ? "Install again" : "Install"}
             onConfirm={() => void act(async () => `${h.label} has the plugin. ${(await core.installPlugin(h.harness)).notes.join(" ")}`)}
           >

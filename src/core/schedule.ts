@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { Refusal } from "./refusal.ts";
-import type { PluginHarness, Target } from "./plugins.ts";
+import type { HeadlessHarness, Target } from "./plugins.ts";
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Day = (typeof DAYS)[number];
@@ -18,7 +18,7 @@ const LABEL = "dev.otium.core-run";
 const SHARED = "otium-core";
 
 export type Schedule = {
-  harness: PluginHarness;
+  harness: HeadlessHarness;
   days: Day[];
   time: string;
   dryRun: boolean;
@@ -114,7 +114,7 @@ export function readSchedule(dataDir: string, env: Env): Schedule | null {
   const p = places(dataDir, env);
   if (!existsSync(p.plist)) return null;
   const text = readFileSync(p.plist, "utf8");
-  const harness = /run-(claude|codex)\.sh/.exec(text)?.[1] as PluginHarness | undefined;
+  const harness = /run-(claude|codex)\.sh/.exec(text)?.[1] as HeadlessHarness | undefined;
   const hour = /<key>Hour<\/key><integer>(\d+)<\/integer>/.exec(text)?.[1];
   const minute = /<key>Minute<\/key><integer>(\d+)<\/integer>/.exec(text)?.[1];
   if (!harness || hour === undefined || minute === undefined) return null;

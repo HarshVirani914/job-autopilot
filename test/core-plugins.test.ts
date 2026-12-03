@@ -113,3 +113,28 @@ test("the folder of a plugin holds nothing of the user data directory", async (t
   assert.ok(!relative(data, folder as string).startsWith(".."));
   assert.deepEqual([...tree(folder as string).keys()].filter((f) => !f.startsWith("plugin/") && !f.startsWith(".claude-plugin/")), []);
 });
+
+test("OpenCode gets the same skills and is shown the entry for its own config, which is never written", async (t) => {
+  const m = machine(t);
+  const config = join(m.home, ".config", "opencode");
+  mkdirSync(config, { recursive: true });
+  writeFileSync(join(config, "opencode.json"), "{}\n");
+  const stand = join(m.dir, "opencode");
+  writeFileSync(stand, "#!/bin/sh\n");
+  chmodSync(stand, 0o755);
+  const { http, pipeline } = await startCore(t, { env: { ...m.env, AUTOPILOT_OPENCODE_COMMAND: stand } });
+  const made = await done(http, "install_plugin", { harness: "opencode" });
+  const skills = join(m.home, ".agents", "skills");
+  for (const [name, text] of skillText()) assert.equal(tree(skills).get(name), text, name);
+  const notes = (made["notes"] as string[]).join("\n");
+  assert.ok(notes.includes("http://127.0.0.1:8930/core/mcp") && notes.includes("{env:AUTOPILOT_PIPELINE_TOKEN}"), notes);
+  assert.ok(!notes.includes(pipeline.token));
+  assert.equal(readFileSync(join(config, "opencode.json"), "utf8"), "{}\n");
+
+  // Codex shares the skills folder: taking one out leaves the other its skills.
+  await done(http, "install_plugin", { harness: "codex" });
+  await done(http, "remove_plugin", { harness: "codex" });
+  assert.ok(existsSync(join(skills, "otium-core", "SKILL.md")));
+  await done(http, "remove_plugin", { harness: "opencode" });
+  assert.ok(!existsSync(join(skills, "otium-core")));
+});
