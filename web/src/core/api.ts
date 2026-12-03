@@ -273,5 +273,21 @@ export const core = {
   setRule: (rule: RuleInput) => give("set_document_rule", rule),
   removeRule: (id: string) => give("remove_document_rule", { id }),
   setAttachments: (name: PerLanguage, order: string[]) => give("set_attachments", { name, order }),
+  harnesses: () => give<{ harnesses: HarnessRow[] }>("list_harnesses"),
+  installPlugin: (harness: string) => give<{ folder: string; steps: string[]; notes: string[] }>("install_plugin", { harness }),
+  removePlugin: (harness: string) => give<{ folder: string; steps: string[]; notes: string[] }>("remove_plugin", { harness }),
+  checkHarness: (harness: string) => give<{ connects: boolean | null; said: string }>("check_harness", { harness }),
   exportDocuments: () => give<{ folder: string; written: string[]; backups: string[] }>("export_documents"),
+}
+
+export type HarnessRow = {
+  harness: "claude" | "codex" | "opencode" | "hermes"
+  label: string
+  found: boolean
+  command: string | null
+  installable: boolean
+  installed: boolean
+  lastRun: { at: string; kind: string; who: string } | null
+  ownBrowsers: string[]
+  note: string
 }

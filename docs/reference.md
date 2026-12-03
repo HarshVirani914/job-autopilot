@@ -1455,6 +1455,8 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `export_documents` (yours only) | `folder` | Writes `documents.yml` and the newest documents into a folder, by default over your files |
 | `install_plugin` (yours only) | `harness` | Installs Otium's plugin into `claude` or `codex`, see Plugins |
 | `remove_plugin` (yours only) | `harness` | Takes that plugin out again |
+| `list_harnesses` (yours only) | none | Claude Code, Codex, OpenCode and Hermes: found on this Mac, plugin installed, last command from events, own browser tools |
+| `check_harness` (yours only) | `harness` | Asks Claude Code whether the plugin connects; Codex cannot be asked |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
@@ -1754,6 +1756,14 @@ it out. No model is chosen and the pipeline token is written nowhere.
   `AUTOPILOT_PIPELINE_TOKEN`, which must be set when it starts. A skill of the same name that is
   not Otium's is not overwritten.
 
+The **Agents** page lists Claude Code, Codex, OpenCode and Hermes that are found on the Mac, with
+whether the plugin is installed (from the install event and the files it put there), when the
+agent last gave a command (from the events, by the client name it connected with), a warning
+when it has a browser tool of its own (read from its config, never written) and a button to
+install, check the connection or remove, each after a confirmation. OpenCode and Hermes are
+listed but set up as before: Hermes by `scripts/otium.sh run --core`, OpenCode in its
+`opencode.json`.
+
 The current pipeline's `otium` plugin is left as it is. The server's address comes from
 `AUTOPILOT_PIPELINE_MCP_URL` (default `http://127.0.0.1:8930/mcp`, of which `/core/mcp` is used)
 and the browser's from `PLAYWRIGHT_MCP_URL` (default `http://127.0.0.1:8932/mcp`).
@@ -1933,7 +1943,7 @@ that too. See [`docs/acceptance.md`](acceptance.md).
 
 Settings that the sections above do not cover. Defaults are in the code that reads them; the file header of each module only points here.
 
-- `AUTOPILOT_CLAUDE_COMMAND`, `AUTOPILOT_CODEX_COMMAND` (defaults `claude`, `codex`): the harness `install_plugin` runs.
+- `AUTOPILOT_CLAUDE_COMMAND`, `AUTOPILOT_CODEX_COMMAND`, `AUTOPILOT_OPENCODE_COMMAND` (defaults `claude`, `codex`, `opencode`): the harness `install_plugin` runs and the Agents page looks for; Hermes is `AUTOPILOT_HERMES_COMMAND`.
 - `AUTOPILOT_MODEL_TIME_SCALE` (default `1`): runs the controller's clock faster, for tests.
 - `AUTOPILOT_LINKEDIN_BOARDS`, `AUTOPILOT_XING_BOARDS`, `AUTOPILOT_STEPSTONE_BOARDS`, `AUTOPILOT_INDEED_BOARDS`: replace a job board's origin in its search pages (the mock site's `/boards/{site}`).
 - `AUTOPILOT_MAIL` (`imap`, `mailflare`, `none`): chooses the mailbox when both are set (`src/accounts/mail.ts`).
