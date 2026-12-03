@@ -20,6 +20,7 @@ import { addDocument, checkNotImported, documentListShape, documentOf, exportDoc
 import { exportFacts, factDetailShape, factOf, factShape, importFacts, listFacts, restoreFact, saveFact } from "./facts.ts";
 import { addByHand, applicationShape, applications, APPLICATION_STATUSES, updateApplication, importOldStores, importShape, imports, jobShape, ledgerJob, ledgerJobs, reportShape } from "./ledger.ts";
 import { finishEdit, letterOf, makeEdit, paragraphShape, startEdit, type Edited } from "./letter.ts";
+import { HARNESSES, harnessConnects, listHarnesses } from "./harnesses.ts";
 import { installPlugin, PLUGIN_HARNESSES, removePlugin, targetOf, type Installed } from "./plugins.ts";
 import { remindersFor } from "./reminders.ts";
 import { askForMail, mailShape, mailState, replies, replyShape, settleReply } from "./replies.ts";
@@ -668,6 +669,41 @@ export const COMMANDS: readonly Command[] = [
     output: z.strictObject({ folder: z.string(), written: z.array(z.string()), backups: z.array(z.string()) }),
     before: factPlaces,
     handle: (change, input, { dataDir, env }) => exportDocuments(change, dataDir, env, input.folder),
+  }),
+  reading({
+    name: "list_harnesses",
+    title: "Agents",
+    description: "Each harness (Claude Code, Codex, OpenCode, Hermes): whether it is on this computer, whether Otium's plugin is in it, when it last gave a command and any browser tool of its own.",
+    givenBy: "user",
+    input: z.strictObject({}),
+    output: z.strictObject({
+      harnesses: z.array(z.strictObject({
+        harness: z.enum(HARNESSES),
+        label: z.string(),
+        found: z.boolean(),
+        command: z.string().nullable(),
+        installable: z.boolean(),
+        installed: z.boolean(),
+        lastRun: z.strictObject({ at: z.string(), kind: z.string(), who: z.string() }).nullable(),
+        ownBrowsers: z.array(z.string()),
+        note: z.string(),
+      })),
+    }),
+    handle: (db, _input, places) => ({ harnesses: listHarnesses(db, places.dataDir, factPlaces(places).env) }),
+  }),
+  working({
+    name: "check_harness",
+    title: "Check an agent's connection",
+    description: "Ask Claude Code whether Otium's plugin connects to the service. Codex cannot be asked and says so.",
+    givenBy: "user",
+    input: z.strictObject({ harness: z.enum(PLUGIN_HARNESSES) }),
+    output: z.strictObject({ harness: z.enum(PLUGIN_HARNESSES), connects: z.boolean().nullable(), said: z.string() }),
+    start: (_change, input, places) => {
+      const { dataDir, env } = factPlaces(places);
+      return targetOf(input.harness, dataDir, env);
+    },
+    work: (target) => harnessConnects(target),
+    finish: (_change, input, _target, result) => ({ harness: input.harness, ...result }),
   }),
   ...(["install_plugin", "remove_plugin"] as const).map((name) =>
     working({

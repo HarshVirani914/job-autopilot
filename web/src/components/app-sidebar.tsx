@@ -28,6 +28,7 @@ import { PHASE_WORDS } from "@/pages/tonight"
 const ICONS: Record<string, LucideIcon> = {
   workflow: WorkflowIcon,
   "needs-you": InboxIcon,
+  agents: BotIcon,
   sources: RadarIcon,
   applications: BriefcaseIcon,
   "Current pipeline": HistoryIcon,
