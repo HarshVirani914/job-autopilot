@@ -7,7 +7,7 @@ import { MODEL_OPTIONS, modelProblem, type ModelAgent } from "../agents/models.t
 import { SITES } from "../boards/sites.ts";
 import { DEFAULT_LIMITS } from "../discovery/limiter.ts";
 import { GERMAN_LEVELS } from "../discovery/search.ts";
-import { DEFAULT_PIPELINE_CONFIG } from "../pacing/config.ts";
+import { DEFAULT_PIPELINE_CONFIG, SWITCHES } from "../pacing/config.ts";
 import { AGENT_KINDS } from "../review/agents.ts";
 import type { DocumentName } from "./source.ts";
 
@@ -32,6 +32,7 @@ export const TOPICS = [
   "Dealbreakers and match",
   "Discovery limits",
   "A run",
+  "Gate",
   "Caps and pacing",
   "Notifications",
   "Portal accounts",
@@ -61,6 +62,8 @@ export interface SettingDef {
   absentWhenNull?: boolean;
   /** Only the terminal changes it: the dashboard's generic routes refuse it (it names a program to run). */
   cliOnly?: boolean;
+  /** Reads a value kept or given in an earlier form of this setting as one of today's. */
+  upgrade?: (value: unknown) => unknown;
   /** The Keychain secret bound to this value: a new value means the secret was saved for another server and is forgotten. */
   secretOf?: "model-key" | "imap-password" | "mailflare-key";
   /** A problem with the value, given what is set around it; null when fine. Runs after the kind's own check. */
@@ -92,6 +95,9 @@ const env = (key: string, envName: string, kind: Kind, topic: Topic, label: stri
   restart: true,
   ...more,
 });
+
+const gate = (name: string, label: string, help: string, def: string, more: Partial<SettingDef> = {}): SettingDef =>
+  doc("pipeline", `approval.${name}`, { type: "choice", options: SWITCHES }, "Gate", label, `${help} apply: goes on; ask: waits for your yes; never: Otium never applies, it is yours.`, def, more);
 
 const capHelp = (what: string, site: string): string => `The most ${what} on ${site} in any 24 hours. Empty means no cap.`;
 const capLabels = { views: ["job pages", "Job pages"], searches: ["search pages", "Search pages"], applications: ["applications", "Applications"] } as const;
@@ -183,8 +189,14 @@ export const DEFINITIONS: readonly SettingDef[] = [
   doc("pipeline", "max_rounds", { type: "int", min: 1, max: 1000 }, "A run", "Search rounds", "Discovery rounds a run may have: once applying drains a round, the next reads the boards again.", DEFAULT_PIPELINE_CONFIG.maxRounds),
   doc("pipeline", "timezone", { type: "text", placeholder: "Europe/Berlin" }, "A run", "Time zone", "The time zone clock times (a daily start, quiet hours) are read in.", DEFAULT_PIPELINE_CONFIG.timezone),
 
-  doc("pipeline", "approval.new_system", { type: "bool" }, "A run", "Ask before a new application system", "Ask before submitting the first application through an application system Otium has not used before.", DEFAULT_PIPELINE_CONFIG.approval.newSystem),
-  doc("pipeline", "approval.always", { type: "bool" }, "A run", "Ask before every application", "Ask before submitting any application.", DEFAULT_PIPELINE_CONFIG.approval.always),
+  gate("new_system", "First time through an application system", "The first application through a system Otium has not applied through before.", DEFAULT_PIPELINE_CONFIG.approval.newSystem, { upgrade: (v) => (v === true ? "ask" : v === false ? "apply" : v) }),
+  gate("ask_band", "Match in the ask band", "A job whose match is below the apply band.", DEFAULT_PIPELINE_CONFIG.approval.askBand),
+  gate("new_text", "Letter with new text", "A cover letter using a sentence proposed for this application.", DEFAULT_PIPELINE_CONFIG.approval.newText),
+  gate("watch_list", "Company on the watch list", "A job at one of the companies you watch.", DEFAULT_PIPELINE_CONFIG.approval.watchList),
+  doc("pipeline", "approval.watched_companies", { type: "terms" }, "Gate", "Watch list", "Companies you want a say about. Legal forms such as GmbH are ignored.", []),
+  gate("company_system", "Route: application system", "A job applied for through an application system Otium has a runbook for.", DEFAULT_PIPELINE_CONFIG.approval.companySystem),
+  gate("company_page", "Route: company's own page", "A job applied for on a page no runbook covers. Jobs on job boards are always yours to apply by hand.", DEFAULT_PIPELINE_CONFIG.approval.companyPage),
+  doc("pipeline", "approval.always", { type: "bool" }, "Gate", "Ask before every application", "Ask before submitting any application.", DEFAULT_PIPELINE_CONFIG.approval.always),
 
   doc("pipeline", "tracker.follow_up_days", { type: "int", min: 1, max: 365 }, "A run", "Follow up after (days)", "An application with no reply and no follow-up date asks for one after this many days.", DEFAULT_PIPELINE_CONFIG.followUpDays),
 

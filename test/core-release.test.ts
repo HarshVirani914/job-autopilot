@@ -60,7 +60,7 @@ test("a released job is staged into its upload folder, without asking when its s
   appliedBefore(data, "greenhouse");
   const record = await settle(jobId, "staged");
   assert.deepEqual(stagesOf(record).slice(-2), ["gated", "staged"]);
-  assert.deepEqual(record["stages"].at(-2).produced, { released: true, reasons: [], match: record["stages"].at(-2).produced.match });
+  assert.deepEqual(record["stages"].at(-2).produced, { released: true, reasons: [], match: record["stages"].at(-2).produced.match, cases: record["stages"].at(-2).produced.cases });
   const produced = record["stages"].at(-1).produced;
   assert.equal(produced.system, "greenhouse");
   assert.equal(produced.folder, join(env["AUTOPILOT_STAGING"] as string, jobId));

@@ -6,6 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
+import { findRunbook } from "../applying/runbook.ts";
 import { siteOfUrl } from "../boards/sites.ts";
 import { loadSearch, type SearchConfig } from "../discovery/search.ts";
 import { readStaging, stageFiles } from "../documents/stage-files.ts";
@@ -19,7 +20,8 @@ import { isolated, transaction } from "./db.ts";
 import { checkStale } from "./open-check.ts";
 import type { CheckContext } from "./preflight/check.ts";
 import { dueRetries, failJob } from "./failure.ts";
-import { judge, matchOf } from "./match.ts";
+import { casesOf, neverReason, recorded, switched, type Matched } from "./gate-switches.ts";
+import { judge, matchOf, type Judged, type Match } from "./match.ts";
 import { latestRun, type Change } from "./runs.ts";
 import { refill } from "./sourcing.ts";
 import { postingOfJob } from "./sourcing-store.ts";
@@ -68,29 +70,83 @@ const running = (db: DatabaseSync): string | null => {
   return run?.status === "running" ? run.id : null;
 };
 
-/** Gates one tailored job: a released one stays gated for staging, the others wait for the user's yes or are skipped. */
-function gate(c: Change, runId: string, id: string, search: SearchConfig): void {
-  const application = applicationFor(c.db, id);
-  const { breakdown } = postingOfJob(c.db, runId, id);
-  const fit = application?.fit;
-  const match = fit && breakdown ? matchOf(breakdown, fit, search) : null;
-  const judged =
-    application && fit && match
-      ? judge(fit, match, checkReasons({ fit, commands: application.commands, proposals: application.proposals }), search)
-      : { action: "ask" as const, reasons: ["nothing was recorded of its tailoring"] };
-  const given = jobRecord(c.db, id).progress?.approval === "given";
-  advance(c, id, "gated", { tookIn: { folder: application ? join("applications", application.folder) : null }, produced: { released: judged.action === "release", reasons: judged.reasons, match } });
-  if (given || judged.action === "release") return;
-  if (judged.action === "skip") return skipJob({ ...c, reason: judged.reasons.join("; ") }, id);
-  askApproval(c, id, `approve: ${judged.reasons.join("; ")}`);
+interface Assessed {
+  judged: Judged;
+  match: Match | null;
+  /** The cases of the gate's switches the job falls under. */
+  cases: Matched[];
+  system: string;
 }
 
-/** Whether the user is to be asked before this job is submitted, and why. */
-function approvalNeeded(c: Change, id: string, system: string, ready: Ready): string | null {
-  if (jobRecord(c.db, id).progress?.approval === "given") return null;
-  if (ready.approval.always) return "approve before submitting: you asked to approve every application";
-  if (ready.approval.newSystem && !systemUsed(c.db, ready.runbooksDir, system)) return `approve before submitting: first application through ${system}`;
-  return null;
+/** What the rules and the switches say of a tailored job as things stand now. */
+function assess(db: DatabaseSync, runId: string, id: string, ready: Ready): Assessed {
+  const application = applicationFor(db, id);
+  const { posting, breakdown } = postingOfJob(db, runId, id);
+  const system = systemOf(ready.runbooksDir, posting.source, posting.applyUrl);
+  const fit = application?.fit;
+  const match = fit && breakdown ? matchOf(breakdown, fit, ready.search) : null;
+  const judged: Judged =
+    application && fit && match
+      ? judge(fit, match, checkReasons({ fit, commands: application.commands, proposals: application.proposals }), ready.search)
+      : { action: "ask", reasons: ["nothing was recorded of its tailoring"], askBand: null };
+  const letter = application?.frontMatter?.["cover_letter"] !== false;
+  const cases = casesOf(
+    {
+      company: posting.company,
+      system,
+      covered: findRunbook(ready.runbooksDir, posting.source, posting.applyUrl) !== null,
+      newSystem: !systemUsed(db, ready.runbooksDir, system),
+      askBand: judged.askBand,
+      newText: letter ? (application?.proposals ?? []).filter((p) => p.kind.startsWith("letter-")).map((p) => p.id) : [],
+    },
+    ready.approval,
+  );
+  return { judged, match, cases, system };
+}
+
+const approved = (db: DatabaseSync, id: string): boolean => jobRecord(db, id).progress?.approval === "given";
+
+/**
+ * Gates one tailored job. A skip ends it, and a switch on never leaves it to the user. It is asked
+ * about here for anything but a new system, which is asked about once its documents are staged.
+ */
+function gate(c: Change, runId: string, id: string, ready: Ready): void {
+  const { judged, match, cases } = assess(c.db, runId, id, ready);
+  const application = applicationFor(c.db, id);
+  const never = judged.action === "skip" ? null : neverReason(cases);
+  const asks = switched(cases, "ask");
+  const here = judged.action !== "skip" && (judged.reasons.length > 0 || asks.some((m) => m.case !== "new_system"));
+  const reasons =
+    judged.action === "skip"
+      ? judged.reasons
+      : never !== null
+        ? [never]
+        : here
+          ? [...asks.filter((m) => m.case === "ask_band").map((m) => m.why), ...judged.reasons, ...asks.filter((m) => m.case !== "ask_band").map((m) => m.why)]
+          : [];
+  const released = reasons.length === 0;
+  advance(c, id, "gated", { tookIn: { folder: application ? join("applications", application.folder) : null }, produced: { released, reasons, match, cases: judged.action === "skip" ? [] : recorded(cases) } });
+  if (judged.action === "skip") {
+    if (!approved(c.db, id)) skipJob({ ...c, reason: reasons.join("; ") }, id);
+  } else if (never !== null) park({ ...c, reason: never }, id, "needs_you", never);
+  else if (!released && !approved(c.db, id)) askApproval(c, id, `approve: ${reasons.join("; ")}`);
+}
+
+/**
+ * Holds a staged job when the switches, as they are now, say so: never leaves it to the user,
+ * ask waits for their yes unless they gave it. Returns whether it was held.
+ */
+function holdStaged(c: Change, runId: string, id: string, ready: Ready): boolean {
+  const { cases } = assess(c.db, runId, id, ready);
+  const never = neverReason(cases);
+  if (never !== null) {
+    park({ ...c, reason: never }, id, "needs_you", never);
+    return true;
+  }
+  if (approved(c.db, id)) return false;
+  const asks = [...(ready.approval.always ? ["you asked to approve every application"] : []), ...switched(cases, "ask").map((m) => m.why)];
+  if (asks.length > 0) askApproval(c, id, `approve before submitting: ${asks.join("; ")}`);
+  return asks.length > 0;
 }
 
 /** Stages a job's uploads from what its tailoring recorded; returns where they are and what they are. */
@@ -122,8 +178,7 @@ async function stage(db: DatabaseSync, places: Places, runId: string, id: string
       });
       // Applying on a board needs its caps, pacing and landing rules, which the core does not have yet.
       if (board) return park(c, id, "needs_you", `apply by hand on ${board}: the new core does not apply on job boards yet`);
-      const ask = approvalNeeded(c, id, system, ready);
-      if (ask) askApproval(c, id, ask);
+      holdStaged(c, runId, id, ready);
     });
   } catch (error) {
     const failure = errorMessage(error);
@@ -165,7 +220,7 @@ export async function releaseJobs(db: DatabaseSync, places: Places, now: () => D
   for (const job of jobsOf(db, runId, "tailored")) {
     transaction(db, () => {
       if (running(db) !== runId || jobRecord(db, job.id).progress?.state !== "tailored") return;
-      isolated(db, () => gate(pipeline("gate"), runId, job.id, ready.search), (failure) => failJob(pipeline(failure), job.id, `the gate failed: ${failure}`, ready.context));
+      isolated(db, () => gate(pipeline("gate"), runId, job.id, ready), (failure) => failJob(pipeline(failure), job.id, `the gate failed: ${failure}`, ready.context));
     });
   }
   for (const job of jobsOf(db, runId, "gated")) {
@@ -175,7 +230,9 @@ export async function releaseJobs(db: DatabaseSync, places: Places, now: () => D
   // The staging folder is not kept as long as a job may wait, so a staged job's uploads are made again when they are gone.
   for (const job of jobsOf(db, runId, "staged")) {
     if (signal.aborted) return;
-    if (readStaging(ready, job.id)) continue;
+    // A switch or the watch list may have changed since the job was staged.
+    const held = transaction(db, () => running(db) === runId && jobRecord(db, job.id).progress?.state === "staged" && holdStaged(pipeline("gate"), runId, job.id, ready));
+    if (held || readStaging(ready, job.id)) continue;
     await uploads(db, places, runId, job.id, ready).catch((error: unknown) => {
       const failure = errorMessage(error);
       transaction(db, () => {

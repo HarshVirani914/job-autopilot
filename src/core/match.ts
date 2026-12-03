@@ -57,24 +57,24 @@ export function matchOf(score: ScoreBreakdown, fit: Fit, search: SearchConfig): 
 
 const counted = (n: number): string => `${n} must-have${n === 1 ? "" : "s"} missing`;
 
-/** Why the band does not let a job go on by itself. */
-function bandReason(m: Match, search: SearchConfig): string {
+const overTolerance = (m: Match): string => `${counted(m.mustHaves.missing.length)}, more than the ${m.tolerance} you tolerate`;
+
+const missingOf = (m: Match): string => (m.mustHaves.missing.length > 0 ? `; missing must-haves: ${m.mustHaves.missing.join("; ")}` : "");
+
+/** Where a percentage below the apply band stands, or null at or above it. */
+function belowApply(m: Match, search: SearchConfig): string | null {
   const { applyFrom, askFrom } = search.match;
-  const over = m.withinTolerance ? null : `${counted(m.mustHaves.missing.length)}, more than the ${m.tolerance} you tolerate`;
-  if (m.band === "skip") return `match ${m.percent}% is below the ask band (${askFrom}); ${over}`;
-  const standing =
-    m.percent >= applyFrom
-      ? `match ${m.percent}%`
-      : m.percent >= askFrom
-        ? `match ${m.percent}% is in the ask band (${askFrom} to ${applyFrom - 1})`
-        : `match ${m.percent}% is below the ask band (${askFrom}), but within the ${m.tolerance} missing must-haves you tolerate`;
-  const missing = m.mustHaves.missing.length > 0 ? `missing must-haves: ${m.mustHaves.missing.join("; ")}` : null;
-  return [standing, over, missing].filter((s) => s !== null).join("; ");
+  if (m.percent >= applyFrom) return null;
+  if (m.percent >= askFrom) return `match ${m.percent}% is in the ask band (${askFrom} to ${applyFrom - 1})${missingOf(m)}`;
+  return `match ${m.percent}% is below the ask band (${askFrom}), but within the ${m.tolerance} missing must-haves you tolerate${missingOf(m)}`;
 }
 
 export interface Judged {
   action: "release" | "ask" | "skip";
+  /** Why the job is asked about or skipped, whatever the gate's switches say. */
   reasons: string[];
+  /** Why the match is in the ask band, which the user's switch for that case decides. */
+  askBand: string | null;
 }
 
 /**
@@ -82,13 +82,13 @@ export interface Judged {
  * may not go out unattended. Only a named dealbreaker or the skip band skips it by itself.
  */
 export function judge(fit: Fit, match: Match, checks: string[], search: SearchConfig): Judged {
-  if (fit.dealbreaker) return { action: "skip", reasons: [`dealbreaker ${DEALBREAKER_WORDS[fit.dealbreaker]}: ${fit.reason}`] };
-  if (fit.verdict === "skip") return { action: "ask", reasons: [`the fit check would skip it without naming a dealbreaker: ${fit.reason}`, bandReason(match, search), ...checks] };
-  if (match.band === "skip") return { action: "skip", reasons: [bandReason(match, search)] };
-  const reasons = [
-    ...(match.band === "ask" ? [bandReason(match, search)] : []),
-    ...(fit.verdict === "fix-first" ? [`fit verdict fix-first: ${fit.reason}${fit.fixFirst ? ` (fix first: ${fit.fixFirst})` : ""}`] : []),
-    ...checks,
-  ];
-  return { action: reasons.length > 0 ? "ask" : "release", reasons };
+  const skip = (reason: string): Judged => ({ action: "skip", reasons: [reason], askBand: null });
+  const asked = (reasons: string[], askBand: string | null): Judged => ({ action: reasons.length > 0 ? "ask" : "release", reasons, askBand });
+  if (fit.dealbreaker) return skip(`dealbreaker ${DEALBREAKER_WORDS[fit.dealbreaker]}: ${fit.reason}`);
+  if (fit.verdict === "skip") return asked([`the fit check would skip it without naming a dealbreaker: ${fit.reason}`, `match ${match.percent}%${missingOf(match)}`, ...checks], null);
+  if (match.band === "skip") return skip(`match ${match.percent}% is below the ask band (${search.match.askFrom}); ${overTolerance(match)}`);
+  const band = belowApply(match, search);
+  const over = match.withinTolerance ? [] : [`${overTolerance(match)}${band ? "" : missingOf(match)}`];
+  const fix = fit.verdict === "fix-first" ? [`fit verdict fix-first: ${fit.reason}${fit.fixFirst ? ` (fix first: ${fit.fixFirst})` : ""}`] : [];
+  return asked([...over, ...fix, ...checks], band);
 }
