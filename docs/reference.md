@@ -1457,6 +1457,9 @@ rework, when the current pipeline is removed, these commands become the main CLI
 | `remove_plugin` (yours only) | `harness` | Takes that plugin out again |
 | `list_harnesses` (yours only) | none | Claude Code, Codex, OpenCode and Hermes: found on this Mac, plugin installed, last command from events, own browser tools |
 | `check_harness` (yours only) | `harness` | Asks Claude Code whether the plugin connects; Codex cannot be asked |
+| `get_schedule` (yours only) | none | The schedule that starts a harness headless, and how the last start ended with its log |
+| `set_schedule` (yours only) | `harness`, `days`, `time`, `dry_run` | Sets that schedule, see Schedule |
+| `remove_schedule` (yours only) | none | Removes it |
 | `get_job` | `job_id` | One job's record: its ledger entry, where it stands, every stage it passed and its events |
 | `approve_job` | `job_id`, `reason` | Says yes to a job that waits for your approval |
 | `skip_job` | `job_id`, `reason` | Passes on a job for good |
@@ -1768,6 +1771,18 @@ The current pipeline's `otium` plugin is left as it is. The server's address com
 `AUTOPILOT_PIPELINE_MCP_URL` (default `http://127.0.0.1:8930/mcp`, of which `/core/mcp` is used)
 and the browser's from `PLAYWRIGHT_MCP_URL` (default `http://127.0.0.1:8932/mcp`).
 
+### Schedule
+
+`set_schedule`, or the Agents page, has launchd start Claude Code or Codex headless on the chosen
+days at a time (this Mac's time) to work a run: a dry run unless `dry_run` is false. It is the
+launchd job `dev.otium.core-run`; the current pipeline's `dev.otium.nightly` is not read or
+changed. Install the plugin into the harness first. No model is chosen: the harness uses its own.
+
+launchd runs a small script in `.schedule` in the user data directory, which reads the pipeline
+token from the Keychain, starts the harness and records how it ended. The output goes to
+`.schedule/run.log`; a start that failed is shown with the end of that log. The Mac must be awake
+at the time, and the service must answer when the harness connects (the on-demand start does that).
+
 ### Job stages
 
 A job in the pipeline moves through `sourced`, `scored`, `selected`, `checked_open`,
@@ -1944,6 +1959,7 @@ that too. See [`docs/acceptance.md`](acceptance.md).
 Settings that the sections above do not cover. Defaults are in the code that reads them; the file header of each module only points here.
 
 - `AUTOPILOT_CLAUDE_COMMAND`, `AUTOPILOT_CODEX_COMMAND`, `AUTOPILOT_OPENCODE_COMMAND` (defaults `claude`, `codex`, `opencode`): the harness `install_plugin` runs and the Agents page looks for; Hermes is `AUTOPILOT_HERMES_COMMAND`.
+- `AUTOPILOT_LAUNCH_AGENTS` (default `~/Library/LaunchAgents`) and `AUTOPILOT_LAUNCHCTL` (default `launchctl`): where a schedule's launchd job is written and what loads it.
 - `AUTOPILOT_MODEL_TIME_SCALE` (default `1`): runs the controller's clock faster, for tests.
 - `AUTOPILOT_LINKEDIN_BOARDS`, `AUTOPILOT_XING_BOARDS`, `AUTOPILOT_STEPSTONE_BOARDS`, `AUTOPILOT_INDEED_BOARDS`: replace a job board's origin in its search pages (the mock site's `/boards/{site}`).
 - `AUTOPILOT_MAIL` (`imap`, `mailflare`, `none`): chooses the mailbox when both are set (`src/accounts/mail.ts`).
