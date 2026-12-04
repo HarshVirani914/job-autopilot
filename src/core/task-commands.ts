@@ -5,7 +5,7 @@
 import { applyOrigins } from "../applying/runbook.ts";
 import { siteOfUrl } from "../boards/sites.ts";
 import { Settings } from "../settings/store.ts";
-import { boardsHeld, boardsOf, useBoard } from "./boards.ts";
+import { boardsHeld, boardsOf, jobsHeldByBoards, useBoard, waitingJobShape } from "./boards.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { z } from "zod";
@@ -180,13 +180,14 @@ export const TASK_COMMANDS: readonly Command[] = [
     title: "Next task",
     description: [
       "Ask for your next task; you hold it under a lease of 30 minutes that every command on it renews. Asking again returns the task you hold. task is null when none waits: while sourcing is true, ask again later.",
+      "waiting lists the jobs a job board's stop or cap holds back, with until when: do not wait for them, name them in your report.",
       ...AGENT_STAGES.map((s) => s.how),
       READ_HOW,
       "When the work of a job task is done, or cannot be, report_task. While paused is set the model is unreachable and no task is handed out: ask again later.",
     ].join(" "),
     givenBy: "agent",
     input: z.strictObject({ worker }),
-    output: z.strictObject({ task: z.union([handedShape, readHandedShape]).nullable(), sourcing: z.boolean(), paused: z.string().nullable() }),
+    output: z.strictObject({ task: z.union([handedShape, readHandedShape]).nullable(), sourcing: z.boolean(), paused: z.string().nullable(), waiting: z.array(waitingJobShape) }),
     before: (places, now) => ({ user: new Map(AGENT_STAGES.map((s) => [s.kind, s.read(places)])), context: checkContext(places, now), portals: () => portalPlaces(places), boards: boardsOf(places) }),
     handle: (change, input, before) => {
       const holder = holderOf(change.who, input.worker);
@@ -195,7 +196,7 @@ export const TASK_COMMANDS: readonly Command[] = [
       const task = read ? handRead(read, before.portals()) : handNext(change, holder, before.user, before.context, boardsHeld(before.boards, change.at));
       const run = latestRun(change.db);
       const state = run ? sourcingState(change.db, run.id) : null;
-      return { task, sourcing: state === null || state === "sourcing", paused: run?.paused ?? null };
+      return { task, sourcing: state === null || state === "sourcing", paused: run?.paused ?? null, waiting: jobsHeldByBoards(change.db, before.boards, change.at) };
     },
   }),
   working({

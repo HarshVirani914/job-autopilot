@@ -13,6 +13,7 @@ import { SITES, type Site } from "../pacing/config.ts";
 import { Settings } from "../settings/store.ts";
 
 import { boardOf, boardShape } from "./board.ts";
+import { boardsOf, jobsHeldByBoards } from "./boards.ts";
 import { carryOver } from "./carry.ts";
 import { ANSWER_COMMANDS } from "./answer-commands.ts";
 import { JOB_DOCUMENT_COMMANDS } from "./job-documents.ts";
@@ -181,11 +182,11 @@ export const COMMANDS: readonly Command[] = [
   reading({
     name: "get_board",
     title: "The run's board",
-    description: "The newest run as one picture: what each source gave, how many of the batch stand at each stage and who is working on which job.",
+    description: "The newest run as one picture: what each source gave, how many of the batch stand at each stage, who is working on which job and why a job waits.",
     givenBy: "both",
     input: z.strictObject({}),
     output: boardShape,
-    handle: (db) => boardOf(db),
+    handle: (db, _input, places, now) => boardOf(db, jobsHeldByBoards(db, boardsOf(places), now.toISOString())),
   }),
   reading({
     name: "list_sources",
