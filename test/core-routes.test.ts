@@ -83,6 +83,7 @@ test("a login wall on the board goes to the user and stops the board", async (t)
   kit.browser.show("https://www.linkedin.com/login", '<input type="password">');
   assert.equal((await on(kit, route)("record_route", { outcome: "found" }))["status"], "needs_you");
   assert.match((await kit.give("get_job", { job_id: route.jobId }))["progress"].why, /login/);
+  assert.deepEqual((await kit.give("next_task"))["waiting"], [], "a job that needs the user waits for the user, not for the board");
   const sources = (await kit.give("list_sources"))["sources"];
   assert.equal(sources.find((s: any) => s.key === "linkedin").state, "paused");
 });
@@ -141,10 +142,25 @@ test("a job whose board is at its cap waits", async (t) => {
   const kit = await board(t);
   setSetting(kit.data, "pipeline.caps.linkedin.applications", 0);
   const jobId = await toEasyApply(kit);
-  assert.equal(await next(kit), null);
+  const idle = await kit.give("next_task");
+  assert.equal(idle["task"], null);
+  const why = "linkedin takes no applications: its cap is 0";
+  assert.deepEqual(idle["waiting"], [{ jobId, why }]);
+  const staged = (await kit.give("get_board"))["stages"].find((s: any) => s.stage === "staged");
+  assert.equal(staged.jobs[0].why, why);
   assert.equal((await kit.give("get_job", { job_id: jobId }))["progress"].state, "staged");
   setSetting(kit.data, "pipeline.caps.linkedin.applications", 5);
   assert.equal((await next(kit)).kind, "apply");
+});
+
+test("a job of a stopped board says until when it waits", async (t) => {
+  const kit = await board(t, ["Fresh GmbH", "Second GmbH"], 2);
+  const first = await next(kit);
+  kit.browser.show("https://www.linkedin.com/login", '<input type="password">');
+  await on(kit, first)("record_route", { outcome: "found" });
+  const [held, ...more] = (await kit.give("next_task"))["waiting"];
+  assert.deepEqual([held.jobId === first.jobId, more], [false, []]);
+  assert.match(held.why, /^linkedin is stopped until \d{4}-\d\d-\d\dT[\d:.]+Z \(login/);
 });
 
 test("a board's own form is applied to with the board-form runbook", async (t) => {

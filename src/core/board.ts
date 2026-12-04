@@ -32,8 +32,9 @@ export const boardShape = z.strictObject({
 });
 export type Board = z.infer<typeof boardShape>;
 
-/** The newest run's board; empty before the first run. */
-export function boardOf(db: DatabaseSync): Board {
+/** The newest run's board; empty before the first run. A job named in `held` shows that as its why. */
+export function boardOf(db: DatabaseSync, held: { jobId: string; why: string }[] = []): Board {
+  const holds = new Map(held.map((h) => [h.jobId, h.why]));
   const run = latestRun(db);
   const number = run ? Number(run.id.slice(4)) : 0;
   const sourcing = run ? sourcingOf(db, run.id) : null;
@@ -61,11 +62,11 @@ export function boardOf(db: DatabaseSync): Board {
     .all(number) as { stage: string; n: number }[];
   const reached = new Map(passed.map((r) => [r.stage, Number(r.n)]));
   const stages = COLUMNS.map((stage) => {
-    const here = jobs.filter((j) => j.state === stage).map((j) => ({ id: `job-${j.number}`, company: j.company, role: j.role, why: j.why }));
+    const here = jobs.filter((j) => j.state === stage).map((j) => ({ id: `job-${j.number}`, company: j.company, role: j.role, why: holds.get(`job-${j.number}`) ?? j.why }));
     return { stage, count: postings[stage] ?? here.length, reached: postings[stage] ?? reached.get(stage) ?? here.length, jobs: here };
   });
-  const held = db.prepare("SELECT job, kind, holder FROM core_tasks WHERE run = ? AND state = 'held' ORDER BY number").all(number) as { job: number; kind: string; holder: string }[];
-  const agents: z.infer<typeof boardShape>["agents"] = held.map((t) => {
+  const claimed = db.prepare("SELECT job, kind, holder FROM core_tasks WHERE run = ? AND state = 'held' ORDER BY number").all(number) as { job: number; kind: string; holder: string }[];
+  const agents: z.infer<typeof boardShape>["agents"] = claimed.map((t) => {
     const work = stageOf(t.kind);
     return { stage: work.claimedAs ?? work.reaches, agent: name(t.holder), jobId: `job-${t.job}` as string | null };
   });

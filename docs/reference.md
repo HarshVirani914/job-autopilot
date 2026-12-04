@@ -1489,7 +1489,7 @@ comes to need you and a submitted application are said above the prompt.
 | `list_answers` | none | The answer bank, and the required questions nothing answered with the jobs that wait for each |
 | `save_answer` (yours only) | `question`, `answer` | Adds an answer to `answers.yml`; refused when one already answers the question |
 | `drop_job` | `job_id`, `reason`, `cause` | Ends a job for a reason |
-| `next_task` | `worker` | Agents only: claims the next task, or returns the one held |
+| `next_task` | `worker` | Agents only: claims the next task, or returns the one held; `waiting` lists the jobs a job board's stop or cap holds back, and until when |
 | `wait` | `seconds` | Agents only: answers after 1 to 60 seconds, for when `next_task` has nothing yet |
 | `renew_task` | `task_id`, `worker` | Agents only: renews the lease |
 | `open_board_page` | `task_id`, `url`, `worker` | Agents only, on a route or apply task: counts a job board page against the board's cap and pacing before it is opened |
