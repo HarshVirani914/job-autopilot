@@ -87,7 +87,7 @@ test("an unreachable model pauses the run, which goes on when it answers again",
   const run = async () => (await kit.give("get_status"))["run"];
   await until(kit, async () => (await run()).paused !== null);
   assert.deepEqual([(await run()).status, (await run()).paused], ["running", "the model is unreachable: connection refused"]);
-  assert.deepEqual(await kit.give("next_task", { worker: "second" }), { task: null, sourcing: false, paused: "the model is unreachable: connection refused" });
+  assert.deepEqual(await kit.give("next_task", { worker: "second" }), { task: null, sourcing: false, paused: "the model is unreachable: connection refused", waiting: [] });
   kit.pass(120);
   await fail(kit, task, "the model did not answer");
   assert.equal((await progress(kit, task.jobId))["why"], "waiting for: model");
